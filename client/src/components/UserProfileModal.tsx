@@ -5,7 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowRight, Calendar, DollarSign, Package, User as UserIcon } from "lucide-react";
+import { ArrowRight, Calendar, DollarSign, Package, User as UserIcon, Phone, MapPin, Building, Globe, CheckCircle, XCircle, Database, Info } from "lucide-react";
+import { getPhoneNumberInfo } from "@/utils/phoneUtils";
 import { fetchUser, fetchUserHistory, fetchUserEvents, fetchUserPurchases, fetchUserFinancial } from "@/lib/api";
 import type { User, ProfileHistory, Event, Purchase, Financial } from "@shared/schema";
 
@@ -17,6 +18,12 @@ interface UserProfileModalProps {
 
 export default function UserProfileModal({ userId, open, onOpenChange }: UserProfileModalProps) {
   const [activeTab, setActiveTab] = useState("overview");
+
+  // Phone formatting helper
+  const formatPhoneForDisplay = (phone: string, countryCode?: string) => {
+    const phoneInfo = getPhoneNumberInfo(phone, countryCode);
+    return phoneInfo;
+  };
 
   const { data: userResponse, isLoading: userLoading } = useQuery({
     queryKey: ["/api/users", userId],
@@ -146,60 +153,215 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6">
-                    {/* Standard Fields */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <p className="text-sm text-gray-600">Phone</p>
-                        <p className="font-medium">{user?.phone || 'Not provided'}</p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-gray-600">Date of Birth</p>
-                        <p className="font-medium">
-                          {user?.dateOfBirth 
-                            ? new Date(user.dateOfBirth).toLocaleDateString()
-                            : 'Not provided'
-                          }
-                        </p>
-                      </div>
-                      {user?.address && (
-                        <div className="md:col-span-2">
-                          <p className="text-sm text-gray-600">Address</p>
-                          <p className="font-medium">
-                            {[user.address.street, user.address.city, user.address.state, user.address.zipCode]
-                              .filter(Boolean)
-                              .join(', ')
-                            }
-                          </p>
+                    {/* Contact Information */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center">
+                          <Phone className="h-4 w-4 mr-2" />
+                          Contact Details
+                        </h4>
+                        
+                        {/* Phone with formatting */}
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Phone Number</p>
+                            {user?.phone ? (
+                              <div className="space-y-1">
+                                <p className="font-medium">{formatPhoneForDisplay(user.phone, user.address?.country).formatted}</p>
+                                <div className="flex items-center space-x-2">
+                                  {formatPhoneForDisplay(user.phone, user.address?.country).isValid ? (
+                                    <Badge variant="secondary" className="bg-green-100 text-green-800 text-xs">
+                                      <CheckCircle className="h-3 w-3 mr-1" />
+                                      Valid
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="secondary" className="bg-orange-100 text-orange-800 text-xs">
+                                      <XCircle className="h-3 w-3 mr-1" />
+                                      Needs validation
+                                    </Badge>
+                                  )}
+                                  <Badge variant="outline" className="text-xs">
+                                    {formatPhoneForDisplay(user.phone, user.address?.country).countryCode || 'Unknown'}
+                                  </Badge>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-gray-500 italic">Not provided</p>
+                            )}
+                          </div>
                         </div>
-                      )}
+
+                        {/* Location */}
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Country</p>
+                            {user?.address?.country ? (
+                              <div className="flex items-center space-x-2">
+                                <MapPin className="h-4 w-4 text-blue-500" />
+                                <span className="font-medium uppercase">{user.address.country}</span>
+                              </div>
+                            ) : (
+                              <p className="text-gray-500 italic">Not provided</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center">
+                          <Building className="h-4 w-4 mr-2" />
+                          Professional Info
+                        </h4>
+                        
+                        {/* Company */}
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Company</p>
+                            <p className="font-medium">{(user as any)?.profile?.company || 'Not provided'}</p>
+                          </div>
+                        </div>
+
+                        {/* Job Title */}
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Job Title</p>
+                            <p className="font-medium">{(user as any)?.profile?.jobTitle || 'Not provided'}</p>
+                          </div>
+                        </div>
+
+                        {/* Industry */}
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Industry</p>
+                            <p className="font-medium">{(user as any)?.profile?.industry || 'Not provided'}</p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Raw Data Fields */}
-                    {(user as any)?.rawData && (
-                      <div className="border-t pt-4">
-                        <h4 className="text-sm font-medium text-gray-900 mb-3">
-                          All Collected Data ({(user as any).rawData.source === 'sf_users' ? 'SF Users' : 'Manual Contacts'})
+                    {/* Preferences & Consent */}
+                    <div className="space-y-4">
+                      <h4 className="font-semibold text-gray-900 flex items-center">
+                        <Globe className="h-4 w-4 mr-2" />
+                        Preferences & Consent
+                      </h4>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Newsletter</p>
+                            <div className="flex items-center space-x-2">
+                              {user?.preferences?.newsletter ? (
+                                <CheckCircle className="h-4 w-4 text-green-500" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-red-500" />
+                              )}
+                              <span className="font-medium">
+                                {user?.preferences?.newsletter ? 'Subscribed' : 'Not subscribed'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Marketing</p>
+                            <div className="flex items-center space-x-2">
+                              {user?.preferences?.marketing ? (
+                                <CheckCircle className="h-4 w-4 text-green-500" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-red-500" />
+                              )}
+                              <span className="font-medium">
+                                {user?.preferences?.marketing ? 'Opted in' : 'Opted out'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm text-gray-600">Language</p>
+                            <p className="font-medium uppercase">{(user as any)?.profile?.language || 'EN'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Data Completeness & Metadata */}
+                    {(user as any)?.metadata && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center">
+                          <Database className="h-4 w-4 mr-2" />
+                          Data Quality & Source
                         </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
-                          {Object.entries((user as any).rawData.data).map(([key, value]) => (
-                            <div key={key} className="bg-gray-50 p-3 rounded-lg">
-                              <p className="text-xs text-gray-600 uppercase tracking-wide font-medium">{key.replace(/[_*]/g, ' ')}</p>
-                              <p className="text-sm font-mono break-words mt-1">
-                                {value === null || value === undefined 
-                                  ? <span className="text-gray-400 italic">null</span>
-                                  : typeof value === 'object' 
-                                    ? <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
-                                    : <span className="text-gray-900">{String(value)}</span>
-                                }
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-4 bg-blue-50 rounded-lg">
+                            <h5 className="font-medium text-blue-900 mb-2">Data Completeness</h5>
+                            <div className="space-y-2">
+                              {(user as any).metadata.dataCompleteness?.hasPhone && (
+                                <Badge className="bg-green-100 text-green-800 mr-2">
+                                  <CheckCircle className="h-3 w-3 mr-1" />
+                                  Phone verified
+                                </Badge>
+                              )}
+                              {(user as any).metadata.dataCompleteness?.hasName && (
+                                <Badge className="bg-green-100 text-green-800 mr-2">
+                                  <CheckCircle className="h-3 w-3 mr-1" />
+                                  Name complete
+                                </Badge>
+                              )}
+                              {(user as any).metadata.dataCompleteness?.hasCompany && (
+                                <Badge className="bg-green-100 text-green-800 mr-2">
+                                  <CheckCircle className="h-3 w-3 mr-1" />
+                                  Company info
+                                </Badge>
+                              )}
+                              {(user as any).metadata.dataCompleteness?.hasJobTitle && (
+                                <Badge className="bg-green-100 text-green-800 mr-2">
+                                  <CheckCircle className="h-3 w-3 mr-1" />
+                                  Job title
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="p-4 bg-purple-50 rounded-lg">
+                            <h5 className="font-medium text-purple-900 mb-2">Source Information</h5>
+                            <div className="space-y-1">
+                              <p className="text-sm">
+                                <span className="text-gray-600">Source:</span> 
+                                <span className="font-medium ml-1">{(user as any).metadata.source}</span>
+                              </p>
+                              <p className="text-sm">
+                                <span className="text-gray-600">Synced:</span> 
+                                <span className="font-medium ml-1">
+                                  {(user as any).metadata.syncedAt 
+                                    ? new Date((user as any).metadata.syncedAt).toLocaleDateString()
+                                    : 'Unknown'
+                                  }
+                                </span>
+                              </p>
+                              <p className="text-sm">
+                                <span className="text-gray-600">SF ID:</span> 
+                                <span className="font-mono text-xs ml-1">{(user as any).metadata.originalSFId?.slice(-8)}</span>
                               </p>
                             </div>
-                          ))}
+                          </div>
                         </div>
-                        {(user as any).rawData.emittedAt && (
-                          <p className="text-xs text-gray-500 mt-2">
-                            Last synced: {new Date((user as any).rawData.emittedAt).toLocaleString()}
-                          </p>
-                        )}
+                      </div>
+                    )}
+
+                    {/* Account Dates */}
+                    {user?.createdAt && (
+                      <div className="pt-4 border-t">
+                        <div className="flex items-center justify-between text-sm text-gray-500">
+                          <span>Account created: {new Date(user.createdAt).toLocaleString()}</span>
+                          {user.updatedAt && (
+                            <span>Last updated: {new Date(user.updatedAt).toLocaleString()}</span>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import type { User as UserType } from "@shared/schema";
+import { getPhoneNumberInfo } from "@/utils/phoneUtils";
 
 interface FilterState {
   hasPhone: boolean | null;
@@ -45,7 +46,13 @@ export default function UserProfiles() {
   const ITEMS_PER_PAGE = 10;
   const { toast } = useToast();
 
-  // Use infinite query for lazy loading
+  // Phone formatting helper
+  const formatPhoneForDisplay = (phone: string, countryCode?: string) => {
+    const phoneInfo = getPhoneNumberInfo(phone, countryCode);
+    return phoneInfo.formatted || phone;
+  };
+
+  // Use infinite query for lazy loading with filtering
   const {
     data: usersData,
     isLoading,
@@ -55,8 +62,22 @@ export default function UserProfiles() {
     refetch
   } = useInfiniteQuery({
     queryKey: ["/api/users", filters, searchTerm, sortBy, sortOrder],
-    queryFn: ({ pageParam = 0 }) => 
-      fetch(`/api/users?limit=${ITEMS_PER_PAGE}&skip=${pageParam}`).then(res => res.json()),
+    queryFn: ({ pageParam = 0 }) => {
+      const params = new URLSearchParams({
+        limit: ITEMS_PER_PAGE.toString(),
+        skip: pageParam.toString(),
+        ...(searchTerm && { search: searchTerm }),
+        ...(sortBy && { sortBy }),
+        ...(sortOrder && { sortOrder }),
+        ...(filters.hasPhone !== null && { hasPhone: filters.hasPhone.toString() }),
+        ...(filters.hasName !== null && { hasName: filters.hasName.toString() }),
+        ...(filters.newsletter !== null && { newsletter: filters.newsletter.toString() }),
+        ...(filters.marketing !== null && { marketing: filters.marketing.toString() }),
+        ...(filters.dateRange !== "all" && { dateRange: filters.dateRange }),
+        ...(filters.source !== "all" && { source: filters.source })
+      });
+      return fetch(`/api/users?${params}`).then(res => res.json());
+    },
     getNextPageParam: (lastPage, allPages) => {
       const loadedItems = allPages.reduce((sum, page) => sum + (page?.data?.length || 0), 0);
       return lastPage?.data?.length === ITEMS_PER_PAGE ? loadedItems : undefined;
@@ -68,6 +89,9 @@ export default function UserProfiles() {
   const users: UserType[] = useMemo(() => {
     return usersData?.pages?.flatMap(page => page?.data || []) || [];
   }, [usersData]);
+
+  // Get stats from the first page response
+  const stats = usersData?.pages?.[0]?.stats;
 
   // Intersection observer for infinite scroll
   useEffect(() => {
@@ -537,14 +561,14 @@ export default function UserProfiles() {
               ))}
             </div>
           </div>
-        ) : filteredAndSortedUsers.length === 0 ? (
+        ) : users.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
             <div className="modern-card p-8 text-center">
               <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <p className="text-gray-500">
                 {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
                   ? "No users found matching your filters" 
-                  : "No users found"}
+                  : "No users found. Try clicking 'Refresh DB' to load real user data."}
               </p>
               {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
                 <Button onClick={clearFilters} variant="outline" className="mt-4 border-purple-500 text-purple-600 hover:bg-purple-50">
@@ -557,7 +581,7 @@ export default function UserProfiles() {
           <>
             {/* Users Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
-              {filteredAndSortedUsers.map((user) => (
+              {users.map((user) => (
                 <div 
                   key={user._id} 
                   className="modern-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
@@ -590,7 +614,7 @@ export default function UserProfiles() {
                       {user.phone && (
                         <div className="flex items-center text-sm text-gray-600">
                           <Phone className="h-4 w-4 mr-2 text-green-500" />
-                          <span className="truncate">{user.phone}</span>
+                          <span className="truncate">{formatPhoneForDisplay(user.phone, user.address?.country)}</span>
                         </div>
                       )}
                       
@@ -658,10 +682,11 @@ export default function UserProfiles() {
             <div ref={observerTarget} className="h-4" />
             
             {/* End of List Indicator */}
-            {!hasNextPage && filteredAndSortedUsers.length > 0 && (
+            {!hasNextPage && users.length > 0 && (
               <div className="flex justify-center py-8">
                 <div className="text-sm text-gray-500">
-                  All {filteredAndSortedUsers.length} users loaded
+                  All {users.length} users loaded
+                  {stats && ` (of ${stats.total} total)`}
                 </div>
               </div>
             )}
