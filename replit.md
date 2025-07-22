@@ -27,11 +27,13 @@ Preferred communication style: Simple, everyday language.
 
 ### Data Storage Solutions
 - **Primary Database**: MongoDB for all application data
-- **User Data Source**: Connected to `airbyte_raw_sf_users` collection (54,995 users)
+- **User Data Sources**: 
+  - `airbyte_raw_sf_users` collection (54,995 users) - **Priority 1**
+  - `manual_raw_contacts` collection (491,495 contacts) - **Priority 2 enrichment**
 - **Session Store**: PostgreSQL for session management  
 - **Database Schema**: Mongoose models with proper indexing for performance
 - **Data Models**: Users, Events, Purchases, Products, Financials, Segments, and Profile History
-- **Data Pipeline**: Airbyte integration for user data ingestion, enrichment to be added later
+- **Data Pipeline**: Combined Airbyte + manual contact data with SF users having priority, automatic deduplication by email
 
 ## Key Components
 
@@ -67,11 +69,14 @@ Preferred communication style: Simple, everyday language.
 
 ## Data Flow
 
-1. **User Data**: Sourced from `airbyte_raw_sf_users` MongoDB collection via Airbyte adapter service
+1. **User Data**: Combined from two sources with SF users priority:
+   - Primary: `airbyte_raw_sf_users` collection (authentication system users)
+   - Secondary: `manual_raw_contacts` collection (marketing contacts with rich profile data)
+   - Automatic email-based deduplication ensures SF users take precedence
 2. **Data Ingestion**: Events and enrichment data come in through API endpoints with API key authentication
 3. **Storage**: Data is validated with Zod schemas and stored in MongoDB collections
 4. **Processing**: Financial metrics are calculated and updated automatically
-5. **Segmentation**: Users are grouped based on configurable rules using MongoDB aggregation
+5. **Segmentation**: Users are grouped based on configurable rules using MongoDB aggregation across both data sources
 6. **Export**: Processed data can be exported or synced to external systems like SendGrid
 
 ## External Dependencies

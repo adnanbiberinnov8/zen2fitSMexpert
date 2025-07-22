@@ -30,27 +30,73 @@ function mapAirbyteContactToUser(airbyteDoc: any): User {
   };
 }
 
+// Map Manual Contacts data to User schema
+function mapManualContactToUser(contactDoc: any): User {
+  return {
+    _id: contactDoc._id,
+    username: contactDoc.Email?.split('@')[0] || `user_${contactDoc.ID}`,
+    email: contactDoc.Email || '',
+    firstName: contactDoc['First Name'] || '',
+    lastName: contactDoc['Last Name'] || '',
+    phone: contactDoc['Phone Number']?.toString() || '',
+    dateOfBirth: null,
+    address: {
+      street: '',
+      city: '',
+      state: '',
+      zipCode: '',
+      country: ''
+    },
+    preferences: {
+      categories: contactDoc['*Interest'] ? [contactDoc['*Interest']] : [],
+      newsletter: contactDoc['*GDPR Consent'] === 1,
+      marketing: contactDoc['*SMS Consent'] === 1
+    },
+    createdAt: new Date(contactDoc['Date Created'] || Date.now()),
+    updatedAt: new Date(contactDoc['Date Created'] || Date.now())
+  };
+}
+
 export class AirbyteContactService {
-  private contactsCollection: any;
+  private sfUsersCollection: any;
+  private manualContactsCollection: any;
   
   constructor() {
-    // Use the contacts collection with the most data
-    this.contactsCollection = null;
+    this.sfUsersCollection = null;
+    this.manualContactsCollection = null;
   }
   
-  private async getContactsCollection() {
-    if (!this.contactsCollection) {
-      // Use the specific airbyte_raw_sf_users collection as requested
-      this.contactsCollection = mongoose.connection.db.collection('airbyte_raw_sf_users');
+  private async getSfUsersCollection() {
+    if (!this.sfUsersCollection) {
+      this.sfUsersCollection = mongoose.connection.db.collection('airbyte_raw_sf_users');
     }
-    return this.contactsCollection;
+    return this.sfUsersCollection;
+  }
+
+  private async getManualContactsCollection() {
+    if (!this.manualContactsCollection) {
+      this.manualContactsCollection = mongoose.connection.db.collection('manual_raw_contacts');
+    }
+    return this.manualContactsCollection;
   }
   
   async getUser(id: string): Promise<User | undefined> {
     try {
-      const collection = await this.getContactsCollection();
-      const doc = await collection.findOne({ _id: id });
-      return doc ? mapAirbyteContactToUser(doc) : undefined;
+      // Priority 1: Check SF users first
+      const sfCollection = await this.getSfUsersCollection();
+      const sfDoc = await sfCollection.findOne({ _id: id });
+      if (sfDoc) {
+        return mapAirbyteContactToUser(sfDoc);
+      }
+
+      // Priority 2: Check manual contacts if not found in SF users
+      const manualCollection = await this.getManualContactsCollection();
+      const manualDoc = await manualCollection.findOne({ _id: id });
+      if (manualDoc) {
+        return mapManualContactToUser(manualDoc);
+      }
+
+      return undefined;
     } catch (error) {
       console.error('Error getting user:', error);
       return undefined;
@@ -59,14 +105,26 @@ export class AirbyteContactService {
   
   async getUserByEmail(email: string): Promise<User | undefined> {
     try {
-      const collection = await this.getContactsCollection();
-      const doc = await collection.findOne({ 
+      // Priority 1: Check SF users first
+      const sfCollection = await this.getSfUsersCollection();
+      const sfDoc = await sfCollection.findOne({ 
         $or: [
           { '_airbyte_data.email': email },
           { '_airbyte_data.user_name': email }
         ]
       });
-      return doc ? mapAirbyteContactToUser(doc) : undefined;
+      if (sfDoc) {
+        return mapAirbyteContactToUser(sfDoc);
+      }
+
+      // Priority 2: Check manual contacts if not found in SF users
+      const manualCollection = await this.getManualContactsCollection();
+      const manualDoc = await manualCollection.findOne({ Email: email });
+      if (manualDoc) {
+        return mapManualContactToUser(manualDoc);
+      }
+
+      return undefined;
     } catch (error) {
       console.error('Error getting user by email:', error);
       return undefined;
@@ -75,13 +133,43 @@ export class AirbyteContactService {
   
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
-      const collection = await this.getContactsCollection();
-      const docs = await collection.find({})
+      const users: User[] = [];
+      const userEmails = new Set<string>();
+
+      // Priority 1: Get SF users first
+      const sfCollection = await this.getSfUsersCollection();
+      const sfDocs = await sfCollection.find({})
         .skip(skip)
-        .limit(limit)
+        .limit(Math.min(limit, 54995)) // SF users count
         .toArray();
       
-      return docs.map(mapAirbyteContactToUser);
+      for (const doc of sfDocs) {
+        const user = mapAirbyteContactToUser(doc);
+        users.push(user);
+        userEmails.add(user.email);
+      }
+
+      // Priority 2: Fill remaining with manual contacts (no duplicates)
+      if (users.length < limit) {
+        const manualCollection = await this.getManualContactsCollection();
+        const remaining = limit - users.length;
+        const manualDocs = await manualCollection.find({
+          Email: { $nin: Array.from(userEmails) } // Exclude emails already from SF users
+        })
+        .skip(Math.max(0, skip - 54995)) // Adjust skip for manual contacts
+        .limit(remaining)
+        .toArray();
+
+        for (const doc of manualDocs) {
+          const user = mapManualContactToUser(doc);
+          if (!userEmails.has(user.email)) {
+            users.push(user);
+            userEmails.add(user.email);
+          }
+        }
+      }
+
+      return users;
     } catch (error) {
       console.error('Error getting all users:', error);
       return [];
@@ -90,8 +178,22 @@ export class AirbyteContactService {
   
   async getUserCount(): Promise<number> {
     try {
-      const collection = await this.getContactsCollection();
-      return await collection.countDocuments();
+      // Get unique user count from both collections
+      const sfCollection = await this.getSfUsersCollection();
+      const manualCollection = await this.getManualContactsCollection();
+      
+      const sfCount = await sfCollection.countDocuments();
+      
+      // Count manual contacts that don't exist in SF users
+      const sfEmails = await sfCollection.distinct('_airbyte_data.email');
+      const sfUsernames = await sfCollection.distinct('_airbyte_data.user_name');
+      const allSfEmails = [...sfEmails, ...sfUsernames].filter(email => email);
+      
+      const uniqueManualCount = await manualCollection.countDocuments({
+        Email: { $nin: allSfEmails }
+      });
+      
+      return sfCount + uniqueManualCount;
     } catch (error) {
       console.error('Error getting user count:', error);
       return 0;
@@ -100,10 +202,13 @@ export class AirbyteContactService {
   
   async searchUsers(query: string, limit = 50): Promise<User[]> {
     try {
-      const collection = await this.getContactsCollection();
+      const users: User[] = [];
+      const userEmails = new Set<string>();
       const searchRegex = new RegExp(query, 'i');
-      
-      const docs = await collection.find({
+
+      // Priority 1: Search SF users first
+      const sfCollection = await this.getSfUsersCollection();
+      const sfDocs = await sfCollection.find({
         $or: [
           { '_airbyte_data.email': searchRegex },
           { '_airbyte_data.user_name': searchRegex },
@@ -112,8 +217,40 @@ export class AirbyteContactService {
           { '_airbyte_data.id': searchRegex }
         ]
       }).limit(limit).toArray();
+
+      for (const doc of sfDocs) {
+        const user = mapAirbyteContactToUser(doc);
+        users.push(user);
+        userEmails.add(user.email);
+      }
+
+      // Priority 2: Search manual contacts if we need more results
+      if (users.length < limit) {
+        const manualCollection = await this.getManualContactsCollection();
+        const remaining = limit - users.length;
+        const manualDocs = await manualCollection.find({
+          $and: [
+            { Email: { $nin: Array.from(userEmails) } },
+            {
+              $or: [
+                { Email: searchRegex },
+                { 'First Name': searchRegex },
+                { 'Last Name': searchRegex },
+                { ID: searchRegex }
+              ]
+            }
+          ]
+        }).limit(remaining).toArray();
+
+        for (const doc of manualDocs) {
+          const user = mapManualContactToUser(doc);
+          if (!userEmails.has(user.email)) {
+            users.push(user);
+          }
+        }
+      }
       
-      return docs.map(mapAirbyteContactToUser);
+      return users;
     } catch (error) {
       console.error('Error searching users:', error);
       return [];
@@ -148,32 +285,54 @@ export class AirbyteContactService {
     }
   }
 
-  // Segment calculation methods for real SF users data
+  // Segment calculation methods for combined SF users + manual contacts data
   async calculateSegmentUsers(rules: any[]): Promise<string[]> {
     try {
-      const collection = await this.getContactsCollection();
-      
-      // Build MongoDB aggregation pipeline for segment rules
-      const matchConditions: any[] = [];
+      const userIds: string[] = [];
+      const processedEmails = new Set<string>();
+
+      // Build conditions for both collections
+      const sfConditions: any[] = [];
+      const manualConditions: any[] = [];
       
       for (const rule of rules) {
-        const condition = this.buildSegmentCondition(rule);
-        if (condition) {
-          matchConditions.push(condition);
+        const sfCondition = this.buildSfSegmentCondition(rule);
+        const manualCondition = this.buildManualSegmentCondition(rule);
+        
+        if (sfCondition) sfConditions.push(sfCondition);
+        if (manualCondition) manualConditions.push(manualCondition);
+      }
+      
+      // Priority 1: Query SF users first
+      if (sfConditions.length > 0) {
+        const sfCollection = await this.getSfUsersCollection();
+        const sfMatch = sfConditions.length === 1 ? sfConditions[0] : { $and: sfConditions };
+        const sfDocs = await sfCollection.find(sfMatch).toArray();
+        
+        for (const doc of sfDocs) {
+          userIds.push(doc._id.toString());
+          const email = doc._airbyte_data?.email || doc._airbyte_data?.user_name;
+          if (email) processedEmails.add(email);
+        }
+      }
+
+      // Priority 2: Query manual contacts (excluding duplicates)
+      if (manualConditions.length > 0) {
+        const manualCollection = await this.getManualContactsCollection();
+        const manualMatch = {
+          $and: [
+            manualConditions.length === 1 ? manualConditions[0] : { $and: manualConditions },
+            { Email: { $nin: Array.from(processedEmails) } } // Exclude SF user emails
+          ]
+        };
+        const manualDocs = await manualCollection.find(manualMatch).toArray();
+        
+        for (const doc of manualDocs) {
+          userIds.push(doc._id.toString());
         }
       }
       
-      if (matchConditions.length === 0) {
-        return [];
-      }
-      
-      // Combine conditions based on logical operators
-      const finalMatch = matchConditions.length === 1 
-        ? matchConditions[0] 
-        : { $and: matchConditions };
-      
-      const docs = await collection.find(finalMatch).toArray();
-      return docs.map(doc => doc._id.toString());
+      return userIds;
       
     } catch (error) {
       console.error('Error calculating segment users:', error);
@@ -181,7 +340,7 @@ export class AirbyteContactService {
     }
   }
   
-  private buildSegmentCondition(rule: any): any {
+  private buildSfSegmentCondition(rule: any): any {
     const { field, operator, value } = rule;
     
     // Map CDP field names to SF users _airbyte_data fields
@@ -197,6 +356,31 @@ export class AirbyteContactService {
     
     const mongoField = fieldMapping[field] || `_airbyte_data.${field}`;
     
+    return this.buildCondition(mongoField, operator, value);
+  }
+
+  private buildManualSegmentCondition(rule: any): any {
+    const { field, operator, value } = rule;
+    
+    // Map CDP field names to manual contacts fields
+    const fieldMapping: { [key: string]: string } = {
+      'email': 'Email',
+      'firstName': 'First Name',
+      'lastName': 'Last Name',
+      'phone': 'Phone Number',
+      'createdAt': 'Date Created',
+      'newsletter': '*GDPR Consent',
+      'marketing': '*SMS Consent',
+      'interest': '*Interest',
+      'language': '*Language'
+    };
+    
+    const mongoField = fieldMapping[field] || field;
+    
+    return this.buildCondition(mongoField, operator, value);
+  }
+
+  private buildCondition(mongoField: string, operator: string, value: any): any {
     switch (operator) {
       case '=':
         return { [mongoField]: value };
