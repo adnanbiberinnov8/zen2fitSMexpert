@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
+import { User, Search, Filter, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
 
@@ -30,7 +30,6 @@ interface FilterState {
 
 export default function UserProfiles() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<string>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -204,32 +203,7 @@ export default function UserProfiles() {
     setSearchTerm("");
   };
 
-  const exportUsers = () => {
-    const exportData = filteredAndSortedUsers.map(user => ({
-      username: user.username,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      phone: user.phone,
-      newsletter: user.preferences?.newsletter,
-      marketing: user.preferences?.marketing,
-      createdAt: user.createdAt,
-      source: (user as any)?.rawData?.source || "unknown"
-    }));
-
-    const csv = [
-      Object.keys(exportData[0]).join(","),
-      ...exportData.map(row => Object.values(row).map(val => `"${val}"`).join(","))
-    ].join("\n");
-
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `users-export-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  
 
   return (
     <div className="dashboard-bg min-h-screen">
@@ -441,50 +415,8 @@ export default function UserProfiles() {
                     </div>
                   </SheetContent>
                 </Sheet>
-                <Button 
-                  onClick={async () => {
-                    setIsRefreshing(true);
-                    try {
-                      const response = await fetch('/api/sync/sf-users', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ totalUsers: 100, batchSize: 25 })
-                      });
-                      const result = await response.json();
-                      if (result.success) {
-                        await refetch();
-                        toast({
-                          title: "Database Refreshed!",
-                          description: result.message,
-                        });
-                      } else {
-                        throw new Error(result.error);
-                      }
-                    } catch (error) {
-                      toast({
-                        title: "Refresh Failed",
-                        description: error.message,
-                        variant: "destructive",
-                      });
-                    } finally {
-                      setIsRefreshing(false);
-                    }
-                  }} 
-                  variant="outline" 
-                  className="border-green-500 text-green-600 hover:bg-green-50"
-                  disabled={isRefreshing}
-                >
-                  {isRefreshing ? (
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-500 mr-2"></div>
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  {isRefreshing ? 'Refreshing...' : 'Refresh DB'}
-                </Button>
-                <Button onClick={exportUsers} className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white hover:from-blue-600 hover:to-cyan-600">
-                  <Download className="h-4 w-4 mr-2" />
-                  Export CSV ({filteredAndSortedUsers.length})
-                </Button>
+                
+                
               </div>
 
               {/* Sort Controls */}
