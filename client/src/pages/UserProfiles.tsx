@@ -82,7 +82,7 @@ export default function UserProfiles() {
 
       // Filter by date range
       if (filters.dateRange !== "all") {
-        const userDate = new Date(user.createdAt);
+        const userDate = new Date(user.createdAt || new Date());
         const now = new Date();
         const daysAgo = {
           "7": 7,
@@ -121,8 +121,8 @@ export default function UserProfiles() {
           bValue = b.email;
           break;
         case "createdAt":
-          aValue = new Date(a.createdAt);
-          bValue = new Date(b.createdAt);
+          aValue = new Date(a.createdAt || new Date());
+          bValue = new Date(b.createdAt || new Date());
           break;
         default:
           aValue = a.username;
@@ -185,7 +185,7 @@ export default function UserProfiles() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full dashboard-bg">
+    <div className="dashboard-bg min-h-screen">
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
@@ -556,7 +556,7 @@ export default function UserProfiles() {
                           Joined:
                         </span>
                         <span className="text-sm font-medium">
-                          {new Date(user.createdAt).toLocaleDateString()}
+                          {new Date(user.createdAt || new Date()).toLocaleDateString()}
                         </span>
                       </div>
                     </div>
