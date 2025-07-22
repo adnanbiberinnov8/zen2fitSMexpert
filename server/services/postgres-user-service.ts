@@ -8,29 +8,12 @@ export class PostgresUserService {
 
   // Convert MongoDB User to PostgreSQL UserDB
   private convertUserToDb(user: User): InsertUserDB {
-    // Sample every 100th user to debug
-    if (Math.random() < 0.01) {
-      console.log('Inserting user to app database...');
-      console.log('Sample user data:', {
-        username: user.username,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        phone: user.phone,
-        address: user.address,
-        preferences: user.preferences,
-        profile: user.profile,
-        metadata: user.metadata,
-        rawSFData: user.rawSFData
-      });
-    }
-
     return {
       mongoId: user._id || `user_${Date.now()}`,
       username: user.username || user.email?.split('@')[0] || 'unknown',
       email: user.email || '',
       firstName: user.firstName || null,
-      lastName: user.lastName || null,
+      lastName: user.lastName || null,  
       phone: user.phone || null,
       dateOfBirth: user.dateOfBirth || null,
       address: user.address ? user.address : null,

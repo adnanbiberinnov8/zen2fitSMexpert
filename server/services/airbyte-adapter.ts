@@ -272,48 +272,43 @@ export class AirbyteContactService {
         console.log('Sample SF user structure:', Object.keys(enrichedDocs[0]));
         
         const sample = enrichedDocs[0];
-        console.log('Sample user data:', {
-          username: sample._airbyte_data?.user_name,
-          email: sample._airbyte_data?.email,
-          firstName: sample.sitefinityProfile?._airbyte_data?.first_name || sample.userProfile?._airbyte_data?.first_name,
-          lastName: sample.sitefinityProfile?._airbyte_data?.last_name || sample.userProfile?._airbyte_data?.last_name,
-          phone: sample.sitefinityProfile?._airbyte_data?.phone || sample.userProfile?._airbyte_data?.phone,
-          address: {
-            street: sample.sitefinityProfile?._airbyte_data?.address || "",
-            city: sample.sitefinityProfile?._airbyte_data?.city || "",
-            state: sample.sitefinityProfile?._airbyte_data?.state || "",
-            zipCode: sample.sitefinityProfile?._airbyte_data?.zip_code || "",
-            country: sample.sitefinityProfile?._airbyte_data?.country || sample.sitefinityProfile?._airbyte_data?.nationality || ""
-          },
-          preferences: {
-            categories: [],
-            newsletter: sample.sitefinityProfile?._airbyte_data?.newsletter_subscription || sample.userProfile?._airbyte_data?.newsletter_subscription || sample._airbyte_data?.is_approved || true,
-            marketing: sample.sitefinityProfile?._airbyte_data?.marketing_consent || false
-          },
-          profile: {
-            company: sample.sitefinityProfile?._airbyte_data?.company || "",
-            jobTitle: sample.sitefinityProfile?._airbyte_data?.job_title || "",
-            industry: sample.sitefinityProfile?._airbyte_data?.industry || "",
-            language: sample.sitefinityProfile?._airbyte_data?.preferred_language || 'en',
-            bio: sample.sitefinityProfile?._airbyte_data?.about || ""
-          },
-          metadata: {
-            originalSFId: sample._airbyte_data?.id,
-            syncedAt: new Date().toISOString(),
-            source: "sf_enriched_3table_join",
-            dataCompleteness: {
-              hasPhone: !!(sample.sitefinityProfile?._airbyte_data?.phone || sample.userProfile?._airbyte_data?.phone),
-              hasName: !!(sample.sitefinityProfile?._airbyte_data?.first_name || sample.userProfile?._airbyte_data?.first_name),
-              hasCompany: !!(sample.sitefinityProfile?._airbyte_data?.company || sample.userProfile?._airbyte_data?.company),
-              hasJobTitle: !!(sample.sitefinityProfile?._airbyte_data?.job_title || sample.userProfile?._airbyte_data?.job_title)
-            }
-          },
-          rawSFData: {
-            sfUser: sample._airbyte_data || {},
-            sitefinityProfile: sample.sitefinityProfile?._airbyte_data || {},
-            userProfile: sample.userProfile?._airbyte_data || {}
-          }
-        });
+        
+        // Debug: Show actual field names in each collection
+        console.log('=== DEBUGGING 3-TABLE JOIN DATA ===');
+        console.log('SF User fields:', sample._airbyte_data ? Object.keys(sample._airbyte_data) : 'No SF data');
+        console.log('User Profile fields:', sample.userProfile?._airbyte_data ? Object.keys(sample.userProfile._airbyte_data) : 'No userProfile data');
+        console.log('Sitefinity Profile fields:', sample.sitefinityProfile?._airbyte_data ? Object.keys(sample.sitefinityProfile._airbyte_data) : 'No sitefinityProfile data');
+        
+        // Show first few values to understand the structure
+        if (sample._airbyte_data) {
+          console.log('Sample SF user values:', {
+            id: sample._airbyte_data.id,
+            user_name: sample._airbyte_data.user_name,
+            email: sample._airbyte_data.email,
+            first_name: sample._airbyte_data.first_name,
+            last_name: sample._airbyte_data.last_name
+          });
+        }
+        
+        if (sample.userProfile?._airbyte_data) {
+          console.log('Sample user profile values:', {
+            id: sample.userProfile._airbyte_data.id,
+            user_id: sample.userProfile._airbyte_data.user_id,
+            first_name: sample.userProfile._airbyte_data.first_name,
+            last_name: sample.userProfile._airbyte_data.last_name,
+            phone: sample.userProfile._airbyte_data.phone
+          });
+        }
+        
+        if (sample.sitefinityProfile?._airbyte_data) {
+          console.log('Sample sitefinity profile values:', {
+            id: sample.sitefinityProfile._airbyte_data.id,
+            first_name: sample.sitefinityProfile._airbyte_data.first_name,
+            last_name: sample.sitefinityProfile._airbyte_data.last_name,
+            phone: sample.sitefinityProfile._airbyte_data.phone
+          });
+        }
+        console.log('===============================');
       }
       
       return enrichedDocs.map(this.mapEnrichedUserToSchema.bind(this));
@@ -329,53 +324,97 @@ export class AirbyteContactService {
     const userProfile = enrichedDoc.userProfile?._airbyte_data;
     const sitefinityProfile = enrichedDoc.sitefinityProfile?._airbyte_data;
     
+    // Extract names from various possible fields across the 3 tables
+    const firstName = sitefinityProfile?.first_name || 
+                     sitefinityProfile?.FirstName || 
+                     userProfile?.first_name || 
+                     userProfile?.FirstName || 
+                     sfUser?.first_name || 
+                     sfUser?.FirstName || '';
+    
+    const lastName = sitefinityProfile?.last_name || 
+                    sitefinityProfile?.LastName || 
+                    userProfile?.last_name || 
+                    userProfile?.LastName || 
+                    sfUser?.last_name || 
+                    sfUser?.LastName || '';
+    
+    // Extract phone from various possible fields
+    const phone = sitefinityProfile?.phone || 
+                 sitefinityProfile?.Phone || 
+                 sitefinityProfile?.mobile || 
+                 sitefinityProfile?.Mobile || 
+                 userProfile?.phone || 
+                 userProfile?.Phone || 
+                 userProfile?.mobile || 
+                 sfUser?.phone || '';
+    
+    // Extract company information
+    const company = sitefinityProfile?.company || 
+                   sitefinityProfile?.Company || 
+                   sitefinityProfile?.organization || 
+                   userProfile?.company || 
+                   userProfile?.Company || '';
+    
+    // Extract country/nationality
+    const country = sitefinityProfile?.country || 
+                   sitefinityProfile?.Country || 
+                   sitefinityProfile?.nationality || 
+                   sitefinityProfile?.Nationality || 
+                   userProfile?.country || 
+                   userProfile?.nationality || '';
+    
     return {
       _id: enrichedDoc._id.toString(),
-      username: sfUser.user_name?.split('@')[0] || `user_${sfUser.id}`,
-      email: sfUser.user_name || sfUser.email || '',
-      firstName: sitefinityProfile?.first_name || userProfile?.first_name || '',
-      lastName: sitefinityProfile?.last_name || userProfile?.last_name || '',
-      phone: sitefinityProfile?.phone || userProfile?.phone || '',
-      dateOfBirth: sitefinityProfile?.date_of_birth ? new Date(sitefinityProfile.date_of_birth) : 
-                   userProfile?.date_of_birth ? new Date(userProfile.date_of_birth) : undefined,
+      username: sfUser.user_name?.split('@')[0] || sfUser.username || `user_${sfUser.id}`,
+      email: sfUser.user_name || sfUser.email || sfUser.Email || '',
+      firstName,
+      lastName,
+      phone,
+      dateOfBirth: sitefinityProfile?.date_of_birth || sitefinityProfile?.birth_date || userProfile?.date_of_birth ? 
+                   new Date(sitefinityProfile?.date_of_birth || sitefinityProfile?.birth_date || userProfile?.date_of_birth) : undefined,
       address: {
-        street: sitefinityProfile?.address || userProfile?.address || '',
-        city: sitefinityProfile?.city || userProfile?.city || '',
-        state: sitefinityProfile?.state || userProfile?.state || '',
-        zipCode: sitefinityProfile?.zip_code || userProfile?.zip_code || '',
-        country: sitefinityProfile?.country || sitefinityProfile?.nationality || userProfile?.country || ''
+        street: sitefinityProfile?.address || sitefinityProfile?.Address || userProfile?.address || '',
+        city: sitefinityProfile?.city || sitefinityProfile?.City || userProfile?.city || '',
+        state: sitefinityProfile?.state || sitefinityProfile?.State || userProfile?.state || '',
+        zipCode: sitefinityProfile?.zip_code || sitefinityProfile?.zipcode || sitefinityProfile?.postal_code || userProfile?.zip_code || '',
+        country
       },
       preferences: {
         categories: sitefinityProfile?.interests ? 
           sitefinityProfile.interests.split(',').map((s: string) => s.trim()) : [],
-        newsletter: sitefinityProfile?.newsletter_subscription || userProfile?.newsletter_subscription || sfUser.is_approved || false,
-        marketing: sitefinityProfile?.marketing_consent || userProfile?.marketing_consent || false
+        newsletter: sitefinityProfile?.newsletter_subscription || 
+                   sitefinityProfile?.consent_newsletter || 
+                   userProfile?.newsletter_subscription || 
+                   sfUser.is_approved || true,
+        marketing: sitefinityProfile?.marketing_consent || 
+                  sitefinityProfile?.consent_marketing || 
+                  userProfile?.marketing_consent || false
       },
-      createdAt: new Date(sfUser.creation_date || enrichedDoc._airbyte_emitted_at || Date.now()),
-      updatedAt: new Date(sfUser.last_modified || enrichedDoc._airbyte_emitted_at || Date.now()),
-      // Enhanced rawSFData structure that matches the frontend expectations
+      createdAt: new Date(sfUser.creation_date || sfUser.created_at || enrichedDoc._airbyte_emitted_at || Date.now()),
+      updatedAt: new Date(sfUser.last_modified || sfUser.updated_at || enrichedDoc._airbyte_emitted_at || Date.now()),
       rawSFData: {
-        sfUser: sfUser,
-        userProfile: userProfile,
-        sitefinityProfile: sitefinityProfile
+        sfUser: sfUser || {},
+        userProfile: userProfile || {},
+        sitefinityProfile: sitefinityProfile || {}
       },
       metadata: {
-        source: 'enriched_3_table_join',
-        syncedAt: new Date(enrichedDoc._airbyte_emitted_at),
-        originalSFId: sfUser.id,
+        source: 'sf_enriched_3table_join',
+        syncedAt: new Date().toISOString(),
+        originalSFId: sfUser.id || sfUser._id,
         dataCompleteness: {
-          hasPhone: !!(sitefinityProfile?.phone || userProfile?.phone),
-          hasName: !!(sitefinityProfile?.first_name || userProfile?.first_name),
-          hasCompany: !!(sitefinityProfile?.company || userProfile?.company),
+          hasPhone: !!phone,
+          hasName: !!(firstName || lastName),
+          hasCompany: !!company,
           hasJobTitle: !!(sitefinityProfile?.job_title || userProfile?.job_title)
         }
       },
       profile: {
-        company: sitefinityProfile?.company || userProfile?.company || '',
-        jobTitle: sitefinityProfile?.job_title || userProfile?.job_title || '',
-        industry: sitefinityProfile?.industry || userProfile?.industry || '',
-        language: sitefinityProfile?.preferred_language || userProfile?.language || 'EN',
-        bio: sitefinityProfile?.about || userProfile?.bio || ''
+        company,
+        jobTitle: sitefinityProfile?.job_title || sitefinityProfile?.JobTitle || userProfile?.job_title || '',
+        industry: sitefinityProfile?.industry || sitefinityProfile?.Industry || userProfile?.industry || '',
+        language: sitefinityProfile?.preferred_language || sitefinityProfile?.language || userProfile?.language || 'en',
+        bio: sitefinityProfile?.about || sitefinityProfile?.bio || sitefinityProfile?.description || userProfile?.bio || ''
       }
     };
   }
