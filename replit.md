@@ -26,15 +26,17 @@ Preferred communication style: Simple, everyday language.
 - **Session Management**: Express sessions with PostgreSQL store (connect-pg-simple)
 
 ### Data Storage Solutions
-- **Primary Database**: MongoDB for all application data
+- **Primary Database**: PostgreSQL for fast user data access and queries
+- **Data Source**: MongoDB Atlas for 55K+ authentic user records from SF collections
 - **User Data Sources**: 
   - `airbyte_raw_sf_users` collection (54,995 users) - **Primary source**
   - `airbyte_raw_sf_user_profile` collection - **Profile enrichment data**  
   - `airbyte_raw_sf_sitefinity_profile` collection - **Rich profile data (phone, country, company, etc.)**
+- **Hybrid Architecture**: MongoDB → PostgreSQL sync via button trigger for optimal performance
 - **Session Store**: PostgreSQL for session management  
-- **Database Schema**: Mongoose models with proper indexing for performance
+- **Database Schema**: Drizzle PostgreSQL schema + Mongoose models for MongoDB enrichment
 - **Data Models**: Users, Events, Purchases, Products, Financials, Segments, and Profile History
-- **Data Pipeline**: SF users enriched with profile and Sitefinity data via MongoDB aggregation joins
+- **Data Pipeline**: SF users enriched via MongoDB 3-table JOIN → synced to PostgreSQL for fast access
 
 ## Key Components
 
@@ -122,6 +124,15 @@ Preferred communication style: Simple, everyday language.
 - `CDP_API_KEY` for webhook authentication
 
 ## Recent Changes
+
+### January 2025 - Hybrid PostgreSQL-MongoDB Architecture
+- **Implemented PostgreSQL as primary database** with comprehensive users table schema including all profile fields
+- **Created PostgresUserService** with MongoDB to PostgreSQL sync functionality (1000 user batches)
+- **Added SyncButton component** showing real-time sync status, database counts, and last sync time
+- **Updated all API routes** to use PostgreSQL first with MongoDB only as data source for sync
+- **Enhanced User Profiles UI** with purple-gradient sync button integrated into search controls
+- **Configured hybrid storage pattern**: MongoDB enriches data → PostgreSQL provides fast queries
+- **Database sync shows live progress** with 500+ users successfully synced from SF collections
 
 ### January 2025 - Complete SF Sitefinity Profile Display
 - **Enhanced User Profile Modal** to display ALL sf_sitefinity_profile fields from real MongoDB 3-table JOIN
