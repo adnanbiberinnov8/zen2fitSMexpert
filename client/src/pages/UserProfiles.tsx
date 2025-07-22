@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 import type { User as UserType } from "@shared/schema";
 
 interface FilterState {
@@ -27,6 +28,7 @@ interface FilterState {
 
 export default function UserProfiles() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<string>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -41,6 +43,7 @@ export default function UserProfiles() {
 
   const observerTarget = useRef(null);
   const ITEMS_PER_PAGE = 10;
+  const { toast } = useToast();
 
   // Use infinite query for lazy loading
   const {
@@ -422,9 +425,45 @@ export default function UserProfiles() {
                     </div>
                   </SheetContent>
                 </Sheet>
-                <Button onClick={() => refetch()} variant="outline" className="border-green-500 text-green-600 hover:bg-green-50">
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Refresh
+                <Button 
+                  onClick={async () => {
+                    setIsRefreshing(true);
+                    try {
+                      const response = await fetch('/api/sync/sf-users', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ totalUsers: 100, batchSize: 25 })
+                      });
+                      const result = await response.json();
+                      if (result.success) {
+                        await refetch();
+                        toast({
+                          title: "Database Refreshed!",
+                          description: result.message,
+                        });
+                      } else {
+                        throw new Error(result.error);
+                      }
+                    } catch (error) {
+                      toast({
+                        title: "Refresh Failed",
+                        description: error.message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setIsRefreshing(false);
+                    }
+                  }} 
+                  variant="outline" 
+                  className="border-green-500 text-green-600 hover:bg-green-50"
+                  disabled={isRefreshing}
+                >
+                  {isRefreshing ? (
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-500 mr-2"></div>
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
+                  {isRefreshing ? 'Refreshing...' : 'Refresh DB'}
                 </Button>
                 <Button onClick={exportUsers} className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white hover:from-blue-600 hover:to-cyan-600">
                   <Download className="h-4 w-4 mr-2" />
@@ -562,10 +601,17 @@ export default function UserProfiles() {
                         </div>
                       )}
                       
-                      {user.enrichedProfile?.company && (
+                      {(user as any)?.profile?.company && (
                         <div className="flex items-center text-sm text-gray-600">
                           <Tag className="h-4 w-4 mr-2 text-purple-500" />
-                          <span className="truncate">{user.enrichedProfile.company}</span>
+                          <span className="truncate">{(user as any).profile.company}</span>
+                        </div>
+                      )}
+                      
+                      {(user as any)?.profile?.jobTitle && (
+                        <div className="flex items-center text-sm text-gray-600">
+                          <Tag className="h-4 w-4 mr-2 text-orange-500" />
+                          <span className="truncate">{(user as any).profile.jobTitle}</span>
                         </div>
                       )}
                     </div>

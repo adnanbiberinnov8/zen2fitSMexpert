@@ -21,30 +21,31 @@ export const userSchema = z.object({
     newsletter: z.boolean().optional(),
     marketing: z.boolean().optional(),
   }).optional(),
-  createdAt: z.date().optional(),
-  updatedAt: z.date().optional(),
-  // Raw data from source collections
-  rawData: z.object({
-    source: z.string().optional(), // 'sf_users'
-    sfUserData: z.record(z.any()).optional(), // Raw SF user data
-    sfUserProfile: z.record(z.any()).optional(), // Raw SF user profile data
-    sfSitefinityProfile: z.record(z.any()).optional(), // Raw Sitefinity profile data (phone, country, etc.)
-  }).optional(),
-  // Enriched fields from Sitefinity profile
-  enrichedProfile: z.object({
-    nationality: z.string().optional(),
+  profile: z.object({
     company: z.string().optional(),
     jobTitle: z.string().optional(),
     industry: z.string().optional(),
-    languagePreference: z.string().optional(),
-    timezone: z.string().optional(),
-    profileCompleteness: z.number().optional(), // Percentage of completed fields
-    lastLoginDate: z.date().optional(),
-    registrationSource: z.string().optional(),
-    verificationStatus: z.string().optional(),
-    marketingConsent: z.boolean().optional(),
-    communicationPreferences: z.array(z.string()).optional(),
+    language: z.string().optional(),
+    bio: z.string().optional(),
   }).optional(),
+  metadata: z.object({
+    originalSFId: z.string().optional(),
+    syncedAt: z.date().optional(),
+    source: z.string().optional(),
+    dataCompleteness: z.object({
+      hasPhone: z.boolean().optional(),
+      hasName: z.boolean().optional(),
+      hasCompany: z.boolean().optional(),
+      hasJobTitle: z.boolean().optional(),
+    }).optional(),
+  }).optional(),
+  rawSFData: z.object({
+    sfUser: z.record(z.any()).optional(),
+    sitefinityProfile: z.record(z.any()).optional(),
+    userProfile: z.record(z.any()).optional(),
+  }).optional(),
+  createdAt: z.date().optional(),
+  updatedAt: z.date().optional(),
 });
 
 export const insertUserSchema = userSchema.omit({ _id: true, createdAt: true, updatedAt: true });

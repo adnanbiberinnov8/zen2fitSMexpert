@@ -451,31 +451,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Get enriched users from SF collections
         const sfUsers = await airbyteService.getAllUsers(currentBatchSize, skip);
         
+        console.log(`SF Users returned: ${sfUsers.length}`);
+        if (sfUsers.length > 0) {
+          console.log('Sample SF user structure:', Object.keys(sfUsers[0]));
+        }
+        
         if (sfUsers.length === 0) {
           console.log('No more users found, ending sync');
           break;
         }
         
-        // Transform SF users to app User model format
-        const appUsers = sfUsers.map(sfUser => ({
-          username: sfUser.username,
-          email: sfUser.email,
-          firstName: sfUser.firstName,
-          lastName: sfUser.lastName,
-          phone: sfUser.phone,
-          dateOfBirth: sfUser.dateOfBirth,
-          address: sfUser.address,
-          preferences: sfUser.preferences,
-          // Store original SF data for reference
-          metadata: {
-            originalSFId: sfUser._id,
-            syncedAt: new Date(),
-            source: sfUser.rawData?.source || 'sf_enriched_sync'
-          }
-        }));
+        // Transform SF users to app User model format with enriched data
+        const appUsers = sfUsers.map(sfUser => {
+          const rawData = sfUser.rawData?.sfUser || {};
+          const sitefinityData = sfUser.rawData?.sitefinityProfile || {};
+          const userProfileData = sfUser.rawData?.userProfile || {};
+          
+          return {
+            username: sfUser.username,
+            email: sfUser.email,
+            firstName: sitefinityData.first_name || sfUser.firstName || '',
+            lastName: sitefinityData.last_name || sfUser.lastName || '',
+            phone: sitefinityData.phone || sfUser.phone || '',
+            dateOfBirth: sfUser.dateOfBirth,
+            address: {
+              street: sfUser.address?.street || '',
+              city: sfUser.address?.city || '',
+              state: sfUser.address?.state || '',
+              zipCode: sfUser.address?.zipCode || '',
+              country: sitefinityData.nationality || sfUser.address?.country || ''
+            },
+            preferences: {
+              categories: sfUser.preferences?.categories || [],
+              newsletter: sfUser.preferences?.newsletter !== false,
+              marketing: sfUser.preferences?.marketing || false
+            },
+            // Store enriched profile data
+            profile: {
+              company: sitefinityData.company || '',
+              jobTitle: sitefinityData.job_title || '',
+              industry: sitefinityData.industry || '',
+              language: sitefinityData.preferred_language || 'en',
+              bio: sitefinityData.about || ''
+            },
+            // Store original SF data for reference
+            metadata: {
+              originalSFId: sfUser._id,
+              syncedAt: new Date(),
+              source: 'sf_enriched_3table_join',
+              dataCompleteness: {
+                hasPhone: !!(sitefinityData.phone || sfUser.phone),
+                hasName: !!(sitefinityData.first_name || sitefinityData.last_name),
+                hasCompany: !!sitefinityData.company,
+                hasJobTitle: !!sitefinityData.job_title
+              }
+            },
+            // Keep raw SF data for debugging
+            rawSFData: {
+              sfUser: rawData,
+              sitefinityProfile: sitefinityData,
+              userProfile: userProfileData
+            }
+          };
+        });
         
         // Bulk insert to app database
-        await User.insertMany(appUsers);
+        console.log(`Inserting ${appUsers.length} users to app database...`);
+        console.log('Sample user data:', JSON.stringify(appUsers[0], null, 2));
+        
+        const insertResult = await User.insertMany(appUsers);
+        console.log(`Successfully inserted ${insertResult.length} users`);
         
         synced += sfUsers.length;
         skip += currentBatchSize;

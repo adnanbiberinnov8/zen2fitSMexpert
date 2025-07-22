@@ -22,10 +22,28 @@ const UserSchema: Schema = new Schema({
     newsletter: { type: Boolean, default: true },
     marketing: { type: Boolean, default: false },
   },
+  profile: {
+    company: { type: String },
+    jobTitle: { type: String },
+    industry: { type: String },
+    language: { type: String, default: 'en' },
+    bio: { type: String }
+  },
   metadata: {
     originalSFId: { type: String },
     syncedAt: { type: Date },
-    source: { type: String }
+    source: { type: String },
+    dataCompleteness: {
+      hasPhone: { type: Boolean, default: false },
+      hasName: { type: Boolean, default: false },
+      hasCompany: { type: Boolean, default: false },
+      hasJobTitle: { type: Boolean, default: false }
+    }
+  },
+  rawSFData: {
+    sfUser: { type: Object },
+    sitefinityProfile: { type: Object },
+    userProfile: { type: Object }
   }
 }, {
   timestamps: true,
