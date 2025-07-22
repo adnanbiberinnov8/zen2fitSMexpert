@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
+import { postgresSegmentationService } from "./services/postgres-segmentation";
 import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
 import { seedDatabase } from "./seed-data";
 import {
@@ -427,9 +428,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
-      // Recalculate segment users if rules changed
+      // Recalculate segment users if rules changed - now uses PostgreSQL
       if (updates.rules) {
-        await segmentationService.updateSegmentUsers(req.params.id);
+        console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
+        const result = await postgresSegmentationService.calculateSegment(updates.rules);
+        await storage.updateSegment(req.params.id, {
+          userIds: result.userIds,
+          userCount: result.userCount,
+          lastCalculated: new Date()
+        });
         const updatedSegment = await storage.getSegment(req.params.id);
         res.json({ success: true, data: updatedSegment });
       } else {
@@ -452,7 +459,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Segment preview endpoint
+  // Segment preview endpoint - now uses PostgreSQL with enriched data
   app.post("/api/segments/preview", async (req, res) => {
     try {
       const { rules } = req.body;
@@ -460,20 +467,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ success: false, error: "Rules array is required" });
       }
       
-      const result = await segmentationService.previewSegment(rules);
-      res.json({ success: true, data: result });
+      console.log(`🔍 Previewing segment with ${rules.length} rules using enriched PostgreSQL data`);
+      
+      // Use PostgreSQL segmentation service with enriched profile data
+      const result = await postgresSegmentationService.calculateSegment(rules);
+      
+      // Format response for frontend
+      res.json({ 
+        success: true, 
+        data: {
+          users: result.preview || [],
+          count: result.userCount, // Use 'count' for consistency with frontend
+          userIds: result.userIds.slice(0, 10), // Preview first 10 IDs
+          message: `Found ${result.userCount} users matching criteria using enriched profile data`
+        }
+      });
     } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to preview segment" });
+      console.error("Segment preview error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to preview segment with enriched data",
+        details: error instanceof Error ? error.message : String(error)
+      });
     }
   });
 
-  // Recalculate all segments endpoint
+  // Recalculate all segments endpoint - now uses PostgreSQL with enriched data  
   app.post("/api/segments/recalculate", async (req, res) => {
     try {
-      await segmentationService.recalculateAllSegments();
-      res.json({ success: true, message: "All segments recalculated" });
+      console.log("🔄 Recalculating all segments with enriched PostgreSQL data");
+      
+      const segments = await storage.getAllSegments();
+      let recalculated = 0;
+      
+      for (const segment of segments) {
+        if (segment.rules && segment.rules.length > 0) {
+          const result = await postgresSegmentationService.calculateSegment(segment.rules);
+          await storage.updateSegment(segment._id, {
+            userIds: result.userIds,
+            userCount: result.userCount,
+            lastCalculated: new Date()
+          });
+          recalculated++;
+        }
+      }
+      
+      res.json({ 
+        success: true, 
+        message: `Recalculated ${recalculated} segments using enriched profile data`,
+        recalculatedCount: recalculated 
+      });
     } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to recalculate segments" });
+      console.error("Segment recalculation error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to recalculate segments",
+        details: error instanceof Error ? error.message : String(error)
+      });
     }
   });
 
