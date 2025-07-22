@@ -41,7 +41,8 @@ export default function UserProfiles() {
   });
 
   const { data: usersResponse, isLoading, refetch } = useQuery({
-    queryKey: ["/api/users", { limit: pageSize * 2, skip: 0 }], // Load more data for filtering
+    queryKey: ["/api/users"],
+    queryFn: () => fetch(`/api/users?limit=${pageSize * 2}&skip=0`).then(res => res.json()),
   });
 
   const users: UserType[] = usersResponse?.data || [];

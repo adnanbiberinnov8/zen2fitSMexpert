@@ -38,9 +38,14 @@ Preferred communication style: Simple, everyday language.
 ## Key Components
 
 ### User Management
-- User profiles with demographic and preference data
+- Advanced user profiles interface with comprehensive search and filtering
+- Real-time stats dashboard showing user metrics and data completeness
+- Multi-field filtering by data completeness, preferences, registration dates, and data source
+- Sorting and pagination with customizable page sizes (25/50/100 users)
+- CSV export functionality for filtered user segments
 - Profile history tracking for audit trails
 - User financial summaries and lifetime value calculations
+- Complete raw data display from both SF Users and Manual Contacts sources
 
 ### Event Tracking
 - Real-time event collection and storage
@@ -113,5 +118,17 @@ Preferred communication style: Simple, everyday language.
 - `DATABASE_URL` / `MONGODB_URI` for database connection
 - `SENDGRID_API_KEY` for email integration
 - `CDP_API_KEY` for webhook authentication
+
+## Recent Changes
+
+### January 2025 - Enhanced User Profiles Interface
+- **Redesigned User Profiles page** with advanced search and filtering capabilities
+- **Added comprehensive stats dashboard** showing total users, filtered results, phone coverage, and newsletter subscribers  
+- **Implemented advanced filtering system** with data completeness filters (phone, name), preference filters (newsletter, marketing), date range filters, and data source filters
+- **Enhanced user cards** with visual source indicators (SF vs Manual), better data display, and improved responsive design
+- **Added pagination system** with customizable page sizes and intuitive navigation controls
+- **Built CSV export functionality** for filtered user segments to support marketing campaigns
+- **Integrated raw data display** showing all collected fields from both SF Users and Manual Contacts sources
+- **Improved search functionality** with real-time filtering across username, email, first name, and last name fields
 
 The application follows a monorepo structure with shared TypeScript types and utilities, making it easy to maintain consistency between frontend and backend while allowing for independent development and deployment of each component.
