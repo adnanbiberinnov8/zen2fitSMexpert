@@ -1,0 +1,391 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { segmentationService } from "./services/segmentation";
+import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
+import {
+  insertUserSchema,
+  insertEventSchema,
+  insertPurchaseSchema,
+  insertProductSchema,
+  insertSegmentSchema,
+} from "@shared/schema";
+import { z } from "zod";
+
+const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
+
+// Middleware to check API key for webhook endpoints
+function requireApiKey(req: any, res: any, next: any) {
+  const apiKey = req.headers['x-api-key'] || req.query.apiKey;
+  if (apiKey !== API_KEY) {
+    return res.status(401).json({ success: false, error: "Invalid API key" });
+  }
+  next();
+}
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Dashboard stats endpoint
+  app.get("/api/dashboard/stats", async (req, res) => {
+    try {
+      const stats = await storage.getDashboardStats();
+      res.json({ success: true, data: stats });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch dashboard stats" });
+    }
+  });
+
+  // User endpoints
+  app.get("/api/users", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const skip = parseInt(req.query.skip as string) || 0;
+      const users = await storage.getAllUsers(limit, skip);
+      res.json({ success: true, data: users });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch users" });
+    }
+  });
+
+  app.get("/api/users/:id", async (req, res) => {
+    try {
+      const user = await storage.getUser(req.params.id);
+      if (!user) {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      res.json({ success: true, data: user });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch user" });
+    }
+  });
+
+  app.post("/api/users", async (req, res) => {
+    try {
+      const userData = insertUserSchema.parse(req.body);
+      const user = await storage.createUser(userData);
+      res.json({ success: true, data: user });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, error: "Invalid user data", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: "Failed to create user" });
+    }
+  });
+
+  app.put("/api/users/:id", async (req, res) => {
+    try {
+      const updates = req.body;
+      const user = await storage.updateUser(req.params.id, updates);
+      if (!user) {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      res.json({ success: true, data: user });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to update user" });
+    }
+  });
+
+  // User profile history endpoint
+  app.get("/api/users/:id/history", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const history = await storage.getUserProfileHistory(req.params.id, limit);
+      res.json({ success: true, data: history });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch user history" });
+    }
+  });
+
+  // Event endpoints
+  app.post("/api/events", requireApiKey, async (req, res) => {
+    try {
+      const eventData = insertEventSchema.parse(req.body);
+      const event = await storage.createEvent(eventData);
+      res.json({ success: true, data: event });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, error: "Invalid event data", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: "Failed to create event" });
+    }
+  });
+
+  app.get("/api/users/:id/events", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const events = await storage.getUserEvents(req.params.id, limit);
+      res.json({ success: true, data: events });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch user events" });
+    }
+  });
+
+  // Purchase endpoints
+  app.post("/api/purchases", requireApiKey, async (req, res) => {
+    try {
+      const purchaseData = insertPurchaseSchema.parse(req.body);
+      const purchase = await storage.createPurchase(purchaseData);
+      res.json({ success: true, data: purchase });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, error: "Invalid purchase data", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: "Failed to create purchase" });
+    }
+  });
+
+  app.get("/api/users/:id/purchases", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const purchases = await storage.getUserPurchases(req.params.id, limit);
+      res.json({ success: true, data: purchases });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch user purchases" });
+    }
+  });
+
+  // Product endpoints
+  app.post("/api/products", requireApiKey, async (req, res) => {
+    try {
+      const productData = insertProductSchema.parse(req.body);
+      const product = await storage.createProduct(productData);
+      res.json({ success: true, data: product });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, error: "Invalid product data", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: "Failed to create product" });
+    }
+  });
+
+  app.get("/api/products", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const skip = parseInt(req.query.skip as string) || 0;
+      const products = await storage.getAllProducts(limit, skip);
+      res.json({ success: true, data: products });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch products" });
+    }
+  });
+
+  // Financial data endpoint
+  app.get("/api/users/:id/financial", async (req, res) => {
+    try {
+      const financial = await storage.getFinancial(req.params.id);
+      res.json({ success: true, data: financial });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch financial data" });
+    }
+  });
+
+  // Segment endpoints
+  app.get("/api/segments", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const skip = parseInt(req.query.skip as string) || 0;
+      const segments = await storage.getAllSegments(limit, skip);
+      res.json({ success: true, data: segments });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch segments" });
+    }
+  });
+
+  app.post("/api/segments", async (req, res) => {
+    try {
+      const segmentData = insertSegmentSchema.parse(req.body);
+      const segment = await storage.createSegment(segmentData);
+      
+      // Calculate segment users
+      await segmentationService.updateSegmentUsers(segment._id!);
+      
+      // Fetch updated segment
+      const updatedSegment = await storage.getSegment(segment._id!);
+      res.json({ success: true, data: updatedSegment });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, error: "Invalid segment data", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: "Failed to create segment" });
+    }
+  });
+
+  app.get("/api/segments/:id", async (req, res) => {
+    try {
+      const segment = await storage.getSegment(req.params.id);
+      if (!segment) {
+        return res.status(404).json({ success: false, error: "Segment not found" });
+      }
+      res.json({ success: true, data: segment });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch segment" });
+    }
+  });
+
+  app.put("/api/segments/:id", async (req, res) => {
+    try {
+      const updates = req.body;
+      const segment = await storage.updateSegment(req.params.id, updates);
+      if (!segment) {
+        return res.status(404).json({ success: false, error: "Segment not found" });
+      }
+      
+      // Recalculate segment users if rules changed
+      if (updates.rules) {
+        await segmentationService.updateSegmentUsers(req.params.id);
+        const updatedSegment = await storage.getSegment(req.params.id);
+        res.json({ success: true, data: updatedSegment });
+      } else {
+        res.json({ success: true, data: segment });
+      }
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to update segment" });
+    }
+  });
+
+  app.delete("/api/segments/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteSegment(req.params.id);
+      if (!success) {
+        return res.status(404).json({ success: false, error: "Segment not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to delete segment" });
+    }
+  });
+
+  // Segment preview endpoint
+  app.post("/api/segments/preview", async (req, res) => {
+    try {
+      const { rules } = req.body;
+      if (!rules || !Array.isArray(rules)) {
+        return res.status(400).json({ success: false, error: "Rules array is required" });
+      }
+      
+      const result = await segmentationService.previewSegment(rules);
+      res.json({ success: true, data: result });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to preview segment" });
+    }
+  });
+
+  // Recalculate all segments endpoint
+  app.post("/api/segments/recalculate", async (req, res) => {
+    try {
+      await segmentationService.recalculateAllSegments();
+      res.json({ success: true, message: "All segments recalculated" });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to recalculate segments" });
+    }
+  });
+
+  // SendGrid integration endpoints
+  app.get("/api/sendgrid/status", async (req, res) => {
+    try {
+      const result = await testConnection();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to check SendGrid status" });
+    }
+  });
+
+  app.get("/api/sendgrid/lists", async (req, res) => {
+    try {
+      const result = await getContactLists();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch SendGrid lists" });
+    }
+  });
+
+  app.post("/api/sendgrid/create-list", async (req, res) => {
+    try {
+      const { name, segmentId } = req.body;
+      if (!name) {
+        return res.status(400).json({ success: false, error: "List name is required" });
+      }
+      
+      let users = [];
+      if (segmentId) {
+        const segment = await storage.getSegment(segmentId);
+        if (!segment || !segment.userIds) {
+          return res.status(404).json({ success: false, error: "Segment not found or empty" });
+        }
+        
+        // Fetch users in segment
+        users = await Promise.all(
+          segment.userIds.map(userId => storage.getUser(userId))
+        );
+        users = users.filter(Boolean); // Remove undefined users
+      }
+      
+      const result = await createContactList({ name, users, segmentId });
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to create SendGrid list" });
+    }
+  });
+
+  // Export endpoints
+  app.get("/api/export/users", async (req, res) => {
+    try {
+      const format = req.query.format as string || 'json';
+      const users = await storage.getAllUsers(10000); // Large limit for export
+      
+      if (format === 'csv') {
+        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone'];
+        const csvData = users.map(user => 
+          fields.map(field => (user as any)[field] || '').join(',')
+        );
+        const csv = [fields.join(','), ...csvData].join('\n');
+        
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', 'attachment; filename=users.csv');
+        res.send(csv);
+      } else {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Content-Disposition', 'attachment; filename=users.json');
+        res.json({ success: true, data: users });
+      }
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to export users" });
+    }
+  });
+
+  app.get("/api/export/segments/:id", async (req, res) => {
+    try {
+      const format = req.query.format as string || 'json';
+      const segment = await storage.getSegment(req.params.id);
+      
+      if (!segment || !segment.userIds) {
+        return res.status(404).json({ success: false, error: "Segment not found or empty" });
+      }
+      
+      const users = await Promise.all(
+        segment.userIds.map(userId => storage.getUser(userId))
+      );
+      const validUsers = users.filter(Boolean);
+      
+      if (format === 'csv') {
+        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone'];
+        const csvData = validUsers.map(user => 
+          fields.map(field => (user as any)[field] || '').join(',')
+        );
+        const csv = [fields.join(','), ...csvData].join('\n');
+        
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name}_users.csv`);
+        res.send(csv);
+      } else {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name}_users.json`);
+        res.json({ success: true, data: validUsers });
+      }
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to export segment" });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

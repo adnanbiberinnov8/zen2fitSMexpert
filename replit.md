@@ -1,0 +1,109 @@
+# Customer Data Platform (CDP) Admin
+
+## Overview
+
+This is a full-stack Customer Data Platform (CDP) admin application built with a React frontend and Express.js backend. The system is designed to manage customer profiles, track events and purchases, create user segments, and integrate with SendGrid for marketing campaigns. The application uses MongoDB for data storage with Mongoose ODM for database interactions.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Routing**: Wouter for client-side routing
+- **UI Library**: Radix UI components with shadcn/ui styling
+- **Styling**: Tailwind CSS with custom design tokens
+- **State Management**: TanStack Query for server state management
+- **Build Tool**: Vite for development and building
+
+### Backend Architecture
+- **Framework**: Express.js with TypeScript
+- **Database**: MongoDB with Mongoose ODM
+- **Schema Validation**: Zod for request/response validation
+- **API Design**: RESTful API with JSON responses
+- **Session Management**: Express sessions with PostgreSQL store (connect-pg-simple)
+
+### Data Storage Solutions
+- **Primary Database**: MongoDB for all application data
+- **Session Store**: PostgreSQL for session management
+- **Database Schema**: Mongoose models with proper indexing for performance
+- **Data Models**: Users, Events, Purchases, Products, Financials, Segments, and Profile History
+
+## Key Components
+
+### User Management
+- User profiles with demographic and preference data
+- Profile history tracking for audit trails
+- User financial summaries and lifetime value calculations
+
+### Event Tracking
+- Real-time event collection and storage
+- Session-based event grouping
+- Event properties for flexible data capture
+
+### Purchase Management
+- Order tracking with product details
+- Purchase status management (pending, completed, cancelled, refunded)
+- Financial metrics calculation
+
+### Segmentation Engine
+- Rule-based user segmentation
+- Dynamic segment calculation with MongoDB aggregation
+- Preview functionality for segment testing
+- Support for complex logical operators (AND/OR)
+
+### SendGrid Integration
+- Contact list creation and management
+- Email campaign capabilities
+- API key management and status monitoring
+
+### Data Export
+- User and segment data export in JSON/CSV formats
+- Bulk data operations support
+
+## Data Flow
+
+1. **Data Ingestion**: Events and user data come in through API endpoints with API key authentication
+2. **Storage**: Data is validated with Zod schemas and stored in MongoDB collections
+3. **Processing**: Financial metrics are calculated and updated automatically
+4. **Segmentation**: Users are grouped based on configurable rules using MongoDB aggregation
+5. **Export**: Processed data can be exported or synced to external systems like SendGrid
+
+## External Dependencies
+
+### Database Services
+- **MongoDB**: Primary data storage (configured via MONGODB_URI)
+- **PostgreSQL**: Session storage (Drizzle configured but MongoDB is primary)
+
+### Third-Party Integrations
+- **SendGrid**: Email marketing platform integration
+- **Neon Database**: Serverless PostgreSQL for sessions
+
+### Development Tools
+- **Replit**: Development environment with specific plugins
+- **Vite**: Build tool with hot module replacement
+- **TypeScript**: Type safety across the stack
+
+## Deployment Strategy
+
+### Development
+- Vite dev server for frontend with HMR
+- Express server with TypeScript compilation via tsx
+- MongoDB connection with connection pooling
+- Environment variables for configuration
+
+### Production
+- Frontend built with Vite and served as static files
+- Backend compiled with esbuild for Node.js
+- MongoDB Atlas for production database
+- Environment-based configuration for secrets
+
+### Environment Configuration
+- `NODE_ENV` for environment detection
+- `DATABASE_URL` / `MONGODB_URI` for database connection
+- `SENDGRID_API_KEY` for email integration
+- `CDP_API_KEY` for webhook authentication
+
+The application follows a monorepo structure with shared TypeScript types and utilities, making it easy to maintain consistency between frontend and backend while allowing for independent development and deployment of each component.
