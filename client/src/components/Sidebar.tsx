@@ -28,8 +28,8 @@ export default function Sidebar() {
     <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
       <div className="p-6 border-b border-gray-200">
         <div className="flex items-center">
-          <div className="w-10 h-10 bg-blue-600 rounded-lg border border-blue-700 flex items-center justify-center">
-            <Database className="text-white text-lg" />
+          <div className="w-10 h-10 bg-white rounded-lg border border-gray-300 flex items-center justify-center p-2">
+            <img src="/attached_assets/image_1753206889773.png" alt="Logo" className="w-full h-full object-contain" />
           </div>
           <div className="ml-3">
             <h1 className="text-xl font-medium text-gray-900">CDP Admin</h1>

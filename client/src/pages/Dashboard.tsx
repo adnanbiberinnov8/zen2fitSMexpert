@@ -35,7 +35,7 @@ export default function Dashboard() {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-2 text-[#000000]">Dashboard</h1>
-          <p className="text-white/80">Monitor your customer data platform performance</p>
+          <p className="text-[#5e5e5ecc]">Monitor your customer data platform performance</p>
         </div>
 
         {/* Modern Stats Cards */}
@@ -243,7 +243,7 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="modern-card p-6 text-center">
+          <div className="modern-card border border-gray-200 p-6 text-center">
             <div className="w-12 h-12 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mx-auto mb-4">
               <Plus className="h-6 w-6 text-white" />
             </div>
@@ -258,7 +258,7 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          <div className="modern-card p-6 text-center">
+          <div className="modern-card border border-gray-200 p-6 text-center">
             <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center mx-auto mb-4">
               <ShoppingCart className="h-6 w-6 text-white" />
             </div>
@@ -273,7 +273,7 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          <div className="modern-card p-6 text-center">
+          <div className="modern-card border border-gray-200 p-6 text-center">
             <div className="w-12 h-12 bg-gradient-to-r from-green-500 to-emerald-500 rounded-lg flex items-center justify-center mx-auto mb-4">
               <Users className="h-6 w-6 text-white" />
             </div>
