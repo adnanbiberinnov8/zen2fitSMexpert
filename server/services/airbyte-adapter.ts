@@ -36,13 +36,51 @@ function mapAirbyteContactToUser(airbyteDoc: any): User & { rawData?: any } {
   };
 }
 
+// Map Sitefinity profile data to User schema (55,015 real users!)
+function mapSitefinityToUser(airbyteDoc: any): User & { rawData?: any } {
+  const data = airbyteDoc._airbyte_data;
+  
+  return {
+    _id: airbyteDoc._id,
+    username: data.user_name?.split('@')[0] || data.email?.split('@')[0] || `user_${data.id}`,
+    email: data.email || '',
+    firstName: data.first_name || '',
+    lastName: data.last_name || '',
+    phone: data.phone || '',
+    dateOfBirth: data.date_of_birth ? new Date(data.date_of_birth) : undefined,
+    address: {
+      street: data.address || '',
+      city: data.city || '',
+      state: data.state || '',
+      zipCode: data.zip_code || '',
+      country: data.country || data.nationality || ''
+    },
+    preferences: {
+      categories: data.interests ? data.interests.split(',').map((s: string) => s.trim()) : [],
+      newsletter: data.newsletter_subscription || false,
+      marketing: data.marketing_consent || false
+    },
+    createdAt: new Date(data.created_at || airbyteDoc._airbyte_emitted_at || Date.now()),
+    updatedAt: new Date(data.updated_at || airbyteDoc._airbyte_emitted_at || Date.now()),
+    rawData: {
+      source: 'sitefinity_profile',
+      data: data,
+      emittedAt: airbyteDoc._airbyte_emitted_at
+    }
+  };
+}
+
 
 
 export class AirbyteContactService {
   private sfUsersCollection: any;
+  private sitefinityCollection: any;
+  private contactsJfmCollection: any;
   
   constructor() {
     this.sfUsersCollection = null;
+    this.sitefinityCollection = null;
+    this.contactsJfmCollection = null;
   }
   
   private async getSfUsersCollection() {
@@ -50,6 +88,20 @@ export class AirbyteContactService {
       this.sfUsersCollection = mongoose.connection.db?.collection('airbyte_raw_sf_users');
     }
     return this.sfUsersCollection;
+  }
+
+  private async getSitefinityCollection() {
+    if (!this.sitefinityCollection) {
+      this.sitefinityCollection = mongoose.connection.db?.collection('airbyte_raw_sf_sitefinity_profile');
+    }
+    return this.sitefinityCollection;
+  }
+
+  private async getContactsJfmCollection() {
+    if (!this.contactsJfmCollection) {
+      this.contactsJfmCollection = mongoose.connection.db?.collection('airbyte_tmp_jfm_contacts');
+    }
+    return this.contactsJfmCollection;
   }
 
 
@@ -102,32 +154,43 @@ export class AirbyteContactService {
   
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
-      // Try to get enriched users with Sitefinity profile data first
-      const enrichedUsers = await enrichmentService.enrichUsersWithSitefinityData();
-      
-      if (enrichedUsers.length > 0) {
-        // Apply pagination to enriched results
-        return enrichedUsers.slice(skip, skip + limit);
-      }
-      
-      // Fallback to SF users only if enrichment fails
-      console.log('Enrichment failed, falling back to SF users only');
-      
-      const users: User[] = [];
-
-      // Get SF users only
-      const sfCollection = await this.getSfUsersCollection();
-      const sfDocs = await sfCollection?.find({})
+      // First try Sitefinity collection (55,015 users)
+      const sitefinityCollection = await this.getSitefinityCollection();
+      const sitefinityUsers = await sitefinityCollection?.find({})
         .skip(skip)
         .limit(limit)
-        .toArray();
-      
-      for (const doc of sfDocs || []) {
-        const user = mapAirbyteContactToUser(doc);
-        users.push(user);
+        .toArray() || [];
+
+      if (sitefinityUsers.length > 0) {
+        console.log(`Found ${sitefinityUsers.length} users from Sitefinity collection (55K total)`);
+        return sitefinityUsers.map(mapSitefinityToUser);
       }
 
-      return users;
+      // Fallback to contacts collection (493,589 documents)
+      const contactsCollection = await this.getContactsJfmCollection();
+      const contactUsers = await contactsCollection?.find({})
+        .skip(skip)
+        .limit(limit)
+        .toArray() || [];
+
+      if (contactUsers.length > 0) {
+        console.log(`Found ${contactUsers.length} users from contacts collection (493K total)`);
+        return contactUsers.map(mapAirbyteContactToUser);
+      }
+
+      // Last fallback to SF users
+      const sfCollection = await this.getSfUsersCollection();
+      const sfUsers = await sfCollection?.find({})
+        .skip(skip)
+        .limit(limit)
+        .toArray() || [];
+
+      if (sfUsers.length > 0) {
+        console.log(`Found ${sfUsers.length} users from SF users collection`);
+        return sfUsers.map(mapAirbyteContactToUser);
+      }
+
+      return [];
     } catch (error) {
       console.error('Error getting all users:', error);
       return [];
@@ -136,7 +199,23 @@ export class AirbyteContactService {
   
   async getUserCount(): Promise<number> {
     try {
-      // Get count from SF users collection only
+      // First try Sitefinity collection (55,015 users)
+      const sitefinityCollection = await this.getSitefinityCollection();
+      const sitefinityCount = await sitefinityCollection?.countDocuments() || 0;
+      
+      if (sitefinityCount > 0) {
+        return sitefinityCount;
+      }
+      
+      // Fallback to contacts collection (493,589 documents)
+      const contactsCollection = await this.getContactsJfmCollection();
+      const contactsCount = await contactsCollection?.countDocuments() || 0;
+      
+      if (contactsCount > 0) {
+        return contactsCount;
+      }
+      
+      // Last fallback to SF users
       const sfCollection = await this.getSfUsersCollection();
       const sfCount = await sfCollection?.countDocuments() || 0;
       
