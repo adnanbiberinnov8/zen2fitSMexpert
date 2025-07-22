@@ -28,12 +28,13 @@ Preferred communication style: Simple, everyday language.
 ### Data Storage Solutions
 - **Primary Database**: MongoDB for all application data
 - **User Data Sources**: 
-  - `airbyte_raw_sf_users` collection (54,995 users) - **Priority 1**
-  - `manual_raw_contacts` collection (491,495 contacts) - **Priority 2 enrichment**
+  - `airbyte_raw_sf_users` collection (54,995 users) - **Primary source**
+  - `airbyte_raw_sf_user_profile` collection - **Profile enrichment data**  
+  - `airbyte_raw_sf_sitefinity_profile` collection - **Rich profile data (phone, country, company, etc.)**
 - **Session Store**: PostgreSQL for session management  
 - **Database Schema**: Mongoose models with proper indexing for performance
 - **Data Models**: Users, Events, Purchases, Products, Financials, Segments, and Profile History
-- **Data Pipeline**: Combined Airbyte + manual contact data with SF users having priority, automatic deduplication by email
+- **Data Pipeline**: SF users enriched with profile and Sitefinity data via MongoDB aggregation joins
 
 ## Key Components
 
@@ -74,14 +75,15 @@ Preferred communication style: Simple, everyday language.
 
 ## Data Flow
 
-1. **User Data**: Combined from two sources with SF users priority:
+1. **User Data**: Enriched from three related SF collections:
    - Primary: `airbyte_raw_sf_users` collection (authentication system users)
-   - Secondary: `manual_raw_contacts` collection (marketing contacts with rich profile data)
-   - Automatic email-based deduplication ensures SF users take precedence
+   - Profile: `airbyte_raw_sf_user_profile` collection (linked by user_id)
+   - Sitefinity: `airbyte_raw_sf_sitefinity_profile` collection (rich profile data: phone, country, company, job title)
+   - MongoDB aggregation joins all three collections for complete user profiles
 2. **Data Ingestion**: Events and enrichment data come in through API endpoints with API key authentication
 3. **Storage**: Data is validated with Zod schemas and stored in MongoDB collections
 4. **Processing**: Financial metrics are calculated and updated automatically
-5. **Segmentation**: Users are grouped based on configurable rules using MongoDB aggregation across both data sources
+5. **Segmentation**: Users are grouped based on configurable rules using MongoDB aggregation on enriched data
 6. **Export**: Processed data can be exported or synced to external systems like SendGrid
 
 ## External Dependencies
@@ -132,10 +134,17 @@ Preferred communication style: Simple, everyday language.
 - **Redesigned User Profiles page** with advanced search and filtering capabilities
 - **Added comprehensive stats dashboard** showing total users, filtered results, phone coverage, and newsletter subscribers  
 - **Implemented advanced filtering system** with data completeness filters (phone, name), preference filters (newsletter, marketing), date range filters, and data source filters
-- **Enhanced user cards** with visual source indicators (SF vs Manual), better data display, and improved responsive design
+- **Enhanced user cards** with enriched Sitefinity profile data (phone, country, company, job title, industry)
 - **Added pagination system** with customizable page sizes and intuitive navigation controls
 - **Built CSV export functionality** for filtered user segments to support marketing campaigns
-- **Integrated raw data display** showing all collected fields from both SF Users and Manual Contacts sources
+- **Integrated three-table data enrichment** combining SF Users + User Profile + Sitefinity Profile collections
 - **Improved search functionality** with real-time filtering across username, email, first name, and last name fields
+
+### January 2025 - Data Enrichment with Sitefinity Profiles
+- **Removed manual_raw_contacts** collection completely to focus on authentic SF data sources
+- **Implemented three-collection enrichment** following SQL JOIN pattern (SF Users → User Profile → Sitefinity Profile)
+- **Enhanced user schema** with enriched profile fields (nationality, company, job title, industry, language preference)
+- **Added comprehensive MongoDB aggregation** for real-time data joining and enrichment
+- **Preserved all raw data** from source collections for complete audit trail and future analysis
 
 The application follows a monorepo structure with shared TypeScript types and utilities, making it easy to maintain consistency between frontend and backend while allowing for independent development and deployment of each component.

@@ -36,44 +36,13 @@ function mapAirbyteContactToUser(airbyteDoc: any): User & { rawData?: any } {
   };
 }
 
-// Map Manual Contacts data to User schema with raw data
-function mapManualContactToUser(contactDoc: any): User & { rawData?: any } {
-  return {
-    _id: contactDoc._id,
-    username: contactDoc.Email?.split('@')[0] || `user_${contactDoc.ID}`,
-    email: contactDoc.Email || '',
-    firstName: contactDoc['First Name'] || '',
-    lastName: contactDoc['Last Name'] || '',
-    phone: contactDoc['Phone Number']?.toString() || '',
-    dateOfBirth: undefined,
-    address: {
-      street: '',
-      city: '',
-      state: '',
-      zipCode: '',
-      country: ''
-    },
-    preferences: {
-      categories: contactDoc['*Interest'] ? [contactDoc['*Interest']] : [],
-      newsletter: contactDoc['*GDPR Consent'] === 1,
-      marketing: contactDoc['*SMS Consent'] === 1
-    },
-    createdAt: new Date(contactDoc['Date Created'] || Date.now()),
-    updatedAt: new Date(contactDoc['Date Created'] || Date.now()),
-    rawData: {
-      source: 'manual_contacts',
-      data: contactDoc
-    }
-  };
-}
+
 
 export class AirbyteContactService {
   private sfUsersCollection: any;
-  private manualContactsCollection: any;
   
   constructor() {
     this.sfUsersCollection = null;
-    this.manualContactsCollection = null;
   }
   
   private async getSfUsersCollection() {
@@ -83,44 +52,25 @@ export class AirbyteContactService {
     return this.sfUsersCollection;
   }
 
-  private async getManualContactsCollection() {
-    if (!this.manualContactsCollection) {
-      this.manualContactsCollection = mongoose.connection.db?.collection('manual_raw_contacts');
-    }
-    return this.manualContactsCollection;
-  }
+
   
   async getUser(id: string): Promise<User | undefined> {
     try {
-      // Priority 1: Check SF users first
+      // Check SF users only
       const sfCollection = await this.getSfUsersCollection();
       let sfDoc;
       
       try {
-        sfDoc = await sfCollection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+        sfDoc = await sfCollection?.findOne({ _id: new mongoose.Types.ObjectId(id) });
       } catch (objectIdError) {
         // If ObjectId conversion fails, try as string
-        sfDoc = await sfCollection.findOne({ _id: id });
+        sfDoc = await sfCollection?.findOne({ _id: id });
       }
       
       if (sfDoc) {
         return mapAirbyteContactToUser(sfDoc);
       }
 
-      // Priority 2: Check manual contacts if not found in SF users
-      const manualCollection = await this.getManualContactsCollection();
-      let manualDoc;
-      
-      try {
-        manualDoc = await manualCollection.findOne({ _id: new mongoose.Types.ObjectId(id) });
-      } catch (objectIdError) {
-        // If ObjectId conversion fails, try as string
-        manualDoc = await manualCollection.findOne({ _id: id });
-      }
-      
-      if (manualDoc) {
-        return mapManualContactToUser(manualDoc);
-      }
       return undefined;
     } catch (error) {
       console.error('Error getting user:', error);
@@ -130,23 +80,17 @@ export class AirbyteContactService {
   
   async getUserByEmail(email: string): Promise<User | undefined> {
     try {
-      // Priority 1: Check SF users first
+      // Check SF users only
       const sfCollection = await this.getSfUsersCollection();
-      const sfDoc = await sfCollection.findOne({ 
+      const sfDoc = await sfCollection?.findOne({ 
         $or: [
           { '_airbyte_data.email': email },
           { '_airbyte_data.user_name': email }
         ]
       });
+      
       if (sfDoc) {
         return mapAirbyteContactToUser(sfDoc);
-      }
-
-      // Priority 2: Check manual contacts if not found in SF users
-      const manualCollection = await this.getManualContactsCollection();
-      const manualDoc = await manualCollection.findOne({ Email: email });
-      if (manualDoc) {
-        return mapManualContactToUser(manualDoc);
       }
 
       return undefined;
@@ -166,43 +110,21 @@ export class AirbyteContactService {
         return enrichedUsers.slice(skip, skip + limit);
       }
       
-      // Fallback to original approach if enrichment fails
-      console.log('Enrichment failed, falling back to standard user retrieval');
+      // Fallback to SF users only if enrichment fails
+      console.log('Enrichment failed, falling back to SF users only');
       
       const users: User[] = [];
-      const userEmails = new Set<string>();
 
-      // Priority 1: Get SF users first
+      // Get SF users only
       const sfCollection = await this.getSfUsersCollection();
       const sfDocs = await sfCollection?.find({})
         .skip(skip)
-        .limit(Math.min(limit, 54995)) // SF users count
+        .limit(limit)
         .toArray();
       
       for (const doc of sfDocs || []) {
         const user = mapAirbyteContactToUser(doc);
         users.push(user);
-        userEmails.add(user.email);
-      }
-
-      // Priority 2: Fill remaining with manual contacts (no duplicates)
-      if (users.length < limit) {
-        const manualCollection = await this.getManualContactsCollection();
-        const remaining = limit - users.length;
-        const manualDocs = await manualCollection?.find({
-          Email: { $nin: Array.from(userEmails) } // Exclude emails already from SF users
-        })
-        .skip(Math.max(0, skip - 54995)) // Adjust skip for manual contacts
-        .limit(remaining)
-        .toArray();
-
-        for (const doc of manualDocs || []) {
-          const user = mapManualContactToUser(doc);
-          if (!userEmails.has(user.email)) {
-            users.push(user);
-            userEmails.add(user.email);
-          }
-        }
       }
 
       return users;
@@ -214,22 +136,11 @@ export class AirbyteContactService {
   
   async getUserCount(): Promise<number> {
     try {
-      // Get unique user count from both collections
+      // Get count from SF users collection only
       const sfCollection = await this.getSfUsersCollection();
-      const manualCollection = await this.getManualContactsCollection();
+      const sfCount = await sfCollection?.countDocuments() || 0;
       
-      const sfCount = await sfCollection.countDocuments();
-      
-      // Count manual contacts that don't exist in SF users
-      const sfEmails = await sfCollection.distinct('_airbyte_data.email');
-      const sfUsernames = await sfCollection.distinct('_airbyte_data.user_name');
-      const allSfEmails = [...sfEmails, ...sfUsernames].filter(email => email);
-      
-      const uniqueManualCount = await manualCollection.countDocuments({
-        Email: { $nin: allSfEmails }
-      });
-      
-      return sfCount + uniqueManualCount;
+      return sfCount;
     } catch (error) {
       console.error('Error getting user count:', error);
       return 0;

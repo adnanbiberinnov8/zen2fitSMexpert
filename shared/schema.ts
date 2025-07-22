@@ -25,11 +25,10 @@ export const userSchema = z.object({
   updatedAt: z.date().optional(),
   // Raw data from source collections
   rawData: z.object({
-    source: z.string().optional(), // 'sf_users', 'manual_contacts'
+    source: z.string().optional(), // 'sf_users'
     sfUserData: z.record(z.any()).optional(), // Raw SF user data
     sfUserProfile: z.record(z.any()).optional(), // Raw SF user profile data
     sfSitefinityProfile: z.record(z.any()).optional(), // Raw Sitefinity profile data (phone, country, etc.)
-    manualContactData: z.record(z.any()).optional(), // Raw manual contact data
   }).optional(),
   // Enriched fields from Sitefinity profile
   enrichedProfile: z.object({

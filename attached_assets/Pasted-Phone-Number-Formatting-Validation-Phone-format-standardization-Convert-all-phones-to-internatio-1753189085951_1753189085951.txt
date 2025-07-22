@@ -1,0 +1,63 @@
+Phone Number Formatting & Validation
+
+Phone format standardization: Convert all phones to international format (+country_code)
+Country code mapping:
+
+Slovenia: +386 (8 digits) = 11 total
+Croatia: +385 (8-9 digits) = 11-12 total
+Serbia: +381 (8-9 digits) = 11-12 total
+Romania: +40 (9-10 digits) = 11-12 total
+Bosnia: +387 (8-9 digits) = 11-12 total
+Macedonia: +389 (8 digits) = 11 total
+Bulgaria: +359 (8-9 digits) = 11-12 total
+Hungary: +36 (9 digits) = 11 total
+
+
+Phone cleaning: Remove spaces, dashes, slashes, replace 'O' with '0'
+Invalid phone elimination: Only keep phones with correct digit count per country
++366 bug fix: Convert +366 to +36 (common data entry error)
+
+Country Code Enrichment (3-level fallback)
+
+Primary: Use Sitefinity profile country (if ≤2 characters)
+Secondary: Map from newsletter language (sl→si, sr→rs, hr→hr, etc.)
+Tertiary: Infer from phone country code (+386→si, +40→ro, etc.)
+
+Data Quality Filters
+
+Skip if country is NULL after all enrichment attempts
+Skip if AC data is newer than Sitefinity data (based on creation/update dates)
+Skip if country > 2 characters (eliminates spam like "Romania", "nxtSuhlNlj")
+Skip if names contain HTTP/HTTPS (spam filter)
+Email deduplication: Only one record per unique email address
+
+Data Enrichment Priority
+
+Names: Sitefinity → ActiveCampaign → Newsletter
+Phone: Sitefinity → ActiveCampaign (with full validation)
+Country: Sitefinity → Newsletter language mapping → Phone inference
+Interests: Sitefinity (with mapping: 0/1→both, 2→women, 3→men) → Newsletter → Default "ttWomanInterest,ttManInterest"
+Language: Sitefinity preferred_language → Newsletter language → Country mapping
+
+SMS Consent Logic
+
+1 if phone number exists and passes validation
+0 if no valid phone number
+
+Special Mappings
+
+Interest codes:
+
+'0' or '1' = 'ttWomanInterest,ttManInterest'
+'2' = 'ttWomanInterest'
+'3' = 'ttManInterest'
+NULL = 'ttWomanInterest,ttManInterest' (default)
+
+
+
+Required Output Columns
+
+User ID, First Name, Last Name, Phone, Email, Country
+SMS Consent (0/1), GDPR Consent (0/1), Interest, Language
+Date Created, Is_Unsubscribed (0/1)
+Data_Source_Check ('SF Newer', 'AC Newer', 'SF Only', 'AC Only', etc.
