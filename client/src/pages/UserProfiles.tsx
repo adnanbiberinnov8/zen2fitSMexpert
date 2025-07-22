@@ -501,10 +501,12 @@ export default function UserProfiles() {
                         <h3 className="font-medium text-gray-900 truncate">
                           {user.firstName && user.lastName 
                             ? `${user.firstName} ${user.lastName}`
-                            : user.username
+                            : user.email
                           }
                         </h3>
-                        <p className="text-sm text-gray-500 truncate">{user.email}</p>
+                        {user.firstName && user.lastName && (
+                          <p className="text-sm text-gray-500 truncate">{user.email}</p>
+                        )}
                       </div>
                       {(user as any)?.rawData?.source && (
                         <Badge variant="outline" className="text-xs">
@@ -515,8 +517,8 @@ export default function UserProfiles() {
 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600">Username:</span>
-                        <span className="text-sm font-medium truncate max-w-32">{user.username}</span>
+                        <span className="text-sm text-gray-600">Email:</span>
+                        <span className="text-sm font-medium truncate max-w-32">{user.email}</span>
                       </div>
                       
                       {user.phone && (

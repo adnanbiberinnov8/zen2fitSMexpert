@@ -62,8 +62,15 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
               <>
                 <UserIcon className="h-5 w-5" />
                 <div>
-                  <span>{user?.firstName} {user?.lastName} ({user?.username})</span>
-                  <p className="text-sm text-gray-500 font-normal">{user?.email}</p>
+                  <span>
+                    {user?.firstName && user?.lastName 
+                      ? `${user.firstName} ${user.lastName}` 
+                      : user?.email
+                    }
+                  </span>
+                  {user?.firstName && user?.lastName && (
+                    <p className="text-sm text-gray-500 font-normal">{user?.email}</p>
+                  )}
                 </div>
               </>
             )}
