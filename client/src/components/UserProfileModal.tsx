@@ -155,10 +155,16 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                   <div className="space-y-6">
                     {/* Debug: Show what data we actually have */}
                     <div className="p-4 bg-yellow-50 rounded-lg mb-4">
-                      <h5 className="font-medium text-yellow-800 mb-2">Debug: Available User Data</h5>
-                      <pre className="text-xs bg-white p-2 rounded max-h-40 overflow-auto">
-                        {JSON.stringify(user, null, 2)}
-                      </pre>
+                      <h5 className="font-medium text-yellow-800 mb-2">Debug: Available User Data Structure</h5>
+                      <div className="text-xs bg-white p-2 rounded space-y-1">
+                        <div>Has rawSFData: {(user as any)?.rawSFData ? 'YES' : 'NO'}</div>
+                        <div>Has sitefinityProfile: {(user as any)?.rawSFData?.sitefinityProfile ? 'YES' : 'NO'}</div>
+                        {(user as any)?.rawSFData?.sitefinityProfile && (
+                          <div>Sitefinity fields: {Object.keys((user as any).rawSFData.sitefinityProfile).join(', ')}</div>
+                        )}
+                        <div>Has metadata: {(user as any)?.metadata ? 'YES' : 'NO'}</div>
+                        <div>User ID: {(user as any)?._id}</div>
+                      </div>
                     </div>
 
                     {/* SF Sitefinity Profile Data */}

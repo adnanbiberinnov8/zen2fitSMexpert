@@ -117,24 +117,63 @@ export class AirbyteContactService {
   
   async getUser(id: string): Promise<User | undefined> {
     try {
-      // Check SF users only
-      const sfCollection = await this.getSfUsersCollection();
-      let sfDoc;
+      // Use the same enriched 3-table JOIN approach as getAllUsers
+      const sfUsersCollection = await this.getSfUsersCollection();
       
-      try {
-        sfDoc = await sfCollection?.findOne({ _id: new mongoose.Types.ObjectId(id) });
-      } catch (objectIdError) {
-        // If ObjectId conversion fails, try as string
-        sfDoc = await sfCollection?.findOne({ _id: id });
-      }
+      // Build aggregation pipeline for single user with 3-table JOIN
+      const pipeline = [
+        // Match the specific user ID
+        { $match: { 
+          $or: [
+            { _id: new mongoose.Types.ObjectId(id) },
+            { _id: id } // Fallback for string IDs
+          ]
+        }},
+        
+        // LEFT JOIN with sf_user_profile ON user_id = sf_users.id
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.id',
+            foreignField: '_airbyte_data.user_id',
+            as: 'userProfile'
+          }
+        },
+        
+        // LEFT JOIN with sf_sitefinity_profile ON profile_id = sf_user_profile.id
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_sitefinity_profile',
+            localField: 'userProfile._airbyte_data.id',
+            foreignField: '_airbyte_data.id',
+            as: 'sitefinityProfile'
+          }
+        },
+        
+        // Add computed fields for easier access
+        {
+          $addFields: {
+            userProfile: { $arrayElemAt: ['$userProfile', 0] },
+            sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile', 0] }
+          }
+        }
+      ];
       
-      if (sfDoc) {
-        return mapAirbyteContactToUser(sfDoc);
+      const results = await sfUsersCollection?.aggregate(pipeline).toArray() || [];
+      
+      if (results.length > 0) {
+        const enrichedUser = this.mapEnrichedUserToSchema(results[0]);
+        console.log(`Found enriched user with 3-table JOIN:`, {
+          hasUserProfile: !!results[0].userProfile,
+          hasSitefinityProfile: !!results[0].sitefinityProfile,
+          sitefinityFields: results[0].sitefinityProfile?._airbyte_data ? Object.keys(results[0].sitefinityProfile._airbyte_data) : []
+        });
+        return enrichedUser;
       }
 
       return undefined;
     } catch (error) {
-      console.error('Error getting user:', error);
+      console.error('Error getting enriched user:', error);
       return undefined;
     }
   }
@@ -272,12 +311,29 @@ export class AirbyteContactService {
       },
       createdAt: new Date(sfUser.creation_date || enrichedDoc._airbyte_emitted_at || Date.now()),
       updatedAt: new Date(sfUser.last_modified || enrichedDoc._airbyte_emitted_at || Date.now()),
-      rawData: {
-        source: 'enriched_3_table_join',
+      // Enhanced rawSFData structure that matches the frontend expectations
+      rawSFData: {
         sfUser: sfUser,
         userProfile: userProfile,
-        sitefinityProfile: sitefinityProfile,
-        emittedAt: enrichedDoc._airbyte_emitted_at
+        sitefinityProfile: sitefinityProfile
+      },
+      metadata: {
+        source: 'enriched_3_table_join',
+        syncedAt: new Date(enrichedDoc._airbyte_emitted_at),
+        originalSFId: sfUser.id,
+        dataCompleteness: {
+          hasPhone: !!(sitefinityProfile?.phone || userProfile?.phone),
+          hasName: !!(sitefinityProfile?.first_name || userProfile?.first_name),
+          hasCompany: !!(sitefinityProfile?.company || userProfile?.company),
+          hasJobTitle: !!(sitefinityProfile?.job_title || userProfile?.job_title)
+        }
+      },
+      profile: {
+        company: sitefinityProfile?.company || userProfile?.company || '',
+        jobTitle: sitefinityProfile?.job_title || userProfile?.job_title || '',
+        industry: sitefinityProfile?.industry || userProfile?.industry || '',
+        language: sitefinityProfile?.preferred_language || userProfile?.language || 'EN',
+        bio: sitefinityProfile?.about || userProfile?.bio || ''
       }
     };
   }
