@@ -1,0 +1,659 @@
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
+import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
+import Header from "@/components/Header";
+import UserProfileModal from "@/components/UserProfileModal";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
+import type { User as UserType } from "@shared/schema";
+
+interface FilterState {
+  hasPhone: boolean | null;
+  hasName: boolean | null;
+  newsletter: boolean | null;
+  marketing: boolean | null;
+  dateRange: string;
+  source: string;
+}
+
+export default function UserProfiles() {
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortBy, setSortBy] = useState<string>("createdAt");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [filters, setFilters] = useState<FilterState>({
+    hasPhone: null,
+    hasName: null,
+    newsletter: null,
+    marketing: null,
+    dateRange: "all",
+    source: "all"
+  });
+
+  const observerTarget = useRef(null);
+  const ITEMS_PER_PAGE = 50;
+
+  // Use infinite query for lazy loading
+  const {
+    data: usersData,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch
+  } = useInfiniteQuery({
+    queryKey: ["/api/users", filters, searchTerm, sortBy, sortOrder],
+    queryFn: ({ pageParam = 0 }) => 
+      fetch(`/api/users?limit=${ITEMS_PER_PAGE}&skip=${pageParam}`).then(res => res.json()),
+    getNextPageParam: (lastPage, allPages) => {
+      const loadedItems = allPages.reduce((sum, page) => sum + (page?.data?.length || 0), 0);
+      return lastPage?.data?.length === ITEMS_PER_PAGE ? loadedItems : undefined;
+    },
+    initialPageParam: 0,
+  });
+
+  // Flatten all pages into single array
+  const users: UserType[] = useMemo(() => {
+    return usersData?.pages?.flatMap(page => page?.data || []) || [];
+  }, [usersData]);
+
+  // Intersection observer for infinite scroll
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 1 }
+    );
+
+    if (observerTarget.current) {
+      observer.observe(observerTarget.current);
+    }
+
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  
+  const filteredAndSortedUsers = useMemo(() => {
+    let filtered = users.filter(user => {
+      // Text search
+      const searchMatch = !searchTerm || 
+        user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (user.firstName && user.firstName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (user.lastName && user.lastName.toLowerCase().includes(searchTerm.toLowerCase()));
+
+      if (!searchMatch) return false;
+
+      // Filter by phone
+      if (filters.hasPhone !== null) {
+        const hasPhone = !!(user.phone && user.phone.trim());
+        if (filters.hasPhone !== hasPhone) return false;
+      }
+
+      // Filter by name
+      if (filters.hasName !== null) {
+        const hasName = !!(user.firstName && user.firstName.trim()) || !!(user.lastName && user.lastName.trim());
+        if (filters.hasName !== hasName) return false;
+      }
+
+      // Filter by newsletter
+      if (filters.newsletter !== null) {
+        if (filters.newsletter !== user.preferences?.newsletter) return false;
+      }
+
+      // Filter by marketing
+      if (filters.marketing !== null) {
+        if (filters.marketing !== user.preferences?.marketing) return false;
+      }
+
+      // Filter by date range
+      if (filters.dateRange !== "all") {
+        const userDate = new Date(user.createdAt || new Date());
+        const now = new Date();
+        const daysAgo = {
+          "7": 7,
+          "30": 30,
+          "90": 90,
+          "365": 365
+        }[filters.dateRange];
+        
+        if (daysAgo) {
+          const cutoffDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+          if (userDate < cutoffDate) return false;
+        }
+      }
+
+      // Filter by source
+      if (filters.source !== "all") {
+        const rawData = (user as any)?.rawData;
+        if (filters.source === "sf_users" && rawData?.source !== "sf_users") return false;
+        if (filters.source === "manual_contacts" && rawData?.source !== "manual_contacts") return false;
+      }
+
+      return true;
+    });
+
+    // Sort users
+    filtered.sort((a, b) => {
+      let aValue: any, bValue: any;
+      
+      switch (sortBy) {
+        case "name":
+          aValue = `${a.firstName || ""} ${a.lastName || ""}`.trim() || a.username;
+          bValue = `${b.firstName || ""} ${b.lastName || ""}`.trim() || b.username;
+          break;
+        case "email":
+          aValue = a.email;
+          bValue = b.email;
+          break;
+        case "createdAt":
+          aValue = new Date(a.createdAt || new Date());
+          bValue = new Date(b.createdAt || new Date());
+          break;
+        default:
+          aValue = a.username;
+          bValue = b.username;
+      }
+
+      if (aValue < bValue) return sortOrder === "asc" ? -1 : 1;
+      if (aValue > bValue) return sortOrder === "asc" ? 1 : -1;
+      return 0;
+    });
+
+    return filtered;
+  }, [users, searchTerm, filters, sortBy, sortOrder]);
+
+  // Use all filtered users for lazy loading (no pagination needed)
+  const displayedUsers = filteredAndSortedUsers;
+
+  const clearFilters = () => {
+    setFilters({
+      hasPhone: null,
+      hasName: null,
+      newsletter: null,
+      marketing: null,
+      dateRange: "all",
+      source: "all"
+    });
+    setSearchTerm("");
+  };
+
+  const exportUsers = () => {
+    const exportData = filteredAndSortedUsers.map(user => ({
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phone: user.phone,
+      newsletter: user.preferences?.newsletter,
+      marketing: user.preferences?.marketing,
+      createdAt: user.createdAt,
+      source: (user as any)?.rawData?.source || "unknown"
+    }));
+
+    const csv = [
+      Object.keys(exportData[0]).join(","),
+      ...exportData.map(row => Object.values(row).map(val => `"${val}"`).join(","))
+    ].join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `users-export-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="dashboard-bg min-h-screen">
+      <div className="p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">User Profiles</h1>
+          <p className="text-white/80">View and manage customer profiles with advanced filtering and search</p>
+        </div>
+        {/* Modern Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{((users.length || 0) / 1000).toFixed(0)}K</div>
+              <User className="h-8 w-8 text-purple-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Total Users</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-purple h-2 rounded-full" style={{ width: '100%' }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} total</div>
+          </div>
+
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{((filteredAndSortedUsers.length || 0) / 1000).toFixed(1)}K</div>
+              <Search className="h-8 w-8 text-blue-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Filtered Results</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredAndSortedUsers.length / users.length) * 100, 100)}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.length.toLocaleString()} filtered</div>
+          </div>
+
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.phone && u.phone.trim()).length}</div>
+              <Phone className="h-8 w-8 text-green-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">With Phone</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-green h-2 rounded-full" style={{ width: `${(users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100).toFixed(1)}% coverage</div>
+          </div>
+
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.preferences?.newsletter).length}</div>
+              <Mail className="h-8 w-8 text-pink-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Newsletter Subscribers</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-pink h-2 rounded-full" style={{ width: `${(users.filter(u => u.preferences?.newsletter).length / users.length) * 100}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.preferences?.newsletter).length / users.length) * 100).toFixed(1)}% subscribed</div>
+          </div>
+        </div>
+
+        {/* Search, Filters, and Controls */}
+        <div className="modern-card mb-6">
+          <div className="p-6">
+            <div className="flex flex-col space-y-4">
+              {/* Search and Main Controls */}
+              <div className="flex items-center space-x-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                  <Input
+                    placeholder="Search users by name, email, or username..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">
+                      <Filter className="h-4 w-4 mr-2" />
+                      Advanced Filters
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent>
+                    <SheetHeader>
+                      <SheetTitle>Filter Users</SheetTitle>
+                    </SheetHeader>
+                    <div className="space-y-6 mt-6">
+                      {/* Data Completeness Filters */}
+                      <div>
+                        <Label className="text-sm font-medium">Data Completeness</Label>
+                        <div className="space-y-3 mt-2">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="hasPhone"
+                              checked={filters.hasPhone === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, hasPhone: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="hasPhone" className="text-sm">Has Phone Number</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="hasName"
+                              checked={filters.hasName === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, hasName: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="hasName" className="text-sm">Has First/Last Name</Label>
+                          </div>
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      {/* Preferences Filters */}
+                      <div>
+                        <Label className="text-sm font-medium">Preferences</Label>
+                        <div className="space-y-3 mt-2">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="newsletter"
+                              checked={filters.newsletter === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, newsletter: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="newsletter" className="text-sm">Newsletter Subscribers</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="marketing"
+                              checked={filters.marketing === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, marketing: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="marketing" className="text-sm">Marketing Consent</Label>
+                          </div>
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      {/* Date Range Filter */}
+                      <div>
+                        <Label className="text-sm font-medium">Registration Date</Label>
+                        <Select value={filters.dateRange} onValueChange={(value) => 
+                          setFilters(prev => ({ ...prev, dateRange: value }))
+                        }>
+                          <SelectTrigger className="mt-2">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Time</SelectItem>
+                            <SelectItem value="7">Last 7 days</SelectItem>
+                            <SelectItem value="30">Last 30 days</SelectItem>
+                            <SelectItem value="90">Last 90 days</SelectItem>
+                            <SelectItem value="365">Last year</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <Separator />
+
+                      {/* Source Filter */}
+                      <div>
+                        <Label className="text-sm font-medium">Data Source</Label>
+                        <Select value={filters.source} onValueChange={(value) => 
+                          setFilters(prev => ({ ...prev, source: value }))
+                        }>
+                          <SelectTrigger className="mt-2">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Sources</SelectItem>
+                            <SelectItem value="sf_users">SF Users</SelectItem>
+                            <SelectItem value="manual_contacts">Manual Contacts</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <Separator />
+
+                      <Button onClick={clearFilters} variant="outline" className="w-full">
+                        Clear All Filters
+                      </Button>
+                    </div>
+                  </SheetContent>
+                </Sheet>
+                <Button onClick={() => refetch()} variant="outline" className="border-green-500 text-green-600 hover:bg-green-50">
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Refresh
+                </Button>
+                <Button onClick={exportUsers} className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white hover:from-blue-600 hover:to-cyan-600">
+                  <Download className="h-4 w-4 mr-2" />
+                  Export CSV ({filteredAndSortedUsers.length})
+                </Button>
+              </div>
+
+              {/* Sort and Pagination Controls */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-4">
+                  <div className="flex items-center space-x-2">
+                    <Label className="text-sm">Sort by:</Label>
+                    <Select value={sortBy} onValueChange={setSortBy}>
+                      <SelectTrigger className="w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="createdAt">Date Joined</SelectItem>
+                        <SelectItem value="name">Name</SelectItem>
+                        <SelectItem value="email">Email</SelectItem>
+                        <SelectItem value="username">Username</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Label className="text-sm">Order:</Label>
+                    <Select value={sortOrder} onValueChange={(value: "asc" | "desc") => setSortOrder(value)}>
+                      <SelectTrigger className="w-24">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="desc">Newest</SelectItem>
+                        <SelectItem value="asc">Oldest</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="text-sm text-gray-500">
+                  Lazy loading: {displayedUsers.length} users shown
+                </div>
+              </div>
+
+              {/* Active Filters Display */}
+              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
+                <div className="flex items-center space-x-2 pt-2 border-t">
+                  <span className="text-sm text-gray-500">Active filters:</span>
+                  {searchTerm && <Badge variant="secondary">Search: {searchTerm}</Badge>}
+                  {filters.hasPhone === true && <Badge variant="secondary">Has Phone</Badge>}
+                  {filters.hasName === true && <Badge variant="secondary">Has Name</Badge>}
+                  {filters.newsletter === true && <Badge variant="secondary">Newsletter</Badge>}
+                  {filters.marketing === true && <Badge variant="secondary">Marketing</Badge>}
+                  {filters.dateRange !== "all" && <Badge variant="secondary">Last {filters.dateRange} days</Badge>}
+                  {filters.source !== "all" && <Badge variant="secondary">{filters.source}</Badge>}
+                  <Button onClick={clearFilters} variant="ghost" size="sm">Clear All</Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Users Grid */}
+        {isLoading ? (
+          <div className="space-y-4">
+            <div className="animate-pulse">
+              <div className="h-4 bg-gray-200 rounded w-1/4 mb-2"></div>
+              <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[...Array(9)].map((_, i) => (
+                <Skeleton key={i} className="h-48" />
+              ))}
+            </div>
+          </div>
+        ) : filteredAndSortedUsers.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="modern-card p-8 text-center">
+              <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <p className="text-gray-500">
+                {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
+                  ? "No users found matching your filters" 
+                  : "No users found"}
+              </p>
+              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
+                <Button onClick={clearFilters} variant="outline" className="mt-4 border-purple-500 text-purple-600 hover:bg-purple-50">
+                  Clear Filters
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Users Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
+              {displayedUsers.map((user) => (
+                <div 
+                  key={user._id} 
+                  className="modern-card cursor-pointer"
+                  onClick={() => setSelectedUserId(user._id!)}
+                >
+                  <div className="p-6">
+                    <div className="flex items-center space-x-3 mb-4">
+                      <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                        <User className="h-5 w-5 text-white" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-medium text-gray-900 truncate">
+                          {user.firstName && user.lastName 
+                            ? `${user.firstName} ${user.lastName}`
+                            : user.email
+                          }
+                        </h3>
+                        {user.firstName && user.lastName && (
+                          <p className="text-sm text-gray-500 truncate">{user.email}</p>
+                        )}
+                      </div>
+                      {(user as any)?.rawData?.source && (
+                        <Badge variant="outline" className="text-xs">
+                          {(user as any).rawData.source === 'sf_users' ? 'SF' : 'Manual'}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-gray-600">Email:</span>
+                        <span className="text-sm font-medium truncate max-w-32">{user.email}</span>
+                      </div>
+                      
+                      {user.phone && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-gray-600 flex items-center">
+                            <Phone className="h-3 w-3 mr-1" />
+                            Phone:
+                          </span>
+                          <span className="text-sm font-medium">{user.phone}</span>
+                        </div>
+                      )}
+
+                      {user.address?.city && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-gray-600 flex items-center">
+                            <MapPin className="h-3 w-3 mr-1" />
+                            Location:
+                          </span>
+                          <span className="text-sm font-medium">
+                            {user.address.city}, {user.address.state}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-gray-600 flex items-center">
+                          <Mail className="h-3 w-3 mr-1" />
+                          Newsletter:
+                        </span>
+                        <Badge variant={user.preferences?.newsletter ? "default" : "secondary"}>
+                          {user.preferences?.newsletter ? "Subscribed" : "Unsubscribed"}
+                        </Badge>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-gray-600 flex items-center">
+                          <Calendar className="h-3 w-3 mr-1" />
+                          Joined:
+                        </span>
+                        <span className="text-sm font-medium">
+                          {new Date(user.createdAt || new Date()).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-4 border-t border-gray-200">
+                      <Button variant="outline" size="sm" className="w-full border-purple-500 text-purple-600 hover:bg-purple-50">
+                        View Profile
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="modern-card">
+                <div className="p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-gray-500">
+                      Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredAndSortedUsers.length)} of {filteredAndSortedUsers.length} users
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Button 
+                        onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                        disabled={currentPage === 1}
+                        variant="outline"
+                        size="sm"
+                      >
+                        Previous
+                      </Button>
+                      <div className="flex items-center space-x-1">
+                        {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                          // Calculate page numbers properly to avoid duplicates
+                          let startPage = Math.max(1, currentPage - 2);
+                          let endPage = Math.min(totalPages, startPage + 4);
+                          if (endPage - startPage < 4) {
+                            startPage = Math.max(1, endPage - 4);
+                          }
+                          const page = startPage + i;
+                          
+                          if (page > totalPages) return null;
+                          
+                          return (
+                            <Button
+                              key={`page-${page}`}
+                              onClick={() => setCurrentPage(page)}
+                              variant={currentPage === page ? "default" : "outline"}
+                              size="sm"
+                              className="w-8 h-8 p-0"
+                            >
+                              {page}
+                            </Button>
+                          );
+                        }).filter(Boolean)}
+                      </div>
+                      <Button 
+                        onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                        disabled={currentPage === totalPages}
+                        variant="outline"
+                        size="sm"
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* User Profile Modal */}
+        <UserProfileModal
+          userId={selectedUserId}
+          open={!!selectedUserId}
+          onOpenChange={(open) => !open && setSelectedUserId(null)}
+        />
+      </div>
+    </div>
+  );
+}

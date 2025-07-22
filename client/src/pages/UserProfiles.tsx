@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
@@ -27,8 +27,6 @@ interface FilterState {
 export default function UserProfiles() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
   const [sortBy, setSortBy] = useState<string>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [filters, setFilters] = useState<FilterState>({
@@ -40,13 +38,51 @@ export default function UserProfiles() {
     source: "all"
   });
 
-  const { data: usersResponse, isLoading, refetch } = useQuery({
-    queryKey: ["/api/users"],
-    queryFn: () => fetch(`/api/users?limit=1000&skip=0`).then(res => res.json()),
+  const observerTarget = useRef(null);
+  const ITEMS_PER_PAGE = 100;
+
+  // Use infinite query for lazy loading
+  const {
+    data: usersData,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch
+  } = useInfiniteQuery({
+    queryKey: ["/api/users", filters, searchTerm, sortBy, sortOrder],
+    queryFn: ({ pageParam = 0 }) => 
+      fetch(`/api/users?limit=${ITEMS_PER_PAGE}&skip=${pageParam}`).then(res => res.json()),
+    getNextPageParam: (lastPage, allPages) => {
+      const loadedItems = allPages.reduce((sum, page) => sum + (page?.data?.length || 0), 0);
+      return lastPage?.data?.length === ITEMS_PER_PAGE ? loadedItems : undefined;
+    },
+    initialPageParam: 0,
   });
 
-  const users: UserType[] = usersResponse?.data || [];
-  
+  // Flatten all pages into single array
+  const users: UserType[] = useMemo(() => {
+    return usersData?.pages?.flatMap(page => page?.data || []) || [];
+  }, [usersData]);
+
+  // Intersection observer for infinite scroll
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 1 }
+    );
+
+    if (observerTarget.current) {
+      observer.observe(observerTarget.current);
+    }
+
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   const filteredAndSortedUsers = useMemo(() => {
     let filtered = users.filter(user => {
       // Text search
@@ -101,7 +137,7 @@ export default function UserProfiles() {
       if (filters.source !== "all") {
         const rawData = (user as any)?.rawData;
         if (filters.source === "sf_users" && rawData?.source !== "sf_users") return false;
-        if (filters.source === "manual_contacts" && rawData?.source !== "manual_contacts") return false;
+        if (filters.source === "sf_enriched" && rawData?.source !== "sf_enriched") return false;
       }
 
       return true;
@@ -137,13 +173,6 @@ export default function UserProfiles() {
     return filtered;
   }, [users, searchTerm, filters, sortBy, sortOrder]);
 
-  const paginatedUsers = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredAndSortedUsers.slice(startIndex, startIndex + pageSize);
-  }, [filteredAndSortedUsers, currentPage, pageSize]);
-
-  const totalPages = Math.ceil(filteredAndSortedUsers.length / pageSize);
-
   const clearFilters = () => {
     setFilters({
       hasPhone: null,
@@ -154,7 +183,6 @@ export default function UserProfiles() {
       source: "all"
     });
     setSearchTerm("");
-    setCurrentPage(1);
   };
 
   const exportUsers = () => {
@@ -192,6 +220,7 @@ export default function UserProfiles() {
           <h1 className="text-3xl font-bold text-white mb-2">User Profiles</h1>
           <p className="text-white/80">View and manage customer profiles with advanced filtering and search</p>
         </div>
+
         {/* Modern Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <div className="modern-card p-6">
@@ -203,7 +232,7 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div className="progress-bar-purple h-2 rounded-full" style={{ width: '100%' }}></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} total</div>
+            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} loaded</div>
           </div>
 
           <div className="modern-card p-6">
@@ -220,60 +249,77 @@ export default function UserProfiles() {
 
           <div className="modern-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.phone && u.phone.trim()).length}</div>
+              <div className="text-2xl font-bold text-gray-800">
+                {Math.round((filteredAndSortedUsers.filter(u => u.phone?.trim()).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+              </div>
               <Phone className="h-8 w-8 text-green-600" />
             </div>
-            <div className="text-sm text-gray-600 mb-3">With Phone</div>
+            <div className="text-sm text-gray-600 mb-3">Phone Coverage</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="progress-bar-green h-2 rounded-full" style={{ width: `${(users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100}%` }}></div>
+              <div 
+                className="progress-bar-green h-2 rounded-full" 
+                style={{ width: `${(filteredAndSortedUsers.filter(u => u.phone?.trim()).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+              ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100).toFixed(1)}% coverage</div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.phone?.trim()).length} with phone</div>
           </div>
 
           <div className="modern-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.preferences?.newsletter).length}</div>
-              <Mail className="h-8 w-8 text-pink-600" />
+              <div className="text-2xl font-bold text-gray-800">
+                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+              </div>
+              <Mail className="h-8 w-8 text-orange-600" />
             </div>
             <div className="text-sm text-gray-600 mb-3">Newsletter Subscribers</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="progress-bar-pink h-2 rounded-full" style={{ width: `${(users.filter(u => u.preferences?.newsletter).length / users.length) * 100}%` }}></div>
+              <div 
+                className="progress-bar-orange h-2 rounded-full" 
+                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+              ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.preferences?.newsletter).length / users.length) * 100).toFixed(1)}% subscribed</div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length} subscribed</div>
           </div>
         </div>
 
-        {/* Search, Filters, and Controls */}
-        <div className="modern-card mb-6">
+        {/* Search and Controls */}
+        <div className="modern-card mb-8">
           <div className="p-6">
-            <div className="flex flex-col space-y-4">
-              {/* Search and Main Controls */}
-              <div className="flex items-center space-x-4">
+            <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-1 items-center space-x-4 max-w-md">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                   <Input
-                    placeholder="Search users by name, email, or username..."
+                    placeholder="Search users by name, username, or email..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
+                    className="pl-10 bg-white/80"
                   />
                 </div>
+              </div>
+
+              <div className="flex items-center space-x-3">
                 <Sheet>
                   <SheetTrigger asChild>
                     <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">
                       <Filter className="h-4 w-4 mr-2" />
-                      Advanced Filters
+                      Filters
+                      {Object.values(filters).some(f => f !== null && f !== "all") && (
+                        <Badge className="ml-2 h-5 w-5 rounded-full p-0 text-xs bg-purple-500">
+                          {Object.values(filters).filter(f => f !== null && f !== "all").length}
+                        </Badge>
+                      )}
                     </Button>
                   </SheetTrigger>
                   <SheetContent>
                     <SheetHeader>
-                      <SheetTitle>Filter Users</SheetTitle>
+                      <SheetTitle>Advanced Filters</SheetTitle>
                     </SheetHeader>
-                    <div className="space-y-6 mt-6">
+                    <div className="py-6 space-y-6">
                       {/* Data Completeness Filters */}
                       <div>
-                        <Label className="text-sm font-medium">Data Completeness</Label>
-                        <div className="space-y-3 mt-2">
+                        <Label className="text-sm font-medium mb-3 block">Data Completeness</Label>
+                        <div className="space-y-3">
                           <div className="flex items-center space-x-2">
                             <Checkbox
                               id="hasPhone"
@@ -299,10 +345,10 @@ export default function UserProfiles() {
 
                       <Separator />
 
-                      {/* Preferences Filters */}
+                      {/* Preference Filters */}
                       <div>
-                        <Label className="text-sm font-medium">Preferences</Label>
-                        <div className="space-y-3 mt-2">
+                        <Label className="text-sm font-medium mb-3 block">User Preferences</Label>
+                        <div className="space-y-3">
                           <div className="flex items-center space-x-2">
                             <Checkbox
                               id="newsletter"
@@ -311,7 +357,7 @@ export default function UserProfiles() {
                                 setFilters(prev => ({ ...prev, newsletter: checked ? true : null }))
                               }
                             />
-                            <Label htmlFor="newsletter" className="text-sm">Newsletter Subscribers</Label>
+                            <Label htmlFor="newsletter" className="text-sm">Newsletter Subscribed</Label>
                           </div>
                           <div className="flex items-center space-x-2">
                             <Checkbox
@@ -361,7 +407,7 @@ export default function UserProfiles() {
                           <SelectContent>
                             <SelectItem value="all">All Sources</SelectItem>
                             <SelectItem value="sf_users">SF Users</SelectItem>
-                            <SelectItem value="manual_contacts">Manual Contacts</SelectItem>
+                            <SelectItem value="sf_enriched">SF Enriched</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -384,7 +430,7 @@ export default function UserProfiles() {
                 </Button>
               </div>
 
-              {/* Sort and Pagination Controls */}
+              {/* Sort Controls */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
                   <div className="flex items-center space-x-2">
@@ -414,21 +460,8 @@ export default function UserProfiles() {
                     </Select>
                   </div>
                 </div>
-                <div className="flex items-center space-x-2">
-                  <Label className="text-sm">Show:</Label>
-                  <Select value={pageSize.toString()} onValueChange={(value) => {
-                    setPageSize(parseInt(value));
-                    setCurrentPage(1);
-                  }}>
-                    <SelectTrigger className="w-20">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="25">25</SelectItem>
-                      <SelectItem value="50">50</SelectItem>
-                      <SelectItem value="100">100</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="text-sm text-gray-500">
+                  {filteredAndSortedUsers.length} users shown
                 </div>
               </div>
 
@@ -483,146 +516,104 @@ export default function UserProfiles() {
           <>
             {/* Users Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
-              {paginatedUsers.map((user) => (
+              {filteredAndSortedUsers.map((user) => (
                 <div 
                   key={user._id} 
-                  className="modern-card cursor-pointer"
+                  className="modern-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
                   onClick={() => setSelectedUserId(user._id!)}
                 >
                   <div className="p-6">
                     <div className="flex items-center space-x-3 mb-4">
                       <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                        <User className="h-5 w-5 text-white" />
+                        <span className="text-white font-semibold text-sm">
+                          {user.firstName ? user.firstName[0] : user.username[0]}
+                        </span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-medium text-gray-900 truncate">
+                        <h3 className="font-semibold text-gray-900 truncate">
                           {user.firstName && user.lastName 
                             ? `${user.firstName} ${user.lastName}`
-                            : user.email
+                            : user.username
                           }
                         </h3>
-                        {user.firstName && user.lastName && (
-                          <p className="text-sm text-gray-500 truncate">{user.email}</p>
-                        )}
+                        <p className="text-sm text-gray-500 truncate">{user.email}</p>
                       </div>
                       {(user as any)?.rawData?.source && (
                         <Badge variant="outline" className="text-xs">
-                          {(user as any).rawData.source === 'sf_users' ? 'SF' : 'Manual'}
+                          {(user as any).rawData.source}
                         </Badge>
                       )}
                     </div>
 
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600">Email:</span>
-                        <span className="text-sm font-medium truncate max-w-32">{user.email}</span>
-                      </div>
-                      
+                    <div className="space-y-2 mb-4">
                       {user.phone && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600 flex items-center">
-                            <Phone className="h-3 w-3 mr-1" />
-                            Phone:
-                          </span>
-                          <span className="text-sm font-medium">{user.phone}</span>
+                        <div className="flex items-center text-sm text-gray-600">
+                          <Phone className="h-4 w-4 mr-2 text-green-500" />
+                          <span className="truncate">{user.phone}</span>
                         </div>
                       )}
-
-                      {user.address?.city && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600 flex items-center">
-                            <MapPin className="h-3 w-3 mr-1" />
-                            Location:
-                          </span>
-                          <span className="text-sm font-medium">
-                            {user.address.city}, {user.address.state}
-                          </span>
+                      
+                      {user.address?.country && (
+                        <div className="flex items-center text-sm text-gray-600">
+                          <MapPin className="h-4 w-4 mr-2 text-blue-500" />
+                          <span>{user.address.country}</span>
                         </div>
                       )}
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600 flex items-center">
-                          <Mail className="h-3 w-3 mr-1" />
-                          Newsletter:
-                        </span>
-                        <Badge variant={user.preferences?.newsletter ? "default" : "secondary"}>
-                          {user.preferences?.newsletter ? "Subscribed" : "Unsubscribed"}
-                        </Badge>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600 flex items-center">
-                          <Calendar className="h-3 w-3 mr-1" />
-                          Joined:
-                        </span>
-                        <span className="text-sm font-medium">
-                          {new Date(user.createdAt || new Date()).toLocaleDateString()}
-                        </span>
-                      </div>
+                      
+                      {user.enrichedProfile?.company && (
+                        <div className="flex items-center text-sm text-gray-600">
+                          <Tag className="h-4 w-4 mr-2 text-purple-500" />
+                          <span className="truncate">{user.enrichedProfile.company}</span>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="mt-4 pt-4 border-t border-gray-200">
-                      <Button variant="outline" size="sm" className="w-full border-purple-500 text-purple-600 hover:bg-purple-50">
-                        View Profile
-                      </Button>
+                    <div className="flex items-center justify-between">
+                      <div className="flex space-x-1">
+                        {user.preferences?.newsletter && (
+                          <Badge className="bg-green-100 text-green-800 text-xs px-2 py-1">
+                            <Mail className="h-3 w-3 mr-1" />
+                            Newsletter
+                          </Badge>
+                        )}
+                        {user.preferences?.marketing && (
+                          <Badge className="bg-blue-100 text-blue-800 text-xs px-2 py-1">
+                            SMS
+                          </Badge>
+                        )}
+                      </div>
+                      {user.createdAt && (
+                        <div className="text-xs text-gray-500">
+                          <Calendar className="h-3 w-3 inline mr-1" />
+                          {new Date(user.createdAt).toLocaleDateString()}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="modern-card">
-                <div className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm text-gray-500">
-                      Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredAndSortedUsers.length)} of {filteredAndSortedUsers.length} users
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Button 
-                        onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                        disabled={currentPage === 1}
-                        variant="outline"
-                        size="sm"
-                      >
-                        Previous
-                      </Button>
-                      <div className="flex items-center space-x-1">
-                        {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                          // Calculate page numbers properly to avoid duplicates
-                          let startPage = Math.max(1, currentPage - 2);
-                          let endPage = Math.min(totalPages, startPage + 4);
-                          if (endPage - startPage < 4) {
-                            startPage = Math.max(1, endPage - 4);
-                          }
-                          const page = startPage + i;
-                          
-                          if (page > totalPages) return null;
-                          
-                          return (
-                            <Button
-                              key={`page-${page}`}
-                              onClick={() => setCurrentPage(page)}
-                              variant={currentPage === page ? "default" : "outline"}
-                              size="sm"
-                              className="w-8 h-8 p-0"
-                            >
-                              {page}
-                            </Button>
-                          );
-                        }).filter(Boolean)}
-                      </div>
-                      <Button 
-                        onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                        disabled={currentPage === totalPages}
-                        variant="outline"
-                        size="sm"
-                      >
-                        Next
-                      </Button>
-                    </div>
+            {/* Lazy Loading Indicator */}
+            {isFetchingNextPage && (
+              <div className="flex justify-center py-8">
+                <div className="modern-card p-4">
+                  <div className="flex items-center space-x-3">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-500"></div>
+                    <span className="text-sm text-gray-600">Loading more users...</span>
                   </div>
+                </div>
+              </div>
+            )}
+            
+            {/* Intersection Observer Target */}
+            <div ref={observerTarget} className="h-4" />
+            
+            {/* End of List Indicator */}
+            {!hasNextPage && filteredAndSortedUsers.length > 0 && (
+              <div className="flex justify-center py-8">
+                <div className="text-sm text-gray-500">
+                  All {filteredAndSortedUsers.length} users loaded
                 </div>
               </div>
             )}
