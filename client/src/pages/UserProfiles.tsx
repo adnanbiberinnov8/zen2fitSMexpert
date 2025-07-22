@@ -508,7 +508,7 @@ export default function UserProfiles() {
               {users.map((user) => (
                 <div 
                   key={user._id} 
-                  className="modern-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
+                  className="modern-card border border-gray-200 shadow-sm cursor-pointer hover:shadow-xl hover:border-gray-300 transition-all duration-300 transform hover:-translate-y-1"
                   onClick={() => setSelectedUserId(user._id!)}
                 >
                   <div className="p-6">
