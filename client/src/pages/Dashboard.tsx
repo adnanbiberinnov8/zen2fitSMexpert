@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Users, ShoppingCart, Layers, DollarSign, Plus, Clock, UserPlus, Target } from "lucide-react";
+import { Users, ShoppingCart, Layers, DollarSign, Plus, Clock, UserPlus, Target, Database, Eye } from "lucide-react";
 import Header from "@/components/Header";
 import StatsCard from "@/components/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -121,9 +121,17 @@ export default function Dashboard() {
                             <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
                               <UserPlus className="h-4 w-4 text-blue-600" />
                             </div>
-                          ) : (
+                          ) : activity.type === 'segment_created' ? (
                             <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
                               <Target className="h-4 w-4 text-orange-600" />
+                            </div>
+                          ) : activity.type === 'data_sync' ? (
+                            <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                              <Database className="h-4 w-4 text-green-600" />
+                            </div>
+                          ) : (
+                            <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
+                              <Eye className="h-4 w-4 text-purple-600" />
                             </div>
                           )}
                         </div>
