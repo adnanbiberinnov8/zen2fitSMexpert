@@ -1,17 +1,17 @@
 import { mongoose } from './mongodb';
 import type { User, DashboardStats } from '@shared/schema';
 
-// Map Airbyte contact data to User schema
+// Map Airbyte SF Users data to User schema
 function mapAirbyteContactToUser(airbyteDoc: any): User {
   const data = airbyteDoc._airbyte_data;
   
   return {
     _id: airbyteDoc._id,
-    username: data.email?.split('@')[0] || `user_${airbyteDoc._id}`,
-    email: data.email || '',
-    firstName: data.firstName || '',
-    lastName: data.lastName || '',
-    phone: data.phone || '',
+    username: data.user_name?.split('@')[0] || data.email?.split('@')[0] || `user_${data.id}`,
+    email: data.email || data.user_name || '',
+    firstName: data.first_name || '',
+    lastName: data.last_name || '',
+    phone: '',
     dateOfBirth: null,
     address: {
       street: '',
@@ -22,11 +22,11 @@ function mapAirbyteContactToUser(airbyteDoc: any): User {
     },
     preferences: {
       categories: [],
-      newsletter: true,
+      newsletter: data.is_approved || false,
       marketing: false
     },
-    createdAt: new Date(airbyteDoc._airbyte_emitted_at || Date.now()),
-    updatedAt: new Date(airbyteDoc._airbyte_emitted_at || Date.now())
+    createdAt: new Date(data.creation_date || airbyteDoc._airbyte_emitted_at || Date.now()),
+    updatedAt: new Date(data.last_modified || airbyteDoc._airbyte_emitted_at || Date.now())
   };
 }
 
@@ -40,12 +40,8 @@ export class AirbyteContactService {
   
   private async getContactsCollection() {
     if (!this.contactsCollection) {
-      // Find the largest contacts collection
-      const collections = await mongoose.connection.db.listCollections().toArray();
-      const contactCollections = collections.filter(col => col.name.includes('contact'));
-      
-      // Use the airbyte_tmp_etd_contacts collection we found with 495k documents
-      this.contactsCollection = mongoose.connection.db.collection('airbyte_tmp_etd_contacts');
+      // Use the specific airbyte_raw_sf_users collection as requested
+      this.contactsCollection = mongoose.connection.db.collection('airbyte_raw_sf_users');
     }
     return this.contactsCollection;
   }
@@ -64,7 +60,12 @@ export class AirbyteContactService {
   async getUserByEmail(email: string): Promise<User | undefined> {
     try {
       const collection = await this.getContactsCollection();
-      const doc = await collection.findOne({ '_airbyte_data.email': email });
+      const doc = await collection.findOne({ 
+        $or: [
+          { '_airbyte_data.email': email },
+          { '_airbyte_data.user_name': email }
+        ]
+      });
       return doc ? mapAirbyteContactToUser(doc) : undefined;
     } catch (error) {
       console.error('Error getting user by email:', error);
@@ -105,9 +106,10 @@ export class AirbyteContactService {
       const docs = await collection.find({
         $or: [
           { '_airbyte_data.email': searchRegex },
-          { '_airbyte_data.firstName': searchRegex },
-          { '_airbyte_data.lastName': searchRegex },
-          { '_airbyte_data.phone': searchRegex }
+          { '_airbyte_data.user_name': searchRegex },
+          { '_airbyte_data.first_name': searchRegex },
+          { '_airbyte_data.last_name': searchRegex },
+          { '_airbyte_data.id': searchRegex }
         ]
       }).limit(limit).toArray();
       
@@ -125,21 +127,23 @@ export class AirbyteContactService {
       // For now, return basic stats - we can expand this later when we connect purchase data
       return {
         totalUsers,
-        totalEvents: 0,
         totalPurchases: 0,
-        totalRevenue: 0,
         activeSegments: 0,
-        recentActivity: []
+        totalRevenue: 0,
+        userGrowth: 0,
+        purchaseGrowth: 0,
+        revenueGrowth: 0
       };
     } catch (error) {
       console.error('Error getting dashboard stats:', error);
       return {
         totalUsers: 0,
-        totalEvents: 0,
         totalPurchases: 0,
-        totalRevenue: 0,
         activeSegments: 0,
-        recentActivity: []
+        totalRevenue: 0,
+        userGrowth: 0,
+        purchaseGrowth: 0,
+        revenueGrowth: 0
       };
     }
   }
