@@ -102,27 +102,28 @@ export default function Segments() {
   const segments: Segment[] = segmentsResponse?.data || [];
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <Header 
-        title="Segments" 
-        description="View and manage customer segments with advanced targeting" 
-      />
-
-      <main className="p-6">
+    <div className="flex-1 overflow-y-auto dashboard-bg">
+      <div className="p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">Segments</h1>
+          <p className="text-white/80">View and manage customer segments with advanced targeting</p>
+        </div>
         {/* Header Actions */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-8">
           <div className="flex items-center space-x-4">
             <Button
               onClick={() => recalculateMutation.mutate()}
               disabled={recalculateMutation.isPending}
               variant="outline"
+              className="border-green-500 text-green-600 hover:bg-green-50"
             >
               <Play className="h-4 w-4 mr-2" />
               {recalculateMutation.isPending ? "Recalculating..." : "Recalculate All"}
             </Button>
           </div>
           <Link href="/rules">
-            <Button>
+            <Button className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
               <Plus className="h-4 w-4 mr-2" />
               Create Segment
             </Button>
@@ -137,50 +138,49 @@ export default function Segments() {
             ))}
           </div>
         ) : segments.length === 0 ? (
-          <Card>
-            <CardContent className="p-8 text-center">
-              <Layers className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No segments found</h3>
-              <p className="text-gray-500 mb-4">
-                Create your first segment using the Rule Engine
-              </p>
-              <Link href="/rules">
-                <Button>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create First Segment
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
+          <div className="modern-card p-8 text-center">
+            <Layers className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No segments found</h3>
+            <p className="text-gray-500 mb-4">
+              Create your first segment using the Rule Engine
+            </p>
+            <Link href="/rules">
+              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
+                <Plus className="h-4 w-4 mr-2" />
+                Create First Segment
+              </Button>
+            </Link>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {segments.map((segment) => (
-              <Card key={segment._id} className="material-shadow-1 hover:material-shadow-2 transition-shadow">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-lg truncate">{segment.name}</CardTitle>
-                    <Badge variant={segment.isActive ? "default" : "secondary"}>
+              <div key={segment._id} className="modern-card">
+                <div className="p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-semibold text-gray-800 truncate">{segment.name}</h3>
+                    <Badge 
+                      variant={segment.isActive ? "default" : "secondary"}
+                      className={segment.isActive ? "bg-gradient-to-r from-green-500 to-emerald-500 text-white" : ""}
+                    >
                       {segment.isActive ? "Active" : "Inactive"}
                     </Badge>
                   </div>
                   {segment.description && (
-                    <p className="text-sm text-gray-600 line-clamp-2">{segment.description}</p>
+                    <p className="text-sm text-gray-600 line-clamp-2 mb-4">{segment.description}</p>
                   )}
-                </CardHeader>
-                <CardContent>
                   <div className="space-y-4">
                     {/* Stats */}
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="text-center p-3 bg-gray-50 rounded-lg">
+                      <div className="text-center p-3 bg-gradient-to-r from-purple-50 to-pink-50 rounded-lg border border-purple-100">
                         <div className="flex items-center justify-center mb-1">
                           <Users className="h-4 w-4 text-blue-600 mr-1" />
                         </div>
                         <p className="text-2xl font-bold text-gray-900">{segment.userCount}</p>
                         <p className="text-xs text-gray-600">Users</p>
                       </div>
-                      <div className="text-center p-3 bg-gray-50 rounded-lg">
+                      <div className="text-center p-3 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg border border-blue-100">
                         <div className="flex items-center justify-center mb-1">
-                          <Calendar className="h-4 w-4 text-green-600 mr-1" />
+                          <Calendar className="h-4 w-4 text-blue-600 mr-1" />
                         </div>
                         <p className="text-sm font-medium text-gray-900">
                           {segment.lastCalculated 
@@ -197,14 +197,14 @@ export default function Segments() {
                       <p className="text-sm font-medium text-gray-700 mb-2">Rules ({segment.rules.length})</p>
                       <div className="space-y-1">
                         {segment.rules.slice(0, 2).map((rule, index) => (
-                          <div key={index} className="text-xs bg-gray-50 p-2 rounded">
+                          <div key={index} className="text-xs bg-gradient-to-r from-gray-50 to-white p-2 rounded border border-gray-100">
                             {index > 0 && (
-                              <span className="text-blue-600 font-medium mr-1">
+                              <span className="text-purple-600 font-medium mr-1">
                                 {rule.logicalOperator || "AND"}
                               </span>
                             )}
                             <span className="font-medium">{rule.field}</span>
-                            <span className="mx-1">{rule.operator}</span>
+                            <span className="mx-1 text-gray-500">{rule.operator}</span>
                             <span className="text-gray-600">{rule.value}</span>
                           </div>
                         ))}
@@ -218,7 +218,7 @@ export default function Segments() {
 
                     {/* Actions */}
                     <div className="flex items-center space-x-2">
-                      <Button variant="outline" size="sm" className="flex-1">
+                      <Button variant="outline" size="sm" className="flex-1 border-purple-500 text-purple-600 hover:bg-purple-50">
                         <Edit className="h-3 w-3 mr-1" />
                         Edit
                       </Button>
@@ -226,12 +226,13 @@ export default function Segments() {
                         variant="outline" 
                         size="sm"
                         onClick={() => handleExport(segment, 'csv')}
+                        className="border-blue-500 text-blue-600 hover:bg-blue-50"
                       >
                         <Download className="h-3 w-3" />
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="outline" size="sm">
+                          <Button variant="outline" size="sm" className="border-red-500 text-red-600 hover:bg-red-50">
                             <Trash2 className="h-3 w-3" />
                           </Button>
                         </AlertDialogTrigger>
@@ -255,12 +256,12 @@ export default function Segments() {
                       </AlertDialog>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             ))}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

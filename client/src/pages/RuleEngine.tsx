@@ -116,24 +116,25 @@ export default function RuleEngine() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <Header 
-        title="Rule Engine" 
-        description="Create and manage segment rules with advanced conditions" 
-      />
-
-      <main className="p-6">
+    <div className="flex-1 overflow-y-auto dashboard-bg">
+      <div className="p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">Rule Engine</h1>
+          <p className="text-white/80">Create and manage segment rules with advanced conditions</p>
+        </div>
+        
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Rule Builder */}
           <div className="lg:col-span-2 space-y-6">
-            <Card className="material-shadow-1">
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Settings2 className="h-5 w-5 mr-2" />
+            <div className="modern-card">
+              <div className="p-6">
+                <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
+                  <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mr-3">
+                    <Settings2 className="h-4 w-4 text-white" />
+                  </div>
                   Rule Builder
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
+                </h3>
                 <RuleBuilder
                   rules={rules}
                   onChange={setRules}
@@ -141,24 +142,27 @@ export default function RuleEngine() {
                   previewCount={previewData?.count}
                   isLoading={previewMutation.isPending}
                 />
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Preview Results */}
             {previewData && (
-              <Card className="material-shadow-1">
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
-                    <span className="flex items-center">
-                      <Eye className="h-5 w-5 mr-2" />
+              <div className="modern-card">
+                <div className="p-6">
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-lg font-semibold text-gray-800 flex items-center">
+                      <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center mr-3">
+                        <Eye className="h-4 w-4 text-white" />
+                      </div>
                       Preview Results
-                    </span>
-                    <Badge variant="default">
+                    </h3>
+                    <Badge 
+                      variant="default" 
+                      className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white"
+                    >
                       {previewData.count} users
                     </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
+                  </div>
                   {previewData.users.length === 0 ? (
                     <p className="text-gray-500 text-center py-8">
                       No users match the current criteria
@@ -189,58 +193,66 @@ export default function RuleEngine() {
                       )}
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
           </div>
 
           {/* Segment Details */}
           <div className="space-y-6">
-            <Card className="material-shadow-1">
-              <CardHeader>
-                <CardTitle>Segment Details</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label htmlFor="segmentName">Segment Name</Label>
-                  <Input
-                    id="segmentName"
-                    placeholder="Enter segment name..."
-                    value={segmentName}
-                    onChange={(e) => setSegmentName(e.target.value)}
-                  />
-                </div>
+            <div className="modern-card">
+              <div className="p-6">
+                <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
+                  <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-emerald-500 rounded-lg flex items-center justify-center mr-3">
+                    <Plus className="h-4 w-4 text-white" />
+                  </div>
+                  Segment Details
+                </h3>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="segmentName">Segment Name</Label>
+                    <Input
+                      id="segmentName"
+                      placeholder="Enter segment name..."
+                      value={segmentName}
+                      onChange={(e) => setSegmentName(e.target.value)}
+                    />
+                  </div>
 
-                <div>
-                  <Label htmlFor="segmentDescription">Description</Label>
-                  <Textarea
-                    id="segmentDescription"
-                    placeholder="Enter segment description..."
-                    value={segmentDescription}
-                    onChange={(e) => setSegmentDescription(e.target.value)}
-                    rows={3}
-                  />
-                </div>
+                  <div>
+                    <Label htmlFor="segmentDescription">Description</Label>
+                    <Textarea
+                      id="segmentDescription"
+                      placeholder="Enter segment description..."
+                      value={segmentDescription}
+                      onChange={(e) => setSegmentDescription(e.target.value)}
+                      rows={3}
+                    />
+                  </div>
 
-                <div className="space-y-3 pt-4">
-                  <Button 
-                    onClick={handleSave}
-                    disabled={createMutation.isPending || !segmentName.trim() || rules.length === 0}
-                    className="w-full"
-                  >
-                    <Save className="h-4 w-4 mr-2" />
-                    {createMutation.isPending ? "Creating..." : "Save Segment"}
-                  </Button>
+                  <div className="space-y-3 pt-4">
+                    <Button 
+                      onClick={handleSave}
+                      disabled={createMutation.isPending || !segmentName.trim() || rules.length === 0}
+                      className="w-full bg-gradient-to-r from-green-500 to-emerald-500 text-white hover:from-green-600 hover:to-emerald-600"
+                    >
+                      <Save className="h-4 w-4 mr-2" />
+                      {createMutation.isPending ? "Creating..." : "Save Segment"}
+                    </Button>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Rule Summary */}
-            <Card className="material-shadow-1">
-              <CardHeader>
-                <CardTitle>Rule Summary</CardTitle>
-              </CardHeader>
-              <CardContent>
+            <div className="modern-card">
+              <div className="p-6">
+                <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
+                  <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-red-500 rounded-lg flex items-center justify-center mr-3">
+                    <Settings2 className="h-4 w-4 text-white" />
+                  </div>
+                  Rule Summary
+                </h3>
                 {rules.length === 0 ? (
                   <p className="text-gray-500 text-center py-4">
                     No rules defined yet
@@ -263,11 +275,11 @@ export default function RuleEngine() {
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

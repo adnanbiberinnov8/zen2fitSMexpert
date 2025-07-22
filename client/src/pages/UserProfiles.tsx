@@ -185,68 +185,67 @@ export default function UserProfiles() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full">
-      <Header 
-        title="User Profiles" 
-        description="View and manage customer profiles with advanced filtering and search" 
-      />
+    <div className="flex-1 flex flex-col h-full dashboard-bg">
+      <div className="p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">User Profiles</h1>
+          <p className="text-white/80">View and manage customer profiles with advanced filtering and search</p>
+        </div>
+        {/* Modern Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{((users.length || 0) / 1000).toFixed(0)}K</div>
+              <User className="h-8 w-8 text-purple-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Total Users</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-purple h-2 rounded-full" style={{ width: '100%' }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} total</div>
+          </div>
 
-      <main className="flex-1 p-6 overflow-y-auto">
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <User className="h-4 w-4 text-blue-600" />
-                <div>
-                  <p className="text-sm text-gray-600">Total Users</p>
-                  <p className="text-lg font-bold">{users.length.toLocaleString()}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-green-600" />
-                <div>
-                  <p className="text-sm text-gray-600">Filtered Results</p>
-                  <p className="text-lg font-bold">{filteredAndSortedUsers.length.toLocaleString()}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <Phone className="h-4 w-4 text-purple-600" />
-                <div>
-                  <p className="text-sm text-gray-600">With Phone</p>
-                  <p className="text-lg font-bold">
-                    {users.filter(u => u.phone && u.phone.trim()).length.toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center space-x-2">
-                <Mail className="h-4 w-4 text-orange-600" />
-                <div>
-                  <p className="text-sm text-gray-600">Newsletter Subscribers</p>
-                  <p className="text-lg font-bold">
-                    {users.filter(u => u.preferences?.newsletter).length.toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{((filteredAndSortedUsers.length || 0) / 1000).toFixed(1)}K</div>
+              <Search className="h-8 w-8 text-blue-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Filtered Results</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredAndSortedUsers.length / users.length) * 100, 100)}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.length.toLocaleString()} filtered</div>
+          </div>
+
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.phone && u.phone.trim()).length}</div>
+              <Phone className="h-8 w-8 text-green-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">With Phone</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-green h-2 rounded-full" style={{ width: `${(users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.phone && u.phone.trim()).length / users.length) * 100).toFixed(1)}% coverage</div>
+          </div>
+
+          <div className="modern-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">{users.filter(u => u.preferences?.newsletter).length}</div>
+              <Mail className="h-8 w-8 text-pink-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Newsletter Subscribers</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="progress-bar-pink h-2 rounded-full" style={{ width: `${(users.filter(u => u.preferences?.newsletter).length / users.length) * 100}%` }}></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{((users.filter(u => u.preferences?.newsletter).length / users.length) * 100).toFixed(1)}% subscribed</div>
+          </div>
         </div>
 
         {/* Search, Filters, and Controls */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
+        <div className="modern-card mb-6">
+          <div className="p-6">
             <div className="flex flex-col space-y-4">
               {/* Search and Main Controls */}
               <div className="flex items-center space-x-4">
@@ -261,7 +260,7 @@ export default function UserProfiles() {
                 </div>
                 <Sheet>
                   <SheetTrigger asChild>
-                    <Button variant="outline">
+                    <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">
                       <Filter className="h-4 w-4 mr-2" />
                       Advanced Filters
                     </Button>
@@ -375,13 +374,13 @@ export default function UserProfiles() {
                     </div>
                   </SheetContent>
                 </Sheet>
-                <Button onClick={() => refetch()} variant="outline">
+                <Button onClick={() => refetch()} variant="outline" className="border-green-500 text-green-600 hover:bg-green-50">
                   <RefreshCw className="h-4 w-4 mr-2" />
                   Refresh
                 </Button>
-                <Button onClick={exportUsers} variant="outline">
+                <Button onClick={exportUsers} className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white hover:from-blue-600 hover:to-cyan-600">
                   <Download className="h-4 w-4 mr-2" />
-                  Export CSV
+                  Export CSV ({filteredAndSortedUsers.length})
                 </Button>
               </div>
 
@@ -448,8 +447,8 @@ export default function UserProfiles() {
                 </div>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Users Grid */}
         {isLoading ? (
@@ -466,33 +465,31 @@ export default function UserProfiles() {
           </div>
         ) : filteredAndSortedUsers.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
-            <Card>
-              <CardContent className="p-8 text-center">
-                <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-500">
-                  {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
-                    ? "No users found matching your filters" 
-                    : "No users found"}
-                </p>
-                {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
-                  <Button onClick={clearFilters} variant="outline" className="mt-4">
-                    Clear Filters
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+            <div className="modern-card p-8 text-center">
+              <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <p className="text-gray-500">
+                {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
+                  ? "No users found matching your filters" 
+                  : "No users found"}
+              </p>
+              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
+                <Button onClick={clearFilters} variant="outline" className="mt-4 border-purple-500 text-purple-600 hover:bg-purple-50">
+                  Clear Filters
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <>
             {/* Users Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
               {paginatedUsers.map((user) => (
-                <Card 
+                <div 
                   key={user._id} 
-                  className="material-shadow-1 hover:material-shadow-2 transition-shadow cursor-pointer"
+                  className="modern-card cursor-pointer"
                   onClick={() => setSelectedUserId(user._id!)}
                 >
-                  <CardContent className="p-6">
+                  <div className="p-6">
                     <div className="flex items-center space-x-3 mb-4">
                       <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
                         <User className="h-5 w-5 text-white" />
@@ -565,19 +562,19 @@ export default function UserProfiles() {
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-gray-200">
-                      <Button variant="outline" size="sm" className="w-full">
+                      <Button variant="outline" size="sm" className="w-full border-purple-500 text-purple-600 hover:bg-purple-50">
                         View Profile
                       </Button>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               ))}
             </div>
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <Card>
-                <CardContent className="p-4">
+              <div className="modern-card">
+                <div className="p-4">
                   <div className="flex items-center justify-between">
                     <div className="text-sm text-gray-500">
                       Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredAndSortedUsers.length)} of {filteredAndSortedUsers.length} users
@@ -626,19 +623,19 @@ export default function UserProfiles() {
                       </Button>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
           </>
         )}
-      </main>
 
-      {/* User Profile Modal */}
-      <UserProfileModal
-        userId={selectedUserId}
-        open={!!selectedUserId}
-        onOpenChange={(open) => !open && setSelectedUserId(null)}
-      />
+        {/* User Profile Modal */}
+        <UserProfileModal
+          userId={selectedUserId}
+          open={!!selectedUserId}
+          onOpenChange={(open) => !open && setSelectedUserId(null)}
+        />
+      </div>
     </div>
   );
 }
