@@ -106,7 +106,7 @@ export default function Segments() {
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">Segments</h1>
+          <h1 className="text-3xl font-bold mb-2 text-[#000000]">Segments</h1>
           <p className="text-white/80">View and manage customer segments with advanced targeting</p>
         </div>
         {/* Header Actions */}

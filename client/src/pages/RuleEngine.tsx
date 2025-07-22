@@ -121,7 +121,7 @@ export default function RuleEngine() {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-2 text-[#000000]">Rule Engine</h1>
-          <p className="text-white/80">Create and manage segment rules with advanced conditions</p>
+          <p className="text-[#707070cc]">Create and manage segment rules with advanced conditions</p>
         </div>
         
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
