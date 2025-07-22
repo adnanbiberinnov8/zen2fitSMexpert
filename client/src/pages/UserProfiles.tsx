@@ -4,6 +4,7 @@ import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPi
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
 import { RefreshButton } from "@/components/RefreshButton";
+import { SyncButton } from "@/components/SyncButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -295,6 +296,7 @@ export default function UserProfiles() {
         <div className="modern-card mb-8">
           <div className="p-6">
             <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row lg:items-center lg:justify-between">
+              {/* Left side - Search */}
               <div className="flex flex-1 items-center space-x-4 max-w-md">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
@@ -308,6 +310,7 @@ export default function UserProfiles() {
               </div>
 
               <div className="flex items-center space-x-3">
+                <SyncButton onSyncComplete={() => refetch()} />
                 <RefreshButton onRefreshComplete={() => refetch()} />
                 <Sheet>
                   <SheetTrigger asChild>

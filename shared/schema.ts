@@ -1,3 +1,6 @@
+import { pgTable, serial, text, varchar, timestamp, boolean, json, integer, decimal } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // User schema and types
@@ -217,3 +220,30 @@ export const insertUserInteractionSchema = userInteractionSchema.omit({ _id: tru
 
 export type UserInteraction = z.infer<typeof userInteractionSchema>;
 export type InsertUserInteraction = z.infer<typeof insertUserInteractionSchema>;
+
+// PostgreSQL Tables for caching MongoDB data
+export const usersTable = pgTable('users', {
+  id: serial('id').primaryKey(),
+  mongoId: text('mongo_id').unique().notNull(),
+  username: varchar('username', { length: 255 }).notNull(),
+  email: varchar('email', { length: 255 }).notNull(),
+  firstName: varchar('first_name', { length: 255 }),
+  lastName: varchar('last_name', { length: 255 }),
+  phone: varchar('phone', { length: 50 }),
+  dateOfBirth: timestamp('date_of_birth'),
+  address: json('address'), // JSON object for address
+  preferences: json('preferences'), // JSON object for preferences  
+  profile: json('profile'), // JSON object for company, jobTitle, etc.
+  metadata: json('metadata'), // JSON object for sync info, completeness
+  rawSFData: json('raw_sf_data'), // JSON object for all SF data
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+  syncedAt: timestamp('synced_at').defaultNow(),
+});
+
+// Drizzle schemas for PostgreSQL users table
+export const insertUserDBSchema = createInsertSchema(usersTable);
+export const selectUserDBSchema = createSelectSchema(usersTable);
+
+export type UserDB = typeof usersTable.$inferSelect;
+export type InsertUserDB = typeof usersTable.$inferInsert;

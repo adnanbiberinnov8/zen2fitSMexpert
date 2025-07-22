@@ -12,8 +12,12 @@ import {
   insertSegmentSchema,
 } from "@shared/schema";
 import { z } from "zod";
+import { PostgresUserService } from "./services/postgres-user-service";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
+
+// Initialize PostgreSQL user service
+const postgresUserService = new PostgresUserService();
 
 // Middleware to check API key for webhook endpoints
 function requireApiKey(req: any, res: any, next: any) {
@@ -55,14 +59,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // User endpoints
+  // Sync users from MongoDB to PostgreSQL
+  app.post("/api/users/sync", async (req, res) => {
+    try {
+      console.log('Starting user sync from MongoDB to PostgreSQL...');
+      const result = await postgresUserService.syncFromMongoDB();
+      
+      res.json({ 
+        success: true, 
+        data: result,
+        message: `Sync completed: ${result.synced} users synced, ${result.skipped} skipped, ${result.errors} errors`
+      });
+    } catch (error) {
+      console.error("Error syncing users:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to sync users from MongoDB",
+        details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
+  // Get sync status
+  app.get("/api/users/sync-status", async (req, res) => {
+    try {
+      const lastSyncTime = await postgresUserService.getLastSyncTime();
+      const pgCount = await postgresUserService.getUserCount();
+      const mongoCount = await storage.getUserCount();
+      
+      res.json({
+        success: true,
+        data: {
+          lastSyncTime,
+          postgresCount: pgCount,
+          mongoCount: mongoCount,
+          needsSync: pgCount === 0 || pgCount < mongoCount
+        }
+      });
+    } catch (error) {
+      console.error("Error getting sync status:", error);
+      res.status(500).json({ success: false, error: "Failed to get sync status" });
+    }
+  });
+
+  // User endpoints (now with PostgreSQL support)
   app.get("/api/users", async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 100;
       const skip = parseInt(req.query.skip as string) || 0;
-      const users = await storage.getAllUsers(limit, skip);
-      res.json({ success: true, data: users });
+      
+      // Try PostgreSQL first for faster access
+      const pgCount = await postgresUserService.getUserCount();
+      
+      if (pgCount > 0) {
+        const result = await postgresUserService.getAllUsers({
+          limit,
+          skip,
+          search: req.query.search as string,
+          sortBy: req.query.sortBy as string,
+          sortOrder: req.query.sortOrder as "asc" | "desc",
+          hasPhone: req.query.hasPhone === "true" ? true : req.query.hasPhone === "false" ? false : undefined,
+          hasName: req.query.hasName === "true" ? true : req.query.hasName === "false" ? false : undefined,
+          newsletter: req.query.newsletter === "true" ? true : req.query.newsletter === "false" ? false : undefined,
+          marketing: req.query.marketing === "true" ? true : req.query.marketing === "false" ? false : undefined,
+        });
+
+        res.json({ 
+          success: true, 
+          data: result.users,
+          stats: { total: result.total, displayed: result.users.length, source: 'postgresql' }
+        });
+      } else {
+        // Fallback to MongoDB if PostgreSQL is empty
+        const users = await storage.getAllUsers(limit, skip);
+        res.json({ 
+          success: true, 
+          data: users,
+          stats: { total: await storage.getUserCount(), displayed: users.length, source: 'mongodb' }
+        });
+      }
     } catch (error) {
+      console.error("Error fetching users:", error);
       res.status(500).json({ success: false, error: "Failed to fetch users" });
     }
   });
@@ -82,7 +159,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/users/:id", async (req, res) => {
     try {
-      const user = await storage.getUser(req.params.id);
+      // Try PostgreSQL first
+      let user = await postgresUserService.getUser(req.params.id);
+      
+      if (!user) {
+        // Fallback to MongoDB
+        user = await storage.getUser(req.params.id);
+      }
+      
       if (!user) {
         return res.status(404).json({ success: false, error: "User not found" });
       }

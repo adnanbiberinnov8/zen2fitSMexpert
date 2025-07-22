@@ -1,0 +1,265 @@
+import { db } from "../db";
+import { usersTable, type UserDB, type InsertUserDB } from "@shared/schema";
+import { eq, ilike, and, or, desc, asc, count } from "drizzle-orm";
+import type { User } from "@shared/schema";
+import { storage } from "../storage";
+
+export class PostgresUserService {
+
+  // Convert MongoDB User to PostgreSQL UserDB
+  private convertUserToDb(user: User): InsertUserDB {
+    return {
+      mongoId: user._id!,
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName || null,
+      lastName: user.lastName || null,
+      phone: user.phone || null,
+      dateOfBirth: user.dateOfBirth || null,
+      address: user.address || null,
+      preferences: user.preferences || null,
+      profile: user.profile || null,
+      metadata: user.metadata || null,
+      rawSFData: user.rawSFData || null,
+    };
+  }
+
+  // Convert PostgreSQL UserDB to User
+  private convertDbToUser(userDb: UserDB): User {
+    return {
+      _id: userDb.mongoId,
+      username: userDb.username,
+      email: userDb.email,
+      firstName: userDb.firstName || undefined,
+      lastName: userDb.lastName || undefined,
+      phone: userDb.phone || undefined,
+      dateOfBirth: userDb.dateOfBirth || undefined,
+      address: userDb.address as any || undefined,
+      preferences: userDb.preferences as any || undefined,
+      profile: userDb.profile as any || undefined,
+      metadata: userDb.metadata as any || undefined,
+      rawSFData: userDb.rawSFData as any || undefined,
+      createdAt: userDb.createdAt || undefined,
+      updatedAt: userDb.updatedAt || undefined,
+    };
+  }
+
+  // Sync users from MongoDB to PostgreSQL
+  async syncFromMongoDB(batchSize = 1000): Promise<{ synced: number; skipped: number; errors: number }> {
+    let synced = 0;
+    let skipped = 0;
+    let errors = 0;
+    let skip = 0;
+
+    console.log('Starting sync from MongoDB to PostgreSQL...');
+
+    try {
+      while (true) {
+        // Get batch of users from MongoDB
+        const mongoUsers = await storage.getAllUsers(batchSize, skip);
+        
+        if (!mongoUsers || mongoUsers.length === 0) {
+          console.log('No more users to sync');
+          break;
+        }
+
+        console.log(`Processing batch of ${mongoUsers.length} users (skip: ${skip})`);
+
+        // Process each user in the batch
+        for (const user of mongoUsers) {
+          try {
+            if (!user._id) {
+              console.log('Skipping user without _id');
+              skipped++;
+              continue;
+            }
+
+            // Check if user already exists
+            const existingUser = await db
+              .select()
+              .from(usersTable)
+              .where(eq(usersTable.mongoId, user._id))
+              .limit(1);
+
+            const userDbData = this.convertUserToDb(user);
+
+            if (existingUser.length > 0) {
+              // Update existing user
+              await db
+                .update(usersTable)
+                .set({ 
+                  ...userDbData,
+                  syncedAt: new Date(),
+                })
+                .where(eq(usersTable.mongoId, user._id));
+            } else {
+              // Insert new user
+              await db
+                .insert(usersTable)
+                .values(userDbData);
+            }
+
+            synced++;
+          } catch (error) {
+            console.error(`Error syncing user ${user._id}:`, error);
+            errors++;
+          }
+        }
+
+        skip += batchSize;
+
+        // Stop if we got fewer users than requested (end of data)
+        if (mongoUsers.length < batchSize) {
+          break;
+        }
+      }
+
+      console.log(`Sync completed: ${synced} synced, ${skipped} skipped, ${errors} errors`);
+      return { synced, skipped, errors };
+
+    } catch (error) {
+      console.error('Error during sync:', error);
+      throw error;
+    }
+  }
+
+  // Get all users from PostgreSQL with search and filtering
+  async getAllUsers(params: {
+    limit?: number;
+    skip?: number;
+    search?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+    hasPhone?: boolean;
+    hasName?: boolean;
+    newsletter?: boolean;
+    marketing?: boolean;
+  } = {}): Promise<{ users: User[]; total: number }> {
+    const {
+      limit = 10,
+      skip = 0,
+      search,
+      sortBy = 'createdAt',
+      sortOrder = 'desc',
+      hasPhone,
+      hasName,
+      newsletter,
+      marketing,
+    } = params;
+
+    // Build where conditions
+    const conditions = [];
+
+    // Search conditions
+    if (search) {
+      conditions.push(
+        or(
+          ilike(usersTable.username, `%${search}%`),
+          ilike(usersTable.email, `%${search}%`),
+          ilike(usersTable.firstName, `%${search}%`),
+          ilike(usersTable.lastName, `%${search}%`)
+        )
+      );
+    }
+
+    // Filter by phone
+    if (hasPhone !== undefined) {
+      if (hasPhone) {
+        conditions.push(and(
+          usersTable.phone.isNotNull(),
+          usersTable.phone.ne('')
+        ));
+      } else {
+        conditions.push(or(
+          usersTable.phone.isNull(),
+          usersTable.phone.eq('')
+        ));
+      }
+    }
+
+    // Filter by name
+    if (hasName !== undefined) {
+      if (hasName) {
+        conditions.push(and(
+          usersTable.firstName.isNotNull(),
+          usersTable.lastName.isNotNull(),
+          usersTable.firstName.ne(''),
+          usersTable.lastName.ne('')
+        ));
+      } else {
+        conditions.push(or(
+          usersTable.firstName.isNull(),
+          usersTable.lastName.isNull(),
+          usersTable.firstName.eq(''),
+          usersTable.lastName.eq('')
+        ));
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    // Get total count
+    const totalResult = await db
+      .select({ count: count() })
+      .from(usersTable)
+      .where(whereClause);
+
+    const total = totalResult[0]?.count || 0;
+
+    // Build order by
+    const orderBy = sortBy === 'email' ? usersTable.email :
+                   sortBy === 'firstName' ? usersTable.firstName :
+                   sortBy === 'lastName' ? usersTable.lastName :
+                   usersTable.createdAt;
+
+    const orderDirection = sortOrder === 'asc' ? asc(orderBy) : desc(orderBy);
+
+    // Get users
+    const userDbs = await db
+      .select()
+      .from(usersTable)
+      .where(whereClause)
+      .orderBy(orderDirection)
+      .limit(limit)
+      .offset(skip);
+
+    const users = userDbs.map(userDb => this.convertDbToUser(userDb));
+
+    return { users, total };
+  }
+
+  // Get single user by ID
+  async getUser(id: string): Promise<User | undefined> {
+    const userDbs = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.mongoId, id))
+      .limit(1);
+
+    if (userDbs.length === 0) {
+      return undefined;
+    }
+
+    return this.convertDbToUser(userDbs[0]);
+  }
+
+  // Get users count
+  async getUserCount(): Promise<number> {
+    const result = await db
+      .select({ count: count() })
+      .from(usersTable);
+
+    return result[0]?.count || 0;
+  }
+
+  // Get last sync time
+  async getLastSyncTime(): Promise<Date | null> {
+    const result = await db
+      .select({ syncedAt: usersTable.syncedAt })
+      .from(usersTable)
+      .orderBy(desc(usersTable.syncedAt))
+      .limit(1);
+
+    return result[0]?.syncedAt || null;
+  }
+}
