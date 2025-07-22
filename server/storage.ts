@@ -106,7 +106,7 @@ export class MongoStorage implements IStorage {
     try {
       const user = new UserModel(userData);
       const saved = await user.save();
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating user:', error);
       throw error;
@@ -154,7 +154,7 @@ export class MongoStorage implements IStorage {
     try {
       const event = new EventModel(eventData);
       const saved = await event.save();
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating event:', error);
       throw error;
@@ -180,7 +180,7 @@ export class MongoStorage implements IStorage {
       // Update financial data
       await this.updateUserFinancials(purchaseData.userId, saved);
       
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating purchase:', error);
       throw error;
@@ -212,7 +212,7 @@ export class MongoStorage implements IStorage {
     try {
       const product = new ProductModel(productData);
       const saved = await product.save();
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating product:', error);
       throw error;
@@ -283,7 +283,7 @@ export class MongoStorage implements IStorage {
     try {
       const segment = new SegmentModel(segmentData);
       const saved = await segment.save();
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating segment:', error);
       throw error;
@@ -335,7 +335,7 @@ export class MongoStorage implements IStorage {
     try {
       const history = new ProfileHistoryModel(historyData);
       const saved = await history.save();
-      return { ...saved.toObject(), _id: saved._id.toString() };
+      return { ...saved.toObject(), _id: (saved._id as any).toString() };
     } catch (error) {
       console.error('Error creating profile history:', error);
       throw error;

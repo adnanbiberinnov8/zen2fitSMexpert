@@ -23,6 +23,29 @@ export const userSchema = z.object({
   }).optional(),
   createdAt: z.date().optional(),
   updatedAt: z.date().optional(),
+  // Raw data from source collections
+  rawData: z.object({
+    source: z.string().optional(), // 'sf_users', 'manual_contacts'
+    sfUserData: z.record(z.any()).optional(), // Raw SF user data
+    sfUserProfile: z.record(z.any()).optional(), // Raw SF user profile data
+    sfSitefinityProfile: z.record(z.any()).optional(), // Raw Sitefinity profile data (phone, country, etc.)
+    manualContactData: z.record(z.any()).optional(), // Raw manual contact data
+  }).optional(),
+  // Enriched fields from Sitefinity profile
+  enrichedProfile: z.object({
+    nationality: z.string().optional(),
+    company: z.string().optional(),
+    jobTitle: z.string().optional(),
+    industry: z.string().optional(),
+    languagePreference: z.string().optional(),
+    timezone: z.string().optional(),
+    profileCompleteness: z.number().optional(), // Percentage of completed fields
+    lastLoginDate: z.date().optional(),
+    registrationSource: z.string().optional(),
+    verificationStatus: z.string().optional(),
+    marketingConsent: z.boolean().optional(),
+    communicationPreferences: z.array(z.string()).optional(),
+  }).optional(),
 });
 
 export const insertUserSchema = userSchema.omit({ _id: true, createdAt: true, updatedAt: true });

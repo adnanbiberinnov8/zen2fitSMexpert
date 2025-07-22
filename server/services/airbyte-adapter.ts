@@ -1,4 +1,5 @@
 import { mongoose } from './mongodb';
+import { enrichmentService } from './enrichment-service';
 import type { User, DashboardStats } from '@shared/schema';
 
 // Map Airbyte SF Users data to User schema with raw data
@@ -12,7 +13,7 @@ function mapAirbyteContactToUser(airbyteDoc: any): User & { rawData?: any } {
     firstName: data.first_name || '',
     lastName: data.last_name || '',
     phone: '',
-    dateOfBirth: null,
+    dateOfBirth: undefined,
     address: {
       street: '',
       city: '',
@@ -44,7 +45,7 @@ function mapManualContactToUser(contactDoc: any): User & { rawData?: any } {
     firstName: contactDoc['First Name'] || '',
     lastName: contactDoc['Last Name'] || '',
     phone: contactDoc['Phone Number']?.toString() || '',
-    dateOfBirth: null,
+    dateOfBirth: undefined,
     address: {
       street: '',
       city: '',
@@ -77,14 +78,14 @@ export class AirbyteContactService {
   
   private async getSfUsersCollection() {
     if (!this.sfUsersCollection) {
-      this.sfUsersCollection = mongoose.connection.db.collection('airbyte_raw_sf_users');
+      this.sfUsersCollection = mongoose.connection.db?.collection('airbyte_raw_sf_users');
     }
     return this.sfUsersCollection;
   }
 
   private async getManualContactsCollection() {
     if (!this.manualContactsCollection) {
-      this.manualContactsCollection = mongoose.connection.db.collection('manual_raw_contacts');
+      this.manualContactsCollection = mongoose.connection.db?.collection('manual_raw_contacts');
     }
     return this.manualContactsCollection;
   }
@@ -157,17 +158,28 @@ export class AirbyteContactService {
   
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
+      // Try to get enriched users with Sitefinity profile data first
+      const enrichedUsers = await enrichmentService.enrichUsersWithSitefinityData();
+      
+      if (enrichedUsers.length > 0) {
+        // Apply pagination to enriched results
+        return enrichedUsers.slice(skip, skip + limit);
+      }
+      
+      // Fallback to original approach if enrichment fails
+      console.log('Enrichment failed, falling back to standard user retrieval');
+      
       const users: User[] = [];
       const userEmails = new Set<string>();
 
       // Priority 1: Get SF users first
       const sfCollection = await this.getSfUsersCollection();
-      const sfDocs = await sfCollection.find({})
+      const sfDocs = await sfCollection?.find({})
         .skip(skip)
         .limit(Math.min(limit, 54995)) // SF users count
         .toArray();
       
-      for (const doc of sfDocs) {
+      for (const doc of sfDocs || []) {
         const user = mapAirbyteContactToUser(doc);
         users.push(user);
         userEmails.add(user.email);
@@ -177,14 +189,14 @@ export class AirbyteContactService {
       if (users.length < limit) {
         const manualCollection = await this.getManualContactsCollection();
         const remaining = limit - users.length;
-        const manualDocs = await manualCollection.find({
+        const manualDocs = await manualCollection?.find({
           Email: { $nin: Array.from(userEmails) } // Exclude emails already from SF users
         })
         .skip(Math.max(0, skip - 54995)) // Adjust skip for manual contacts
         .limit(remaining)
         .toArray();
 
-        for (const doc of manualDocs) {
+        for (const doc of manualDocs || []) {
           const user = mapManualContactToUser(doc);
           if (!userEmails.has(user.email)) {
             users.push(user);
