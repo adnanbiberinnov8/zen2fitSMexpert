@@ -120,7 +120,7 @@ export default function RuleEngine() {
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">Rule Engine</h1>
+          <h1 className="text-3xl font-bold mb-2 text-[#000000]">Rule Engine</h1>
           <p className="text-white/80">Create and manage segment rules with advanced conditions</p>
         </div>
         
