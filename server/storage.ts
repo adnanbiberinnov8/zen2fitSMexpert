@@ -163,19 +163,14 @@ export class MongoStorage implements IStorage {
 
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
-      // First try to get users from the User model (seeded data)
-      const users = await UserModel.find({}).skip(skip).limit(limit).lean();
-      
-      if (users.length > 0) {
-        return users.map(user => ({ ...user, _id: user._id.toString() }));
-      }
-      
-      // Fallback to enriched users if no User model data exists
-      console.log('No users in User collection, trying enriched data...');
+      // Always use real airbyte data (55K+ users) instead of seeded data
+      console.log('Loading real users from airbyte collections...');
       return await airbyteContactService.getAllUsers(limit, skip);
     } catch (error) {
       console.error('Error getting all users:', error);
-      return [];
+      // Only fallback to User model if airbyte completely fails
+      const users = await UserModel.find({}).skip(skip).limit(limit).lean();
+      return users.map(user => ({ ...user, _id: user._id.toString() }));
     }
   }
 
