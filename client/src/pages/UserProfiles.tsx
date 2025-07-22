@@ -69,9 +69,18 @@ export default function UserProfiles() {
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
+  // Get dashboard stats for consistent total count
+  const { data: statsData } = useQuery({
+    queryKey: ["/api/dashboard/stats"],
+    staleTime: 30 * 1000, // Cache for 30 seconds
+  });
+
   const allUsers: UserType[] = useMemo(() => {
     return allUsersData?.data || [];
   }, [allUsersData]);
+
+  // Get total user count from dashboard stats (consistent with Dashboard)
+  const totalUserCount = statsData?.data?.totalUsers || allUsers.length;
 
   // Get stats 
   const stats = allUsersData?.stats;
@@ -235,14 +244,14 @@ export default function UserProfiles() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <div className="modern-card p-6">
             <div className="flex items-center justify-between mb-4">
-              <div className="text-2xl font-bold text-gray-800">{((users.length || 0) / 1000).toFixed(0)}K</div>
+              <div className="text-2xl font-bold text-gray-800">{((totalUserCount || 0) / 1000).toFixed(1)}K</div>
               <User className="h-8 w-8 text-purple-600" />
             </div>
             <div className="text-sm text-gray-600 mb-3">Total Users</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="progress-bar-purple h-2 rounded-full" style={{ width: '100%' }}></div>
+              <div className="progress-bar-purple h-2 rounded-full" style={{ width: '75%' }}></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} loaded (10 per batch)</div>
+            <div className="text-xs text-gray-500 mt-2">{totalUserCount.toLocaleString()} in database</div>
           </div>
 
           <div className="modern-card p-6">
@@ -252,7 +261,7 @@ export default function UserProfiles() {
             </div>
             <div className="text-sm text-gray-600 mb-3">Filtered Results</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredAndSortedUsers.length / users.length) * 100, 100)}%` }}></div>
+              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredAndSortedUsers.length / Math.max(totalUserCount, 1)) * 100, 100)}%` }}></div>
             </div>
             <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.length.toLocaleString()} filtered</div>
           </div>
