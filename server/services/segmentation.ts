@@ -17,13 +17,9 @@ export class SegmentationService {
     }
 
     try {
-      // Build MongoDB aggregation pipeline based on rules
-      const pipeline = await this.buildAggregationPipeline(rules);
-      
-      // Execute aggregation
-      const results = await User.aggregate(pipeline);
-      
-      const userIds = results.map(result => result._id.toString());
+      // Use Airbyte adapter to calculate segments on real SF users data
+      const { airbyteContactService } = await import('./airbyte-adapter');
+      const userIds = await airbyteContactService.calculateSegmentUsers(rules);
       
       return {
         userIds,
@@ -194,13 +190,21 @@ export class SegmentationService {
   async previewSegment(rules: SegmentRule[]): Promise<{ users: UserType[]; count: number }> {
     const result = await this.calculateSegment(rules);
     
-    // Fetch first 100 users for preview
-    const users = await User.find({ _id: { $in: result.userIds } })
-      .limit(100)
-      .lean();
+    // Fetch first 100 users for preview using Airbyte adapter
+    const { airbyteContactService } = await import('./airbyte-adapter');
+    const users: UserType[] = [];
+    
+    // Get first 100 user IDs for preview
+    const previewUserIds = result.userIds.slice(0, 100);
+    for (const userId of previewUserIds) {
+      const user = await airbyteContactService.getUser(userId);
+      if (user) {
+        users.push(user);
+      }
+    }
 
     return {
-      users: users as UserType[],
+      users,
       count: result.userCount,
     };
   }

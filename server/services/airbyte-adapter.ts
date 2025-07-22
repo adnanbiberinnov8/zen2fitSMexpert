@@ -147,6 +147,81 @@ export class AirbyteContactService {
       };
     }
   }
+
+  // Segment calculation methods for real SF users data
+  async calculateSegmentUsers(rules: any[]): Promise<string[]> {
+    try {
+      const collection = await this.getContactsCollection();
+      
+      // Build MongoDB aggregation pipeline for segment rules
+      const matchConditions: any[] = [];
+      
+      for (const rule of rules) {
+        const condition = this.buildSegmentCondition(rule);
+        if (condition) {
+          matchConditions.push(condition);
+        }
+      }
+      
+      if (matchConditions.length === 0) {
+        return [];
+      }
+      
+      // Combine conditions based on logical operators
+      const finalMatch = matchConditions.length === 1 
+        ? matchConditions[0] 
+        : { $and: matchConditions };
+      
+      const docs = await collection.find(finalMatch).toArray();
+      return docs.map(doc => doc._id.toString());
+      
+    } catch (error) {
+      console.error('Error calculating segment users:', error);
+      return [];
+    }
+  }
+  
+  private buildSegmentCondition(rule: any): any {
+    const { field, operator, value } = rule;
+    
+    // Map CDP field names to SF users _airbyte_data fields
+    const fieldMapping: { [key: string]: string } = {
+      'email': '_airbyte_data.email',
+      'username': '_airbyte_data.user_name',
+      'firstName': '_airbyte_data.first_name', 
+      'lastName': '_airbyte_data.last_name',
+      'createdAt': '_airbyte_data.creation_date',
+      'isApproved': '_airbyte_data.is_approved',
+      'isActive': '_airbyte_data.is_locked_out'
+    };
+    
+    const mongoField = fieldMapping[field] || `_airbyte_data.${field}`;
+    
+    switch (operator) {
+      case '=':
+        return { [mongoField]: value };
+      case '!=':
+        return { [mongoField]: { $ne: value } };
+      case '>':
+        return { [mongoField]: { $gt: value } };
+      case '>=':
+        return { [mongoField]: { $gte: value } };
+      case '<':
+        return { [mongoField]: { $lt: value } };
+      case '<=':
+        return { [mongoField]: { $lte: value } };
+      case 'in':
+        return { [mongoField]: { $in: Array.isArray(value) ? value : [value] } };
+      case 'not_in':
+        return { [mongoField]: { $nin: Array.isArray(value) ? value : [value] } };
+      case 'contains':
+        return { [mongoField]: { $regex: value, $options: 'i' } };
+      case 'not_contains':
+        return { [mongoField]: { $not: { $regex: value, $options: 'i' } } };
+      default:
+        return null;
+    }
+  }
 }
 
 export const airbyteContactService = new AirbyteContactService();

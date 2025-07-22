@@ -58,6 +58,7 @@ export interface IStorage {
   getAllSegments(limit?: number, skip?: number): Promise<Segment[]>;
   updateSegment(id: string, updates: Partial<Segment>): Promise<Segment | undefined>;
   deleteSegment(id: string): Promise<boolean>;
+  calculateSegmentUsers(rules: any[]): Promise<string[]>;
 
   // Profile History methods
   createProfileHistory(history: InsertProfileHistory): Promise<ProfileHistory>;
@@ -344,43 +345,14 @@ export class MongoStorage implements IStorage {
     }
   }
 
+  // Segment calculation methods  
+  async calculateSegmentUsers(rules: any[]): Promise<string[]> {
+    return await airbyteContactService.calculateSegmentUsers(rules);
+  }
+
   // Dashboard methods
   async getDashboardStats(): Promise<DashboardStats> {
-    try {
-      const [totalUsers, totalPurchases, activeSegments, revenueData] = await Promise.all([
-        UserModel.countDocuments(),
-        PurchaseModel.countDocuments({ status: 'completed' }),
-        SegmentModel.countDocuments({ isActive: true }),
-        PurchaseModel.aggregate([
-          { $match: { status: 'completed' } },
-          { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' } } }
-        ]),
-      ]);
-
-      const totalRevenue = revenueData[0]?.totalRevenue || 0;
-
-      // Calculate growth rates (simplified - would need time-based queries in production)
-      return {
-        totalUsers,
-        totalPurchases,
-        activeSegments,
-        totalRevenue,
-        userGrowth: 0, // Placeholder
-        purchaseGrowth: 0, // Placeholder
-        revenueGrowth: 0, // Placeholder
-      };
-    } catch (error) {
-      console.error('Error getting dashboard stats:', error);
-      return {
-        totalUsers: 0,
-        totalPurchases: 0,
-        activeSegments: 0,
-        totalRevenue: 0,
-        userGrowth: 0,
-        purchaseGrowth: 0,
-        revenueGrowth: 0,
-      };
-    }
+    return await airbyteContactService.getDashboardStats();
   }
 }
 
