@@ -34,7 +34,7 @@ export default function Dashboard() {
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">Dashboard</h1>
+          <h1 className="text-3xl font-bold mb-2 text-[#000000]">Dashboard</h1>
           <p className="text-white/80">Monitor your customer data platform performance</p>
         </div>
 
@@ -46,7 +46,7 @@ export default function Dashboard() {
             </>
           ) : (
             <>
-              <div className="modern-card p-6">
+              <div className="modern-card border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{((stats?.totalUsers || 0) / 1000).toFixed(0)}K</div>
                   <Users className="h-8 w-8 text-purple-600" />
@@ -58,7 +58,7 @@ export default function Dashboard() {
                 <div className="text-xs text-gray-500 mt-2">75% growth</div>
               </div>
 
-              <div className="modern-card p-6">
+              <div className="modern-card border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.activeSegments || 0}</div>
                   <Target className="h-8 w-8 text-pink-600" />
@@ -70,7 +70,7 @@ export default function Dashboard() {
                 <div className="text-xs text-gray-500 mt-2">64% engagement</div>
               </div>
 
-              <div className="modern-card p-6">
+              <div className="modern-card border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.totalEvents || 0}</div>
                   <Database className="h-8 w-8 text-blue-600" />
@@ -82,7 +82,7 @@ export default function Dashboard() {
                 <div className="text-xs text-gray-500 mt-2">Event tracking active</div>
               </div>
 
-              <div className="modern-card p-6">
+              <div className="modern-card border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.totalPurchases || 0}</div>
                   <ShoppingCart className="h-8 w-8 text-green-600" />
@@ -101,7 +101,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           {/* Recent Activities */}
           <div className="lg:col-span-2">
-            <div className="modern-card">
+            <div className="modern-card border border-gray-200">
               <div className="p-6 border-b border-gray-100">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-semibold text-gray-800">Recent Activities</h3>
@@ -134,7 +134,7 @@ export default function Dashboard() {
                 ) : (
                   <div className="space-y-4">
                     {activities.map((activity) => (
-                      <div key={activity.id} className="flex items-start space-x-3 p-3 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-100">
+                      <div key={activity.id} className="flex items-start space-x-3 p-3 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-200">
                         <div className="flex-shrink-0">
                           {activity.type === 'user_registered' ? (
                             <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
@@ -171,7 +171,7 @@ export default function Dashboard() {
           </div>
 
           {/* Top Segments */}
-          <div className="modern-card">
+          <div className="modern-card border border-gray-200">
             <div className="p-6 border-b border-gray-100">
               <h3 className="text-lg font-semibold text-gray-800">Top Performing Segments</h3>
             </div>

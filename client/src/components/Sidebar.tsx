@@ -25,10 +25,10 @@ export default function Sidebar() {
   ];
 
   return (
-    <div className="w-64 bg-white material-shadow-2 flex flex-col">
+    <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
       <div className="p-6 border-b border-gray-200">
         <div className="flex items-center">
-          <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+          <div className="w-10 h-10 bg-blue-600 rounded-lg border border-blue-700 flex items-center justify-center">
             <Database className="text-white text-lg" />
           </div>
           <div className="ml-3">
@@ -48,10 +48,10 @@ export default function Sidebar() {
               <li key={item.name}>
                 <Link href={item.href}>
                   <a className={cn(
-                    "flex items-center px-4 py-3 rounded-lg transition-colors",
+                    "flex items-center px-4 py-3 rounded-lg border transition-colors",
                     isActive 
-                      ? "bg-blue-600 bg-opacity-10 text-blue-600" 
-                      : "text-gray-700 hover:bg-gray-100"
+                      ? "bg-blue-600 bg-opacity-10 text-blue-600 border-blue-200" 
+                      : "text-gray-700 hover:bg-gray-100 border-transparent hover:border-gray-200"
                   )}>
                     <Icon className="w-5 h-5 mr-3" />
                     {item.name}
@@ -65,7 +65,7 @@ export default function Sidebar() {
       
       <div className="p-4 border-t border-gray-200">
         <div className="flex items-center">
-          <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center">
+          <div className="w-8 h-8 bg-gray-300 rounded-full border border-gray-400 flex items-center justify-center">
             <Users className="text-gray-600 text-sm" />
           </div>
           <div className="ml-3">
