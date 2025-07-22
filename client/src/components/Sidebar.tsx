@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+import logotomtailor_ikona from "@assets/logotomtailor-ikona.png";
+
 export default function Sidebar() {
   const [location] = useLocation();
 
@@ -29,7 +31,7 @@ export default function Sidebar() {
       <div className="p-6 border-b border-gray-200">
         <div className="flex items-center">
           <div className="w-10 h-10 bg-white rounded-lg border border-gray-300 flex items-center justify-center p-2">
-            <img src="/attached_assets/image_1753206889773.png" alt="Logo" className="w-full h-full object-contain" />
+            <img src={logotomtailor_ikona} alt="Logo" className="w-full h-full object-contain" />
           </div>
           <div className="ml-3">
             <h1 className="text-xl font-medium text-gray-900">CDP Admin</h1>
@@ -37,7 +39,6 @@ export default function Sidebar() {
           </div>
         </div>
       </div>
-      
       <nav className="flex-1 p-4">
         <ul className="space-y-2">
           {navigation.map((item) => {
@@ -62,7 +63,6 @@ export default function Sidebar() {
           })}
         </ul>
       </nav>
-      
       <div className="p-4 border-t border-gray-200">
         <div className="flex items-center">
           <div className="w-8 h-8 bg-gray-300 rounded-full border border-gray-400 flex items-center justify-center">
