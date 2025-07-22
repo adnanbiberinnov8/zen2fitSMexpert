@@ -153,6 +153,14 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6">
+                    {/* Debug: Show what data we actually have */}
+                    <div className="p-4 bg-yellow-50 rounded-lg mb-4">
+                      <h5 className="font-medium text-yellow-800 mb-2">Debug: Available User Data</h5>
+                      <pre className="text-xs bg-white p-2 rounded max-h-40 overflow-auto">
+                        {JSON.stringify(user, null, 2)}
+                      </pre>
+                    </div>
+
                     {/* SF Sitefinity Profile Data */}
                     {(user as any)?.rawSFData?.sitefinityProfile && (
                       <div className="space-y-6">
@@ -410,6 +418,25 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                               )}
                             </div>
                           </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Fallback when no SF data */}
+                    {!(user as any)?.rawSFData?.sitefinityProfile && (
+                      <div className="p-4 bg-red-50 rounded-lg">
+                        <h5 className="font-medium text-red-800 mb-2">No SF Sitefinity Profile Data Found</h5>
+                        <p className="text-sm text-red-600">
+                          The rawSFData.sitefinityProfile is missing or empty for this user.
+                        </p>
+                        {(user as any)?.rawSFData ? (
+                          <p className="text-xs text-red-500 mt-2">
+                            rawSFData exists but sitefinityProfile is: {typeof (user as any).rawSFData.sitefinityProfile}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-red-500 mt-2">
+                            rawSFData is completely missing from this user object.
+                          </p>
                         )}
                       </div>
                     )}
