@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
@@ -33,6 +33,7 @@ export default function UserProfiles() {
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<string>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [displayPage, setDisplayPage] = useState(0);
   const [filters, setFilters] = useState<FilterState>({
     hasPhone: null,
     hasName: null,
@@ -52,68 +53,36 @@ export default function UserProfiles() {
     return phoneInfo.formatted || phone;
   };
 
-  // Use infinite query for lazy loading with filtering
+  // Load all users for search functionality
   const {
-    data: usersData,
+    data: allUsersData,
     isLoading,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
     refetch
-  } = useInfiniteQuery({
-    queryKey: ["/api/users", filters, searchTerm, sortBy, sortOrder],
-    queryFn: ({ pageParam = 0 }) => {
-      const params = new URLSearchParams({
-        limit: ITEMS_PER_PAGE.toString(),
-        skip: pageParam.toString(),
-        ...(searchTerm && { search: searchTerm }),
-        ...(sortBy && { sortBy }),
-        ...(sortOrder && { sortOrder }),
-        ...(filters.hasPhone !== null && { hasPhone: filters.hasPhone.toString() }),
-        ...(filters.hasName !== null && { hasName: filters.hasName.toString() }),
-        ...(filters.newsletter !== null && { newsletter: filters.newsletter.toString() }),
-        ...(filters.marketing !== null && { marketing: filters.marketing.toString() }),
-        ...(filters.dateRange !== "all" && { dateRange: filters.dateRange }),
-        ...(filters.source !== "all" && { source: filters.source })
-      });
-      return fetch(`/api/users?${params}`).then(res => res.json());
+  } = useQuery({
+    queryKey: ["/api/users/all"],
+    queryFn: async () => {
+      // Load all users in larger batches for search
+      const response = await fetch("/api/users?limit=5000");
+      return response.json();
     },
-    getNextPageParam: (lastPage, allPages) => {
-      const loadedItems = allPages.reduce((sum, page) => sum + (page?.data?.length || 0), 0);
-      return lastPage?.data?.length === ITEMS_PER_PAGE ? loadedItems : undefined;
-    },
-    initialPageParam: 0,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
-  // Flatten all pages into single array
-  const users: UserType[] = useMemo(() => {
-    return usersData?.pages?.flatMap(page => page?.data || []) || [];
-  }, [usersData]);
+  const allUsers: UserType[] = useMemo(() => {
+    return allUsersData?.data || [];
+  }, [allUsersData]);
 
-  // Get stats from the first page response
-  const stats = usersData?.pages?.[0]?.stats;
+  // Get stats 
+  const stats = allUsersData?.stats;
 
-  // Intersection observer for infinite scroll
+  // Reset display page when search or filters change
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
-          fetchNextPage();
-        }
-      },
-      { threshold: 1 }
-    );
-
-    if (observerTarget.current) {
-      observer.observe(observerTarget.current);
-    }
-
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    setDisplayPage(0);
+  }, [searchTerm, filters, sortBy, sortOrder]);
 
   const filteredAndSortedUsers = useMemo(() => {
-    let filtered = users.filter(user => {
-      // Text search
+    let filtered = allUsers.filter(user => {
+      // Text search across all loaded users
       const searchMatch = !searchTerm || 
         user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
         user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -124,13 +93,13 @@ export default function UserProfiles() {
 
       // Filter by phone
       if (filters.hasPhone !== null) {
-        const hasPhone = !!(user.phone && user.phone.trim());
+        const hasPhone = !!(user.phone || (user as any)?.rawSFData?.sitefinityProfile?.phone);
         if (filters.hasPhone !== hasPhone) return false;
       }
 
-      // Filter by name
+      // Filter by complete name
       if (filters.hasName !== null) {
-        const hasName = !!(user.firstName && user.firstName.trim()) || !!(user.lastName && user.lastName.trim());
+        const hasName = !!(user.firstName && user.lastName);
         if (filters.hasName !== hasName) return false;
       }
 
@@ -146,13 +115,13 @@ export default function UserProfiles() {
 
       // Filter by date range
       if (filters.dateRange !== "all") {
-        const userDate = new Date(user.createdAt || new Date());
+        const userDate = new Date(user.createdAt);
         const now = new Date();
         const daysAgo = {
-          "7": 7,
-          "30": 30,
-          "90": 90,
-          "365": 365
+          "7d": 7,
+          "30d": 30,
+          "90d": 90,
+          "1y": 365
         }[filters.dateRange];
         
         if (daysAgo) {
@@ -163,43 +132,55 @@ export default function UserProfiles() {
 
       // Filter by source
       if (filters.source !== "all") {
-        const rawData = (user as any)?.rawData;
-        if (filters.source === "sf_users" && rawData?.source !== "sf_users") return false;
-        if (filters.source === "sf_enriched" && rawData?.source !== "sf_enriched") return false;
+        const userSource = (user as any)?.metadata?.source || 'unknown';
+        if (filters.source !== userSource) return false;
       }
 
       return true;
     });
 
-    // Sort users
-    filtered.sort((a, b) => {
+    // Apply sorting
+    const sorted = [...filtered].sort((a, b) => {
       let aValue: any, bValue: any;
-      
+
       switch (sortBy) {
-        case "name":
-          aValue = `${a.firstName || ""} ${a.lastName || ""}`.trim() || a.username;
-          bValue = `${b.firstName || ""} ${b.lastName || ""}`.trim() || b.username;
-          break;
         case "email":
           aValue = a.email;
           bValue = b.email;
           break;
-        case "createdAt":
-          aValue = new Date(a.createdAt || new Date());
-          bValue = new Date(b.createdAt || new Date());
+        case "firstName":
+          aValue = a.firstName || "";
+          bValue = b.firstName || "";
           break;
+        case "lastName":
+          aValue = a.lastName || "";
+          bValue = b.lastName || "";
+          break;
+        case "createdAt":
         default:
-          aValue = a.username;
-          bValue = b.username;
+          aValue = new Date(a.createdAt);
+          bValue = new Date(b.createdAt);
+          break;
       }
 
-      if (aValue < bValue) return sortOrder === "asc" ? -1 : 1;
-      if (aValue > bValue) return sortOrder === "asc" ? 1 : -1;
-      return 0;
+      if (sortOrder === "asc") {
+        return aValue > bValue ? 1 : -1;
+      } else {
+        return aValue < bValue ? 1 : -1;
+      }
     });
 
-    return filtered;
-  }, [users, searchTerm, filters, sortBy, sortOrder]);
+    return sorted;
+  }, [allUsers, searchTerm, filters, sortBy, sortOrder]);
+
+  // Get users to display (paginated from filtered results)  
+  const users = useMemo(() => {
+    const startIndex = displayPage * ITEMS_PER_PAGE;
+    return filteredAndSortedUsers.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredAndSortedUsers, displayPage]);
+
+  const hasNextPage = (displayPage + 1) * ITEMS_PER_PAGE < filteredAndSortedUsers.length;
+  const hasPrevPage = displayPage > 0;
 
   const clearFilters = () => {
     setFilters({
@@ -666,27 +647,43 @@ export default function UserProfiles() {
               ))}
             </div>
 
-            {/* Lazy Loading Indicator */}
-            {isFetchingNextPage && (
-              <div className="flex justify-center py-8">
-                <div className="modern-card p-4">
-                  <div className="flex items-center space-x-3">
-                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-500"></div>
-                    <span className="text-sm text-gray-600">Loading more users...</span>
-                  </div>
+            {/* Pagination Controls */}
+            {filteredAndSortedUsers.length > ITEMS_PER_PAGE && (
+              <div className="flex items-center justify-between py-6">
+                <div className="text-sm text-gray-600">
+                  Showing {displayPage * ITEMS_PER_PAGE + 1}-{Math.min((displayPage + 1) * ITEMS_PER_PAGE, filteredAndSortedUsers.length)} of {filteredAndSortedUsers.length} users
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDisplayPage(displayPage - 1)}
+                    disabled={!hasPrevPage}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-sm px-3">
+                    {displayPage + 1} of {Math.ceil(filteredAndSortedUsers.length / ITEMS_PER_PAGE)}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDisplayPage(displayPage + 1)}
+                    disabled={!hasNextPage}
+                  >
+                    Next
+                  </Button>
                 </div>
               </div>
             )}
             
-            {/* Intersection Observer Target */}
-            <div ref={observerTarget} className="h-4" />
-            
-            {/* End of List Indicator */}
-            {!hasNextPage && users.length > 0 && (
-              <div className="flex justify-center py-8">
-                <div className="text-sm text-gray-500">
-                  All {users.length} users loaded
-                  {stats && ` (of ${stats.total} total)`}
+            {/* Search Results Info */}
+            {users.length === 0 && filteredAndSortedUsers.length === 0 && searchTerm && (
+              <div className="flex justify-center py-12">
+                <div className="text-center text-gray-500">
+                  <Search className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                  <p className="text-lg font-medium">No users found</p>
+                  <p className="text-sm">No users match your search criteria for "{searchTerm}"</p>
                 </div>
               </div>
             )}

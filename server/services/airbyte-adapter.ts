@@ -162,13 +162,7 @@ export class AirbyteContactService {
       const results = await sfUsersCollection?.aggregate(pipeline).toArray() || [];
       
       if (results.length > 0) {
-        const enrichedUser = this.mapEnrichedUserToSchema(results[0]);
-        console.log(`Found enriched user with 3-table JOIN:`, {
-          hasUserProfile: !!results[0].userProfile,
-          hasSitefinityProfile: !!results[0].sitefinityProfile,
-          sitefinityFields: results[0].sitefinityProfile?._airbyte_data ? Object.keys(results[0].sitefinityProfile._airbyte_data) : []
-        });
-        return enrichedUser;
+        return this.mapEnrichedUserToSchema(results[0]);
       }
 
       return undefined;
@@ -206,7 +200,6 @@ export class AirbyteContactService {
       const enrichedUsers = await this.getEnrichedUsers(limit, skip);
       
       if (enrichedUsers.length > 0) {
-        console.log(`Found ${enrichedUsers.length} enriched users from 3-table JOIN`);
         return enrichedUsers;
       }
 
