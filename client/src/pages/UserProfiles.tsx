@@ -39,7 +39,7 @@ export default function UserProfiles() {
   });
 
   const observerTarget = useRef(null);
-  const ITEMS_PER_PAGE = 100;
+  const ITEMS_PER_PAGE = 10;
 
   // Use infinite query for lazy loading
   const {
@@ -232,7 +232,7 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div className="progress-bar-purple h-2 rounded-full" style={{ width: '100%' }}></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} loaded</div>
+            <div className="text-xs text-gray-500 mt-2">{users.length.toLocaleString()} loaded (10 per batch)</div>
           </div>
 
           <div className="modern-card p-6">
