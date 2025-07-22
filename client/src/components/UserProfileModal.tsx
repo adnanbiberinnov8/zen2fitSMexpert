@@ -153,147 +153,275 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6">
-                    {/* Contact Information */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <h4 className="font-semibold text-gray-900 flex items-center">
-                          <Phone className="h-4 w-4 mr-2" />
-                          Contact Details
-                        </h4>
-                        
-                        {/* Phone with formatting */}
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Phone Number</p>
-                            {user?.phone ? (
-                              <div className="space-y-1">
-                                <p className="font-medium">{formatPhoneForDisplay(user.phone, user.address?.country).formatted}</p>
-                                <div className="flex items-center space-x-2">
-                                  {formatPhoneForDisplay(user.phone, user.address?.country).isValid ? (
-                                    <Badge variant="secondary" className="bg-green-100 text-green-800 text-xs">
-                                      <CheckCircle className="h-3 w-3 mr-1" />
-                                      Valid
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="secondary" className="bg-orange-100 text-orange-800 text-xs">
-                                      <XCircle className="h-3 w-3 mr-1" />
-                                      Needs validation
-                                    </Badge>
-                                  )}
-                                  <Badge variant="outline" className="text-xs">
-                                    {formatPhoneForDisplay(user.phone, user.address?.country).countryCode || 'Unknown'}
-                                  </Badge>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="text-gray-500 italic">Not provided</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Location */}
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Country</p>
-                            {user?.address?.country ? (
-                              <div className="flex items-center space-x-2">
-                                <MapPin className="h-4 w-4 text-blue-500" />
-                                <span className="font-medium uppercase">{user.address.country}</span>
-                              </div>
-                            ) : (
-                              <p className="text-gray-500 italic">Not provided</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <h4 className="font-semibold text-gray-900 flex items-center">
-                          <Building className="h-4 w-4 mr-2" />
-                          Professional Info
-                        </h4>
-                        
-                        {/* Company */}
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Company</p>
-                            <p className="font-medium">{(user as any)?.profile?.company || 'Not provided'}</p>
-                          </div>
-                        </div>
-
-                        {/* Job Title */}
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Job Title</p>
-                            <p className="font-medium">{(user as any)?.profile?.jobTitle || 'Not provided'}</p>
-                          </div>
-                        </div>
-
-                        {/* Industry */}
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Industry</p>
-                            <p className="font-medium">{(user as any)?.profile?.industry || 'Not provided'}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Preferences & Consent */}
-                    <div className="space-y-4">
-                      <h4 className="font-semibold text-gray-900 flex items-center">
-                        <Globe className="h-4 w-4 mr-2" />
-                        Preferences & Consent
-                      </h4>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Newsletter</p>
-                            <div className="flex items-center space-x-2">
-                              {user?.preferences?.newsletter ? (
-                                <CheckCircle className="h-4 w-4 text-green-500" />
-                              ) : (
-                                <XCircle className="h-4 w-4 text-red-500" />
-                              )}
-                              <span className="font-medium">
-                                {user?.preferences?.newsletter ? 'Subscribed' : 'Not subscribed'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Marketing</p>
-                            <div className="flex items-center space-x-2">
-                              {user?.preferences?.marketing ? (
-                                <CheckCircle className="h-4 w-4 text-green-500" />
-                              ) : (
-                                <XCircle className="h-4 w-4 text-red-500" />
-                              )}
-                              <span className="font-medium">
-                                {user?.preferences?.marketing ? 'Opted in' : 'Opted out'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div>
-                            <p className="text-sm text-gray-600">Language</p>
-                            <p className="font-medium uppercase">{(user as any)?.profile?.language || 'EN'}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Data Completeness & Metadata */}
-                    {(user as any)?.metadata && (
-                      <div className="space-y-4">
+                    {/* SF Sitefinity Profile Data */}
+                    {(user as any)?.rawSFData?.sitefinityProfile && (
+                      <div className="space-y-6">
                         <h4 className="font-semibold text-gray-900 flex items-center">
                           <Database className="h-4 w-4 mr-2" />
-                          Data Quality & Source
+                          Complete SF Sitefinity Profile
+                        </h4>
+                        
+                        {/* Personal Information */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-4">
+                            <h5 className="font-medium text-gray-800">Personal Information</h5>
+                            
+                            <div className="space-y-3">
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Full Name</p>
+                                <p className="font-medium">
+                                  {(user as any).rawSFData.sitefinityProfile.first_name || ''} {(user as any).rawSFData.sitefinityProfile.last_name || ''}
+                                </p>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Nickname</p>
+                                <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.nickname || 'Not provided'}</p>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Birthday</p>
+                                <p className="font-medium">
+                                  {(user as any).rawSFData.sitefinityProfile.birthday 
+                                    ? new Date((user as any).rawSFData.sitefinityProfile.birthday).toLocaleDateString()
+                                    : 'Not provided'
+                                  }
+                                </p>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Gender</p>
+                                <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.gender || 'Not provided'}</p>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">About</p>
+                                <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.about || 'Not provided'}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="space-y-4">
+                            <h5 className="font-medium text-gray-800">Contact & Location</h5>
+                            
+                            <div className="space-y-3">
+                              <div className="p-3 bg-blue-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Phone Number</p>
+                                {(user as any).rawSFData.sitefinityProfile.phone ? (
+                                  <div className="space-y-1">
+                                    <p className="font-medium">{formatPhoneForDisplay((user as any).rawSFData.sitefinityProfile.phone, (user as any).rawSFData.sitefinityProfile.country).formatted}</p>
+                                    <div className="flex items-center space-x-2">
+                                      {formatPhoneForDisplay((user as any).rawSFData.sitefinityProfile.phone, (user as any).rawSFData.sitefinityProfile.country).isValid ? (
+                                        <Badge variant="secondary" className="bg-green-100 text-green-800 text-xs">
+                                          <CheckCircle className="h-3 w-3 mr-1" />
+                                          Valid
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="secondary" className="bg-orange-100 text-orange-800 text-xs">
+                                          <XCircle className="h-3 w-3 mr-1" />
+                                          Needs validation
+                                        </Badge>
+                                      )}
+                                      <Badge variant="outline" className="text-xs">
+                                        {formatPhoneForDisplay((user as any).rawSFData.sitefinityProfile.phone, (user as any).rawSFData.sitefinityProfile.country).countryCode || 'Unknown'}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="text-gray-500 italic">Not provided</p>
+                                )}
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Country</p>
+                                <div className="flex items-center space-x-2">
+                                  <MapPin className="h-4 w-4 text-blue-500" />
+                                  <span className="font-medium uppercase">{(user as any).rawSFData.sitefinityProfile.country || 'Not provided'}</span>
+                                </div>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Preferred Language</p>
+                                <p className="font-medium uppercase">{(user as any).rawSFData.sitefinityProfile.preferred_language || 'Not provided'}</p>
+                              </div>
+                              
+                              <div className="p-3 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-600">Interest</p>
+                                <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.interest || 'Not provided'}</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Consent Information */}
+                        <div className="space-y-4">
+                          <h5 className="font-medium text-gray-800">Consent & Preferences</h5>
+                          
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {/* General Consent */}
+                            <div className="p-3 bg-gray-50 rounded-lg">
+                              <p className="text-sm text-gray-600 mb-2">General Consent</p>
+                              <div className="space-y-2">
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">General</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_email ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">Email</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_sms ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">SMS</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Promocija Consent */}
+                            <div className="p-3 bg-gray-50 rounded-lg">
+                              <p className="text-sm text-gray-600 mb-2">Promocija Consent</p>
+                              <div className="space-y-2">
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">General</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija_email ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">Email</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija_s_m_s ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">SMS</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Ponuda Consent */}
+                            <div className="p-3 bg-gray-50 rounded-lg">
+                              <p className="text-sm text-gray-600 mb-2">Ponuda Consent</p>
+                              <div className="space-y-2">
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">General</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda_email ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">Email</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda_s_m_s ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">SMS</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Profile Activity */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-sm text-gray-600">Posts Count</p>
+                            <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.posts_count || 0}</p>
+                          </div>
+                          
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-sm text-gray-600">Profile Public</p>
+                            <div className="flex items-center space-x-2">
+                              {(user as any).rawSFData.sitefinityProfile.is_profile_public ? (
+                                <CheckCircle className="h-4 w-4 text-green-500" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-red-500" />
+                              )}
+                              <span className="text-sm">
+                                {(user as any).rawSFData.sitefinityProfile.is_profile_public ? 'Public' : 'Private'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Special Fields */}
+                        {((user as any).rawSFData.sitefinityProfile.request_delete || (user as any).rawSFData.sitefinityProfile.preferences || (user as any).rawSFData.sitefinityProfile.ProfileEditLogs || (user as any).rawSFData.sitefinityProfile.Interests) && (
+                          <div className="space-y-4">
+                            <h5 className="font-medium text-gray-800">Additional Information</h5>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              {(user as any).rawSFData.sitefinityProfile.request_delete && (
+                                <div className="p-3 bg-red-50 rounded-lg">
+                                  <p className="text-sm text-gray-600">Delete Request</p>
+                                  <p className="font-medium text-red-600">{(user as any).rawSFData.sitefinityProfile.request_delete}</p>
+                                </div>
+                              )}
+                              
+                              {(user as any).rawSFData.sitefinityProfile.preferences && (
+                                <div className="p-3 bg-gray-50 rounded-lg">
+                                  <p className="text-sm text-gray-600">Preferences</p>
+                                  <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.preferences}</p>
+                                </div>
+                              )}
+                              
+                              {(user as any).rawSFData.sitefinityProfile.ProfileEditLogs && (
+                                <div className="p-3 bg-gray-50 rounded-lg">
+                                  <p className="text-sm text-gray-600">Profile Edit Logs</p>
+                                  <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.ProfileEditLogs}</p>
+                                </div>
+                              )}
+                              
+                              {(user as any).rawSFData.sitefinityProfile.Interests && (
+                                <div className="p-3 bg-gray-50 rounded-lg">
+                                  <p className="text-sm text-gray-600">Interests</p>
+                                  <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.Interests}</p>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+
+
+                    {/* Data Source & Sync Information */}
+                    {(user as any)?.metadata && (
+                      <div className="space-y-4 border-t pt-6">
+                        <h4 className="font-semibold text-gray-900 flex items-center">
+                          <Info className="h-4 w-4 mr-2" />
+                          Data Source & Quality
                         </h4>
                         
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -328,7 +456,7 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                           </div>
 
                           <div className="p-4 bg-purple-50 rounded-lg">
-                            <h5 className="font-medium text-purple-900 mb-2">Source Information</h5>
+                            <h5 className="font-medium text-purple-900 mb-2">Sync Information</h5>
                             <div className="space-y-1">
                               <p className="text-sm">
                                 <span className="text-gray-600">Source:</span> 

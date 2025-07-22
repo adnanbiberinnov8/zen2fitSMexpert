@@ -123,6 +123,16 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+### January 2025 - Complete SF Sitefinity Profile Display
+- **Enhanced User Profile Modal** to display ALL sf_sitefinity_profile fields from real MongoDB 3-table JOIN
+- **Added comprehensive personal information** including full name, nickname, birthday, gender, and about sections
+- **Implemented detailed contact & location display** with formatted phone numbers, country codes, and language preferences
+- **Created complete consent tracking system** showing all consent types (general, promocija, ponuda) for email and SMS
+- **Added profile activity metrics** including posts count and public/private profile status
+- **Integrated phone number validation** using user-provided formatting specifications with country code detection
+- **Displayed special profile fields** including delete requests, preferences, edit logs, and interests from raw SF data
+- **Enhanced data quality visualization** with validation badges and comprehensive source tracking information
+
 ### January 2025 - 3-Table SF Data JOIN Implementation
 - **Connected to real 'users' database** with 55K+ authentic user records from SF collections
 - **Implemented 3-table MongoDB aggregation JOIN** following SQL pattern: sf_users → sf_user_profile → sf_sitefinity_profile
@@ -138,15 +148,7 @@ Preferred communication style: Simple, everyday language.
 - **Enhanced stats display** showing real segment counts and user totals from actual database queries
 - **Added engagement rate calculations** based on newsletter subscriptions, phone numbers, and complete profile data
 
-### January 2025 - Enhanced User Profiles Interface  
-- **Redesigned User Profiles page** with advanced search and filtering capabilities
-- **Added comprehensive stats dashboard** showing total users, filtered results, phone coverage, and newsletter subscribers  
-- **Implemented advanced filtering system** with data completeness filters (phone, name), preference filters (newsletter, marketing), date range filters, and data source filters
-- **Enhanced user cards** with enriched Sitefinity profile data (phone, country, company, job title, industry)
-- **Added pagination system** with customizable page sizes and intuitive navigation controls
-- **Built CSV export functionality** for filtered user segments to support marketing campaigns
-- **Integrated three-table data enrichment** combining SF Users + User Profile + Sitefinity Profile collections
-- **Improved search functionality** with real-time filtering across username, email, first name, and last name fields
+
 
 ### January 2025 - Data Enrichment with Sitefinity Profiles
 - **Removed manual_raw_contacts** collection completely to focus on authentic SF data sources
