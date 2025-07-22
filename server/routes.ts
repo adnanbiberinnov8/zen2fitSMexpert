@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
 import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
+import { seedDatabase } from "./seed-data";
 import {
   insertUserSchema,
   insertEventSchema,
@@ -383,6 +384,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to export segment" });
+    }
+  });
+
+  // Seed database endpoint (for testing)
+  app.post("/api/seed", async (req, res) => {
+    try {
+      const result = await seedDatabase();
+      res.json({ 
+        success: true, 
+        message: "Database seeded successfully", 
+        data: result 
+      });
+    } catch (error) {
+      console.error("Seed error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to seed database",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
