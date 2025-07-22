@@ -22,7 +22,7 @@ export function SyncButton({ onSyncComplete }: SyncButtonProps) {
 
   // Get sync status
   const { data: syncStatus, isLoading: statusLoading } = useQuery<{ success: boolean; data: SyncStatus }>({
-    queryKey: ['/api/users/sync-status'],
+    queryKey: ["/api/users/sync-status"],
     queryFn: async () => {
       const response = await fetch('/api/users/sync-status');
       return response.json();
@@ -43,11 +43,12 @@ export function SyncButton({ onSyncComplete }: SyncButtonProps) {
       if (data.success) {
         toast({
           title: "Sync Completed",
-          description: data.message,
+          description: `Synced ${data.data?.synced || 0} users from MongoDB to PostgreSQL`,
         });
         // Invalidate and refetch
-        queryClient.invalidateQueries({ queryKey: ['/api/users/sync-status'] });
-        queryClient.invalidateQueries({ queryKey: ['/api/users/all'] });
+        queryClient.invalidateQueries({ queryKey: ["/api/users/sync-status"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/users/all"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
         onSyncComplete?.();
       } else {
         toast({
