@@ -277,7 +277,7 @@ export default function UserProfiles() {
 
         {/* Search and Controls */}
         <div className="modern-card mb-8">
-          <div className="p-6">
+          <div className="p-6 bg-[#d1d1d100]">
             <div className="flex flex-col space-y-4 lg:space-y-0 lg:flex-row lg:items-center lg:justify-between">
               {/* Left side - Search */}
               <div className="flex flex-1 items-center space-x-4 max-w-md">
