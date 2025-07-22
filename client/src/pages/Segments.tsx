@@ -138,7 +138,7 @@ export default function Segments() {
             ))}
           </div>
         ) : segments.length === 0 ? (
-          <div className="modern-card p-8 text-center">
+          <div className="modern-card border border-gray-200 p-8 text-center">
             <Layers className="h-12 w-12 text-gray-400 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">No segments found</h3>
             <p className="text-gray-500 mb-4">
@@ -154,7 +154,7 @@ export default function Segments() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {segments.map((segment) => (
-              <div key={segment._id} className="modern-card">
+              <div key={segment._id} className="modern-card border border-gray-200">
                 <div className="p-6">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold text-gray-800 truncate">{segment.name}</h3>

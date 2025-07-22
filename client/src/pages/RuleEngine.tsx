@@ -127,7 +127,7 @@ export default function RuleEngine() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Rule Builder */}
           <div className="lg:col-span-2 space-y-6">
-            <div className="modern-card">
+            <div className="modern-card border border-gray-200">
               <div className="p-6">
                 <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
                   <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mr-3">
@@ -147,7 +147,7 @@ export default function RuleEngine() {
 
             {/* Preview Results */}
             {previewData && (
-              <div className="modern-card">
+              <div className="modern-card border border-gray-200">
                 <div className="p-6">
                   <div className="flex items-center justify-between mb-6">
                     <h3 className="text-lg font-semibold text-gray-800 flex items-center">
@@ -200,7 +200,7 @@ export default function RuleEngine() {
 
           {/* Segment Details */}
           <div className="space-y-6">
-            <div className="modern-card">
+            <div className="modern-card border border-gray-200">
               <div className="p-6">
                 <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
                   <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-emerald-500 rounded-lg flex items-center justify-center mr-3">
@@ -245,7 +245,7 @@ export default function RuleEngine() {
             </div>
 
             {/* Rule Summary */}
-            <div className="modern-card">
+            <div className="modern-card border border-gray-200">
               <div className="p-6">
                 <h3 className="text-lg font-semibold text-gray-800 mb-6 flex items-center">
                   <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-red-500 rounded-lg flex items-center justify-center mr-3">

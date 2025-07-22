@@ -210,13 +210,13 @@ export default function UserProfiles() {
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">User Profiles</h1>
+          <h1 className="text-3xl font-bold mb-2 text-[#000000]">User Profiles</h1>
           <p className="text-white/80">View and manage customer profiles with advanced filtering and search</p>
         </div>
 
         {/* Modern Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <div className="modern-card p-6">
+          <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">{((totalUserCount || 0) / 1000).toFixed(1)}K</div>
               <User className="h-8 w-8 text-purple-600" />
@@ -228,7 +228,7 @@ export default function UserProfiles() {
             <div className="text-xs text-gray-500 mt-2">{totalUserCount.toLocaleString()} in database</div>
           </div>
 
-          <div className="modern-card p-6">
+          <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">{((filteredAndSortedUsers.length || 0) / 1000).toFixed(1)}K</div>
               <Search className="h-8 w-8 text-blue-600" />
@@ -240,7 +240,7 @@ export default function UserProfiles() {
             <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.length.toLocaleString()} filtered</div>
           </div>
 
-          <div className="modern-card p-6">
+          <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((filteredAndSortedUsers.filter(u => u.phone?.trim()).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
@@ -257,7 +257,7 @@ export default function UserProfiles() {
             <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.phone?.trim()).length} with phone</div>
           </div>
 
-          <div className="modern-card p-6">
+          <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
