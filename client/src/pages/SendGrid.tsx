@@ -116,7 +116,7 @@ export default function SendGrid() {
 
       <main className="p-6">
         {/* Connection Status */}
-        <Card className="material-shadow-1 mb-6">
+        <Card className="material-shadow-1 border border-gray-200 mb-6">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center">
@@ -285,7 +285,7 @@ export default function SendGrid() {
             )}
 
             {/* Quick Actions */}
-            <Card className="material-shadow-1 mt-8">
+            <Card className="material-shadow-1 border border-gray-200 mt-8">
               <CardHeader>
                 <CardTitle>Quick Actions</CardTitle>
               </CardHeader>

@@ -209,9 +209,14 @@ export default function UserProfiles() {
     <div className="dashboard-bg min-h-screen">
       <div className="p-6">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#000000]">User Profiles</h1>
-          <p className="text-[#707070cc]">View and manage customer profiles with advanced filtering and search</p>
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold mb-2 text-[#000000]">User Profiles</h1>
+            <p className="text-[#707070cc]">View and manage customer profiles with advanced filtering and search</p>
+          </div>
+          <div className="flex-shrink-0 ml-4">
+            <SyncButton onSyncComplete={() => refetch()} />
+          </div>
         </div>
 
         {/* Modern Stats Cards */}
@@ -293,7 +298,6 @@ export default function UserProfiles() {
               </div>
 
               <div className="flex items-center space-x-3">
-                <SyncButton onSyncComplete={() => refetch()} />
                 <Sheet>
                   <SheetTrigger asChild>
                     <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">

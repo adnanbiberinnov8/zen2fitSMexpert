@@ -70,7 +70,7 @@ export default function Sidebar() {
           </div>
           <div className="ml-3">
             <p className="text-sm font-medium text-gray-700">Admin User</p>
-            <p className="text-xs text-gray-500">admin@company.com</p>
+            <p className="text-xs text-gray-500">bruno@innovate.si</p>
           </div>
         </div>
       </div>

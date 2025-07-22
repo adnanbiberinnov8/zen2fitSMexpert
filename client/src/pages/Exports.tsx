@@ -85,7 +85,7 @@ export default function Exports() {
 
       <main className="p-6">
         {/* Export Settings */}
-        <Card className="material-shadow-1 mb-6">
+        <Card className="material-shadow-1 border border-gray-200 mb-6">
           <CardHeader>
             <CardTitle className="flex items-center">
               <FileText className="h-5 w-5 mr-2" />
@@ -119,7 +119,7 @@ export default function Exports() {
         {/* Quick Exports */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           {/* All Users Export */}
-          <Card className="material-shadow-1">
+          <Card className="material-shadow-1 border border-gray-200">
             <CardHeader>
               <CardTitle className="flex items-center">
                 <Database className="h-5 w-5 mr-2" />
@@ -151,7 +151,7 @@ export default function Exports() {
           </Card>
 
           {/* Export History */}
-          <Card className="material-shadow-1">
+          <Card className="material-shadow-1 border border-gray-200">
             <CardHeader>
               <CardTitle className="flex items-center">
                 <Calendar className="h-5 w-5 mr-2" />
@@ -262,7 +262,7 @@ export default function Exports() {
         </div>
 
         {/* Export Guidelines */}
-        <Card className="material-shadow-1 mt-8">
+        <Card className="material-shadow-1 border border-gray-200 mt-8">
           <CardHeader>
             <CardTitle>Export Guidelines</CardTitle>
           </CardHeader>
