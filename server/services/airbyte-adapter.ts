@@ -223,7 +223,7 @@ export class AirbyteContactService {
   }
 
   // Implement the 3-table JOIN: sf_users → sf_user_profile → sf_sitefinity_profile
-  private async getEnrichedUsers(limit = 100, skip = 0): Promise<User[]> {
+  async getEnrichedUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
       const sfUsersCollection = await this.getSfUsersCollection();
       
@@ -265,7 +265,11 @@ export class AirbyteContactService {
         }
       ];
       
-      const enrichedDocs = await sfUsersCollection?.aggregate(pipeline).toArray() || [];
+      // Add maxTimeMS to prevent timeout and use allowDiskUse for large operations
+      const enrichedDocs = await sfUsersCollection?.aggregate(pipeline, {
+        maxTimeMS: 30000, // 30 second timeout
+        allowDiskUse: true // Allow spilling to disk for large operations
+      }).toArray() || [];
       
       console.log(`SF Users returned: ${enrichedDocs.length}`);
       if (enrichedDocs.length > 0) {

@@ -396,4 +396,6 @@ export class MongoStorage implements IStorage {
   }
 }
 
-export const storage = new MongoStorage();
+import { HybridStorage } from "./hybrid-storage";
+
+export const storage = new HybridStorage();

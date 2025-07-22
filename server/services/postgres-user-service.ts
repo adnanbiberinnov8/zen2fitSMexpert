@@ -2,7 +2,7 @@ import { db } from "../db";
 import { usersTable, type UserDB, type InsertUserDB } from "@shared/schema";
 import { eq, ilike, and, or, desc, asc, count } from "drizzle-orm";
 import type { User } from "@shared/schema";
-import { storage } from "../storage";
+import { airbyteContactService } from "./airbyte-adapter";
 
 export class PostgresUserService {
 
@@ -55,15 +55,43 @@ export class PostgresUserService {
 
     try {
       while (true) {
-        // Get batch of enriched users from MongoDB using 3-table JOIN
-        const mongoUsers = await storage.getAllUsers(batchSize, skip);
+        // Get batch of enriched users directly from MongoDB 3-table JOIN
+        console.log(`Loading enriched users from SF collections (batch ${skip/batchSize + 1})...`);
+        
+        let mongoUsers: User[] = [];
+        try {
+          mongoUsers = await airbyteContactService.getEnrichedUsers(batchSize, skip);
+        } catch (error) {
+          console.error(`MongoDB timeout for batch ${skip/batchSize + 1}, trying smaller batch:`, error.message);
+          // Retry with smaller batch size
+          try {
+            mongoUsers = await airbyteContactService.getEnrichedUsers(Math.min(10, batchSize), skip);
+            console.log(`Retry successful with ${mongoUsers.length} users`);
+          } catch (retryError) {
+            console.error(`Retry failed, skipping batch:`, retryError.message);
+            break;
+          }
+        }
         
         if (!mongoUsers || mongoUsers.length === 0) {
           console.log('No more users to sync');
           break;
         }
 
-        console.log(`Processing batch of ${mongoUsers.length} users (skip: ${skip})`);
+        console.log(`Processing batch of ${mongoUsers.length} enriched users (skip: ${skip})`);
+        
+        // Sample first user to debug enriched data
+        if (mongoUsers.length > 0) {
+          const sample = mongoUsers[0];
+          console.log('Sample enriched user from 3-table JOIN:', {
+            _id: sample._id,
+            email: sample.email,
+            firstName: sample.firstName,
+            lastName: sample.lastName,
+            phone: sample.phone,
+            hasEnrichedData: !!(sample.firstName || sample.lastName || sample.phone)
+          });
+        }
 
         // Process each user in the batch
         for (const user of mongoUsers) {
