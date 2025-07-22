@@ -142,11 +142,41 @@ export class MongoStorage implements IStorage {
   }
 
   async searchUsers(query: string, limit = 50): Promise<User[]> {
-    return await airbyteContactService.searchUsers(query, limit);
+    try {
+      const searchRegex = new RegExp(query, 'i');
+      const users = await UserModel.find({
+        $or: [
+          { username: searchRegex },
+          { email: searchRegex },
+          { firstName: searchRegex },
+          { lastName: searchRegex }
+        ]
+      }).limit(limit).lean();
+      
+      return users.map(user => ({ ...user, _id: user._id.toString() }));
+    } catch (error) {
+      console.error('Error searching users:', error);
+      // Fallback to airbyte service
+      return await airbyteContactService.searchUsers(query, limit);
+    }
   }
 
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
-    return await airbyteContactService.getAllUsers(limit, skip);
+    try {
+      // First try to get users from the User model (seeded data)
+      const users = await UserModel.find({}).skip(skip).limit(limit).lean();
+      
+      if (users.length > 0) {
+        return users.map(user => ({ ...user, _id: user._id.toString() }));
+      }
+      
+      // Fallback to enriched users if no User model data exists
+      console.log('No users in User collection, trying enriched data...');
+      return await airbyteContactService.getAllUsers(limit, skip);
+    } catch (error) {
+      console.error('Error getting all users:', error);
+      return [];
+    }
   }
 
   // Event methods
