@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Users, ShoppingCart, Layers, DollarSign, Plus, Clock, UserPlus, Target, Database, Eye } from "lucide-react";
+import { Users, ShoppingCart, Layers, Plus, Clock, UserPlus, Target, Database, Eye } from "lucide-react";
+import { Link } from "wouter";
 import Header from "@/components/Header";
 import StatsCard from "@/components/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,9 +25,9 @@ export default function Dashboard() {
     refetchInterval: 300000, // Refresh every 5 minutes
   });
 
-  const stats: DashboardStats = statsResponse?.data;
-  const activities: any[] = activitiesResponse?.data || [];
-  const topSegments: any[] = topSegmentsResponse?.data || [];
+  const stats: DashboardStats = (statsResponse as any)?.data || {};
+  const activities: any[] = (activitiesResponse as any)?.data || [];
+  const topSegments: any[] = (topSegmentsResponse as any)?.data || [];
 
   return (
     <div className="flex-1 overflow-y-auto dashboard-bg">
@@ -71,26 +72,26 @@ export default function Dashboard() {
 
               <div className="modern-card p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">2.6K</div>
+                  <div className="text-2xl font-bold text-gray-800">{stats?.totalEvents || 0}</div>
                   <Database className="h-8 w-8 text-blue-600" />
                 </div>
-                <div className="text-sm text-gray-600 mb-3">Data Sources</div>
+                <div className="text-sm text-gray-600 mb-3">Total Events</div>
                 <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-blue h-2 rounded-full" style={{ width: '90%' }}></div>
+                  <div className="progress-bar-blue h-2 rounded-full" style={{ width: '45%' }}></div>
                 </div>
-                <div className="text-xs text-gray-500 mt-2">90% synchronized</div>
+                <div className="text-xs text-gray-500 mt-2">Event tracking active</div>
               </div>
 
               <div className="modern-card p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">$4.5K</div>
-                  <DollarSign className="h-8 w-8 text-green-600" />
+                  <div className="text-2xl font-bold text-gray-800">{stats?.totalPurchases || 0}</div>
+                  <ShoppingCart className="h-8 w-8 text-green-600" />
                 </div>
-                <div className="text-sm text-gray-600 mb-3">Revenue</div>
+                <div className="text-sm text-gray-600 mb-3">Total Purchases</div>
                 <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-green h-2 rounded-full" style={{ width: '43%' }}></div>
+                  <div className="progress-bar-green h-2 rounded-full" style={{ width: '30%' }}></div>
                 </div>
-                <div className="text-xs text-gray-500 mt-2">43% of target</div>
+                <div className="text-xs text-gray-500 mt-2">Purchase tracking active</div>
               </div>
             </>
           )}
@@ -104,7 +105,9 @@ export default function Dashboard() {
               <div className="p-6 border-b border-gray-100">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-semibold text-gray-800">Recent Activities</h3>
-                  <Button variant="ghost" size="sm" className="text-purple-600 hover:bg-purple-50">View All</Button>
+                  <Link href="/user-profiles">
+                    <Button variant="ghost" size="sm" className="text-purple-600 hover:bg-purple-50">View All</Button>
+                  </Link>
                 </div>
               </div>
               <div className="p-6">
@@ -187,9 +190,11 @@ export default function Dashboard() {
                   <Target className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <p className="text-gray-500 font-medium">No segments created yet</p>
                   <p className="text-sm text-gray-400 mb-4">Create segments to analyze user performance</p>
-                  <Button size="sm" className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
-                    Create Segment
-                  </Button>
+                  <Link href="/rule-engine">
+                    <Button size="sm" className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
+                      Create Segment
+                    </Button>
+                  </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -227,9 +232,11 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
-              <Button variant="ghost" className="w-full mt-4 text-purple-600 hover:bg-purple-50">
-                View All Segments
-              </Button>
+              <Link href="/segments">
+                <Button variant="ghost" className="w-full mt-4 text-purple-600 hover:bg-purple-50">
+                  View All Segments
+                </Button>
+              </Link>
             </div>
           </div>
         </div>
@@ -244,9 +251,11 @@ export default function Dashboard() {
             <p className="text-sm text-gray-600 mb-4">
               Build targeted user segments with our rule engine
             </p>
-            <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
-              Create Segment
-            </Button>
+            <Link href="/rule-engine">
+              <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
+                Create Segment
+              </Button>
+            </Link>
           </div>
 
           <div className="modern-card p-6 text-center">
@@ -257,9 +266,11 @@ export default function Dashboard() {
             <p className="text-sm text-gray-600 mb-4">
               Export user data and segments for external use
             </p>
-            <Button variant="outline" className="w-full border-blue-500 text-blue-600 hover:bg-blue-50">
-              Export CSV
-            </Button>
+            <Link href="/exports">
+              <Button variant="outline" className="w-full border-blue-500 text-blue-600 hover:bg-blue-50">
+                Export CSV
+              </Button>
+            </Link>
           </div>
 
           <div className="modern-card p-6 text-center">
@@ -270,9 +281,11 @@ export default function Dashboard() {
             <p className="text-sm text-gray-600 mb-4">
               Sync segments with SendGrid for marketing campaigns
             </p>
-            <Button variant="outline" className="w-full border-green-500 text-green-600 hover:bg-green-50">
-              Configure
-            </Button>
+            <Link href="/sendgrid">
+              <Button variant="outline" className="w-full border-green-500 text-green-600 hover:bg-green-50">
+                Configure
+              </Button>
+            </Link>
           </div>
         </div>
       </div>

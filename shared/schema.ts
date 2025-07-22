@@ -199,9 +199,10 @@ export type ApiResponse<T = any> = {
 // Dashboard stats type
 export type DashboardStats = {
   totalUsers: number;
+  totalEvents: number;
   totalPurchases: number;
-  activeSegments: number;
   totalRevenue: number;
+  activeSegments: number;
   userGrowth: number;
   purchaseGrowth: number;
   revenueGrowth: number;
