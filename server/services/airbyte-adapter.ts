@@ -267,6 +267,55 @@ export class AirbyteContactService {
       
       const enrichedDocs = await sfUsersCollection?.aggregate(pipeline).toArray() || [];
       
+      console.log(`SF Users returned: ${enrichedDocs.length}`);
+      if (enrichedDocs.length > 0) {
+        console.log('Sample SF user structure:', Object.keys(enrichedDocs[0]));
+        
+        const sample = enrichedDocs[0];
+        console.log('Sample user data:', {
+          username: sample._airbyte_data?.user_name,
+          email: sample._airbyte_data?.email,
+          firstName: sample.sitefinityProfile?._airbyte_data?.first_name || sample.userProfile?._airbyte_data?.first_name,
+          lastName: sample.sitefinityProfile?._airbyte_data?.last_name || sample.userProfile?._airbyte_data?.last_name,
+          phone: sample.sitefinityProfile?._airbyte_data?.phone || sample.userProfile?._airbyte_data?.phone,
+          address: {
+            street: sample.sitefinityProfile?._airbyte_data?.address || "",
+            city: sample.sitefinityProfile?._airbyte_data?.city || "",
+            state: sample.sitefinityProfile?._airbyte_data?.state || "",
+            zipCode: sample.sitefinityProfile?._airbyte_data?.zip_code || "",
+            country: sample.sitefinityProfile?._airbyte_data?.country || sample.sitefinityProfile?._airbyte_data?.nationality || ""
+          },
+          preferences: {
+            categories: [],
+            newsletter: sample.sitefinityProfile?._airbyte_data?.newsletter_subscription || sample.userProfile?._airbyte_data?.newsletter_subscription || sample._airbyte_data?.is_approved || true,
+            marketing: sample.sitefinityProfile?._airbyte_data?.marketing_consent || false
+          },
+          profile: {
+            company: sample.sitefinityProfile?._airbyte_data?.company || "",
+            jobTitle: sample.sitefinityProfile?._airbyte_data?.job_title || "",
+            industry: sample.sitefinityProfile?._airbyte_data?.industry || "",
+            language: sample.sitefinityProfile?._airbyte_data?.preferred_language || 'en',
+            bio: sample.sitefinityProfile?._airbyte_data?.about || ""
+          },
+          metadata: {
+            originalSFId: sample._airbyte_data?.id,
+            syncedAt: new Date().toISOString(),
+            source: "sf_enriched_3table_join",
+            dataCompleteness: {
+              hasPhone: !!(sample.sitefinityProfile?._airbyte_data?.phone || sample.userProfile?._airbyte_data?.phone),
+              hasName: !!(sample.sitefinityProfile?._airbyte_data?.first_name || sample.userProfile?._airbyte_data?.first_name),
+              hasCompany: !!(sample.sitefinityProfile?._airbyte_data?.company || sample.userProfile?._airbyte_data?.company),
+              hasJobTitle: !!(sample.sitefinityProfile?._airbyte_data?.job_title || sample.userProfile?._airbyte_data?.job_title)
+            }
+          },
+          rawSFData: {
+            sfUser: sample._airbyte_data || {},
+            sitefinityProfile: sample.sitefinityProfile?._airbyte_data || {},
+            userProfile: sample.userProfile?._airbyte_data || {}
+          }
+        });
+      }
+      
       return enrichedDocs.map(this.mapEnrichedUserToSchema.bind(this));
     } catch (error) {
       console.error('Error in enriched user aggregation:', error);

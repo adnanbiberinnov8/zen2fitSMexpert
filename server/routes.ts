@@ -95,6 +95,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Clear PostgreSQL users table (for debugging)
+  app.delete("/api/users/clear", async (req, res) => {
+    try {
+      const result = await db.delete(usersTable);
+      res.json({ 
+        success: true, 
+        message: "PostgreSQL users table cleared" 
+      });
+    } catch (error) {
+      console.error("Error clearing users table:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to clear users table" 
+      });
+    }
+  });
+
   // Sync users from MongoDB to PostgreSQL
   app.post("/api/users/sync", async (req, res) => {
     try {

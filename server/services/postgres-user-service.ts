@@ -8,19 +8,36 @@ export class PostgresUserService {
 
   // Convert MongoDB User to PostgreSQL UserDB
   private convertUserToDb(user: User): InsertUserDB {
+    // Sample every 100th user to debug
+    if (Math.random() < 0.01) {
+      console.log('Inserting user to app database...');
+      console.log('Sample user data:', {
+        username: user.username,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        address: user.address,
+        preferences: user.preferences,
+        profile: user.profile,
+        metadata: user.metadata,
+        rawSFData: user.rawSFData
+      });
+    }
+
     return {
-      mongoId: user._id!,
-      username: user.username,
-      email: user.email,
+      mongoId: user._id || `user_${Date.now()}`,
+      username: user.username || user.email?.split('@')[0] || 'unknown',
+      email: user.email || '',
       firstName: user.firstName || null,
       lastName: user.lastName || null,
       phone: user.phone || null,
       dateOfBirth: user.dateOfBirth || null,
-      address: user.address || null,
-      preferences: user.preferences || null,
-      profile: user.profile || null,
-      metadata: user.metadata || null,
-      rawSFData: user.rawSFData || null,
+      address: user.address ? user.address : null,
+      preferences: user.preferences ? user.preferences : null,
+      profile: user.profile ? user.profile : null,
+      metadata: user.metadata ? user.metadata : null,
+      rawSFData: user.rawSFData ? user.rawSFData : null,
     };
   }
 
@@ -34,11 +51,11 @@ export class PostgresUserService {
       lastName: userDb.lastName || undefined,
       phone: userDb.phone || undefined,
       dateOfBirth: userDb.dateOfBirth || undefined,
-      address: userDb.address as any || undefined,
-      preferences: userDb.preferences as any || undefined,
-      profile: userDb.profile as any || undefined,
-      metadata: userDb.metadata as any || undefined,
-      rawSFData: userDb.rawSFData as any || undefined,
+      address: userDb.address ? (typeof userDb.address === 'string' ? JSON.parse(userDb.address) : userDb.address) : undefined,
+      preferences: userDb.preferences ? (typeof userDb.preferences === 'string' ? JSON.parse(userDb.preferences) : userDb.preferences) : undefined,
+      profile: userDb.profile ? (typeof userDb.profile === 'string' ? JSON.parse(userDb.profile) : userDb.profile) : undefined,
+      metadata: userDb.metadata ? (typeof userDb.metadata === 'string' ? JSON.parse(userDb.metadata) : userDb.metadata) : undefined,
+      rawSFData: userDb.rawSFData ? (typeof userDb.rawSFData === 'string' ? JSON.parse(userDb.rawSFData) : userDb.rawSFData) : undefined,
       createdAt: userDb.createdAt || undefined,
       updatedAt: userDb.updatedAt || undefined,
     };
@@ -74,14 +91,18 @@ export class PostgresUserService {
               continue;
             }
 
+            // Clean up the _id value (remove extra quotes if present)
+            const cleanId = user._id.toString().replace(/^"|"$/g, '');
+            const userWithCleanId = { ...user, _id: cleanId };
+
             // Check if user already exists
             const existingUser = await db
               .select()
               .from(usersTable)
-              .where(eq(usersTable.mongoId, user._id))
+              .where(eq(usersTable.mongoId, cleanId))
               .limit(1);
 
-            const userDbData = this.convertUserToDb(user);
+            const userDbData = this.convertUserToDb(userWithCleanId);
 
             if (existingUser.length > 0) {
               // Update existing user
@@ -91,12 +112,14 @@ export class PostgresUserService {
                   ...userDbData,
                   syncedAt: new Date(),
                 })
-                .where(eq(usersTable.mongoId, user._id));
+                .where(eq(usersTable.mongoId, cleanId));
+              console.log(`Updated user ${cleanId} in PostgreSQL`);
             } else {
               // Insert new user
               await db
                 .insert(usersTable)
                 .values(userDbData);
+              console.log(`Inserted user ${cleanId} into PostgreSQL`);
             }
 
             synced++;
