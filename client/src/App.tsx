@@ -4,19 +4,19 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
-import Dashboard from "@/pages/Dashboard";
-import UserProfiles from "@/pages/UserProfiles";
+import Dashboard from "@/pages/DashboardTT";
+import UserProfiles from "@/pages/UserProfilesTT";
 import RuleEngine from "@/pages/RuleEngine";
 import Segments from "@/pages/Segments";
 import SendGrid from "@/pages/SendGrid";
 import Exports from "@/pages/Exports";
 import Settings from "@/pages/Settings";
-import Sidebar from "@/components/Sidebar";
+import { TomTailorSidebar } from "@/components/TomTailorSidebar";
 
 function Router() {
   return (
-    <div className="flex h-screen bg-gray-50">
-      <Sidebar />
+    <div className="flex h-screen bg-background">
+      <TomTailorSidebar />
       <div className="flex-1 overflow-auto">
         <Switch>
           <Route path="/" component={Dashboard} />
