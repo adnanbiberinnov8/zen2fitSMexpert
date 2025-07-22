@@ -260,21 +260,18 @@ export class AirbyteContactService {
       
       // Add system activity showing data processing
       const sfCollection = await this.getSfUsersCollection();
-      const manualCollection = await this.getManualContactsCollection();
-      const sfCount = await sfCollection.countDocuments();
-      const manualCount = await manualCollection.countDocuments();
+      const sfCount = await sfCollection?.countDocuments() || 0;
       
       // Add data sync activity (simulating recent sync from your data sources)
       activities.push({
         id: 'data_sync_' + now.getTime(),
         type: 'data_sync',
-        title: 'Data Sources Synchronized',
-        description: `Combined ${sfCount.toLocaleString()} SF users with ${manualCount.toLocaleString()} manual contacts`,
+        title: 'SF Data Enrichment Complete',
+        description: `Processed ${sfCount.toLocaleString()} SF users with profile and Sitefinity enrichment`,
         timestamp: new Date(now.getTime() - 2 * 60 * 60 * 1000), // 2 hours ago
         stats: {
           sfUsers: sfCount,
-          manualContacts: manualCount,
-          totalUnique: await this.getUserCount()
+          totalEnriched: await this.getUserCount()
         }
       });
       
@@ -335,9 +332,8 @@ export class AirbyteContactService {
         const userIds = await this.calculateSegmentUsers(segment.rules || []);
         const userCount = userIds.length;
         
-        // Analyze segment data composition
+        // Analyze segment data composition from SF users only
         const sfCollection = await this.getSfUsersCollection();
-        const manualCollection = await this.getManualContactsCollection();
         
         let newsLetterSubscribers = 0;
         let phoneNumbers = 0;
@@ -348,17 +344,14 @@ export class AirbyteContactService {
         
         for (const userId of sampleUserIds) {
           try {
-            const sfUser = await sfCollection.findOne({ _id: new mongoose.Types.ObjectId(userId) });
-            const manualUser = await manualCollection.findOne({ _id: new mongoose.Types.ObjectId(userId) });
+            const sfUser = await sfCollection?.findOne({ _id: new mongoose.Types.ObjectId(userId) });
             
             if (sfUser) {
               const data = sfUser._airbyte_data;
               if (data.is_approved) newsLetterSubscribers++;
               if (data.first_name && data.last_name) completeProfiles++;
-            } else if (manualUser) {
-              if (manualUser['*GDPR Consent'] === 1) newsLetterSubscribers++;
-              if (manualUser['Phone Number']) phoneNumbers++;
-              if (manualUser['First Name'] && manualUser['Last Name']) completeProfiles++;
+              // Check for phone in enriched data if available
+              if (data.phone || data.mobile) phoneNumbers++;
             }
           } catch (err) {
             // Skip invalid IDs
@@ -395,49 +388,26 @@ export class AirbyteContactService {
     }
   }
 
-  // Segment calculation methods for combined SF users + manual contacts data
+  // Segment calculation methods for SF users only
   async calculateSegmentUsers(rules: any[]): Promise<string[]> {
     try {
       const userIds: string[] = [];
-      const processedEmails = new Set<string>();
 
-      // Build conditions for both collections
+      // Build conditions for SF users collection only
       const sfConditions: any[] = [];
-      const manualConditions: any[] = [];
       
       for (const rule of rules) {
         const sfCondition = this.buildSfSegmentCondition(rule);
-        const manualCondition = this.buildManualSegmentCondition(rule);
-        
         if (sfCondition) sfConditions.push(sfCondition);
-        if (manualCondition) manualConditions.push(manualCondition);
       }
       
-      // Priority 1: Query SF users first
+      // Query SF users
       if (sfConditions.length > 0) {
         const sfCollection = await this.getSfUsersCollection();
         const sfMatch = sfConditions.length === 1 ? sfConditions[0] : { $and: sfConditions };
-        const sfDocs = await sfCollection.find(sfMatch).toArray();
+        const sfDocs = await sfCollection?.find(sfMatch).toArray();
         
-        for (const doc of sfDocs) {
-          userIds.push(doc._id.toString());
-          const email = doc._airbyte_data?.email || doc._airbyte_data?.user_name;
-          if (email) processedEmails.add(email);
-        }
-      }
-
-      // Priority 2: Query manual contacts (excluding duplicates)
-      if (manualConditions.length > 0) {
-        const manualCollection = await this.getManualContactsCollection();
-        const manualMatch = {
-          $and: [
-            manualConditions.length === 1 ? manualConditions[0] : { $and: manualConditions },
-            { Email: { $nin: Array.from(processedEmails) } } // Exclude SF user emails
-          ]
-        };
-        const manualDocs = await manualCollection.find(manualMatch).toArray();
-        
-        for (const doc of manualDocs) {
+        for (const doc of sfDocs || []) {
           userIds.push(doc._id.toString());
         }
       }
@@ -469,26 +439,7 @@ export class AirbyteContactService {
     return this.buildCondition(mongoField, operator, value);
   }
 
-  private buildManualSegmentCondition(rule: any): any {
-    const { field, operator, value } = rule;
-    
-    // Map CDP field names to manual contacts fields
-    const fieldMapping: { [key: string]: string } = {
-      'email': 'Email',
-      'firstName': 'First Name',
-      'lastName': 'Last Name',
-      'phone': 'Phone Number',
-      'createdAt': 'Date Created',
-      'newsletter': '*GDPR Consent',
-      'marketing': '*SMS Consent',
-      'interest': '*Interest',
-      'language': '*Language'
-    };
-    
-    const mongoField = fieldMapping[field] || field;
-    
-    return this.buildCondition(mongoField, operator, value);
-  }
+
 
   private buildCondition(mongoField: string, operator: string, value: any): any {
     switch (operator) {

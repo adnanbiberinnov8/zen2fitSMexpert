@@ -1,4 +1,5 @@
 import { mongoose } from './mongodb';
+import { phoneValidationService, type EnrichedUserData } from './phone-validation';
 import type { User } from '@shared/schema';
 
 export class EnrichmentService {
@@ -168,8 +169,18 @@ export class EnrichmentService {
         { $limit: 1000 }
       ])?.toArray() || [];
 
-      // Transform MongoDB documents to User objects
-      return enrichedUsers.map(this.transformToUserObject);
+      // Transform MongoDB documents to User objects with phone validation
+      const users = enrichedUsers
+        .map(doc => {
+          // Process with phone validation service
+          const processedData = phoneValidationService.processEnrichedUserData(doc);
+          if (!processedData) return null; // Skip invalid/spam records
+          
+          return this.transformToUserObjectWithValidation(doc, processedData);
+        })
+        .filter(user => user !== null) as User[];
+
+      return users;
       
     } catch (error) {
       console.error('Error enriching users with Sitefinity data:', error);
@@ -198,6 +209,99 @@ export class EnrichmentService {
         lastLoginDate: doc.enrichedProfile?.lastLoginDate ? new Date(doc.enrichedProfile.lastLoginDate) : undefined
       } : undefined
     };
+  }
+
+  /**
+   * Transform MongoDB document with phone validation service data
+   */
+  private transformToUserObjectWithValidation(doc: any, validatedData: EnrichedUserData): User {
+    return {
+      _id: validatedData.userId,
+      username: validatedData.email?.split('@')[0] || `user_${validatedData.userId}`,
+      email: validatedData.email,
+      firstName: validatedData.firstName || undefined,
+      lastName: validatedData.lastName || undefined,
+      phone: validatedData.phone || undefined,
+      address: {
+        street: '',
+        city: '',
+        state: '',
+        zipCode: '',
+        country: validatedData.country
+      },
+      preferences: {
+        categories: [validatedData.interest],
+        newsletter: validatedData.gdprConsent === 1,
+        marketing: validatedData.smsConsent === 1
+      },
+      createdAt: validatedData.dateCreated,
+      updatedAt: validatedData.dateCreated,
+      rawData: {
+        source: 'sf_enriched',
+        sfUserData: validatedData.rawData.sfUserData,
+        sfUserProfile: validatedData.rawData.sfUserProfile,
+        sfSitefinityProfile: validatedData.rawData.sfSitefinityProfile
+      },
+      enrichedProfile: {
+        nationality: validatedData.country,
+        company: validatedData.rawData.sfSitefinityProfile?.company || undefined,
+        jobTitle: validatedData.rawData.sfSitefinityProfile?.job_title || undefined,
+        industry: validatedData.rawData.sfSitefinityProfile?.industry || undefined,
+        languagePreference: validatedData.language,
+        dataCompletenessScore: this.calculateDataCompleteness(validatedData),
+        lastLoginDate: validatedData.rawData.sfUserData?.last_login_date ? 
+          new Date(validatedData.rawData.sfUserData.last_login_date) : undefined,
+        dataSourceCheck: validatedData.dataSourceCheck
+      }
+    };
+  }
+
+  /**
+   * Calculate data completeness score based on available fields
+   */
+  private calculateDataCompleteness(data: EnrichedUserData): number {
+    const fields = [
+      data.firstName,
+      data.lastName,
+      data.email,
+      data.phone,
+      data.country,
+      data.rawData.sfSitefinityProfile?.company,
+      data.rawData.sfSitefinityProfile?.job_title
+    ];
+    
+    const filledFields = fields.filter(field => field && field.length > 0).length;
+    return Math.round((filledFields / fields.length) * 100);
+  }
+
+  /**
+   * Export enriched and validated user data in the format specified
+   */
+  async exportEnrichedUserData(): Promise<EnrichedUserData[]> {
+    try {
+      const enrichedUsers = await this.enrichUsersWithSitefinityData();
+      const validatedData: EnrichedUserData[] = [];
+
+      for (const user of enrichedUsers) {
+        // Extract raw data structure for phone validation service
+        const rawDoc = {
+          _id: user._id,
+          sfUserData: user.rawData?.sfUserData,
+          sfUserProfile: user.rawData?.sfUserProfile, 
+          sfSitefinityProfile: user.rawData?.sfSitefinityProfile
+        };
+
+        const processedData = phoneValidationService.processEnrichedUserData(rawDoc);
+        if (processedData) {
+          validatedData.push(processedData);
+        }
+      }
+
+      return validatedData;
+    } catch (error) {
+      console.error('Error exporting enriched user data:', error);
+      return [];
+    }
   }
 
   /**
