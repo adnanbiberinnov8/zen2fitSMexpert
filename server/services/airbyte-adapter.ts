@@ -190,22 +190,35 @@ export class AirbyteContactService {
     }
   }
 
-  // Implement 2-table JOIN: sf_users → sf_sitefinity_profile (since sf_user_profile is empty)
+  // Implement the 3-table JOIN: sf_users → sf_user_profile → sf_sitefinity_profile
   private async getEnrichedUsers(limit = 100, skip = 0): Promise<User[]> {
     try {
       const sfUsersCollection = await this.getSfUsersCollection();
       
-      // MongoDB aggregation pipeline - direct JOIN with Sitefinity
+      // MongoDB aggregation pipeline equivalent to SQL JOINs:
+      // FROM airbyte_raw_sf_users AS u
+      // LEFT JOIN airbyte_raw_sf_user_profile AS up ON up.user_id = u.id
+      // LEFT JOIN airbyte_raw_sf_sitefinity_profile AS p ON p.id = up.id
       const pipeline = [
         // Start from sf_users (base table with 55,017 docs)
         { $skip: skip },
         { $limit: limit },
         
-        // Direct LEFT JOIN with sf_sitefinity_profile 
+        // LEFT JOIN with sf_user_profile ON user_id = sf_users.id
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.id',
+            foreignField: '_airbyte_data.user_id',
+            as: 'userProfile'
+          }
+        },
+        
+        // LEFT JOIN with sf_sitefinity_profile ON profile_id = sf_user_profile.id
         {
           $lookup: {
             from: 'airbyte_raw_sf_sitefinity_profile',
-            localField: '_airbyte_data.id',
+            localField: 'userProfile._airbyte_data.id',
             foreignField: '_airbyte_data.id',
             as: 'sitefinityProfile'
           }
@@ -214,6 +227,7 @@ export class AirbyteContactService {
         // Add computed fields for easier access
         {
           $addFields: {
+            userProfile: { $arrayElemAt: ['$userProfile', 0] },
             sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile', 0] }
           }
         }
@@ -228,37 +242,40 @@ export class AirbyteContactService {
     }
   }
 
-  // Map the enriched 2-table JOIN result to User schema
+  // Map the enriched 3-table JOIN result to User schema
   private mapEnrichedUserToSchema(enrichedDoc: any): User & { rawData?: any } {
     const sfUser = enrichedDoc._airbyte_data;
+    const userProfile = enrichedDoc.userProfile?._airbyte_data;
     const sitefinityProfile = enrichedDoc.sitefinityProfile?._airbyte_data;
     
     return {
       _id: enrichedDoc._id.toString(),
       username: sfUser.user_name?.split('@')[0] || `user_${sfUser.id}`,
       email: sfUser.user_name || sfUser.email || '',
-      firstName: sitefinityProfile?.first_name || '',
-      lastName: sitefinityProfile?.last_name || '',
-      phone: sitefinityProfile?.phone || '',
-      dateOfBirth: sitefinityProfile?.date_of_birth ? new Date(sitefinityProfile.date_of_birth) : undefined,
+      firstName: sitefinityProfile?.first_name || userProfile?.first_name || '',
+      lastName: sitefinityProfile?.last_name || userProfile?.last_name || '',
+      phone: sitefinityProfile?.phone || userProfile?.phone || '',
+      dateOfBirth: sitefinityProfile?.date_of_birth ? new Date(sitefinityProfile.date_of_birth) : 
+                   userProfile?.date_of_birth ? new Date(userProfile.date_of_birth) : undefined,
       address: {
-        street: sitefinityProfile?.address || '',
-        city: sitefinityProfile?.city || '',
-        state: sitefinityProfile?.state || '',
-        zipCode: sitefinityProfile?.zip_code || '',
-        country: sitefinityProfile?.country || sitefinityProfile?.nationality || ''
+        street: sitefinityProfile?.address || userProfile?.address || '',
+        city: sitefinityProfile?.city || userProfile?.city || '',
+        state: sitefinityProfile?.state || userProfile?.state || '',
+        zipCode: sitefinityProfile?.zip_code || userProfile?.zip_code || '',
+        country: sitefinityProfile?.country || sitefinityProfile?.nationality || userProfile?.country || ''
       },
       preferences: {
         categories: sitefinityProfile?.interests ? 
           sitefinityProfile.interests.split(',').map((s: string) => s.trim()) : [],
-        newsletter: sitefinityProfile?.newsletter_subscription || sfUser.is_approved || false,
-        marketing: sitefinityProfile?.marketing_consent || false
+        newsletter: sitefinityProfile?.newsletter_subscription || userProfile?.newsletter_subscription || sfUser.is_approved || false,
+        marketing: sitefinityProfile?.marketing_consent || userProfile?.marketing_consent || false
       },
       createdAt: new Date(sfUser.creation_date || enrichedDoc._airbyte_emitted_at || Date.now()),
       updatedAt: new Date(sfUser.last_modified || enrichedDoc._airbyte_emitted_at || Date.now()),
       rawData: {
-        source: 'enriched_sf_users_sitefinity_join',
+        source: 'enriched_3_table_join',
         sfUser: sfUser,
+        userProfile: userProfile,
         sitefinityProfile: sitefinityProfile,
         emittedAt: enrichedDoc._airbyte_emitted_at
       }

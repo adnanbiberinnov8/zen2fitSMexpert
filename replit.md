@@ -123,6 +123,14 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+### January 2025 - 3-Table SF Data JOIN Implementation
+- **Connected to real 'users' database** with 55K+ authentic user records from SF collections
+- **Implemented 3-table MongoDB aggregation JOIN** following SQL pattern: sf_users → sf_user_profile → sf_sitefinity_profile
+- **Found actual data sources**: airbyte_raw_sf_users (55,017 docs), airbyte_raw_sf_user_profile (55,017 docs), airbyte_raw_sf_sitefinity_profile (55,015 docs)
+- **Updated storage layer** to prioritize real airbyte data over seeded test data for authentic user profiles
+- **Enhanced user mapping** with cascading field priority: Sitefinity → User Profile → SF Users for complete profile enrichment
+- **Configured lazy loading** with 10 users per batch for optimal performance with large dataset
+
 ### January 2025 - Dashboard Analytics with Real Data
 - **Implemented real activities feed** showing actual user registrations from SF users collection and segment creation events
 - **Built top performing segments analytics** with authentic engagement metrics calculated from user data completeness
