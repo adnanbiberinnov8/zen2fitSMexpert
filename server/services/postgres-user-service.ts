@@ -55,7 +55,7 @@ export class PostgresUserService {
 
     try {
       while (true) {
-        // Get batch of users from MongoDB
+        // Get batch of enriched users from MongoDB using 3-table JOIN
         const mongoUsers = await storage.getAllUsers(batchSize, skip);
         
         if (!mongoUsers || mongoUsers.length === 0) {

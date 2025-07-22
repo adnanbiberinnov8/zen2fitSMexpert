@@ -35,18 +35,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Use PostgreSQL count for stats
       const totalUsers = await postgresUserService.getUserCount();
       
-      // If PostgreSQL is empty, fall back to MongoDB stats
-      if (totalUsers === 0) {
-        const stats = await storage.getDashboardStats();
-        res.json({ success: true, data: stats });
+      // If PostgreSQL has users, show PostgreSQL-based stats
+      if (totalUsers > 0) {
+        // Get additional stats from MongoDB for segments, events, etc.
+        try {
+          const mongoStats = await storage.getDashboardStats();
+          const stats = {
+            totalUsers, // PostgreSQL count
+            totalEvents: mongoStats.totalEvents || 0,
+            totalPurchases: mongoStats.totalPurchases || 0,
+            totalRevenue: mongoStats.totalRevenue || 0,
+            activeSegments: mongoStats.activeSegments || 0,
+            userGrowth: mongoStats.userGrowth || 0,
+            purchaseGrowth: mongoStats.purchaseGrowth || 0,
+            revenueGrowth: mongoStats.revenueGrowth || 0
+          };
+          res.json({ success: true, data: stats });
+        } catch (mongoError) {
+          // If MongoDB fails, return basic PostgreSQL stats
+          const stats = {
+            totalUsers,
+            totalEvents: 0,
+            totalPurchases: 0,
+            totalRevenue: 0,
+            activeSegments: 0,
+            userGrowth: 0,
+            purchaseGrowth: 0,
+            revenueGrowth: 0
+          };
+          res.json({ success: true, data: stats });
+        }
       } else {
-        // Generate stats from PostgreSQL
-        const stats = {
-          totalUsers,
-          totalEvents: 0, // Events still come from MongoDB for now
-          totalPurchases: 0, // Purchases still come from MongoDB for now  
-          totalRevenue: 0 // Revenue still comes from MongoDB for now
-        };
+        // If PostgreSQL is empty, use MongoDB stats
+        const stats = await storage.getDashboardStats();
         res.json({ success: true, data: stats });
       }
     } catch (error) {
@@ -102,13 +123,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pgCount = await postgresUserService.getUserCount();
       
       // Get MongoDB count for comparison (just for sync status)
-      let mongoCount = 0;
-      try {
-        // MongoDB count is used only for displaying sync comparison
-        mongoCount = 55000; // Approximate SF collection size
-      } catch (error) {
-        console.log("MongoDB count failed, proceeding with PostgreSQL only");
-      }
+      let mongoCount = 55000; // SF users collection size
       
       res.json({
         success: true,

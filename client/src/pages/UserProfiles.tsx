@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { User, Search, Filter, Download, RefreshCw, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
-import { RefreshButton } from "@/components/RefreshButton";
+
 import { SyncButton } from "@/components/SyncButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -311,7 +311,6 @@ export default function UserProfiles() {
 
               <div className="flex items-center space-x-3">
                 <SyncButton onSyncComplete={() => refetch()} />
-                <RefreshButton onRefreshComplete={() => refetch()} />
                 <Sheet>
                   <SheetTrigger asChild>
                     <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">
