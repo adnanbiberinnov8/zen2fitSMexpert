@@ -91,20 +91,47 @@ export class AirbyteContactService {
   
   async getUser(id: string): Promise<User | undefined> {
     try {
+      console.log('Getting user with ID:', id);
+      
       // Priority 1: Check SF users first
       const sfCollection = await this.getSfUsersCollection();
-      const sfDoc = await sfCollection.findOne({ _id: id });
+      let sfDoc;
+      
+      try {
+        sfDoc = await sfCollection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+        console.log('SF users search with ObjectId result:', !!sfDoc);
+      } catch (objectIdError) {
+        console.log('ObjectId conversion failed, trying as string');
+        // If ObjectId conversion fails, try as string
+        sfDoc = await sfCollection.findOne({ _id: id });
+        console.log('SF users search with string result:', !!sfDoc);
+      }
+      
       if (sfDoc) {
+        console.log('Found user in SF users');
         return mapAirbyteContactToUser(sfDoc);
       }
 
       // Priority 2: Check manual contacts if not found in SF users
       const manualCollection = await this.getManualContactsCollection();
-      const manualDoc = await manualCollection.findOne({ _id: id });
+      let manualDoc;
+      
+      try {
+        manualDoc = await manualCollection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+        console.log('Manual contacts search with ObjectId result:', !!manualDoc);
+      } catch (objectIdError) {
+        console.log('Manual contacts ObjectId conversion failed, trying as string');
+        // If ObjectId conversion fails, try as string
+        manualDoc = await manualCollection.findOne({ _id: id });
+        console.log('Manual contacts search with string result:', !!manualDoc);
+      }
+      
       if (manualDoc) {
+        console.log('Found user in manual contacts');
         return mapManualContactToUser(manualDoc);
       }
 
+      console.log('User not found in either collection');
       return undefined;
     } catch (error) {
       console.error('Error getting user:', error);

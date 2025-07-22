@@ -583,10 +583,19 @@ export default function UserProfiles() {
                       </Button>
                       <div className="flex items-center space-x-1">
                         {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                          const page = Math.max(1, Math.min(totalPages, currentPage - 2 + i));
+                          // Calculate page numbers properly to avoid duplicates
+                          let startPage = Math.max(1, currentPage - 2);
+                          let endPage = Math.min(totalPages, startPage + 4);
+                          if (endPage - startPage < 4) {
+                            startPage = Math.max(1, endPage - 4);
+                          }
+                          const page = startPage + i;
+                          
+                          if (page > totalPages) return null;
+                          
                           return (
                             <Button
-                              key={page}
+                              key={`page-${page}`}
                               onClick={() => setCurrentPage(page)}
                               variant={currentPage === page ? "default" : "outline"}
                               size="sm"
@@ -595,7 +604,7 @@ export default function UserProfiles() {
                               {page}
                             </Button>
                           );
-                        })}
+                        }).filter(Boolean)}
                       </div>
                       <Button 
                         onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
