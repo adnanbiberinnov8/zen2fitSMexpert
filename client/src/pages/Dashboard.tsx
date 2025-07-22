@@ -63,7 +63,7 @@ export default function Dashboard() {
               <StatsCard
                 title="Active Segments"
                 value={stats?.activeSegments || 0}
-                change="3 new segments"
+                change={undefined}
                 icon={Layers}
                 iconColor="text-orange-600"
                 trend="up"
