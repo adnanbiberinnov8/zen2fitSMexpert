@@ -59,17 +59,32 @@ export class PostgresUserService {
         console.log(`Loading enriched users from SF collections (batch ${skip/batchSize + 1})...`);
         
         let mongoUsers: User[] = [];
-        try {
-          mongoUsers = await airbyteContactService.getEnrichedUsers(batchSize, skip);
-        } catch (error) {
-          console.error(`MongoDB timeout for batch ${skip/batchSize + 1}, trying smaller batch:`, error.message);
-          // Retry with smaller batch size
+        let attempts = 0;
+        const maxAttempts = 3;
+        let currentBatchSize = Math.min(batchSize, 50); // Start with smaller batches
+        
+        while (attempts < maxAttempts && mongoUsers.length === 0) {
+          attempts++;
           try {
-            mongoUsers = await airbyteContactService.getEnrichedUsers(Math.min(10, batchSize), skip);
-            console.log(`Retry successful with ${mongoUsers.length} users`);
-          } catch (retryError) {
-            console.error(`Retry failed, skipping batch:`, retryError.message);
-            break;
+            console.log(`Attempt ${attempts}/${maxAttempts} - Loading ${currentBatchSize} users from skip ${skip}`);
+            mongoUsers = await airbyteContactService.getEnrichedUsers(currentBatchSize, skip);
+            
+            if (mongoUsers.length > 0) {
+              console.log(`✓ Successfully loaded ${mongoUsers.length} enriched users`);
+              break;
+            }
+          } catch (error) {
+            console.error(`MongoDB timeout attempt ${attempts}:`, error.message);
+            currentBatchSize = Math.max(5, Math.floor(currentBatchSize / 2)); // Reduce batch size
+            console.log(`Reducing batch size to ${currentBatchSize} for retry`);
+            
+            if (attempts === maxAttempts) {
+              console.error(`All ${maxAttempts} attempts failed, skipping batch ${skip}`);
+              break;
+            }
+            
+            // Wait before retry
+            await new Promise(resolve => setTimeout(resolve, 2000));
           }
         }
         

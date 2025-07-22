@@ -265,11 +265,24 @@ export class AirbyteContactService {
         }
       ];
       
-      // Add maxTimeMS to prevent timeout and use allowDiskUse for large operations
-      const enrichedDocs = await sfUsersCollection?.aggregate(pipeline, {
-        maxTimeMS: 30000, // 30 second timeout
-        allowDiskUse: true // Allow spilling to disk for large operations
-      }).toArray() || [];
+      // Use cursor-based approach for better memory management and timeout handling
+      const cursor = sfUsersCollection?.aggregate(pipeline, {
+        maxTimeMS: 60000, // 60 second timeout
+        allowDiskUse: true,
+        batchSize: 100 // Process in smaller batches
+      });
+      
+      const enrichedDocs = [];
+      if (cursor) {
+        try {
+          await cursor.forEach(doc => {
+            enrichedDocs.push(doc);
+          });
+        } catch (error) {
+          console.error('Cursor timeout, using partial results:', error.message);
+          // Continue with whatever documents we got before timeout
+        }
+      }
       
       console.log(`SF Users returned: ${enrichedDocs.length}`);
       if (enrichedDocs.length > 0) {

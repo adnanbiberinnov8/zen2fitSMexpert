@@ -13,6 +13,7 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import { PostgresUserService } from "./services/postgres-user-service";
+import { progressiveSyncService } from "./services/progressive-sync";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -130,6 +131,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
         error: "Failed to sync users from MongoDB",
         details: error instanceof Error ? error.message : String(error)
       });
+    }
+  });
+
+  // Progressive sync endpoints
+  app.post("/api/users/progressive-sync/start", async (req, res) => {
+    try {
+      const batchSize = parseInt(req.body.batchSize) || 10;
+      const result = await progressiveSyncService.startProgressiveSync(batchSize);
+      res.json(result);
+    } catch (error) {
+      console.error("Error starting progressive sync:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to start progressive sync",
+        details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
+  app.get("/api/users/progressive-sync/progress", async (req, res) => {
+    try {
+      const progress = progressiveSyncService.getProgress();
+      res.json({ success: true, data: progress });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to get sync progress" });
+    }
+  });
+
+  app.post("/api/users/progressive-sync/stop", async (req, res) => {
+    try {
+      await progressiveSyncService.stopSync();
+      res.json({ success: true, message: "Progressive sync stopped" });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to stop sync" });
     }
   });
 
