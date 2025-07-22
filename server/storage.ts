@@ -31,6 +31,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  searchUsers(query: string, limit?: number): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
   getAllUsers(limit?: number, skip?: number): Promise<User[]>;
@@ -136,6 +137,10 @@ export class MongoStorage implements IStorage {
       console.error('Error updating user:', error);
       return undefined;
     }
+  }
+
+  async searchUsers(query: string, limit = 50): Promise<User[]> {
+    return await airbyteContactService.searchUsers(query, limit);
   }
 
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {

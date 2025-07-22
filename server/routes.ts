@@ -47,6 +47,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/users/search", async (req, res) => {
+    try {
+      const query = req.query.query as string;
+      if (!query) {
+        return res.status(400).json({ success: false, error: "Search query required" });
+      }
+      const users = await storage.searchUsers(query, 50);
+      res.json({ success: true, data: users });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to search users" });
+    }
+  });
+
   app.get("/api/users/:id", async (req, res) => {
     try {
       const user = await storage.getUser(req.params.id);

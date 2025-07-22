@@ -1,8 +1,8 @@
 import { mongoose } from './mongodb';
 import type { User, DashboardStats } from '@shared/schema';
 
-// Map Airbyte SF Users data to User schema
-function mapAirbyteContactToUser(airbyteDoc: any): User {
+// Map Airbyte SF Users data to User schema with raw data
+function mapAirbyteContactToUser(airbyteDoc: any): User & { rawData?: any } {
   const data = airbyteDoc._airbyte_data;
   
   return {
@@ -26,12 +26,17 @@ function mapAirbyteContactToUser(airbyteDoc: any): User {
       marketing: false
     },
     createdAt: new Date(data.creation_date || airbyteDoc._airbyte_emitted_at || Date.now()),
-    updatedAt: new Date(data.last_modified || airbyteDoc._airbyte_emitted_at || Date.now())
+    updatedAt: new Date(data.last_modified || airbyteDoc._airbyte_emitted_at || Date.now()),
+    rawData: {
+      source: 'sf_users',
+      data: data,
+      emittedAt: airbyteDoc._airbyte_emitted_at
+    }
   };
 }
 
-// Map Manual Contacts data to User schema
-function mapManualContactToUser(contactDoc: any): User {
+// Map Manual Contacts data to User schema with raw data
+function mapManualContactToUser(contactDoc: any): User & { rawData?: any } {
   return {
     _id: contactDoc._id,
     username: contactDoc.Email?.split('@')[0] || `user_${contactDoc.ID}`,
@@ -53,7 +58,11 @@ function mapManualContactToUser(contactDoc: any): User {
       marketing: contactDoc['*SMS Consent'] === 1
     },
     createdAt: new Date(contactDoc['Date Created'] || Date.now()),
-    updatedAt: new Date(contactDoc['Date Created'] || Date.now())
+    updatedAt: new Date(contactDoc['Date Created'] || Date.now()),
+    rawData: {
+      source: 'manual_contacts',
+      data: contactDoc
+    }
   };
 }
 

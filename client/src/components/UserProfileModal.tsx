@@ -138,29 +138,61 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                   <CardTitle>User Information</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-gray-600">Phone</p>
-                      <p className="font-medium">{user?.phone || 'Not provided'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Date of Birth</p>
-                      <p className="font-medium">
-                        {user?.dateOfBirth 
-                          ? new Date(user.dateOfBirth).toLocaleDateString()
-                          : 'Not provided'
-                        }
-                      </p>
-                    </div>
-                    {user?.address && (
-                      <div className="md:col-span-2">
-                        <p className="text-sm text-gray-600">Address</p>
+                  <div className="space-y-6">
+                    {/* Standard Fields */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-gray-600">Phone</p>
+                        <p className="font-medium">{user?.phone || 'Not provided'}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-600">Date of Birth</p>
                         <p className="font-medium">
-                          {[user.address.street, user.address.city, user.address.state, user.address.zipCode]
-                            .filter(Boolean)
-                            .join(', ')
+                          {user?.dateOfBirth 
+                            ? new Date(user.dateOfBirth).toLocaleDateString()
+                            : 'Not provided'
                           }
                         </p>
+                      </div>
+                      {user?.address && (
+                        <div className="md:col-span-2">
+                          <p className="text-sm text-gray-600">Address</p>
+                          <p className="font-medium">
+                            {[user.address.street, user.address.city, user.address.state, user.address.zipCode]
+                              .filter(Boolean)
+                              .join(', ')
+                            }
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Raw Data Fields */}
+                    {(user as any)?.rawData && (
+                      <div className="border-t pt-4">
+                        <h4 className="text-sm font-medium text-gray-900 mb-3">
+                          All Collected Data ({(user as any).rawData.source === 'sf_users' ? 'SF Users' : 'Manual Contacts'})
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+                          {Object.entries((user as any).rawData.data).map(([key, value]) => (
+                            <div key={key} className="bg-gray-50 p-2 rounded">
+                              <p className="text-xs text-gray-600 uppercase tracking-wide">{key.replace(/[_*]/g, ' ')}</p>
+                              <p className="text-sm font-mono break-words">
+                                {value === null || value === undefined 
+                                  ? <span className="text-gray-400">null</span>
+                                  : typeof value === 'object' 
+                                    ? JSON.stringify(value, null, 2)
+                                    : String(value)
+                                }
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                        {(user as any).rawData.emittedAt && (
+                          <p className="text-xs text-gray-500 mt-2">
+                            Last synced: {new Date((user as any).rawData.emittedAt).toLocaleString()}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
