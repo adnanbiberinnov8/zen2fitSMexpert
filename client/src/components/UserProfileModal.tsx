@@ -173,16 +173,16 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                         <h4 className="text-sm font-medium text-gray-900 mb-3">
                           All Collected Data ({(user as any).rawData.source === 'sf_users' ? 'SF Users' : 'Manual Contacts'})
                         </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
                           {Object.entries((user as any).rawData.data).map(([key, value]) => (
-                            <div key={key} className="bg-gray-50 p-2 rounded">
-                              <p className="text-xs text-gray-600 uppercase tracking-wide">{key.replace(/[_*]/g, ' ')}</p>
-                              <p className="text-sm font-mono break-words">
+                            <div key={key} className="bg-gray-50 p-3 rounded-lg">
+                              <p className="text-xs text-gray-600 uppercase tracking-wide font-medium">{key.replace(/[_*]/g, ' ')}</p>
+                              <p className="text-sm font-mono break-words mt-1">
                                 {value === null || value === undefined 
-                                  ? <span className="text-gray-400">null</span>
+                                  ? <span className="text-gray-400 italic">null</span>
                                   : typeof value === 'object' 
-                                    ? JSON.stringify(value, null, 2)
-                                    : String(value)
+                                    ? <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
+                                    : <span className="text-gray-900">{String(value)}</span>
                                 }
                               </p>
                             </div>

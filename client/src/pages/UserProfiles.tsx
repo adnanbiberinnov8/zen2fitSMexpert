@@ -42,7 +42,7 @@ export default function UserProfiles() {
 
   const { data: usersResponse, isLoading, refetch } = useQuery({
     queryKey: ["/api/users"],
-    queryFn: () => fetch(`/api/users?limit=${pageSize * 2}&skip=0`).then(res => res.json()),
+    queryFn: () => fetch(`/api/users?limit=1000&skip=0`).then(res => res.json()),
   });
 
   const users: UserType[] = usersResponse?.data || [];
@@ -185,13 +185,13 @@ export default function UserProfiles() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 flex flex-col h-full">
       <Header 
         title="User Profiles" 
         description="View and manage customer profiles with advanced filtering and search" 
       />
 
-      <main className="p-6">
+      <main className="flex-1 p-6 overflow-y-auto">
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <Card>
@@ -453,31 +453,39 @@ export default function UserProfiles() {
 
         {/* Users Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[...Array(9)].map((_, i) => (
-              <Skeleton key={i} className="h-48" />
-            ))}
+          <div className="space-y-4">
+            <div className="animate-pulse">
+              <div className="h-4 bg-gray-200 rounded w-1/4 mb-2"></div>
+              <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[...Array(9)].map((_, i) => (
+                <Skeleton key={i} className="h-48" />
+              ))}
+            </div>
           </div>
         ) : filteredAndSortedUsers.length === 0 ? (
-          <Card>
-            <CardContent className="p-8 text-center">
-              <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-500">
-                {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
-                  ? "No users found matching your filters" 
-                  : "No users found"}
-              </p>
-              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
-                <Button onClick={clearFilters} variant="outline" className="mt-4">
-                  Clear Filters
-                </Button>
-              )}
-            </CardContent>
-          </Card>
+          <div className="flex-1 flex items-center justify-center">
+            <Card>
+              <CardContent className="p-8 text-center">
+                <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                <p className="text-gray-500">
+                  {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
+                    ? "No users found matching your filters" 
+                    : "No users found"}
+                </p>
+                {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
+                  <Button onClick={clearFilters} variant="outline" className="mt-4">
+                    Clear Filters
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         ) : (
           <>
             {/* Users Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
               {paginatedUsers.map((user) => (
                 <Card 
                   key={user._id} 
