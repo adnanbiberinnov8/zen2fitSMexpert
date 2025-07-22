@@ -41,9 +41,14 @@ export function SyncButton({ onSyncComplete }: SyncButtonProps) {
     },
     onSuccess: (data) => {
       if (data.success) {
+        const { synced, skipped, errors } = data.data || { synced: 0, skipped: 0, errors: 0 };
         toast({
           title: "Sync Completed",
-          description: `Synced ${data.data?.synced || 0} users from MongoDB to PostgreSQL`,
+          description: synced > 0 
+            ? `✨ Added ${synced} new users to PostgreSQL${skipped > 0 ? ` (${skipped} existing users skipped)` : ''}`
+            : skipped > 0 
+            ? `All ${skipped} users already synced - PostgreSQL is up to date`
+            : "Sync completed",
         });
         // Invalidate and refetch
         queryClient.invalidateQueries({ queryKey: ["/api/users/sync-status"] });

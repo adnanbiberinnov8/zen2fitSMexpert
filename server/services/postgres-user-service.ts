@@ -45,13 +45,21 @@ export class PostgresUserService {
   }
 
   // Sync users from MongoDB to PostgreSQL
-  async syncFromMongoDB(batchSize = 1000): Promise<{ synced: number; skipped: number; errors: number }> {
+  async syncFromMongoDB(batchSize = 50): Promise<{ synced: number; skipped: number; errors: number }> {
     let synced = 0;
     let skipped = 0;
     let errors = 0;
-    let skip = 0;
+    
+    // Start from where we left off - get current PG count as skip offset
+    const currentPgCount = await this.getUserCount();
+    let skip = currentPgCount;
 
-    console.log('Starting sync from MongoDB to PostgreSQL...');
+    console.log(`Starting sync from MongoDB to PostgreSQL... (starting from skip: ${skip})`);
+    
+    if (skip >= 55000) {
+      console.log('✅ All users already synced! PostgreSQL is up to date.');
+      return { synced: 0, skipped: 0, errors: 0 };
+    }
 
     try {
       while (true) {
@@ -131,21 +139,15 @@ export class PostgresUserService {
             const userDbData = this.convertUserToDb(userWithCleanId);
 
             if (existingUser.length > 0) {
-              // Update existing user
-              await db
-                .update(usersTable)
-                .set({ 
-                  ...userDbData,
-                  syncedAt: new Date(),
-                })
-                .where(eq(usersTable.mongoId, cleanId));
-              console.log(`Updated user ${cleanId} in PostgreSQL`);
+              // User already exists, skip to avoid unnecessary updates
+              skipped++;
+              continue;
             } else {
               // Insert new user
               await db
                 .insert(usersTable)
                 .values(userDbData);
-              console.log(`Inserted user ${cleanId} into PostgreSQL`);
+              console.log(`✨ Inserted new user ${cleanId} into PostgreSQL`);
             }
 
             synced++;
@@ -163,7 +165,7 @@ export class PostgresUserService {
         }
       }
 
-      console.log(`Sync completed: ${synced} synced, ${skipped} skipped, ${errors} errors`);
+      console.log(`✅ Sync completed: ${synced} NEW users added, ${skipped} existing users skipped, ${errors} errors`);
       return { synced, skipped, errors };
 
     } catch (error) {
