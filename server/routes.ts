@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
 import { postgresSegmentationService } from "./services/postgres-segmentation";
+import { registerSegmentFieldsRoutes } from "./routes/segment-fields";
 import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
 import { seedDatabase } from "./seed-data";
 import {
@@ -798,6 +799,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     }
   });
+
+  // Register segment fields routes for rule engine
+  registerSegmentFieldsRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;

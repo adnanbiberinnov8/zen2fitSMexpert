@@ -174,9 +174,11 @@ export class PostgresSegmentationService {
       
       // Profile completeness fields
       case 'hasPhone':
-        return operator === '=' && value === true 
-          ? and(not(eq(usersTable.phone, null)), not(eq(usersTable.phone, '')))
-          : or(eq(usersTable.phone, null), eq(usersTable.phone, ''));
+        if (operator === '=' && value === true) {
+          return and(sql`${usersTable.phone} IS NOT NULL`, sql`${usersTable.phone} != ''`);
+        } else {
+          return or(sql`${usersTable.phone} IS NULL`, sql`${usersTable.phone} = ''`);
+        }
       
       case 'hasName':
         if (operator === '=' && value === true) {
@@ -252,12 +254,14 @@ export class PostgresSegmentationService {
    * Apply operator to JSON fields (for nested Sitefinity profile data)
    */
   private applyJsonOperator(column: any, jsonPath: string, operator: string, value: any): any {
-    // Create JSON path safely
+    // Create JSON path safely with proper casting for text operations
     const pathParts = jsonPath.split('.');
     let jsonField;
     if (pathParts.length === 2) {
-      jsonField = sql`${column}->${sql.raw(`'${pathParts[0]}'`)}->${sql.raw(`'${pathParts[1]}'`)}`;
+      // Cast JSON to text for string operations
+      jsonField = sql`CAST(${column}->${sql.raw(`'${pathParts[0]}'`)}->${sql.raw(`'${pathParts[1]}'`)} AS TEXT)`;
     } else {
+      // Use ->> operator for direct text extraction
       jsonField = sql`${column}->>${sql.raw(`'${jsonPath}'`)}`;
     }
     
