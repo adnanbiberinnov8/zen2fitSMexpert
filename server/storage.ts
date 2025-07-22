@@ -24,6 +24,7 @@ import { Financial as FinancialModel } from './models/Financial';
 import { Segment as SegmentModel } from './models/Segment';
 import { ProfileHistory as ProfileHistoryModel } from './models/ProfileHistory';
 import { connectToMongoDB } from './services/mongodb';
+import { airbyteContactService } from './services/airbyte-adapter';
 
 export interface IStorage {
   // User methods
@@ -74,13 +75,7 @@ export class MongoStorage implements IStorage {
 
   // User methods
   async getUser(id: string): Promise<User | undefined> {
-    try {
-      const user = await UserModel.findById(id).lean();
-      return user ? { ...user, _id: user._id.toString() } : undefined;
-    } catch (error) {
-      console.error('Error getting user:', error);
-      return undefined;
-    }
+    return await airbyteContactService.getUser(id);
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
@@ -143,13 +138,7 @@ export class MongoStorage implements IStorage {
   }
 
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
-    try {
-      const users = await UserModel.find().skip(skip).limit(limit).lean();
-      return users.map(user => ({ ...user, _id: user._id.toString() }));
-    } catch (error) {
-      console.error('Error getting all users:', error);
-      return [];
-    }
+    return await airbyteContactService.getAllUsers(limit, skip);
   }
 
   // Event methods
