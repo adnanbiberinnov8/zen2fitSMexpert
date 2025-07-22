@@ -35,6 +35,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Dashboard activities endpoint
+  app.get("/api/dashboard/activities", async (req, res) => {
+    try {
+      const activities = await storage.getRecentActivities();
+      res.json({ success: true, data: activities });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch activities" });
+    }
+  });
+
+  // Dashboard top segments endpoint
+  app.get("/api/dashboard/top-segments", async (req, res) => {
+    try {
+      const segments = await storage.getTopPerformingSegments();
+      res.json({ success: true, data: segments });
+    } catch (error) {
+      res.status(500).json({ success: false, error: "Failed to fetch top segments" });
+    }
+  });
+
   // User endpoints
   app.get("/api/users", async (req, res) => {
     try {

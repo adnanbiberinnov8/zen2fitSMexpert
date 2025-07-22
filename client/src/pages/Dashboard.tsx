@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Users, ShoppingCart, Layers, DollarSign, Plus } from "lucide-react";
+import { Users, ShoppingCart, Layers, DollarSign, Plus, Clock, UserPlus, Target } from "lucide-react";
 import Header from "@/components/Header";
 import StatsCard from "@/components/StatsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import type { DashboardStats } from "@shared/schema";
 
 export default function Dashboard() {
@@ -13,7 +14,19 @@ export default function Dashboard() {
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 
+  const { data: activitiesResponse, isLoading: activitiesLoading } = useQuery({
+    queryKey: ["/api/dashboard/activities"],
+    refetchInterval: 60000, // Refresh every minute
+  });
+
+  const { data: topSegmentsResponse, isLoading: segmentsLoading } = useQuery({
+    queryKey: ["/api/dashboard/top-segments"],
+    refetchInterval: 300000, // Refresh every 5 minutes
+  });
+
   const stats: DashboardStats = statsResponse?.data;
+  const activities: any[] = activitiesResponse?.data || [];
+  const topSegments: any[] = topSegmentsResponse?.data || [];
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -69,29 +82,63 @@ export default function Dashboard() {
 
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* User Activity Chart */}
+          {/* Recent Activities */}
           <div className="lg:col-span-2">
             <Card className="material-shadow-1">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle>User Activity Overview</CardTitle>
-                  <div className="flex space-x-2">
-                    <Button variant="default" size="sm">7D</Button>
-                    <Button variant="ghost" size="sm">30D</Button>
-                    <Button variant="ghost" size="sm">90D</Button>
-                  </div>
+                  <CardTitle>Recent Activities</CardTitle>
+                  <Button variant="ghost" size="sm">View All</Button>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="h-64 bg-gray-50 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300">
-                  <div className="text-center">
-                    <div className="w-16 h-16 bg-gray-200 rounded-lg flex items-center justify-center mx-auto mb-4">
-                      <ShoppingCart className="h-8 w-8 text-gray-400" />
-                    </div>
-                    <p className="text-gray-500 font-medium">User Activity Chart</p>
-                    <p className="text-sm text-gray-400">Events, Purchases, Interactions over time</p>
+                {activitiesLoading ? (
+                  <div className="space-y-4">
+                    {[...Array(5)].map((_, i) => (
+                      <div key={i} className="flex items-center space-x-3">
+                        <Skeleton className="h-10 w-10 rounded-full" />
+                        <div className="flex-1">
+                          <Skeleton className="h-4 w-3/4 mb-2" />
+                          <Skeleton className="h-3 w-1/2" />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                ) : activities.length === 0 ? (
+                  <div className="h-64 flex items-center justify-center text-center">
+                    <div>
+                      <Clock className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                      <p className="text-gray-500 font-medium">No recent activities</p>
+                      <p className="text-sm text-gray-400">Activities will appear here as users interact with the platform</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {activities.map((activity) => (
+                      <div key={activity.id} className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg">
+                        <div className="flex-shrink-0">
+                          {activity.type === 'user_registered' ? (
+                            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                              <UserPlus className="h-4 w-4 text-blue-600" />
+                            </div>
+                          ) : (
+                            <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
+                              <Target className="h-4 w-4 text-orange-600" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900">{activity.title}</p>
+                          <p className="text-xs text-gray-600 mb-1">{activity.description}</p>
+                          <p className="text-xs text-gray-500">
+                            {new Date(activity.timestamp).toLocaleDateString()} at{' '}
+                            {new Date(activity.timestamp).toLocaleTimeString()}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -102,41 +149,50 @@ export default function Dashboard() {
               <CardTitle>Top Performing Segments</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {/* Sample segments - would be fetched from API */}
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  <div>
-                    <p className="font-medium text-gray-900">High Value Customers</p>
-                    <p className="text-sm text-gray-600">2,456 users</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-green-600">$456K</p>
-                    <p className="text-xs text-gray-500">12.5% CVR</p>
-                  </div>
+              {segmentsLoading ? (
+                <div className="space-y-4">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="p-3 bg-gray-50 rounded-lg">
+                      <Skeleton className="h-4 w-3/4 mb-2" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  ))}
                 </div>
-
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  <div>
-                    <p className="font-medium text-gray-900">Frequent Shoppers</p>
-                    <p className="text-sm text-gray-600">5,892 users</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-green-600">$234K</p>
-                    <p className="text-xs text-gray-500">8.3% CVR</p>
-                  </div>
+              ) : topSegments.length === 0 ? (
+                <div className="text-center py-8">
+                  <Target className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <p className="text-gray-500 font-medium">No segments created yet</p>
+                  <p className="text-sm text-gray-400 mb-4">Create segments to analyze user performance</p>
+                  <Button size="sm">Create Segment</Button>
                 </div>
-
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  <div>
-                    <p className="font-medium text-gray-900">Cart Abandoners</p>
-                    <p className="text-sm text-gray-600">1,234 users</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-orange-600">$89K</p>
-                    <p className="text-xs text-gray-500">3.2% CVR</p>
-                  </div>
+              ) : (
+                <div className="space-y-4">
+                  {topSegments.map((segment) => (
+                    <div key={segment.id} className="p-3 bg-gray-50 rounded-lg">
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="font-medium text-gray-900 truncate">{segment.name}</p>
+                        <Badge variant="outline" className="text-xs">
+                          {segment.engagementRate}% engaged
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-gray-600">
+                        <div>
+                          <span className="font-medium">{segment.userCount.toLocaleString()}</span> users
+                        </div>
+                        <div>
+                          <span className="font-medium">{segment.newsLetterSubscribers}</span> subscribed
+                        </div>
+                        <div>
+                          <span className="font-medium">{segment.phoneNumbers}</span> with phone
+                        </div>
+                        <div>
+                          <span className="font-medium">{segment.completeProfiles}</span> complete profiles
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
+              )}
               <Button variant="ghost" className="w-full mt-4">
                 View All Segments
               </Button>

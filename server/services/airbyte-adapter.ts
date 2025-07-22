@@ -285,11 +285,14 @@ export class AirbyteContactService {
     try {
       const totalUsers = await this.getUserCount();
       
-      // For now, return basic stats - we can expand this later when we connect purchase data
+      // Get real segment count from database
+      const segmentCollection = mongoose.connection.db.collection('segments');
+      const activeSegments = await segmentCollection.countDocuments();
+      
       return {
         totalUsers,
         totalPurchases: 0,
-        activeSegments: 0,
+        activeSegments,
         totalRevenue: 0,
         userGrowth: 0,
         purchaseGrowth: 0,
@@ -306,6 +309,134 @@ export class AirbyteContactService {
         purchaseGrowth: 0,
         revenueGrowth: 0
       };
+    }
+  }
+
+  async getRecentActivities(): Promise<any[]> {
+    try {
+      const activities = [];
+      
+      // Get recent user registrations from SF users
+      const sfCollection = await this.getSfUsersCollection();
+      const recentSfUsers = await sfCollection.find({
+        '_airbyte_data.creation_date': { $exists: true }
+      }).sort({ '_airbyte_emitted_at': -1 }).limit(5).toArray();
+      
+      for (const user of recentSfUsers) {
+        const userData = user._airbyte_data;
+        activities.push({
+          id: user._id,
+          type: 'user_registered',
+          title: 'New User Registration',
+          description: `${userData.first_name || userData.email || 'User'} joined the platform`,
+          timestamp: new Date(userData.creation_date || user._airbyte_emitted_at),
+          user: {
+            name: userData.first_name && userData.last_name 
+              ? `${userData.first_name} ${userData.last_name}` 
+              : userData.email,
+            email: userData.email || userData.user_name
+          }
+        });
+      }
+      
+      // Get recent segments created
+      const segmentCollection = mongoose.connection.db.collection('segments');
+      const recentSegments = await segmentCollection.find({}).sort({ createdAt: -1 }).limit(3).toArray();
+      
+      for (const segment of recentSegments) {
+        activities.push({
+          id: segment._id,
+          type: 'segment_created',
+          title: 'New Segment Created',
+          description: `"${segment.name}" segment was created with ${segment.rules?.length || 0} rules`,
+          timestamp: new Date(segment.createdAt),
+          segment: {
+            name: segment.name,
+            userCount: segment.userCount || 0
+          }
+        });
+      }
+      
+      // Sort by timestamp and return latest activities
+      return activities
+        .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+        .slice(0, 10);
+        
+    } catch (error) {
+      console.error('Error getting recent activities:', error);
+      return [];
+    }
+  }
+
+  async getTopPerformingSegments(): Promise<any[]> {
+    try {
+      const segmentCollection = mongoose.connection.db.collection('segments');
+      const segments = await segmentCollection.find({}).toArray();
+      
+      const segmentsWithStats = [];
+      
+      for (const segment of segments) {
+        // Calculate actual user count for each segment
+        const userIds = await this.calculateSegmentUsers(segment.rules || []);
+        const userCount = userIds.length;
+        
+        // Analyze segment data composition
+        const sfCollection = await this.getSfUsersCollection();
+        const manualCollection = await this.getManualContactsCollection();
+        
+        let newsLetterSubscribers = 0;
+        let phoneNumbers = 0;
+        let completeProfiles = 0;
+        
+        // Sample first 100 users for performance analysis
+        const sampleUserIds = userIds.slice(0, 100);
+        
+        for (const userId of sampleUserIds) {
+          try {
+            const sfUser = await sfCollection.findOne({ _id: new mongoose.Types.ObjectId(userId) });
+            const manualUser = await manualCollection.findOne({ _id: new mongoose.Types.ObjectId(userId) });
+            
+            if (sfUser) {
+              const data = sfUser._airbyte_data;
+              if (data.is_approved) newsLetterSubscribers++;
+              if (data.first_name && data.last_name) completeProfiles++;
+            } else if (manualUser) {
+              if (manualUser['*GDPR Consent'] === 1) newsLetterSubscribers++;
+              if (manualUser['Phone Number']) phoneNumbers++;
+              if (manualUser['First Name'] && manualUser['Last Name']) completeProfiles++;
+            }
+          } catch (err) {
+            // Skip invalid IDs
+            continue;
+          }
+        }
+        
+        // Calculate engagement rate based on data completeness
+        const engagementRate = userCount > 0 
+          ? Math.round(((newsLetterSubscribers + phoneNumbers + completeProfiles) / (userCount * 3)) * 100)
+          : 0;
+        
+        segmentsWithStats.push({
+          id: segment._id,
+          name: segment.name,
+          userCount,
+          engagementRate,
+          newsLetterSubscribers,
+          phoneNumbers,
+          completeProfiles,
+          createdAt: segment.createdAt,
+          rules: segment.rules || []
+        });
+      }
+      
+      // Sort by engagement rate and user count
+      return segmentsWithStats
+        .sort((a, b) => (b.engagementRate * b.userCount) - (a.engagementRate * a.userCount))
+        .slice(0, 5);
+        
+    } catch (error) {
+      console.error('Error getting top performing segments:', error);
+      return [];
     }
   }
 

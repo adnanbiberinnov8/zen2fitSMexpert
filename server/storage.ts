@@ -67,6 +67,8 @@ export interface IStorage {
 
   // Dashboard methods
   getDashboardStats(): Promise<DashboardStats>;
+  getRecentActivities(): Promise<any[]>;
+  getTopPerformingSegments(): Promise<any[]>;
 }
 
 export class MongoStorage implements IStorage {
@@ -358,6 +360,14 @@ export class MongoStorage implements IStorage {
   // Dashboard methods
   async getDashboardStats(): Promise<DashboardStats> {
     return await airbyteContactService.getDashboardStats();
+  }
+
+  async getRecentActivities(): Promise<any[]> {
+    return await airbyteContactService.getRecentActivities();
+  }
+
+  async getTopPerformingSegments(): Promise<any[]> {
+    return await airbyteContactService.getTopPerformingSegments();
   }
 }
 
