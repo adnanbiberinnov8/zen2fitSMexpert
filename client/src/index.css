@@ -77,4 +77,93 @@
   .material-shadow-3 {
     box-shadow: 0 10px 20px rgba(0,0,0,0.19), 0 6px 6px rgba(0,0,0,0.23);
   }
+
+  /* Modern Dashboard Background */
+  .dashboard-bg {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+  }
+
+  /* Modern Card Styles */
+  .modern-card {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    transition: all 0.3s ease;
+  }
+
+  .modern-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+  }
+
+  /* Progress Bar Styles */
+  .progress-bar-purple {
+    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    border-radius: 8px;
+    height: 8px;
+  }
+
+  .progress-bar-pink {
+    background: linear-gradient(90deg, #f093fb 0%, #f5576c 100%);
+    border-radius: 8px;
+    height: 8px;
+  }
+
+  .progress-bar-blue {
+    background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+    border-radius: 8px;
+    height: 8px;
+  }
+
+  .progress-bar-green {
+    background: linear-gradient(90deg, #43e97b 0%, #38f9d7 100%);
+    border-radius: 8px;
+    height: 8px;
+  }
+
+  /* Chart Container */
+  .chart-container {
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  /* Modern Sidebar */
+  .modern-sidebar {
+    background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Glass morphism effect */
+  .glass-card {
+    background: rgba(255, 255, 255, 0.25);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+  }
+
+  /* Metric cards with gradients */
+  .metric-card-purple {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+  }
+
+  .metric-card-pink {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    color: white;
+  }
+
+  .metric-card-blue {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    color: white;
+  }
+
+  .metric-card-green {
+    background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+    color: white;
+  }
 }
