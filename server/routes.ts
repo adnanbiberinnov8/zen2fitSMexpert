@@ -420,6 +420,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Database sync routes
+  app.post('/api/sync/sf-users', async (req, res) => {
+    try {
+      const { totalUsers = 1000, batchSize = 100 } = req.body;
+      
+      console.log(`Starting SF users sync: ${totalUsers} users, batch size: ${batchSize}`);
+      
+      // Direct import and sync without dynamic import
+      const { User } = await import('./models/User');
+      const { AirbyteContactService } = await import('./services/airbyte-adapter');
+      
+      const airbyteService = new AirbyteContactService();
+      
+      // MongoDB is already connected via the main app, no need to reconnect
+      
+      // Clear existing users from app database
+      console.log('Clearing existing users...');
+      await User.deleteMany({});
+      
+      let synced = 0;
+      let skip = 0;
+      
+      while (synced < totalUsers) {
+        const remainingUsers = totalUsers - synced;
+        const currentBatchSize = Math.min(batchSize, remainingUsers);
+        
+        console.log(`Fetching batch ${Math.floor(skip / batchSize) + 1}: ${currentBatchSize} users (skip: ${skip})`);
+        
+        // Get enriched users from SF collections
+        const sfUsers = await airbyteService.getAllUsers(currentBatchSize, skip);
+        
+        if (sfUsers.length === 0) {
+          console.log('No more users found, ending sync');
+          break;
+        }
+        
+        // Transform SF users to app User model format
+        const appUsers = sfUsers.map(sfUser => ({
+          username: sfUser.username,
+          email: sfUser.email,
+          firstName: sfUser.firstName,
+          lastName: sfUser.lastName,
+          phone: sfUser.phone,
+          dateOfBirth: sfUser.dateOfBirth,
+          address: sfUser.address,
+          preferences: sfUser.preferences,
+          // Store original SF data for reference
+          metadata: {
+            originalSFId: sfUser._id,
+            syncedAt: new Date(),
+            source: sfUser.rawData?.source || 'sf_enriched_sync'
+          }
+        }));
+        
+        // Bulk insert to app database
+        await User.insertMany(appUsers);
+        
+        synced += sfUsers.length;
+        skip += currentBatchSize;
+        
+        console.log(`Synced ${synced} users so far...`);
+        
+        // Small delay to prevent overwhelming the database
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      console.log(`✅ Sync completed! ${synced} SF users saved to application database`);
+      
+      res.json({ 
+        success: true, 
+        message: `Successfully synced ${synced} SF users to application database` 
+      });
+    } catch (error) {
+      console.error('Error syncing SF users:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: `Failed to sync SF users: ${error.message}` 
+      });
+    }
+  });
+
+  app.get('/api/sync/status', async (req, res) => {
+    try {
+      const totalUsers = await storage.getUserCount();
+      const { User } = await import('./models/User');
+      const appUsers = await User.countDocuments();
+      
+      res.json({
+        success: true,
+        data: {
+          sfUsersAvailable: totalUsers,
+          appUsersSynced: appUsers,
+          lastSyncTime: new Date().toISOString()
+        }
+      });
+    } catch (error) {
+      console.error('Error getting sync status:', error);
+      res.status(500).json({ success: false, error: 'Failed to get sync status' });
+    }
+  });
+
   // Seed database endpoint (for testing)
   app.post("/api/seed", async (req, res) => {
     try {

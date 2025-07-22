@@ -22,6 +22,11 @@ const UserSchema: Schema = new Schema({
     newsletter: { type: Boolean, default: true },
     marketing: { type: Boolean, default: false },
   },
+  metadata: {
+    originalSFId: { type: String },
+    syncedAt: { type: Date },
+    source: { type: String }
+  }
 }, {
   timestamps: true,
 });
