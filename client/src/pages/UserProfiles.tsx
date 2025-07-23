@@ -300,7 +300,7 @@ export default function UserProfiles() {
               <div className="flex items-center space-x-3">
                 <Sheet>
                   <SheetTrigger asChild>
-                    <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50">
+                    <Button variant="outline" className="border-purple-500 text-purple-600 hover:bg-purple-50 text-left">
                       <Filter className="h-4 w-4 mr-2" />
                       Filters
                       {Object.values(filters).some(f => f !== null && f !== "all") && (
