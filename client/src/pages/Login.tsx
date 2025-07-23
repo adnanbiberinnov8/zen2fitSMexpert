@@ -36,8 +36,7 @@ export default function Login() {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
       <Card className="w-full max-w-md border border-gray-200 shadow-lg">
         <CardHeader className="text-center space-y-2">
-          
-          <CardTitle className="text-2xl font-bold text-gray-900">TomTailor.CDP</CardTitle>
+          <CardTitle className="text-2xl font-bold text-gray-900">Customer Data Platform</CardTitle>
           <p className="text-gray-600">
             Sign in to access the admin dashboard
           </p>
