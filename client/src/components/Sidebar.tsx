@@ -7,14 +7,18 @@ import {
   Mail, 
   Download, 
   Settings,
-  Database 
+  Database,
+  LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
 
 import logotomtailor_ikona from "@assets/logotomtailor-ikona.png";
 
 export default function Sidebar() {
   const [location] = useLocation();
+  const { logout } = useAuth();
 
   const navigation = [
     { name: "Dashboard", href: "/", icon: BarChart3 },
@@ -64,15 +68,26 @@ export default function Sidebar() {
         </ul>
       </nav>
       <div className="p-4 border-t border-gray-200">
-        <div className="flex items-center">
-          <div className="w-8 h-8 bg-gray-300 rounded-full border border-gray-400 flex items-center justify-center">
-            <Users className="text-gray-600 text-sm" />
-          </div>
-          <div className="ml-3">
-            <p className="text-sm font-medium text-gray-700">Admin User</p>
-            <p className="text-xs text-gray-500">bruno@innovate.si</p>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center">
+            <div className="w-8 h-8 bg-gray-300 rounded-full border border-gray-400 flex items-center justify-center">
+              <Users className="text-gray-600 text-sm" />
+            </div>
+            <div className="ml-3">
+              <p className="text-sm font-medium text-gray-700">Admin User</p>
+              <p className="text-xs text-gray-500">Authenticated</p>
+            </div>
           </div>
         </div>
+        <Button 
+          onClick={logout}
+          variant="outline" 
+          size="sm" 
+          className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
+        >
+          <LogOut className="w-4 h-4 mr-2" />
+          Sign Out
+        </Button>
       </div>
     </div>
   );
