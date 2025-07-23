@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play } from "lucide-react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,6 @@ export default function Segments() {
   const [deletingSegment, setDeletingSegment] = useState<string | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [, setLocation] = useLocation();
-
   const { data: segmentsResponse, isLoading } = useQuery({
     queryKey: ["/api/segments"],
   });
@@ -31,7 +29,7 @@ export default function Segments() {
       rules: segment.rules,
       isActive: segment.isActive
     }));
-    setLocation(`/rules?edit=${segmentData}`);
+    window.location.href = `/rules?edit=${segmentData}`;
   };
 
   const deleteMutation = useMutation({
