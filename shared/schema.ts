@@ -23,7 +23,9 @@ export const userSchema = z.object({
     categories: z.array(z.string()).optional(),
     newsletter: z.boolean().optional(),
     marketing: z.boolean().optional(),
+    sms: z.boolean().optional(),
   }).optional(),
+  interests: z.array(z.string()).optional(),
   profile: z.object({
     company: z.string().optional(),
     jobTitle: z.string().optional(),
@@ -237,6 +239,7 @@ export const usersTable = pgTable('users', {
   profile: json('profile'), // JSON object for company, jobTitle, etc.
   metadata: json('metadata'), // JSON object for sync info, completeness
   rawSFData: json('raw_sf_data'), // JSON object for all SF data
+  interests: json('interests'), // JSON array for user interests
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
   syncedAt: timestamp('synced_at').defaultNow(),

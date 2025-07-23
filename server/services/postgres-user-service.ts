@@ -21,6 +21,7 @@ export class PostgresUserService {
       profile: user.profile ? user.profile : null,
       metadata: user.metadata ? user.metadata : null,
       rawSFData: user.rawSFData ? user.rawSFData : null,
+      interests: user.interests ? user.interests : null,
     };
   }
 
@@ -40,6 +41,7 @@ export class PostgresUserService {
     const preferences = userDb.preferences ? (typeof userDb.preferences === 'string' ? JSON.parse(userDb.preferences) : userDb.preferences) : undefined;
     const profile = userDb.profile ? (typeof userDb.profile === 'string' ? JSON.parse(userDb.profile) : userDb.profile) : undefined;
     const metadata = userDb.metadata ? (typeof userDb.metadata === 'string' ? JSON.parse(userDb.metadata) : userDb.metadata) : undefined;
+    const interests = userDb.interests ? (typeof userDb.interests === 'string' ? JSON.parse(userDb.interests) : userDb.interests) : undefined;
 
     return {
       _id: userDb.mongoId,
@@ -54,6 +56,7 @@ export class PostgresUserService {
       profile,
       metadata,
       rawSFData,
+      interests,
       createdAt: userDb.createdAt || undefined,
       updatedAt: userDb.updatedAt || undefined,
     };
