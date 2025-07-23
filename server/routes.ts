@@ -542,14 +542,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Google Sheets contact enrichment
+  // Google Sheets contact enrichment with configurable URL
   app.post("/api/users/enrich-from-sheets", async (req, res) => {
     try {
       console.log("🔍 Starting Google Sheets contact enrichment...");
       
+      // Get sheet URL from request body or use default
+      const { sheetUrl } = req.body || {};
+      let csvUrl = "https://docs.google.com/spreadsheets/d/1AkepERIzbe9S_gjx4HHVo6QwpiCeqb9QTwxBzrlLYSo/export?format=csv&gid=2094426874";
+      
+      // Convert Google Sheets URL to CSV export URL if provided
+      if (sheetUrl) {
+        try {
+          const url = new URL(sheetUrl);
+          const pathParts = url.pathname.split('/');
+          const spreadsheetId = pathParts[3];
+          const gidMatch = url.hash.match(/gid=(\d+)/);
+          const gid = gidMatch ? gidMatch[1] : '0';
+          csvUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=${gid}`;
+          console.log(`📊 Using custom sheet URL: ${csvUrl}`);
+        } catch (urlError) {
+          console.warn("Invalid sheet URL provided, using default:", urlError);
+        }
+      }
+      
       // Fetch data from Google Sheets
-      const sheetsUrl = "https://docs.google.com/spreadsheets/d/1AkepERIzbe9S_gjx4HHVo6QwpiCeqb9QTwxBzrlLYSo/export?format=csv&gid=2094426874";
-      const response = await fetch(sheetsUrl);
+      const response = await fetch(csvUrl);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch Google Sheets data: ${response.statusText}`);

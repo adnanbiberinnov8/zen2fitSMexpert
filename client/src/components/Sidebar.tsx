@@ -8,7 +8,8 @@ import {
   Download, 
   Settings,
   Database,
-  LogOut
+  LogOut,
+  FileSpreadsheet
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,6 +28,7 @@ export default function Sidebar() {
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "SendGrid", href: "/sendgrid", icon: Mail },
     { name: "Exports", href: "/exports", icon: Download },
+    { name: "Sheets Enrichment", href: "/sheets", icon: FileSpreadsheet },
     { name: "Settings", href: "/settings", icon: Settings },
   ];
 

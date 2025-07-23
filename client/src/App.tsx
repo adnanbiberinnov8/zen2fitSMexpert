@@ -12,6 +12,7 @@ import Segments from "@/pages/Segments";
 import SendGrid from "@/pages/SendGrid";
 import Exports from "@/pages/Exports";
 import Settings from "@/pages/Settings";
+import SheetsEnrichment from "@/pages/SheetsEnrichment";
 import Login from "@/pages/Login";
 import Sidebar from "@/components/Sidebar";
 function Router() {
@@ -32,6 +33,7 @@ function Router() {
           <Route path="/segments" component={Segments} />
           <Route path="/sendgrid" component={SendGrid} />
           <Route path="/exports" component={Exports} />
+          <Route path="/sheets" component={SheetsEnrichment} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
