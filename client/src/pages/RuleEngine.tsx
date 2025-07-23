@@ -27,17 +27,24 @@ export default function RuleEngine() {
 
   // Parse URL parameters for edit mode
   useEffect(() => {
+    console.log('Current location:', location);
     const urlParams = new URLSearchParams(location.split('?')[1] || '');
     const editData = urlParams.get('edit');
+    console.log('Edit data from URL:', editData ? 'Present' : 'Not found');
     
     if (editData) {
       try {
         const segmentData = JSON.parse(decodeURIComponent(editData));
+        console.log('Parsed segment data:', segmentData);
         setIsEditMode(true);
         setEditingSegmentId(segmentData.id);
         setSegmentName(segmentData.name || '');
         setSegmentDescription(segmentData.description || '');
         setRules(segmentData.rules || []);
+        toast({
+          title: "Edit Mode",
+          description: `Loading segment: ${segmentData.name}`,
+        });
       } catch (error) {
         console.error('Failed to parse edit data:', error);
         toast({
@@ -46,6 +53,13 @@ export default function RuleEngine() {
           variant: "destructive",
         });
       }
+    } else {
+      // Reset to create mode if no edit data
+      setIsEditMode(false);
+      setEditingSegmentId(null);
+      setSegmentName('');
+      setSegmentDescription('');
+      setRules([]);
     }
   }, [location, toast]);
 
