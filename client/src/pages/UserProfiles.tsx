@@ -197,7 +197,7 @@ export default function UserProfiles() {
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_email || sitefinityData?.consent || false;
+                  return sitefinityData?.consent_email === "true" || sitefinityData?.consent === "true";
                 }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Mail className="h-8 w-8 text-blue-600" />
@@ -208,14 +208,16 @@ export default function UserProfiles() {
                 className="bg-blue-500 h-2 rounded-full" 
                 style={{ width: `${(users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_email || sitefinityData?.consent || false;
+                  return sitefinityData?.consent_email === "true" || sitefinityData?.consent === "true";
                 }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{users.filter(u => {
-              const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-              return sitefinityData?.consent_email || sitefinityData?.consent || false;
-            }).length} with email consent</div>
+            <div className="text-xs text-gray-500 mt-2">
+              ~{Math.round((users.filter(u => {
+                const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                return sitefinityData?.consent_email === "true" || sitefinityData?.consent === "true";
+              }).length / Math.max(users.length, 1)) * filteredCount).toLocaleString()} estimated with email consent
+            </div>
           </div>
 
           <div className="modern-card border border-gray-200 p-6">
@@ -223,7 +225,7 @@ export default function UserProfiles() {
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_sms || false;
+                  return sitefinityData?.consent_sms === "true";
                 }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Phone className="h-8 w-8 text-purple-600" />
@@ -234,14 +236,16 @@ export default function UserProfiles() {
                 className="bg-purple-500 h-2 rounded-full" 
                 style={{ width: `${(users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_sms || false;
+                  return sitefinityData?.consent_sms === "true";
                 }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{users.filter(u => {
-              const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-              return sitefinityData?.consent_sms || false;
-            }).length} with SMS consent</div>
+            <div className="text-xs text-gray-500 mt-2">
+              ~{Math.round((users.filter(u => {
+                const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                return sitefinityData?.consent_sms === "true";
+              }).length / Math.max(users.length, 1)) * filteredCount).toLocaleString()} estimated with SMS consent
+            </div>
           </div>
         </div>
 
