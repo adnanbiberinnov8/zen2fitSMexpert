@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { User, Search, Filter, Calendar, Mail, Phone, MapPin, Tag, RefreshCw } from "lucide-react";
+import { User, Search, Filter, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
 
@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { enrichContactsFromSheets } from "@/lib/api";
+
 import type { User as UserType } from "@shared/schema";
 import { getPhoneNumberInfo } from "@/utils/phoneUtils";
 
@@ -49,32 +49,7 @@ export default function UserProfiles() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  // Google Sheets enrichment mutation
-  const enrichmentMutation = useMutation({
-    mutationFn: enrichContactsFromSheets,
-    onSuccess: (response) => {
-      if (response.success) {
-        toast({
-          title: "Enrichment Complete",
-          description: `Enhanced ${response.data.enrichedCount} contacts with ${response.data.phoneEnrichedCount} phone numbers and ${response.data.countryEnrichedCount} countries`,
-        });
-        refetch(); // Refresh user data
-      } else {
-        toast({
-          title: "Enrichment Failed",
-          description: response.message || "Failed to enrich contacts",
-          variant: "destructive",
-        });
-      }
-    },
-    onError: () => {
-      toast({
-        title: "Enrichment Failed",
-        description: "An error occurred while enriching contacts",
-        variant: "destructive",
-      });
-    },
-  });
+  
 
   // Phone formatting helper
   const formatPhoneForDisplay = (phone: string, countryCode?: string) => {
@@ -244,15 +219,6 @@ export default function UserProfiles() {
             <p className="text-[#707070cc]">View and manage customer profiles with advanced filtering and search</p>
           </div>
           <div className="flex items-center space-x-3 flex-shrink-0 ml-4">
-            <Button
-              onClick={() => enrichmentMutation.mutate()}
-              disabled={enrichmentMutation.isPending}
-              variant="outline"
-              className="border-blue-500 text-blue-600 hover:bg-blue-50"
-            >
-              <RefreshCw className={`h-4 w-4 mr-2 ${enrichmentMutation.isPending ? 'animate-spin' : ''}`} />
-              {enrichmentMutation.isPending ? "Enriching..." : "Enrich from Sheets"}
-            </Button>
             <SyncButton onSyncComplete={() => refetch()} />
           </div>
         </div>
