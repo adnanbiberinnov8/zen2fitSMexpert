@@ -23,9 +23,8 @@ import { getPhoneNumberInfo } from "@/utils/phoneUtils";
 interface FilterState {
   hasPhone: boolean | null;
   hasName: boolean | null;
-  newsletter: boolean | null;
-  marketing: boolean | null;
-  sms: boolean | null;
+  emailConsent: boolean | null;
+  smsConsent: boolean | null;
   dateRange: string;
   source: string;
   country: string;
@@ -42,9 +41,8 @@ export default function UserProfiles() {
   const [filters, setFilters] = useState<FilterState>({
     hasPhone: null,
     hasName: null,
-    newsletter: null,
-    marketing: null,
-    sms: null,
+    emailConsent: null,
+    smsConsent: null,
     dateRange: "all",
     source: "all",
     country: "all",
@@ -73,8 +71,8 @@ export default function UserProfiles() {
   } = useQuery({
     queryKey: ["/api/users/all"],
     queryFn: async () => {
-      // Load all users with phone priority ordering to show enriched data first
-      const response = await fetch("/api/users?limit=5000&sortBy=phone&sortOrder=desc");
+      // Load ALL users with phone priority ordering to show enriched data first
+      const response = await fetch("/api/users?sortBy=phone&sortOrder=desc");
       return response.json();
     },
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
@@ -124,19 +122,18 @@ export default function UserProfiles() {
         if (filters.hasName !== hasName) return false;
       }
 
-      // Filter by newsletter
-      if (filters.newsletter !== null) {
-        if (filters.newsletter !== user.preferences?.newsletter) return false;
-      }
-
-      // Filter by marketing
-      if (filters.marketing !== null) {
-        if (filters.marketing !== user.preferences?.marketing) return false;
+      // Filter by email consent
+      if (filters.emailConsent !== null) {
+        const sitefinityData = (user as any)?.rawSFData?.sitefinityProfile;
+        const hasEmailConsent = sitefinityData?.consent_email || sitefinityData?.consent || false;
+        if (filters.emailConsent !== hasEmailConsent) return false;
       }
 
       // Filter by SMS consent
-      if (filters.sms !== null) {
-        if (filters.sms !== user.preferences?.sms) return false;
+      if (filters.smsConsent !== null) {
+        const sitefinityData = (user as any)?.rawSFData?.sitefinityProfile;
+        const hasSmsConsent = sitefinityData?.consent_sms || false;
+        if (filters.smsConsent !== hasSmsConsent) return false;
       }
 
       // Filter by country
@@ -230,9 +227,8 @@ export default function UserProfiles() {
     setFilters({
       hasPhone: null,
       hasName: null,
-      newsletter: null,
-      marketing: null,
-      sms: null,
+      emailConsent: null,
+      smsConsent: null,
       dateRange: "all",
       source: "all",
       country: "all",
@@ -259,7 +255,7 @@ export default function UserProfiles() {
         </div>
 
         {/* Modern Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">{((totalUserCount || 0) / 1000).toFixed(1)}K</div>
@@ -304,24 +300,36 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+                {Math.round((filteredAndSortedUsers.filter(u => {
+                  const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                  return sitefinityData?.consent_email || sitefinityData?.consent || false;
+                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
               </div>
-              <Mail className="h-8 w-8 text-orange-600" />
+              <Mail className="h-8 w-8 text-blue-600" />
             </div>
-            <div className="text-sm text-gray-600 mb-3">Newsletter Subscribers</div>
+            <div className="text-sm text-gray-600 mb-3">Email Consent</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
-                className="progress-bar-orange h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+                className="bg-blue-500 h-2 rounded-full" 
+                style={{ width: `${(filteredAndSortedUsers.filter(u => {
+                  const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                  return sitefinityData?.consent_email || sitefinityData?.consent || false;
+                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length} subscribed</div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => {
+              const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+              return sitefinityData?.consent_email || sitefinityData?.consent || false;
+            }).length} with email consent</div>
           </div>
 
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.sms).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+                {Math.round((filteredAndSortedUsers.filter(u => {
+                  const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                  return sitefinityData?.consent_sms || false;
+                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
               </div>
               <Phone className="h-8 w-8 text-purple-600" />
             </div>
@@ -329,27 +337,16 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-purple-500 h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.sms).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+                style={{ width: `${(filteredAndSortedUsers.filter(u => {
+                  const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+                  return sitefinityData?.consent_sms || false;
+                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.sms).length} with SMS consent</div>
-          </div>
-
-          <div className="modern-card border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
-              </div>
-              <Tag className="h-8 w-8 text-blue-600" />
-            </div>
-            <div className="text-sm text-gray-600 mb-3">Marketing Consent</div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div 
-                className="bg-blue-500 h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
-              ></div>
-            </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.marketing).length} with marketing consent</div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => {
+              const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
+              return sitefinityData?.consent_sms || false;
+            }).length} with SMS consent</div>
           </div>
         </div>
 
@@ -417,39 +414,29 @@ export default function UserProfiles() {
 
                       <Separator />
 
-                      {/* Preference Filters */}
+                      {/* Consent Filters */}
                       <div>
-                        <Label className="text-sm font-medium mb-3 block">User Preferences</Label>
+                        <Label className="text-sm font-medium mb-3 block">Consent Status</Label>
                         <div className="space-y-3">
                           <div className="flex items-center space-x-2">
                             <Checkbox
-                              id="newsletter"
-                              checked={filters.newsletter === true}
+                              id="emailConsent"
+                              checked={filters.emailConsent === true}
                               onCheckedChange={(checked) => 
-                                setFilters(prev => ({ ...prev, newsletter: checked ? true : null }))
+                                setFilters(prev => ({ ...prev, emailConsent: checked ? true : null }))
                               }
                             />
-                            <Label htmlFor="newsletter" className="text-sm">Newsletter Subscribed</Label>
+                            <Label htmlFor="emailConsent" className="text-sm">Email Consent</Label>
                           </div>
                           <div className="flex items-center space-x-2">
                             <Checkbox
-                              id="marketing"
-                              checked={filters.marketing === true}
+                              id="smsConsent"
+                              checked={filters.smsConsent === true}
                               onCheckedChange={(checked) => 
-                                setFilters(prev => ({ ...prev, marketing: checked ? true : null }))
+                                setFilters(prev => ({ ...prev, smsConsent: checked ? true : null }))
                               }
                             />
-                            <Label htmlFor="marketing" className="text-sm">Marketing Consent</Label>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <Checkbox
-                              id="sms"
-                              checked={filters.sms === true}
-                              onCheckedChange={(checked) => 
-                                setFilters(prev => ({ ...prev, sms: checked ? true : null }))
-                              }
-                            />
-                            <Label htmlFor="sms" className="text-sm">SMS Consent</Label>
+                            <Label htmlFor="smsConsent" className="text-sm">SMS Consent</Label>
                           </div>
                         </div>
                       </div>
@@ -606,9 +593,8 @@ export default function UserProfiles() {
                   {searchTerm && <Badge variant="secondary">Search: {searchTerm}</Badge>}
                   {filters.hasPhone === true && <Badge variant="secondary">Has Phone</Badge>}
                   {filters.hasName === true && <Badge variant="secondary">Has Name</Badge>}
-                  {filters.newsletter === true && <Badge variant="secondary">Newsletter</Badge>}
-                  {filters.marketing === true && <Badge variant="secondary">Marketing</Badge>}
-                  {filters.sms === true && <Badge variant="secondary">SMS Consent</Badge>}
+                  {filters.emailConsent === true && <Badge variant="secondary">Email Consent</Badge>}
+                  {filters.smsConsent === true && <Badge variant="secondary">SMS Consent</Badge>}
                   {filters.country !== "all" && <Badge variant="secondary">{filters.country.toUpperCase()}</Badge>}
                   {filters.interest !== "all" && <Badge variant="secondary">{filters.interest === "ttWomanInterest" ? "Women's Interest" : "Men's Interest"}</Badge>}
                   {filters.hasInterests === true && <Badge variant="secondary">Has Interests</Badge>}
