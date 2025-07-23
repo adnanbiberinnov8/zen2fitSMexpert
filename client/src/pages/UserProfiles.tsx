@@ -25,8 +25,12 @@ interface FilterState {
   hasName: boolean | null;
   newsletter: boolean | null;
   marketing: boolean | null;
+  sms: boolean | null;
   dateRange: string;
   source: string;
+  country: string;
+  interest: string;
+  hasInterests: boolean | null;
 }
 
 export default function UserProfiles() {
@@ -40,8 +44,12 @@ export default function UserProfiles() {
     hasName: null,
     newsletter: null,
     marketing: null,
+    sms: null,
     dateRange: "all",
-    source: "all"
+    source: "all",
+    country: "all",
+    interest: "all",
+    hasInterests: null
   });
 
   const observerTarget = useRef(null);
@@ -126,6 +134,29 @@ export default function UserProfiles() {
         if (filters.marketing !== user.preferences?.marketing) return false;
       }
 
+      // Filter by SMS consent
+      if (filters.sms !== null) {
+        if (filters.sms !== user.preferences?.sms) return false;
+      }
+
+      // Filter by country
+      if (filters.country !== "all") {
+        const userCountry = user.address?.country || (user as any)?.rawSFData?.sitefinityProfile?.country;
+        if (filters.country !== userCountry) return false;
+      }
+
+      // Filter by interest
+      if (filters.interest !== "all") {
+        const userInterests = (user as any)?.interests || [];
+        if (!userInterests.includes(filters.interest)) return false;
+      }
+
+      // Filter by has interests
+      if (filters.hasInterests !== null) {
+        const hasInterests = !!(user as any)?.interests && (user as any).interests.length > 0;
+        if (filters.hasInterests !== hasInterests) return false;
+      }
+
       // Filter by date range
       if (filters.dateRange !== "all") {
         const userDate = new Date(user.createdAt);
@@ -201,8 +232,12 @@ export default function UserProfiles() {
       hasName: null,
       newsletter: null,
       marketing: null,
+      sms: null,
       dateRange: "all",
-      source: "all"
+      source: "all",
+      country: "all",
+      interest: "all",
+      hasInterests: null
     });
     setSearchTerm("");
   };
@@ -372,6 +407,16 @@ export default function UserProfiles() {
                             />
                             <Label htmlFor="marketing" className="text-sm">Marketing Consent</Label>
                           </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="sms"
+                              checked={filters.sms === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, sms: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="sms" className="text-sm">SMS Consent</Label>
+                          </div>
                         </div>
                       </div>
 
@@ -394,6 +439,64 @@ export default function UserProfiles() {
                             <SelectItem value="365">Last year</SelectItem>
                           </SelectContent>
                         </Select>
+                      </div>
+
+                      <Separator />
+
+                      {/* Country Filter */}
+                      <div>
+                        <Label className="text-sm font-medium">Country</Label>
+                        <Select value={filters.country} onValueChange={(value) => 
+                          setFilters(prev => ({ ...prev, country: value }))
+                        }>
+                          <SelectTrigger className="mt-2">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Countries</SelectItem>
+                            <SelectItem value="hr">Croatia (HR)</SelectItem>
+                            <SelectItem value="ro">Romania (RO)</SelectItem>
+                            <SelectItem value="sl">Slovenia (SL)</SelectItem>
+                            <SelectItem value="rs">Serbia (RS)</SelectItem>
+                            <SelectItem value="sr">Serbia (SR)</SelectItem>
+                            <SelectItem value="ba">Bosnia (BA)</SelectItem>
+                            <SelectItem value="mk">Macedonia (MK)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <Separator />
+
+                      {/* Interest Filters */}
+                      <div>
+                        <Label className="text-sm font-medium mb-3 block">User Interests</Label>
+                        <div className="space-y-3">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="hasInterests"
+                              checked={filters.hasInterests === true}
+                              onCheckedChange={(checked) => 
+                                setFilters(prev => ({ ...prev, hasInterests: checked ? true : null }))
+                              }
+                            />
+                            <Label htmlFor="hasInterests" className="text-sm">Has Interests</Label>
+                          </div>
+                          <div>
+                            <Label className="text-sm font-medium">Specific Interest</Label>
+                            <Select value={filters.interest} onValueChange={(value) => 
+                              setFilters(prev => ({ ...prev, interest: value }))
+                            }>
+                              <SelectTrigger className="mt-2">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="all">All Interests</SelectItem>
+                                <SelectItem value="ttWomanInterest">Women's Interest</SelectItem>
+                                <SelectItem value="ttManInterest">Men's Interest</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
                       </div>
 
                       <Separator />
@@ -471,6 +574,10 @@ export default function UserProfiles() {
                   {filters.hasName === true && <Badge variant="secondary">Has Name</Badge>}
                   {filters.newsletter === true && <Badge variant="secondary">Newsletter</Badge>}
                   {filters.marketing === true && <Badge variant="secondary">Marketing</Badge>}
+                  {filters.sms === true && <Badge variant="secondary">SMS Consent</Badge>}
+                  {filters.country !== "all" && <Badge variant="secondary">{filters.country.toUpperCase()}</Badge>}
+                  {filters.interest !== "all" && <Badge variant="secondary">{filters.interest === "ttWomanInterest" ? "Women's Interest" : "Men's Interest"}</Badge>}
+                  {filters.hasInterests === true && <Badge variant="secondary">Has Interests</Badge>}
                   {filters.dateRange !== "all" && <Badge variant="secondary">Last {filters.dateRange} days</Badge>}
                   {filters.source !== "all" && <Badge variant="secondary">{filters.source}</Badge>}
                   <Button onClick={clearFilters} variant="ghost" size="sm">Clear All</Button>
@@ -553,13 +660,25 @@ export default function UserProfiles() {
                       {user.address?.country && (
                         <div className="flex items-center text-sm text-gray-600">
                           <MapPin className="h-4 w-4 mr-2 text-blue-500" />
-                          <span>{user.address.country}</span>
+                          <span>{user.address.country.toUpperCase()}</span>
+                        </div>
+                      )}
+                      
+                      {(user as any)?.interests && (user as any).interests.length > 0 && (
+                        <div className="flex items-center text-sm text-gray-600">
+                          <Tag className="h-4 w-4 mr-2 text-purple-500" />
+                          <span className="truncate">
+                            {(user as any).interests.map((interest: string) => 
+                              interest === "ttWomanInterest" ? "Women's Interest" : 
+                              interest === "ttManInterest" ? "Men's Interest" : interest
+                            ).join(", ")}
+                          </span>
                         </div>
                       )}
                       
                       {(user as any)?.profile?.company && (
                         <div className="flex items-center text-sm text-gray-600">
-                          <Tag className="h-4 w-4 mr-2 text-purple-500" />
+                          <Tag className="h-4 w-4 mr-2 text-indigo-500" />
                           <span className="truncate">{(user as any).profile.company}</span>
                         </div>
                       )}
@@ -573,7 +692,7 @@ export default function UserProfiles() {
                     </div>
 
                     <div className="flex items-center justify-between">
-                      <div className="flex space-x-1">
+                      <div className="flex space-x-1 flex-wrap">
                         {user.preferences?.newsletter && (
                           <Badge className="bg-green-100 text-green-800 text-xs px-2 py-1">
                             <Mail className="h-3 w-3 mr-1" />
@@ -582,6 +701,11 @@ export default function UserProfiles() {
                         )}
                         {user.preferences?.marketing && (
                           <Badge className="bg-blue-100 text-blue-800 text-xs px-2 py-1">
+                            Marketing
+                          </Badge>
+                        )}
+                        {user.preferences?.sms && (
+                          <Badge className="bg-purple-100 text-purple-800 text-xs px-2 py-1">
                             SMS
                           </Badge>
                         )}
