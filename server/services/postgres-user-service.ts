@@ -201,8 +201,11 @@ export class PostgresUserService {
     sortOrder?: 'asc' | 'desc';
     hasPhone?: boolean;
     hasName?: boolean;
-    newsletter?: boolean;
-    marketing?: boolean;
+    emailConsent?: boolean;
+    smsConsent?: boolean;
+    country?: string;
+    source?: string;
+    dateRange?: string;
   } = {}): Promise<{ users: User[]; total: number }> {
     const {
       limit = 10,
@@ -212,8 +215,11 @@ export class PostgresUserService {
       sortOrder = 'desc',
       hasPhone,
       hasName,
-      newsletter,
-      marketing,
+      emailConsent,
+      smsConsent,
+      country,
+      source,
+      dateRange,
     } = params;
 
     // Build where conditions
@@ -262,6 +268,70 @@ export class PostgresUserService {
           eq(usersTable.firstName, ''),
           eq(usersTable.lastName, '')
         ));
+      }
+    }
+
+    // Filter by email consent - check rawSFData for consent_email or consent
+    if (emailConsent !== undefined) {
+      if (emailConsent) {
+        conditions.push(
+          sql`(
+            (rawSFData->>'sitefinityProfile')::jsonb->>'consent_email' = 'true' OR
+            (rawSFData->>'sitefinityProfile')::jsonb->>'consent' = 'true'
+          )`
+        );
+      } else {
+        conditions.push(
+          sql`(
+            (rawSFData->>'sitefinityProfile')::jsonb->>'consent_email' != 'true' AND
+            (rawSFData->>'sitefinityProfile')::jsonb->>'consent' != 'true'
+          )`
+        );
+      }
+    }
+
+    // Filter by SMS consent - check rawSFData for consent_sms
+    if (smsConsent !== undefined) {
+      if (smsConsent) {
+        conditions.push(
+          sql`(rawSFData->>'sitefinityProfile')::jsonb->>'consent_sms' = 'true'`
+        );
+      } else {
+        conditions.push(
+          sql`(rawSFData->>'sitefinityProfile')::jsonb->>'consent_sms' != 'true'`
+        );
+      }
+    }
+
+    // Filter by country
+    if (country && country !== "all") {
+      conditions.push(
+        sql`(rawSFData->>'sitefinityProfile')::jsonb->>'country' = ${country}`
+      );
+    }
+
+    // Filter by source
+    if (source && source !== "all") {
+      conditions.push(
+        sql`(metadata->>'source') = ${source}`
+      );
+    }
+
+    // Filter by date range
+    if (dateRange && dateRange !== "all") {
+      const now = new Date();
+      const daysAgo = {
+        "7d": 7,
+        "30d": 30,
+        "90d": 90,
+        "1y": 365
+      }[dateRange];
+      
+      if (daysAgo) {
+        const cutoffDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+        conditions.push(
+          sql`created_at >= ${cutoffDate.toISOString()}`
+        );
       }
     }
 

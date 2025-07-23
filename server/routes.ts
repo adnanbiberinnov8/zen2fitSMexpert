@@ -223,8 +223,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         sortOrder: req.query.sortOrder as "asc" | "desc",
         hasPhone: req.query.hasPhone === "true" ? true : req.query.hasPhone === "false" ? false : undefined,
         hasName: req.query.hasName === "true" ? true : req.query.hasName === "false" ? false : undefined,
-        newsletter: req.query.newsletter === "true" ? true : req.query.newsletter === "false" ? false : undefined,
-        marketing: req.query.marketing === "true" ? true : req.query.marketing === "false" ? false : undefined,
+        emailConsent: req.query.emailConsent === "true" ? true : req.query.emailConsent === "false" ? false : undefined,
+        smsConsent: req.query.smsConsent === "true" ? true : req.query.smsConsent === "false" ? false : undefined,
+        country: req.query.country as string,
+        source: req.query.source as string,
+        dateRange: req.query.dateRange as string,
       });
 
       res.json({ 

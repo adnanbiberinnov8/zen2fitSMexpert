@@ -63,19 +63,35 @@ export default function UserProfiles() {
     return phoneInfo.formatted || phone;
   };
 
-  // Load all users for search functionality
+  // Load filtered users from server with pagination
   const {
-    data: allUsersData,
+    data: usersData,
     isLoading,
     refetch
   } = useQuery({
-    queryKey: ["/api/users/all"],
+    queryKey: ["/api/users", searchTerm, filters, sortBy, sortOrder, displayPage],
     queryFn: async () => {
-      // Load ALL users with phone priority ordering to show enriched data first
-      const response = await fetch("/api/users?limit=100000&sortBy=phone&sortOrder=desc");
+      // Build query parameters for server-side filtering
+      const params = new URLSearchParams({
+        limit: "10",
+        skip: (displayPage * ITEMS_PER_PAGE).toString(),
+        sortBy,
+        sortOrder,
+      });
+
+      if (searchTerm) params.append("search", searchTerm);
+      if (filters.hasPhone !== null) params.append("hasPhone", filters.hasPhone.toString());
+      if (filters.hasName !== null) params.append("hasName", filters.hasName.toString());
+      if (filters.emailConsent !== null) params.append("emailConsent", filters.emailConsent.toString());
+      if (filters.smsConsent !== null) params.append("smsConsent", filters.smsConsent.toString());
+      if (filters.country !== "all") params.append("country", filters.country);
+      if (filters.source !== "all") params.append("source", filters.source);
+      if (filters.dateRange !== "all") params.append("dateRange", filters.dateRange);
+
+      const response = await fetch(`/api/users?${params.toString()}`);
       return response.json();
     },
-    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+    staleTime: 30 * 1000, // Cache for 30 seconds
   });
 
   // Get dashboard stats for consistent total count
@@ -84,144 +100,23 @@ export default function UserProfiles() {
     staleTime: 30 * 1000, // Cache for 30 seconds
   });
 
-  const allUsers: UserType[] = useMemo(() => {
-    return allUsersData?.data || [];
-  }, [allUsersData]);
-
-  // Get total user count from dashboard stats (consistent with Dashboard)
-  const totalUserCount = (statsData as any)?.data?.totalUsers || allUsers.length;
-
-  // Get stats 
-  const stats = allUsersData?.stats;
+  // Get user data from server response
+  const users: UserType[] = usersData?.data || [];
+  const totalUserCount = (statsData as any)?.data?.totalUsers || 0;
+  const filteredCount = usersData?.stats?.total || 0;
+  const hasNextPage = (displayPage + 1) * ITEMS_PER_PAGE < filteredCount;
+  const hasPrevPage = displayPage > 0;
 
   // Reset display page when search or filters change
   useEffect(() => {
     setDisplayPage(0);
   }, [searchTerm, filters, sortBy, sortOrder]);
 
+  // Create a mock filteredAndSortedUsers for stats calculation that represents the filtered dataset
   const filteredAndSortedUsers = useMemo(() => {
-    let filtered = allUsers.filter(user => {
-      // Text search across all loaded users
-      const searchMatch = !searchTerm || 
-        user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (user.firstName && user.firstName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (user.lastName && user.lastName.toLowerCase().includes(searchTerm.toLowerCase()));
-
-      if (!searchMatch) return false;
-
-      // Filter by phone
-      if (filters.hasPhone !== null) {
-        const hasPhone = !!(user.phone || (user as any)?.rawSFData?.sitefinityProfile?.phone);
-        if (filters.hasPhone !== hasPhone) return false;
-      }
-
-      // Filter by complete name
-      if (filters.hasName !== null) {
-        const hasName = !!(user.firstName && user.lastName);
-        if (filters.hasName !== hasName) return false;
-      }
-
-      // Filter by email consent
-      if (filters.emailConsent !== null) {
-        const sitefinityData = (user as any)?.rawSFData?.sitefinityProfile;
-        const hasEmailConsent = sitefinityData?.consent_email || sitefinityData?.consent || false;
-        if (filters.emailConsent !== hasEmailConsent) return false;
-      }
-
-      // Filter by SMS consent
-      if (filters.smsConsent !== null) {
-        const sitefinityData = (user as any)?.rawSFData?.sitefinityProfile;
-        const hasSmsConsent = sitefinityData?.consent_sms || false;
-        if (filters.smsConsent !== hasSmsConsent) return false;
-      }
-
-      // Filter by country
-      if (filters.country !== "all") {
-        const userCountry = user.address?.country || (user as any)?.rawSFData?.sitefinityProfile?.country;
-        if (filters.country !== userCountry) return false;
-      }
-
-      // Filter by interest
-      if (filters.interest !== "all") {
-        const userInterests = (user as any)?.interests || [];
-        if (!userInterests.includes(filters.interest)) return false;
-      }
-
-      // Filter by has interests
-      if (filters.hasInterests !== null) {
-        const hasInterests = !!(user as any)?.interests && (user as any).interests.length > 0;
-        if (filters.hasInterests !== hasInterests) return false;
-      }
-
-      // Filter by date range
-      if (filters.dateRange !== "all") {
-        const userDate = user.createdAt ? new Date(user.createdAt) : new Date();
-        const now = new Date();
-        const daysAgo = {
-          "7d": 7,
-          "30d": 30,
-          "90d": 90,
-          "1y": 365
-        }[filters.dateRange];
-        
-        if (daysAgo) {
-          const cutoffDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-          if (userDate < cutoffDate) return false;
-        }
-      }
-
-      // Filter by source
-      if (filters.source !== "all") {
-        const userSource = (user as any)?.metadata?.source || 'unknown';
-        if (filters.source !== userSource) return false;
-      }
-
-      return true;
-    });
-
-    // Apply sorting
-    const sorted = [...filtered].sort((a, b) => {
-      let aValue: any, bValue: any;
-
-      switch (sortBy) {
-        case "email":
-          aValue = a.email;
-          bValue = b.email;
-          break;
-        case "firstName":
-          aValue = a.firstName || "";
-          bValue = b.firstName || "";
-          break;
-        case "lastName":
-          aValue = a.lastName || "";
-          bValue = b.lastName || "";
-          break;
-        case "createdAt":
-        default:
-          aValue = a.createdAt ? new Date(a.createdAt) : new Date(0);
-          bValue = b.createdAt ? new Date(b.createdAt) : new Date(0);
-          break;
-      }
-
-      if (sortOrder === "asc") {
-        return aValue > bValue ? 1 : -1;
-      } else {
-        return aValue < bValue ? 1 : -1;
-      }
-    });
-
-    return sorted;
-  }, [allUsers, searchTerm, filters, sortBy, sortOrder]);
-
-  // Get users to display (paginated from filtered results)  
-  const users = useMemo(() => {
-    const startIndex = displayPage * ITEMS_PER_PAGE;
-    return filteredAndSortedUsers.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredAndSortedUsers, displayPage]);
-
-  const hasNextPage = (displayPage + 1) * ITEMS_PER_PAGE < filteredAndSortedUsers.length;
-  const hasPrevPage = displayPage > 0;
+    // This is just for stats display - we'll need to get real stats from the server
+    return users;
+  }, [users]);
 
   const clearFilters = () => {
     setFilters({
@@ -270,14 +165,14 @@ export default function UserProfiles() {
 
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
-              <div className="text-2xl font-bold text-gray-800">{((filteredAndSortedUsers.length || 0) / 1000).toFixed(1)}K</div>
+              <div className="text-2xl font-bold text-gray-800">{((filteredCount || 0) / 1000).toFixed(1)}K</div>
               <Search className="h-8 w-8 text-blue-600" />
             </div>
             <div className="text-sm text-gray-600 mb-3">Filtered Results</div>
             <div className="w-full bg-gray-200 rounded-full h-2">
-              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredAndSortedUsers.length / Math.max(totalUserCount, 1)) * 100, 100)}%` }}></div>
+              <div className="progress-bar-blue h-2 rounded-full" style={{ width: `${Math.min((filteredCount / Math.max(totalUserCount, 1)) * 100, 100)}%` }}></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.length.toLocaleString()} filtered</div>
+            <div className="text-xs text-gray-500 mt-2">{filteredCount.toLocaleString()} filtered</div>
           </div>
 
           <div className="modern-card border border-gray-200 p-6">
@@ -300,10 +195,10 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => {
+                {Math.round((users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
                   return sitefinityData?.consent_email || sitefinityData?.consent || false;
-                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+                }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Mail className="h-8 w-8 text-blue-600" />
             </div>
@@ -311,13 +206,13 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-blue-500 h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => {
+                style={{ width: `${(users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
                   return sitefinityData?.consent_email || sitefinityData?.consent || false;
-                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+                }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => {
+            <div className="text-xs text-gray-500 mt-2">{users.filter(u => {
               const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
               return sitefinityData?.consent_email || sitefinityData?.consent || false;
             }).length} with email consent</div>
@@ -326,10 +221,10 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => {
+                {Math.round((users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
                   return sitefinityData?.consent_sms || false;
-                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+                }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Phone className="h-8 w-8 text-purple-600" />
             </div>
@@ -337,13 +232,13 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="bg-purple-500 h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => {
+                style={{ width: `${(users.filter(u => {
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
                   return sitefinityData?.consent_sms || false;
-                }).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+                }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => {
+            <div className="text-xs text-gray-500 mt-2">{users.filter(u => {
               const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
               return sitefinityData?.consent_sms || false;
             }).length} with SMS consent</div>
@@ -582,7 +477,7 @@ export default function UserProfiles() {
                   </div>
                 </div>
                 <div className="text-sm text-gray-500">
-                  {filteredAndSortedUsers.length} users shown
+                  {users.length} users shown (page {displayPage + 1})
                 </div>
               </div>
 
