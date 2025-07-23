@@ -91,7 +91,7 @@ export default function UserProfiles() {
   }, [allUsersData]);
 
   // Get total user count from dashboard stats (consistent with Dashboard)
-  const totalUserCount = statsData?.data?.totalUsers || allUsers.length;
+  const totalUserCount = (statsData as any)?.data?.totalUsers || allUsers.length;
 
   // Get stats 
   const stats = allUsersData?.stats;
@@ -159,7 +159,7 @@ export default function UserProfiles() {
 
       // Filter by date range
       if (filters.dateRange !== "all") {
-        const userDate = new Date(user.createdAt);
+        const userDate = user.createdAt ? new Date(user.createdAt) : new Date();
         const now = new Date();
         const daysAgo = {
           "7d": 7,
@@ -202,8 +202,8 @@ export default function UserProfiles() {
           break;
         case "createdAt":
         default:
-          aValue = new Date(a.createdAt);
-          bValue = new Date(b.createdAt);
+          aValue = a.createdAt ? new Date(a.createdAt) : new Date(0);
+          bValue = b.createdAt ? new Date(b.createdAt) : new Date(0);
           break;
       }
 
@@ -287,7 +287,7 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {statsData?.data?.phoneCoverage || 0}%
+                {(statsData as any)?.data?.phoneCoverage || 0}%
               </div>
               <Phone className="h-8 w-8 text-green-600" />
             </div>
@@ -295,10 +295,10 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="progress-bar-green h-2 rounded-full" 
-                style={{ width: `${statsData?.data?.phoneCoverage || 0}%` }}
+                style={{ width: `${(statsData as any)?.data?.phoneCoverage || 0}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{(statsData?.data?.usersWithPhone || 0).toLocaleString()} with phone</div>
+            <div className="text-xs text-gray-500 mt-2">{((statsData as any)?.data?.usersWithPhone || 0).toLocaleString()} with phone</div>
           </div>
 
           <div className="modern-card border border-gray-200 p-6">
@@ -338,7 +338,7 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%
+                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
               </div>
               <Tag className="h-8 w-8 text-blue-600" />
             </div>
