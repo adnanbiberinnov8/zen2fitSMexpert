@@ -317,6 +317,40 @@ export default function UserProfiles() {
             </div>
             <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.newsletter).length} subscribed</div>
           </div>
+
+          <div className="modern-card border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">
+                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.sms).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+              </div>
+              <Phone className="h-8 w-8 text-purple-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">SMS Consent</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div 
+                className="bg-purple-500 h-2 rounded-full" 
+                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.sms).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+              ></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.sms).length} with SMS consent</div>
+          </div>
+
+          <div className="modern-card border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-2xl font-bold text-gray-800">
+                {Math.round((filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%
+              </div>
+              <Tag className="h-8 w-8 text-blue-600" />
+            </div>
+            <div className="text-sm text-gray-600 mb-3">Marketing Consent</div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div 
+                className="bg-blue-500 h-2 rounded-full" 
+                style={{ width: `${(filteredAndSortedUsers.filter(u => u.preferences?.marketing).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+              ></div>
+            </div>
+            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.preferences?.marketing).length} with marketing consent</div>
+          </div>
         </div>
 
         {/* Search and Controls */}
