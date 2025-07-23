@@ -249,7 +249,22 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                               
                               <div className="p-3 bg-gray-50 rounded-lg">
                                 <p className="text-sm text-gray-600">Interest</p>
-                                <p className="font-medium">{(user as any).rawSFData.sitefinityProfile.interest || 'Not provided'}</p>
+                                <div className="space-y-1">
+                                  {user?.interests && user.interests.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1">
+                                      {user.interests.map((interest: string, index: number) => (
+                                        <Badge key={index} variant="secondary" className="bg-purple-100 text-purple-800 text-xs">
+                                          {interest === 'ttWomanInterest' ? "Women's Interest" : 
+                                           interest === 'ttManInterest' ? "Men's Interest" : interest}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="font-medium text-gray-500 italic">
+                                      {(user as any)?.rawSFData?.sitefinityProfile?.interest || 'Not provided'}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </div>
