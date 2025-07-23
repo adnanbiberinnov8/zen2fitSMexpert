@@ -283,8 +283,8 @@ export class PostgresUserService {
       } else {
         conditions.push(
           sql`(
-            raw_sf_data->'sitefinityProfile'->>'consent_email' = 'false' AND
-            raw_sf_data->'sitefinityProfile'->>'consent' = 'false'
+            (raw_sf_data->'sitefinityProfile'->>'consent_email' = 'false' OR raw_sf_data->'sitefinityProfile'->>'consent_email' IS NULL) AND
+            (raw_sf_data->'sitefinityProfile'->>'consent' = 'false' OR raw_sf_data->'sitefinityProfile'->>'consent' IS NULL)
           )`
         );
       }
@@ -298,7 +298,7 @@ export class PostgresUserService {
         );
       } else {
         conditions.push(
-          sql`raw_sf_data->'sitefinityProfile'->>'consent_sms' = 'false'`
+          sql`(raw_sf_data->'sitefinityProfile'->>'consent_sms' = 'false' OR raw_sf_data->'sitefinityProfile'->>'consent_sms' IS NULL)`
         );
       }
     }
