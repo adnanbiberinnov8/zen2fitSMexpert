@@ -38,8 +38,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Use PostgreSQL count for stats
       const totalUsers = await postgresUserService.getUserCount();
       
-      // If PostgreSQL has users, show PostgreSQL-based stats
+      // If PostgreSQL has users, show PostgreSQL-based stats with enriched data
       if (totalUsers > 0) {
+        // Get enriched phone/name coverage from PostgreSQL
+        const coverageStats = await postgresUserService.getDataCoverageStats();
+        
         // Get additional stats from MongoDB for segments, events, etc.
         try {
           const mongoStats = await storage.getDashboardStats();
@@ -51,11 +54,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
             activeSegments: mongoStats.activeSegments || 0,
             userGrowth: mongoStats.userGrowth || 0,
             purchaseGrowth: mongoStats.purchaseGrowth || 0,
-            revenueGrowth: mongoStats.revenueGrowth || 0
+            revenueGrowth: mongoStats.revenueGrowth || 0,
+            // Add enriched coverage stats
+            phoneCoverage: coverageStats.phoneCoverage,
+            nameCoverage: coverageStats.nameCoverage,
+            usersWithPhone: coverageStats.usersWithPhone,
+            usersWithName: coverageStats.usersWithName
           };
           res.json({ success: true, data: stats });
         } catch (mongoError) {
-          // If MongoDB fails, return basic PostgreSQL stats
+          // If MongoDB fails, return basic PostgreSQL stats with enriched coverage
           const stats = {
             totalUsers,
             totalEvents: 0,
@@ -64,7 +72,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             activeSegments: 0,
             userGrowth: 0,
             purchaseGrowth: 0,
-            revenueGrowth: 0
+            revenueGrowth: 0,
+            // Add enriched coverage stats
+            phoneCoverage: coverageStats.phoneCoverage,
+            nameCoverage: coverageStats.nameCoverage,
+            usersWithPhone: coverageStats.usersWithPhone,
+            usersWithName: coverageStats.usersWithName
           };
           res.json({ success: true, data: stats });
         }

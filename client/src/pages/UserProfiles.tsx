@@ -248,7 +248,7 @@ export default function UserProfiles() {
           <div className="modern-card border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((filteredAndSortedUsers.filter(u => u.phone?.trim()).length / Math.max(filteredAndSortedUsers.length, 1)) * 100)}%
+                {statsData?.data?.phoneCoverage || 0}%
               </div>
               <Phone className="h-8 w-8 text-green-600" />
             </div>
@@ -256,10 +256,10 @@ export default function UserProfiles() {
             <div className="w-full bg-gray-200 rounded-full h-2">
               <div 
                 className="progress-bar-green h-2 rounded-full" 
-                style={{ width: `${(filteredAndSortedUsers.filter(u => u.phone?.trim()).length / Math.max(filteredAndSortedUsers.length, 1)) * 100}%` }}
+                style={{ width: `${statsData?.data?.phoneCoverage || 0}%` }}
               ></div>
             </div>
-            <div className="text-xs text-gray-500 mt-2">{filteredAndSortedUsers.filter(u => u.phone?.trim()).length} with phone</div>
+            <div className="text-xs text-gray-500 mt-2">{(statsData?.data?.usersWithPhone || 0).toLocaleString()} with phone</div>
           </div>
 
           <div className="modern-card border border-gray-200 p-6">
