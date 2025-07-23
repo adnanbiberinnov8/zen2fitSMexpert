@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Settings2, Save, Eye, Plus } from "lucide-react";
+import { useLocation } from "wouter";
 import Header from "@/components/Header";
 import RuleBuilder from "@/components/RuleBuilder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { previewSegment, createSegment } from "@/lib/api";
+import { previewSegment, createSegment, updateSegment } from "@/lib/api";
 import type { SegmentRule, User } from "@shared/schema";
 
 export default function RuleEngine() {
@@ -18,8 +19,35 @@ export default function RuleEngine() {
   const [segmentName, setSegmentName] = useState("");
   const [segmentDescription, setSegmentDescription] = useState("");
   const [previewData, setPreviewData] = useState<{ users: User[]; count: number } | null>(null);
+  const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+  const [isEditMode, setIsEditMode] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [location] = useLocation();
+
+  // Parse URL parameters for edit mode
+  useEffect(() => {
+    const urlParams = new URLSearchParams(location.split('?')[1] || '');
+    const editData = urlParams.get('edit');
+    
+    if (editData) {
+      try {
+        const segmentData = JSON.parse(decodeURIComponent(editData));
+        setIsEditMode(true);
+        setEditingSegmentId(segmentData.id);
+        setSegmentName(segmentData.name || '');
+        setSegmentDescription(segmentData.description || '');
+        setRules(segmentData.rules || []);
+      } catch (error) {
+        console.error('Failed to parse edit data:', error);
+        toast({
+          title: "Edit Error",
+          description: "Failed to load segment data for editing",
+          variant: "destructive",
+        });
+      }
+    }
+  }, [location, toast]);
 
   const previewMutation = useMutation({
     mutationFn: () => previewSegment(rules),
@@ -48,36 +76,50 @@ export default function RuleEngine() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => createSegment({
-      name: segmentName,
-      description: segmentDescription,
-      rules,
-    }),
+    mutationFn: () => {
+      if (isEditMode && editingSegmentId) {
+        return updateSegment(editingSegmentId, {
+          name: segmentName,
+          description: segmentDescription,
+          rules,
+        });
+      } else {
+        return createSegment({
+          name: segmentName,
+          description: segmentDescription,
+          rules,
+        });
+      }
+    },
     onSuccess: (response) => {
       if (response.success) {
         toast({
-          title: "Segment Created",
-          description: `Segment "${segmentName}" created successfully`,
+          title: isEditMode ? "Segment Updated" : "Segment Created",
+          description: `Segment "${segmentName}" ${isEditMode ? 'updated' : 'created'} successfully`,
         });
         // Reset form
         setRules([]);
         setSegmentName("");
         setSegmentDescription("");
         setPreviewData(null);
+        setIsEditMode(false);
+        setEditingSegmentId(null);
         // Invalidate segments cache
         queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
+        // Navigate back to segments page
+        window.history.pushState({}, '', '/segments');
       } else {
         toast({
-          title: "Creation Failed",
-          description: response.error || "Failed to create segment",
+          title: isEditMode ? "Update Failed" : "Creation Failed",
+          description: response.error || `Failed to ${isEditMode ? 'update' : 'create'} segment`,
           variant: "destructive",
         });
       }
     },
     onError: () => {
       toast({
-        title: "Creation Failed",
-        description: "An error occurred while creating the segment",
+        title: isEditMode ? "Update Failed" : "Creation Failed",
+        description: `An error occurred while ${isEditMode ? 'updating' : 'creating'} the segment`,
         variant: "destructive",
       });
     },
@@ -120,8 +162,15 @@ export default function RuleEngine() {
       <div className="p-6">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#000000]">Rule Engine</h1>
-          <p className="text-[#707070cc]">Create and manage segment rules with advanced conditions</p>
+          <h1 className="text-3xl font-bold mb-2 text-[#000000]">
+            {isEditMode ? 'Edit Segment' : 'Rule Engine'}
+          </h1>
+          <p className="text-[#707070cc]">
+            {isEditMode 
+              ? `Editing segment: ${segmentName || 'Untitled Segment'}`
+              : 'Create and manage segment rules with advanced conditions'
+            }
+          </p>
         </div>
         
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -237,7 +286,10 @@ export default function RuleEngine() {
                       className="w-full bg-gradient-to-r from-green-500 to-emerald-500 text-white hover:from-green-600 hover:to-emerald-600"
                     >
                       <Save className="h-4 w-4 mr-2" />
-                      {createMutation.isPending ? "Creating..." : "Save Segment"}
+                      {createMutation.isPending 
+                        ? (isEditMode ? "Updating..." : "Creating...") 
+                        : (isEditMode ? "Update Segment" : "Save Segment")
+                      }
                     </Button>
                   </div>
                 </div>

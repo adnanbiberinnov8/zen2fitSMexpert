@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,23 @@ export default function Segments() {
   const [deletingSegment, setDeletingSegment] = useState<string | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
 
   const { data: segmentsResponse, isLoading } = useQuery({
     queryKey: ["/api/segments"],
   });
+
+  const handleEditSegment = (segment: Segment) => {
+    // Navigate to rule engine with segment data for editing
+    const segmentData = encodeURIComponent(JSON.stringify({
+      id: segment._id,
+      name: segment.name,
+      description: segment.description,
+      rules: segment.rules,
+      isActive: segment.isActive
+    }));
+    setLocation(`/rules?edit=${segmentData}`);
+  };
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteSegment(id),
@@ -218,7 +231,12 @@ export default function Segments() {
 
                     {/* Actions */}
                     <div className="flex items-center space-x-2">
-                      <Button variant="outline" size="sm" className="flex-1 border-purple-500 text-purple-600 hover:bg-purple-50">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="flex-1 border-purple-500 text-purple-600 hover:bg-purple-50"
+                        onClick={() => handleEditSegment(segment)}
+                      >
                         <Edit className="h-3 w-3 mr-1" />
                         Edit
                       </Button>
