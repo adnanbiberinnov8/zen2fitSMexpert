@@ -27,15 +27,13 @@ export default function RuleEngine() {
 
   // Parse URL parameters for edit mode
   useEffect(() => {
-    console.log('Current location:', location);
-    const urlParams = new URLSearchParams(location.split('?')[1] || '');
+    const urlParams = new URLSearchParams(window.location.search);
     const editData = urlParams.get('edit');
-    console.log('Edit data from URL:', editData ? 'Present' : 'Not found');
     
     if (editData) {
       try {
         const segmentData = JSON.parse(decodeURIComponent(editData));
-        console.log('Parsed segment data:', segmentData);
+
         setIsEditMode(true);
         setEditingSegmentId(segmentData.id);
         setSegmentName(segmentData.name || '');
@@ -121,7 +119,7 @@ export default function RuleEngine() {
         // Invalidate segments cache
         queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
         // Navigate back to segments page
-        window.history.pushState({}, '', '/segments');
+        window.location.href = '/segments';
       } else {
         toast({
           title: isEditMode ? "Update Failed" : "Creation Failed",
