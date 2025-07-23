@@ -26,19 +26,34 @@ export class PostgresUserService {
 
   // Convert PostgreSQL UserDB to User
   private convertDbToUser(userDb: UserDB): User {
+    // Parse rawSFData to extract Sitefinity profile data
+    const rawSFData = userDb.rawSFData ? (typeof userDb.rawSFData === 'string' ? JSON.parse(userDb.rawSFData) : userDb.rawSFData) : undefined;
+    const sitefinityProfile = rawSFData?.sitefinityProfile || {};
+    
+    // Use Sitefinity data as fallback for main user fields
+    const firstName = userDb.firstName || sitefinityProfile?.first_name || undefined;
+    const lastName = userDb.lastName || sitefinityProfile?.last_name || undefined;
+    const phone = userDb.phone || sitefinityProfile?.phone || undefined;
+    
+    // Parse other JSON fields
+    const address = userDb.address ? (typeof userDb.address === 'string' ? JSON.parse(userDb.address) : userDb.address) : undefined;
+    const preferences = userDb.preferences ? (typeof userDb.preferences === 'string' ? JSON.parse(userDb.preferences) : userDb.preferences) : undefined;
+    const profile = userDb.profile ? (typeof userDb.profile === 'string' ? JSON.parse(userDb.profile) : userDb.profile) : undefined;
+    const metadata = userDb.metadata ? (typeof userDb.metadata === 'string' ? JSON.parse(userDb.metadata) : userDb.metadata) : undefined;
+
     return {
       _id: userDb.mongoId,
       username: userDb.username,
       email: userDb.email,
-      firstName: userDb.firstName || undefined,
-      lastName: userDb.lastName || undefined,
-      phone: userDb.phone || undefined,
+      firstName,
+      lastName,
+      phone,
       dateOfBirth: userDb.dateOfBirth || undefined,
-      address: userDb.address ? (typeof userDb.address === 'string' ? JSON.parse(userDb.address) : userDb.address) : undefined,
-      preferences: userDb.preferences ? (typeof userDb.preferences === 'string' ? JSON.parse(userDb.preferences) : userDb.preferences) : undefined,
-      profile: userDb.profile ? (typeof userDb.profile === 'string' ? JSON.parse(userDb.profile) : userDb.profile) : undefined,
-      metadata: userDb.metadata ? (typeof userDb.metadata === 'string' ? JSON.parse(userDb.metadata) : userDb.metadata) : undefined,
-      rawSFData: userDb.rawSFData ? (typeof userDb.rawSFData === 'string' ? JSON.parse(userDb.rawSFData) : userDb.rawSFData) : undefined,
+      address,
+      preferences,
+      profile,
+      metadata,
+      rawSFData,
       createdAt: userDb.createdAt || undefined,
       updatedAt: userDb.updatedAt || undefined,
     };
