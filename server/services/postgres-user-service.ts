@@ -280,12 +280,17 @@ export class PostgresUserService {
 
     const orderDirection = sortOrder === 'asc' ? asc(orderBy) : desc(orderBy);
 
-    // Get users
+    // Get users - prioritize users with enriched data first by adding a custom ordering
     const userDbs = await db
       .select()
       .from(usersTable)
       .where(whereClause)
-      .orderBy(orderDirection)
+      .orderBy(
+        // Prioritize users with phone numbers first
+        sql`CASE WHEN phone IS NOT NULL AND phone != '' THEN 0 ELSE 1 END`,
+        // Then by user's chosen sort field
+        orderDirection
+      )
       .limit(limit)
       .offset(skip);
 

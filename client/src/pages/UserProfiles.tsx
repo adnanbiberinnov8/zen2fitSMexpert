@@ -61,8 +61,8 @@ export default function UserProfiles() {
   } = useQuery({
     queryKey: ["/api/users/all"],
     queryFn: async () => {
-      // Load all users in larger batches for search
-      const response = await fetch("/api/users?limit=5000");
+      // Load all users with phone priority ordering to show enriched data first
+      const response = await fetch("/api/users?limit=5000&sortBy=phone&sortOrder=desc");
       return response.json();
     },
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
