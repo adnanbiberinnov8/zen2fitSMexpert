@@ -271,34 +271,34 @@ export class PostgresUserService {
       }
     }
 
-    // Filter by email consent - check rawSFData for consent_email or consent
+    // Filter by email consent - check raw_sf_data for consent_email or consent  
     if (emailConsent !== undefined) {
       if (emailConsent) {
         conditions.push(
           sql`(
-            (rawSFData->>'sitefinityProfile')::jsonb->>'consent_email' = 'true' OR
-            (rawSFData->>'sitefinityProfile')::jsonb->>'consent' = 'true'
+            raw_sf_data->'sitefinityProfile'->>'consent_email' = 'true' OR
+            raw_sf_data->'sitefinityProfile'->>'consent' = 'true'
           )`
         );
       } else {
         conditions.push(
           sql`(
-            (rawSFData->>'sitefinityProfile')::jsonb->>'consent_email' != 'true' AND
-            (rawSFData->>'sitefinityProfile')::jsonb->>'consent' != 'true'
+            raw_sf_data->'sitefinityProfile'->>'consent_email' = 'false' AND
+            raw_sf_data->'sitefinityProfile'->>'consent' = 'false'
           )`
         );
       }
     }
 
-    // Filter by SMS consent - check rawSFData for consent_sms
+    // Filter by SMS consent - check raw_sf_data for consent_sms
     if (smsConsent !== undefined) {
       if (smsConsent) {
         conditions.push(
-          sql`(rawSFData->>'sitefinityProfile')::jsonb->>'consent_sms' = 'true'`
+          sql`raw_sf_data->'sitefinityProfile'->>'consent_sms' = 'true'`
         );
       } else {
         conditions.push(
-          sql`(rawSFData->>'sitefinityProfile')::jsonb->>'consent_sms' != 'true'`
+          sql`raw_sf_data->'sitefinityProfile'->>'consent_sms' = 'false'`
         );
       }
     }
@@ -306,7 +306,7 @@ export class PostgresUserService {
     // Filter by country
     if (country && country !== "all") {
       conditions.push(
-        sql`(rawSFData->>'sitefinityProfile')::jsonb->>'country' = ${country}`
+        sql`raw_sf_data->'sitefinityProfile'->>'country' = ${country}`
       );
     }
 

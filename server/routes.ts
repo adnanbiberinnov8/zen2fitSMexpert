@@ -211,7 +211,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // User endpoints (PostgreSQL primary)
   app.get("/api/users", async (req, res) => {
     try {
-      const limit = parseInt(req.query.limit as string) || 100000;
+      const limit = parseInt(req.query.limit as string) || 10;
       const skip = parseInt(req.query.skip as string) || 0;
       
       // Always use PostgreSQL as primary database
