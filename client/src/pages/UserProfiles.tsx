@@ -91,7 +91,7 @@ export default function UserProfiles() {
       const response = await fetch(`/api/users?${params.toString()}`);
       return response.json();
     },
-    staleTime: 30 * 1000, // Cache for 30 seconds
+    staleTime: 0, // No caching for immediate filter response
   });
 
   // Get dashboard stats for consistent total count
@@ -477,7 +477,12 @@ export default function UserProfiles() {
                   </div>
                 </div>
                 <div className="text-sm text-gray-500">
-                  {users.length} users shown (page {displayPage + 1})
+                  {isLoading ? "Filtering..." : `${users.length} users shown (page ${displayPage + 1} of ${Math.ceil(filteredCount / ITEMS_PER_PAGE)})`}
+                  {filteredCount !== totalUserCount && !isLoading && (
+                    <span className="ml-2 text-blue-600 font-medium">
+                      • {filteredCount.toLocaleString()} filtered results
+                    </span>
+                  )}
                 </div>
               </div>
 
