@@ -190,7 +190,7 @@ export default function Dashboard() {
                   <Target className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <p className="text-gray-500 font-medium">No segments created yet</p>
                   <p className="text-sm text-gray-400 mb-4">Create segments to analyze user performance</p>
-                  <Link href="/rule-engine">
+                  <Link href="/rules">
                     <Button size="sm" className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
                       Create Segment
                     </Button>
@@ -251,7 +251,7 @@ export default function Dashboard() {
             <p className="text-sm text-gray-600 mb-4">
               Build targeted user segments with our rule engine
             </p>
-            <Link href="/rule-engine">
+            <Link href="/rules">
               <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
                 Create Segment
               </Button>
