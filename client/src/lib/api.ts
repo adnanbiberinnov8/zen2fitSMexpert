@@ -80,6 +80,11 @@ export async function recalculateSegments() {
   return response.json();
 }
 
+export async function enrichContactsFromSheets() {
+  const response = await apiRequest("POST", "/api/users/enrich-from-sheets");
+  return response.json();
+}
+
 export async function fetchSendGridStatus() {
   const response = await apiRequest("GET", "/api/sendgrid/status");
   return response.json();

@@ -1,6 +1,6 @@
 import { db } from "../db";
 import { usersTable, type UserDB, type InsertUserDB } from "@shared/schema";
-import { eq, ilike, and, or, desc, asc, count, sql } from "drizzle-orm";
+import { eq, ne, ilike, and, or, desc, asc, count, sql, isNull, isNotNull } from "drizzle-orm";
 import type { User } from "@shared/schema";
 import { airbyteContactService } from "./airbyte-adapter";
 
@@ -232,13 +232,13 @@ export class PostgresUserService {
     if (hasPhone !== undefined) {
       if (hasPhone) {
         conditions.push(and(
-          usersTable.phone.isNotNull(),
-          usersTable.phone.ne('')
+          isNotNull(usersTable.phone),
+          ne(usersTable.phone, '')
         ));
       } else {
         conditions.push(or(
-          usersTable.phone.isNull(),
-          usersTable.phone.eq('')
+          isNull(usersTable.phone),
+          eq(usersTable.phone, '')
         ));
       }
     }
@@ -247,17 +247,17 @@ export class PostgresUserService {
     if (hasName !== undefined) {
       if (hasName) {
         conditions.push(and(
-          usersTable.firstName.isNotNull(),
-          usersTable.lastName.isNotNull(),
-          usersTable.firstName.ne(''),
-          usersTable.lastName.ne('')
+          isNotNull(usersTable.firstName),
+          isNotNull(usersTable.lastName),
+          ne(usersTable.firstName, ''),
+          ne(usersTable.lastName, '')
         ));
       } else {
         conditions.push(or(
-          usersTable.firstName.isNull(),
-          usersTable.lastName.isNull(),
-          usersTable.firstName.eq(''),
-          usersTable.lastName.eq('')
+          isNull(usersTable.firstName),
+          isNull(usersTable.lastName),
+          eq(usersTable.firstName, ''),
+          eq(usersTable.lastName, '')
         ));
       }
     }
@@ -368,5 +368,38 @@ export class PostgresUserService {
         usersWithName: 0
       };
     }
+  }
+
+  // Find user by email
+  async findUserByEmail(email: string): Promise<User | undefined> {
+    const userDbs = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, email.toLowerCase()))
+      .limit(1);
+
+    if (userDbs.length === 0) {
+      return undefined;
+    }
+
+    return this.convertDbToUser(userDbs[0]);
+  }
+
+  // Update user
+  async updateUser(userId: string, updates: Partial<InsertUserDB>): Promise<User | undefined> {
+    const updatedUsers = await db
+      .update(usersTable)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(usersTable.mongoId, userId))
+      .returning();
+
+    if (updatedUsers.length === 0) {
+      return undefined;
+    }
+
+    return this.convertDbToUser(updatedUsers[0]);
   }
 }

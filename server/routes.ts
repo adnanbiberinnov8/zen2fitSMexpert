@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 import { PostgresUserService } from "./services/postgres-user-service";
 import { progressiveSyncService } from "./services/progressive-sync";
+import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -537,6 +538,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: false, 
         error: "Failed to recalculate segments",
         details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
+  // Google Sheets contact enrichment
+  app.post("/api/users/enrich-from-sheets", async (req, res) => {
+    try {
+      console.log("🔍 Starting Google Sheets contact enrichment...");
+      
+      // Fetch data from Google Sheets
+      const sheetsUrl = "https://docs.google.com/spreadsheets/d/1AkepERIzbe9S_gjx4HHVo6QwpiCeqb9QTwxBzrlLYSo/export?format=csv&gid=2094426874";
+      const response = await fetch(sheetsUrl);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch Google Sheets data: ${response.statusText}`);
+      }
+      
+      const csvData = await response.text();
+      
+      // Initialize enrichment service
+      const enrichmentService = new GoogleSheetsEnrichmentService();
+      
+      // Perform enrichment
+      const result = await enrichmentService.enrichUsers(csvData);
+      
+      console.log("✅ Google Sheets enrichment completed successfully");
+      res.json({ success: true, message: "Contact enrichment completed", data: result });
+    } catch (error) {
+      console.error("Error enriching contacts from Google Sheets:", error);
+      res.status(500).json({ 
+        success: false, 
+        message: "Failed to enrich contacts from Google Sheets",
+        error: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
