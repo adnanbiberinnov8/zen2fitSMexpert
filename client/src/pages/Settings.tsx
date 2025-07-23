@@ -13,9 +13,9 @@ import { useToast } from "@/hooks/use-toast";
 
 export default function Settings() {
   const [settings, setSettings] = useState({
-    mongoUri: process.env.MONGODB_URI || "",
-    sendgridKey: process.env.SENDGRID_API_KEY || "",
-    apiKey: process.env.CDP_API_KEY || "",
+    mongoUri: "",
+    sendgridKey: "",
+    apiKey: "",
     notifications: {
       email: true,
       push: false,
