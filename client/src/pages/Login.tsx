@@ -36,9 +36,7 @@ export default function Login() {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
       <Card className="w-full max-w-md border border-gray-200 shadow-lg">
         <CardHeader className="text-center space-y-2">
-          <div className="mx-auto w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mb-4">
-            <Lock className="h-6 w-6 text-white" />
-          </div>
+          
           <CardTitle className="text-2xl font-bold text-gray-900">
             Customer Data Platform
           </CardTitle>
