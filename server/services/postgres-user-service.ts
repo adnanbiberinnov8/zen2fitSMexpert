@@ -314,6 +314,21 @@ export class PostgresUserService {
     return this.convertDbToUser(userDbs[0]);
   }
 
+  // Get single user by email
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const userDbs = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, email))
+      .limit(1);
+
+    if (userDbs.length === 0) {
+      return undefined;
+    }
+
+    return this.convertDbToUser(userDbs[0]);
+  }
+
   // Get users count
   async getUserCount(): Promise<number> {
     const result = await db

@@ -4,6 +4,8 @@ export interface EnrichmentResult {
   enrichedCount: number;
   phoneEnrichedCount: number;
   countryEnrichedCount: number;
+  interestEnrichedCount: number;
+  consentEnrichedCount: number;
   errors: string[];
 }
 
@@ -19,6 +21,8 @@ export class GoogleSheetsEnrichmentService {
       enrichedCount: 0,
       phoneEnrichedCount: 0,
       countryEnrichedCount: 0,
+      interestEnrichedCount: 0,
+      consentEnrichedCount: 0,
       errors: []
     };
 
@@ -36,10 +40,17 @@ export class GoogleSheetsEnrichmentService {
       const phoneIndex = header.findIndex(col => col.toLowerCase().includes('phone'));
       const emailIndex = header.findIndex(col => col.toLowerCase().includes('email'));
       const countryIndex = header.findIndex(col => col.toLowerCase().includes('country'));
+      const interestIndex = header.findIndex(col => col.toLowerCase().includes('interest'));
+      const smsConsentIndex = header.findIndex(col => col.toLowerCase().includes('sms') && col.toLowerCase().includes('consent'));
+      const gdprConsentIndex = header.findIndex(col => col.toLowerCase().includes('gdpr') && col.toLowerCase().includes('consent'));
+      const unsubscribedIndex = header.findIndex(col => col.toLowerCase().includes('unsubscribe'));
 
       console.log('📊 CSV Header Analysis:', {
         header,
-        indices: { firstNameIndex, lastNameIndex, phoneIndex, emailIndex, countryIndex }
+        indices: { 
+          firstNameIndex, lastNameIndex, phoneIndex, emailIndex, countryIndex,
+          interestIndex, smsConsentIndex, gdprConsentIndex, unsubscribedIndex
+        }
       });
 
       if (emailIndex === -1) {
@@ -61,9 +72,13 @@ export class GoogleSheetsEnrichmentService {
           const lastName = lastNameIndex >= 0 ? row[lastNameIndex] : null;
           const phone = phoneIndex >= 0 ? row[phoneIndex] : null;
           const country = countryIndex >= 0 ? row[countryIndex] : null;
+          const interest = interestIndex >= 0 ? row[interestIndex] : null;
+          const smsConsent = smsConsentIndex >= 0 ? row[smsConsentIndex] : null;
+          const gdprConsent = gdprConsentIndex >= 0 ? row[gdprConsentIndex] : null;
+          const isUnsubscribed = unsubscribedIndex >= 0 ? row[unsubscribedIndex] : null;
 
           // Find user by email in PostgreSQL
-          const existingUser = await this.postgresUserService.getUserByEmail(email);
+          const existingUser = await this.postgresUserService.findUserByEmail(email);
           
           if (existingUser) {
             let updated = false;
@@ -97,6 +112,55 @@ export class GoogleSheetsEnrichmentService {
               updated = true;
             }
 
+            // Update interest if available
+            if (interest && interest !== '' && interest !== 'null') {
+              if (!existingUser.interests) {
+                updateData.interests = [interest];
+              } else if (!existingUser.interests.includes(interest)) {
+                updateData.interests = [...existingUser.interests, interest];
+              }
+              if (updateData.interests) {
+                result.interestEnrichedCount++;
+                updated = true;
+              }
+            }
+
+            // Update consent preferences if available
+            const currentPrefs = existingUser.preferences || {};
+            let prefsUpdated = false;
+
+            if (smsConsent && smsConsent !== '' && smsConsent !== 'null') {
+              const smsConsentBool = smsConsent.toLowerCase() === 'true' || smsConsent === '1' || smsConsent.toLowerCase() === 'yes';
+              if (currentPrefs.sms !== smsConsentBool) {
+                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
+                updateData.preferences.sms = smsConsentBool;
+                prefsUpdated = true;
+              }
+            }
+
+            if (gdprConsent && gdprConsent !== '' && gdprConsent !== 'null') {
+              const gdprConsentBool = gdprConsent.toLowerCase() === 'true' || gdprConsent === '1' || gdprConsent.toLowerCase() === 'yes';
+              if (currentPrefs.marketing !== gdprConsentBool) {
+                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
+                updateData.preferences.marketing = gdprConsentBool;
+                prefsUpdated = true;
+              }
+            }
+
+            if (isUnsubscribed && isUnsubscribed !== '' && isUnsubscribed !== 'null') {
+              const unsubscribedBool = isUnsubscribed.toLowerCase() === 'true' || isUnsubscribed === '1' || isUnsubscribed.toLowerCase() === 'yes';
+              if (currentPrefs.newsletter === unsubscribedBool) { // If unsubscribed = true, newsletter should be false
+                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
+                updateData.preferences.newsletter = !unsubscribedBool;
+                prefsUpdated = true;
+              }
+            }
+
+            if (prefsUpdated) {
+              result.consentEnrichedCount++;
+              updated = true;
+            }
+
             // Perform update if we have data to update
             if (updated) {
               await this.postgresUserService.updateUser(existingUser.id, updateData);
@@ -106,7 +170,9 @@ export class GoogleSheetsEnrichmentService {
                 phone: updateData.phone || 'unchanged',
                 country: updateData.address?.country || 'unchanged',
                 firstName: updateData.firstName || 'unchanged',
-                lastName: updateData.lastName || 'unchanged'
+                lastName: updateData.lastName || 'unchanged',
+                interests: updateData.interests || 'unchanged',
+                preferences: updateData.preferences || 'unchanged'
               });
             }
           }

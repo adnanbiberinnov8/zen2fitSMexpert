@@ -18,6 +18,10 @@ interface EnrichmentConfig {
   firstNameColumn: string;
   lastNameColumn: string;
   countryColumn: string;
+  interestColumn: string;
+  smsConsentColumn: string;
+  gdprConsentColumn: string;
+  unsubscribedColumn: string;
   lastRun?: string;
   totalEnriched?: number;
 }
@@ -29,7 +33,11 @@ export default function SheetsEnrichment() {
     phoneColumn: "Phone", 
     firstNameColumn: "First Name",
     lastNameColumn: "Last Name",
-    countryColumn: "Country"
+    countryColumn: "Country",
+    interestColumn: "Interest",
+    smsConsentColumn: "SMS Consent",
+    gdprConsentColumn: "GDPR Consent", 
+    unsubscribedColumn: "Is_Unsubscribed"
   });
 
   const { toast } = useToast();
@@ -48,7 +56,7 @@ export default function SheetsEnrichment() {
       if (response.success) {
         toast({
           title: "Enrichment Complete",
-          description: `Enhanced ${response.data.enrichedCount} contacts with ${response.data.phoneEnrichedCount} phone numbers and ${response.data.countryEnrichedCount} countries`,
+          description: `Enhanced ${response.data.enrichedCount} contacts with ${response.data.phoneEnrichedCount} phones, ${response.data.countryEnrichedCount} countries, ${response.data.interestEnrichedCount} interests, and ${response.data.consentEnrichedCount} consent updates`,
         });
         
         // Update config with last run info
@@ -144,14 +152,15 @@ export default function SheetsEnrichment() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div>
-                    <Label htmlFor="emailColumn">Email Column</Label>
+                    <Label htmlFor="emailColumn">Email Column *</Label>
                     <Input
                       id="emailColumn"
                       value={config.emailColumn}
                       onChange={(e) => setConfig(prev => ({ ...prev, emailColumn: e.target.value }))}
                       placeholder="Email"
+                      className="border-blue-200"
                     />
                   </div>
                   <div>
@@ -188,6 +197,42 @@ export default function SheetsEnrichment() {
                       value={config.countryColumn}
                       onChange={(e) => setConfig(prev => ({ ...prev, countryColumn: e.target.value }))}
                       placeholder="Country"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="interestColumn">Interest Column</Label>
+                    <Input
+                      id="interestColumn"
+                      value={config.interestColumn}
+                      onChange={(e) => setConfig(prev => ({ ...prev, interestColumn: e.target.value }))}
+                      placeholder="Interest"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="smsConsentColumn">SMS Consent Column</Label>
+                    <Input
+                      id="smsConsentColumn"
+                      value={config.smsConsentColumn}
+                      onChange={(e) => setConfig(prev => ({ ...prev, smsConsentColumn: e.target.value }))}
+                      placeholder="SMS Consent"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="gdprConsentColumn">GDPR Consent Column</Label>
+                    <Input
+                      id="gdprConsentColumn"
+                      value={config.gdprConsentColumn}
+                      onChange={(e) => setConfig(prev => ({ ...prev, gdprConsentColumn: e.target.value }))}
+                      placeholder="GDPR Consent"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="unsubscribedColumn">Unsubscribed Column</Label>
+                    <Input
+                      id="unsubscribedColumn"
+                      value={config.unsubscribedColumn}
+                      onChange={(e) => setConfig(prev => ({ ...prev, unsubscribedColumn: e.target.value }))}
+                      placeholder="Is_Unsubscribed"
                     />
                   </div>
                 </div>
@@ -234,7 +279,9 @@ export default function SheetsEnrichment() {
                         <li>Match users by email address</li>
                         <li>Update missing phone numbers and country information</li>
                         <li>Fill in first and last names where missing</li>
-                        <li>Only update empty fields (won't overwrite existing data)</li>
+                        <li>Add user interests and update consent preferences</li>
+                        <li>Process SMS consent, GDPR consent, and unsubscribe status</li>
+                        <li>Only update empty fields for contact info (won't overwrite existing data)</li>
                       </ul>
                     </AlertDescription>
                   </Alert>
