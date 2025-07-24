@@ -80,10 +80,11 @@ export async function recalculateSegments() {
   return response.json();
 }
 
-export async function enrichContactsFromSheets(sheetUrl?: string) {
-  const response = await apiRequest("POST", "/api/users/enrich-from-sheets", 
-    sheetUrl ? { sheetUrl } : undefined
-  );
+export async function enrichContactsFromSheets(sheetUrl?: string, overrideExisting?: boolean) {
+  const response = await apiRequest("POST", "/api/users/enrich-from-sheets", {
+    ...(sheetUrl && { sheetUrl }),
+    ...(overrideExisting !== undefined && { overrideExisting })
+  });
   return response.json();
 }
 

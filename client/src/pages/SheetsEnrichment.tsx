@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { enrichContactsFromSheets } from "@/lib/api";
 
@@ -22,6 +23,7 @@ interface EnrichmentConfig {
   smsConsentColumn: string;
   gdprConsentColumn: string;
   unsubscribedColumn: string;
+  overrideExisting: boolean;
   lastRun?: string;
   totalEnriched?: number;
 }
@@ -37,7 +39,8 @@ export default function SheetsEnrichment() {
     interestColumn: "Interest",
     smsConsentColumn: "SMS Consent",
     gdprConsentColumn: "GDPR Consent", 
-    unsubscribedColumn: "Is_Unsubscribed"
+    unsubscribedColumn: "Is_Unsubscribed",
+    overrideExisting: false
   });
 
   const { toast } = useToast();
@@ -51,12 +54,12 @@ export default function SheetsEnrichment() {
 
   // Google Sheets enrichment mutation
   const enrichmentMutation = useMutation({
-    mutationFn: () => enrichContactsFromSheets(config.sheetUrl),
+    mutationFn: () => enrichContactsFromSheets(config.sheetUrl, config.overrideExisting),
     onSuccess: (response) => {
       if (response.success) {
         toast({
-          title: "Enrichment Complete",
-          description: `Enhanced ${response.data.enrichedCount} contacts with ${response.data.phoneEnrichedCount} phones, ${response.data.countryEnrichedCount} countries, ${response.data.interestEnrichedCount} interests, and ${response.data.consentEnrichedCount} consent updates`,
+          title: `${config.overrideExisting ? 'Data Override' : 'Enrichment'} Complete`,
+          description: `${config.overrideExisting ? 'Updated' : 'Enhanced'} ${response.data.enrichedCount} contacts with ${response.data.phoneEnrichedCount} phones, ${response.data.countryEnrichedCount} countries, ${response.data.interestEnrichedCount} interests, and ${response.data.consentEnrichedCount} consent updates`,
         });
         
         // Update config with last run info
@@ -237,6 +240,33 @@ export default function SheetsEnrichment() {
                   </div>
                 </div>
 
+                {/* Override Mode Toggle */}
+                <div className="border rounded-lg p-4 bg-gray-50">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-1">
+                      <Label className="text-base font-medium">Override Existing Data</Label>
+                      <p className="text-sm text-gray-600">
+                        {config.overrideExisting 
+                          ? "Will replace existing user data with sheet data" 
+                          : "Will only fill empty fields, preserving existing data"
+                        }
+                      </p>
+                    </div>
+                    <Switch
+                      checked={config.overrideExisting}
+                      onCheckedChange={(checked) => setConfig(prev => ({ ...prev, overrideExisting: checked }))}
+                    />
+                  </div>
+                  {config.overrideExisting && (
+                    <Alert className="mt-3">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>
+                        <strong>Warning:</strong> Override mode will replace existing user data with values from your sheet. This action cannot be undone.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+
                 {csvUrl && (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
@@ -277,11 +307,11 @@ export default function SheetsEnrichment() {
                       The enrichment process will:
                       <ul className="list-disc list-inside mt-2 space-y-1">
                         <li>Match users by email address</li>
-                        <li>Update missing phone numbers and country information</li>
-                        <li>Fill in first and last names where missing</li>
+                        <li>{config.overrideExisting ? "Replace existing" : "Update missing"} phone numbers and country information</li>
+                        <li>{config.overrideExisting ? "Replace existing" : "Fill in"} first and last names {config.overrideExisting ? "" : "where missing"}</li>
                         <li>Add user interests and update consent preferences</li>
                         <li>Process SMS consent, GDPR consent, and unsubscribe status</li>
-                        <li>Only update empty fields for contact info (won't overwrite existing data)</li>
+                        <li>{config.overrideExisting ? "Override all existing data with sheet values" : "Only update empty fields (won't overwrite existing data)"}</li>
                       </ul>
                     </AlertDescription>
                   </Alert>

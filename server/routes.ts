@@ -550,8 +550,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log("🔍 Starting Google Sheets contact enrichment...");
       
-      // Get sheet URL from request body or use default
-      const { sheetUrl } = req.body || {};
+      // Get sheet URL and override setting from request body or use defaults
+      const { sheetUrl, overrideExisting } = req.body || {};
       let csvUrl = "https://docs.google.com/spreadsheets/d/1AkepERIzbe9S_gjx4HHVo6QwpiCeqb9QTwxBzrlLYSo/export?format=csv&gid=2094426874";
       
       // Convert Google Sheets URL to CSV export URL if provided
@@ -581,8 +581,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Initialize enrichment service
       const enrichmentService = new GoogleSheetsEnrichmentService();
       
-      // Perform enrichment
-      const result = await enrichmentService.enrichUsers(csvData);
+      // Perform enrichment with override setting
+      const result = await enrichmentService.enrichUsers(csvData, overrideExisting || false);
       
       console.log("✅ Google Sheets enrichment completed successfully");
       res.json({ success: true, message: "Contact enrichment completed", data: result });
