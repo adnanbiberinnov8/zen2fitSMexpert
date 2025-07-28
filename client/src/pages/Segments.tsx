@@ -110,7 +110,7 @@ export default function Segments() {
     }
   };
 
-  const segments: Segment[] = segmentsResponse?.data || [];
+  const segments: Segment[] = (segmentsResponse as any)?.data || [];
 
   return (
     <div className="flex-1 overflow-y-auto dashboard-bg">

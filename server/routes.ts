@@ -674,31 +674,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const format = req.query.format as string || 'json';
       const segment = await storage.getSegment(req.params.id);
       
-      if (!segment || !segment.userIds) {
-        return res.status(404).json({ success: false, error: "Segment not found or empty" });
+      if (!segment) {
+        return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
-      const users = await Promise.all(
-        segment.userIds.map(userId => storage.getUser(userId))
-      );
-      const validUsers = users.filter(Boolean);
+      // Calculate segment users using segmentation service
+      const { segmentationService } = await import('./services/segmentation');
+      const segmentResult = await segmentationService.calculateSegment(segment.rules);
+      
+      if (segmentResult.userIds.length === 0) {
+        return res.status(404).json({ success: false, error: "No users found in segment" });
+      }
+      
+      // Fetch users for export (limit to 5000 for performance)
+      const exportLimit = Math.min(segmentResult.userIds.length, 5000);
+      const userIdsToExport = segmentResult.userIds.slice(0, exportLimit);
+      
+      const users = [];
+      for (const userId of userIdsToExport) {
+        const user = await storage.getUser(userId);
+        if (user) {
+          users.push(user);
+        }
+      }
       
       if (format === 'csv') {
-        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone'];
-        const csvData = validUsers.map(user => 
-          fields.map(field => (user as any)[field] || '').join(',')
+        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone', 'country'];
+        const csvHeaders = fields.join(',');
+        const csvData = users.map(user => 
+          fields.map(field => {
+            let value = (user as any)[field] || '';
+            // Handle nested address fields
+            if (field === 'country' && user.address?.country) {
+              value = user.address.country;
+            }
+            // Escape CSV special characters
+            if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+              value = `"${value.replace(/"/g, '""')}"`;
+            }
+            return value;
+          }).join(',')
         );
-        const csv = [fields.join(','), ...csvData].join('\n');
+        const csv = [csvHeaders, ...csvData].join('\n');
         
         res.setHeader('Content-Type', 'text/csv');
-        res.setHeader('Content-Disposition', `attachment; filename=${segment.name}_users.csv`);
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_users.csv`);
         res.send(csv);
       } else {
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename=${segment.name}_users.json`);
-        res.json({ success: true, data: validUsers });
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_users.json`);
+        res.json({ 
+          success: true, 
+          data: {
+            segment: {
+              id: segment._id,
+              name: segment.name,
+              description: segment.description,
+              totalUsers: segmentResult.userCount,
+              exportedUsers: users.length
+            },
+            users: users
+          }
+        });
       }
     } catch (error) {
+      console.error('Error exporting segment:', error);
       res.status(500).json({ success: false, error: "Failed to export segment" });
     }
   });

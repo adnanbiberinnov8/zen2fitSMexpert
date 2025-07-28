@@ -120,17 +120,45 @@ export async function exportUsers(format = 'json') {
 }
 
 export async function exportSegment(id: string, format = 'json') {
-  const response = await fetch(`/api/export/segments/${id}?format=${format}`);
-  if (format === 'csv') {
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `segment_${id}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    return { success: true };
-  } else {
-    return response.json();
+  try {
+    const response = await fetch(`/api/export/segments/${id}?format=${format}`);
+    
+    if (!response.ok) {
+      const errorData = await response.json();
+      return { success: false, error: errorData.error || `HTTP ${response.status}` };
+    }
+    
+    if (format === 'csv') {
+      const blob = await response.blob();
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = `segment_${id}.csv`;
+      
+      // Extract filename from Content-Disposition header if available
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename=(.+)/);
+        if (filenameMatch) {
+          filename = filenameMatch[1].replace(/['"]/g, '');
+        }
+      }
+      
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a); // Required for Firefox
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      
+      return { success: true };
+    } else {
+      return response.json();
+    }
+  } catch (error) {
+    console.error('Export error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Unknown error occurred' 
+    };
   }
 }
