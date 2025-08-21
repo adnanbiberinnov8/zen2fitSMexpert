@@ -77,20 +77,14 @@ export class EnhancedMongoUserService {
 
     // Check if all_users collection exists and has data
     try {
-      const collections = await usersDB.listCollections({ name: 'all_users' }).toArray();
-      if (collections.length === 0) {
+      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      if (allUsersCount > 0) {
+        console.log(`✅ Using all_users collection with ${allUsersCount} users`);
+        // Keep using all_users collection
+      } else {
         useAggregatedData = false;
         collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users collection does not exist, using raw SF data with joins');
-      } else {
-        const allUsersCount = await usersDB.collection('all_users').countDocuments();
-        if (allUsersCount === 0) {
-          useAggregatedData = false;
-          collectionName = 'airbyte_raw_sf_users';
-          console.log('ℹ️ all_users collection empty, using raw SF data with joins');
-        } else {
-          console.log(`✅ Using all_users collection with ${allUsersCount} users`);
-        }
+        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
       }
     } catch (error) {
       useAggregatedData = false;
@@ -124,29 +118,33 @@ export class EnhancedMongoUserService {
         if (filters.hasPhone) {
           matchConditions.phone = { $ne: null, $ne: '' };
         } else {
-          matchConditions.$or = [
-            { phone: { $exists: false } },
-            { phone: null },
-            { phone: '' }
-          ];
+          matchConditions.$and = (matchConditions.$and || []).concat([{
+            $or: [
+              { phone: { $exists: false } },
+              { phone: null },
+              { phone: '' }
+            ]
+          }]);
         }
       }
 
       if (filters.hasName !== null) {
         if (filters.hasName) {
-          matchConditions.$and = [
+          matchConditions.$and = (matchConditions.$and || []).concat([
             { firstName: { $ne: null, $ne: '' } },
             { lastName: { $ne: null, $ne: '' } }
-          ];
+          ]);
         } else {
-          matchConditions.$or = [
-            { firstName: { $exists: false } },
-            { firstName: null },
-            { firstName: '' },
-            { lastName: { $exists: false } },
-            { lastName: null },
-            { lastName: '' }
-          ];
+          matchConditions.$and = (matchConditions.$and || []).concat([{
+            $or: [
+              { firstName: { $exists: false } },
+              { firstName: null },
+              { firstName: '' },
+              { lastName: { $exists: false } },
+              { lastName: null },
+              { lastName: '' }
+            ]
+          }]);
         }
       }
 

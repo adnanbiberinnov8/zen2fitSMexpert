@@ -195,6 +195,40 @@ export default function UsersAggregation() {
         description="Monitor and manage the MongoDB 3-table join aggregation process for optimized user data access"
       />
 
+      {/* Quick Actions at Top */}
+      <Card className="border-2 border-blue-200 bg-blue-50">
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2 text-blue-800">
+            <Zap className="h-5 w-5" />
+            <span>Quick Actions</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex space-x-4">
+            <Button
+              onClick={() => createAggregationMutation.mutate()}
+              disabled={createAggregationMutation.isPending || processingStatus.isProcessing}
+              size="lg"
+              data-testid="button-create-aggregation-top"
+            >
+              <Zap className="h-4 w-4 mr-2" />
+              {createAggregationMutation.isPending ? "Creating..." : "Create Aggregation"}
+            </Button>
+
+            <Button
+              onClick={() => recreateAggregationMutation.mutate()}
+              disabled={recreateAggregationMutation.isPending || processingStatus.isProcessing}
+              variant="destructive"
+              size="lg"
+              data-testid="button-recreate-aggregation-top"
+            >
+              <Database className="h-4 w-4 mr-2" />
+              {recreateAggregationMutation.isPending ? "Recreating..." : "Recreate Collection"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Processing Status Banner */}
       {processingStatus.isProcessing && (
         <Card className="border-blue-200 bg-blue-50">
