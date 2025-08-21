@@ -62,7 +62,7 @@ export default function UserProfiles() {
     return phoneInfo.formatted || phone;
   };
 
-  // Load filtered users from server with pagination
+  // Load filtered users from server with pagination - only when searching or filtering
   const {
     data: usersData,
     isLoading,
@@ -91,6 +91,16 @@ export default function UserProfiles() {
       return response.json();
     },
     staleTime: 0, // No caching for immediate filter response
+    // Only fetch when searching or filters are applied
+    enabled: searchTerm.length > 0 || 
+            filters.hasPhone !== null || 
+            filters.hasName !== null || 
+            filters.emailConsent !== null || 
+            filters.smsConsent !== null || 
+            filters.country !== "all" || 
+            filters.source !== "all" || 
+            filters.dateRange !== "all" ||
+            filters.hasInterests !== null
   });
 
   // Get dashboard stats for consistent total count
@@ -531,13 +541,17 @@ export default function UserProfiles() {
               <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <p className="text-gray-500">
                 {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
-                  ? "No users found matching your filters" 
-                  : "No users found. Try clicking 'Refresh DB' to load real user data."}
+                  ? "No users found matching your search criteria" 
+                  : "Start typing in the search box or apply filters to find users"}
               </p>
-              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) && (
+              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) ? (
                 <Button onClick={clearFilters} variant="outline" className="mt-4 border-purple-500 text-purple-600 hover:bg-purple-50">
-                  Clear Filters
+                  Clear Search & Filters
                 </Button>
+              ) : (
+                <div className="mt-4 text-sm text-gray-400">
+                  Search by name, email, or apply filters to view users
+                </div>
               )}
             </div>
           </div>
