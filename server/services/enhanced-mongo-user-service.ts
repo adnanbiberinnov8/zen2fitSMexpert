@@ -309,12 +309,17 @@ export class EnhancedMongoUserService {
     await client.connect();
     const usersDB = client.db('users');
 
-    // Build aggregation pipeline to get user with SF data
+    // Build aggregation pipeline to get user with complete SF data joining 3 tables
     const pipeline = [
       {
-        $match: { _id: { $in: [id, { $toObjectId: id }] } }
+        $match: { 
+          $or: [
+            { "_id": id },
+            { "_id": { $oid: id } }
+          ]
+        }
       },
-      // Join with user profile
+      // First join: sf_users → sf_user_profile (connector table)
       {
         $lookup: {
           from: 'airbyte_raw_sf_user_profile',
@@ -323,7 +328,7 @@ export class EnhancedMongoUserService {
           as: 'userProfile'
         }
       },
-      // Join with sitefinity profile
+      // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
       {
         $lookup: {
           from: 'airbyte_raw_sf_sitefinity_profile',
@@ -334,37 +339,49 @@ export class EnhancedMongoUserService {
       },
       {
         $addFields: {
+          // Extract fields from main SF users table
           firstName: '$_airbyte_data.first_name',
-          lastName: '$_airbyte_data.last_name', 
+          lastName: '$_airbyte_data.last_name',
+          email: '$_airbyte_data.user_name',
           phone: '$_airbyte_data.phone',
-          email: { $arrayElemAt: ['$userData._airbyte_data.user_name', 0] },
-          consent_email: '$_airbyte_data.consent_email',
-          consent_sms: '$_airbyte_data.consent_sms',
-          country: '$_airbyte_data.country',
           createdAt: '$_airbyte_data.last_modified',
+          
+          // Include complete SF profile data for the modal
           rawSFData: {
-            sitefinityProfile: '$_airbyte_data'
+            sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] },
+            userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
+            users: '$_airbyte_data'
           }
         }
       }
     ];
 
+    console.log('🔍 MongoDB getUser pipeline for ID:', id);
     const result = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
     await client.close();
 
-    if (result.length === 0) return undefined;
+    if (result.length === 0) {
+      console.log('❌ User not found for ID:', id);
+      return undefined;
+    }
 
-    const user = result[0];
+    const userData = result[0];
+    console.log('✅ Found user with SF data:', {
+      id: userData._id,
+      email: userData.email,
+      hasSitefinityProfile: !!userData.rawSFData?.sitefinityProfile
+    });
+
     return {
-      _id: user._id,
-      email: user.email || user.userData?.[0]?._airbyte_data?.user_name || '',
-      username: user.email || user.userData?.[0]?._airbyte_data?.user_name || '',
-      firstName: user.firstName || '',
-      lastName: user.lastName || '',
-      phone: user.phone || '',
-      createdAt: user.createdAt ? new Date(user.createdAt) : new Date(),
+      _id: userData._id,
+      email: userData.email || '',
+      username: userData.email || '',
+      firstName: userData.firstName || '',
+      lastName: userData.lastName || '',
+      phone: userData.phone || '',
+      createdAt: userData.createdAt ? new Date(userData.createdAt) : new Date(),
       updatedAt: new Date(),
-      rawSFData: user.rawSFData,
+      rawSFData: userData.rawSFData,
       metadata: {
         source: 'SF'
       }
