@@ -132,19 +132,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Sync users from MongoDB to PostgreSQL
   app.post("/api/users/sync", async (req, res) => {
     try {
-      console.log('Starting user sync from MongoDB to PostgreSQL...');
-      const result = await postgresUserService.syncFromMongoDB();
+      console.log('Starting optimized user sync...');
+      const { optimizedSyncService } = await import('./services/optimized-sync-service');
+      
+      // Check if sync is already running
+      const status = await optimizedSyncService.getSyncStatus();
+      if (status.isRunning) {
+        return res.status(409).json({ 
+          success: false, 
+          error: 'Sync is already in progress',
+          data: status
+        });
+      }
+      
+      // Perform incremental sync
+      const result = await optimizedSyncService.performIncrementalSync();
       
       res.json({ 
         success: true, 
-        data: result,
-        message: `Sync completed: ${result.synced} users synced, ${result.skipped} skipped, ${result.errors} errors`
+        data: { ...result, syncProgress: status.syncProgress },
+        message: `Optimized sync completed: ${result.synced} users synced, ${result.errors} errors`
       });
     } catch (error) {
-      console.error("Error syncing users:", error);
+      console.error("Error in optimized user sync:", error);
       res.status(500).json({ 
         success: false, 
-        error: "Failed to sync users from MongoDB",
+        error: "Failed to perform optimized sync",
         details: error instanceof Error ? error.message : String(error)
       });
     }
@@ -743,148 +756,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Database sync routes
+  // Optimized database sync routes
   app.post('/api/sync/sf-users', async (req, res) => {
     try {
-      const { totalUsers = 1000, batchSize = 100 } = req.body;
+      console.log('🚀 Starting optimized SF users sync...');
       
-      console.log(`Starting SF users sync: ${totalUsers} users, batch size: ${batchSize}`);
+      const { optimizedSyncService } = await import('./services/optimized-sync-service');
       
-      // Direct import and sync without dynamic import
-      const { User } = await import('./models/User');
-      const { AirbyteContactService } = await import('./services/airbyte-adapter');
-      
-      const airbyteService = new AirbyteContactService();
-      
-      // MongoDB is already connected via the main app, no need to reconnect
-      
-      // Clear existing users from app database
-      console.log('Clearing existing users...');
-      await User.deleteMany({});
-      
-      let synced = 0;
-      let skip = 0;
-      
-      while (synced < totalUsers) {
-        const remainingUsers = totalUsers - synced;
-        const currentBatchSize = Math.min(batchSize, remainingUsers);
-        
-        console.log(`Fetching batch ${Math.floor(skip / batchSize) + 1}: ${currentBatchSize} users (skip: ${skip})`);
-        
-        // Get enriched users from SF collections
-        const sfUsers = await airbyteService.getAllUsers(currentBatchSize, skip);
-        
-        console.log(`SF Users returned: ${sfUsers.length}`);
-        if (sfUsers.length > 0) {
-          console.log('Sample SF user structure:', Object.keys(sfUsers[0]));
-        }
-        
-        if (sfUsers.length === 0) {
-          console.log('No more users found, ending sync');
-          break;
-        }
-        
-        // Transform SF users to app User model format with enriched data
-        const appUsers = sfUsers.map(sfUser => {
-          const rawData = sfUser.rawData?.sfUser || {};
-          const sitefinityData = sfUser.rawData?.sitefinityProfile || {};
-          const userProfileData = sfUser.rawData?.userProfile || {};
-          
-          return {
-            username: sfUser.username,
-            email: sfUser.email,
-            firstName: sitefinityData.first_name || sfUser.firstName || '',
-            lastName: sitefinityData.last_name || sfUser.lastName || '',
-            phone: sitefinityData.phone || sfUser.phone || '',
-            dateOfBirth: sfUser.dateOfBirth,
-            address: {
-              street: sfUser.address?.street || '',
-              city: sfUser.address?.city || '',
-              state: sfUser.address?.state || '',
-              zipCode: sfUser.address?.zipCode || '',
-              country: sitefinityData.nationality || sfUser.address?.country || ''
-            },
-            preferences: {
-              categories: sfUser.preferences?.categories || [],
-              newsletter: sfUser.preferences?.newsletter !== false,
-              marketing: sfUser.preferences?.marketing || false
-            },
-            // Store enriched profile data
-            profile: {
-              company: sitefinityData.company || '',
-              jobTitle: sitefinityData.job_title || '',
-              industry: sitefinityData.industry || '',
-              language: sitefinityData.preferred_language || 'en',
-              bio: sitefinityData.about || ''
-            },
-            // Store original SF data for reference
-            metadata: {
-              originalSFId: sfUser._id,
-              syncedAt: new Date(),
-              source: 'sf_enriched_3table_join',
-              dataCompleteness: {
-                hasPhone: !!(sitefinityData.phone || sfUser.phone),
-                hasName: !!(sitefinityData.first_name || sitefinityData.last_name),
-                hasCompany: !!sitefinityData.company,
-                hasJobTitle: !!sitefinityData.job_title
-              }
-            },
-            // Keep raw SF data for debugging
-            rawSFData: {
-              sfUser: rawData,
-              sitefinityProfile: sitefinityData,
-              userProfile: userProfileData
-            }
-          };
+      // Check if sync is already running
+      const status = await optimizedSyncService.getSyncStatus();
+      if (status.isRunning) {
+        return res.status(409).json({ 
+          success: false, 
+          error: 'Sync is already in progress',
+          data: status
         });
-        
-        // Bulk insert to app database
-        console.log(`Inserting ${appUsers.length} users to app database...`);
-        console.log('Sample user data:', JSON.stringify(appUsers[0], null, 2));
-        
-        const insertResult = await User.insertMany(appUsers);
-        console.log(`Successfully inserted ${insertResult.length} users`);
-        
-        synced += sfUsers.length;
-        skip += currentBatchSize;
-        
-        console.log(`Synced ${synced} users so far...`);
-        
-        // Small delay to prevent overwhelming the database
-        await new Promise(resolve => setTimeout(resolve, 100));
       }
       
-      console.log(`✅ Sync completed! ${synced} SF users saved to application database`);
+      // Perform incremental sync
+      const result = await optimizedSyncService.performIncrementalSync();
+      
+      console.log(`✅ Optimized sync completed: ${result.synced} synced, ${result.errors} errors`);
       
       res.json({ 
         success: true, 
-        message: `Successfully synced ${synced} SF users to application database` 
+        message: `Successfully synced ${result.synced} users to PostgreSQL database`,
+        data: {
+          synced: result.synced,
+          skipped: result.skipped,
+          errors: result.errors,
+          syncProgress: status.syncProgress
+        }
       });
     } catch (error) {
-      console.error('Error syncing SF users:', error);
+      console.error('Error in optimized SF sync:', error);
       res.status(500).json({ 
         success: false, 
-        error: `Failed to sync SF users: ${error.message}` 
+        error: `Optimized sync failed: ${error instanceof Error ? error.message : 'Unknown error'}` 
       });
     }
   });
 
   app.get('/api/sync/status', async (req, res) => {
     try {
-      const totalUsers = await storage.getUserCount();
-      const { User } = await import('./models/User');
-      const appUsers = await User.countDocuments();
+      const { optimizedSyncService } = await import('./services/optimized-sync-service');
+      const status = await optimizedSyncService.getSyncStatus();
       
       res.json({
         success: true,
         data: {
-          sfUsersAvailable: totalUsers,
-          appUsersSynced: appUsers,
-          lastSyncTime: new Date().toISOString()
+          isRunning: status.isRunning,
+          lastSyncTime: status.lastSyncTime?.toISOString() || null,
+          postgresCount: status.postgresCount,
+          mongoCount: status.mongoCount,
+          syncProgress: status.syncProgress
         }
       });
     } catch (error) {
-      console.error('Error getting sync status:', error);
+      console.error('Error getting optimized sync status:', error);
       res.status(500).json({ success: false, error: 'Failed to get sync status' });
     }
   });

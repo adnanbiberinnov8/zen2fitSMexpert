@@ -62,7 +62,31 @@ export class PostgresUserService {
     };
   }
 
-  // Sync users from MongoDB to PostgreSQL
+  /**
+   * Bulk insert users with optimized batch processing
+   */
+  async bulkInsertUsers(users: User[]): Promise<{ inserted: number; errors: number }> {
+    if (users.length === 0) {
+      return { inserted: 0, errors: 0 };
+    }
+
+    try {
+      const userDbRecords = users.map(user => this.convertUserToDb(user));
+      
+      // Use PostgreSQL's efficient INSERT with conflict handling
+      const result = await db.insert(usersTable)
+        .values(userDbRecords)
+        .onConflictDoNothing({ target: usersTable.mongoId })
+        .returning({ id: usersTable.id });
+
+      return { inserted: result.length, errors: 0 };
+    } catch (error) {
+      console.error("Bulk insert error:", error);
+      return { inserted: 0, errors: users.length };
+    }
+  }
+
+  // Sync users from MongoDB to PostgreSQL (legacy method - consider using OptimizedSyncService instead)
   async syncFromMongoDB(batchSize = 50): Promise<{ synced: number; skipped: number; errors: number }> {
     let synced = 0;
     let skipped = 0;

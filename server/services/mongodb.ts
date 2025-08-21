@@ -25,17 +25,26 @@ export async function connectToMongoDB(): Promise<void> {
 
   try {
     await mongoose.connect(MONGODB_URI, {
-      maxPoolSize: 10,
+      // Optimized connection settings to reduce usage warnings
+      maxPoolSize: 5, // Reduced from 10 to minimize connections
+      minPoolSize: 1, // Maintain minimum connections
+      maxIdleTimeMS: 30000, // Close idle connections after 30s
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
+      // Enable connection pooling optimizations
+      bufferCommands: false, // Disable mongoose buffering
+      // Optimize for performance
+      heartbeatFrequencyMS: 10000, // Check connection every 10s
+      retryWrites: true,
     });
     
     isConnected = true;
-    console.log('Connected to MongoDB Atlas');
+    console.log('Connected to MongoDB Atlas with optimized settings');
     
     // Handle connection events
     mongoose.connection.on('error', (error) => {
       console.error('MongoDB connection error:', error);
+      isConnected = false;
     });
 
     mongoose.connection.on('disconnected', () => {
@@ -43,8 +52,16 @@ export async function connectToMongoDB(): Promise<void> {
       isConnected = false;
     });
 
+    // Graceful cleanup on process exit
+    process.on('SIGINT', async () => {
+      await mongoose.connection.close();
+      console.log('MongoDB connection closed through app termination');
+      process.exit(0);
+    });
+
   } catch (error) {
     console.error('Error connecting to MongoDB:', error);
+    isConnected = false;
     throw error;
   }
 }

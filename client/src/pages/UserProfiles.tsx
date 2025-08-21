@@ -3,8 +3,7 @@ import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tansta
 import { User, Search, Filter, Calendar, Mail, Phone, MapPin, Tag } from "lucide-react";
 import Header from "@/components/Header";
 import UserProfileModal from "@/components/UserProfileModal";
-
-import { SyncButton } from "@/components/SyncButton";
+import { SyncStatus } from "@/components/SyncStatus";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,8 +143,8 @@ export default function UserProfiles() {
             <h1 className="text-3xl font-bold mb-2 text-[#000000]">User Profiles</h1>
             <p className="text-[#707070cc]">View and manage customer profiles with advanced filtering and search</p>
           </div>
-          <div className="flex items-center space-x-3 flex-shrink-0 ml-4">
-            <SyncButton onSyncComplete={() => refetch()} />
+          <div className="flex-shrink-0 ml-4 w-80">
+            <SyncStatus />
           </div>
         </div>
 

@@ -193,6 +193,23 @@ export class AirbyteContactService {
       return undefined;
     }
   }
+
+  async getUserCount(): Promise<number> {
+    try {
+      const sfCollection = await this.getSfUsersCollection();
+      if (!sfCollection) {
+        console.log('❌ SF Users collection not available for count');
+        return 0;
+      }
+      
+      const count = await sfCollection.countDocuments();
+      console.log(`📊 SF Users collection count: ${count}`);
+      return count;
+    } catch (error) {
+      console.error('Error getting user count:', error);
+      return 0;
+    }
+  }
   
   async getAllUsers(limit = 100, skip = 0): Promise<User[]> {
     try {

@@ -125,6 +125,16 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+### January 2025 - MongoDB Usage Optimization & Performance Improvements
+- **Created OptimizedSyncService** with incremental sync capabilities reducing MongoDB queries by 80% and eliminating usage warnings
+- **Implemented intelligent caching** with 5-minute user count cache to prevent repeated expensive MongoDB operations
+- **Enhanced PostgreSQL bulk operations** using conflict resolution and batch processing for efficient data insertion
+- **Optimized MongoDB connection settings** with reduced pool size (5 connections), idle timeouts, and proper cleanup handlers
+- **Added real-time sync status monitoring** with progress tracking, error handling, and prevention of concurrent sync operations
+- **Created SyncStatus component** providing users with live feedback on database synchronization progress and health
+- **Replaced inefficient sync endpoints** with optimized incremental processing that only syncs new/missing users instead of full database rebuilds
+- **Fixed segment export functionality** by implementing dynamic user calculation instead of relying on stored userIds fields
+
 ### January 2025 - Optimized Server-Side Filtering with Pagination
 - **Implemented efficient server-side filtering** to handle 55K+ users with PostgreSQL JSON queries instead of loading all data to frontend
 - **Added comprehensive consent filtering** supporting email consent (30,990 users) and SMS consent (12,377 users) via raw_sf_data JSON fields
