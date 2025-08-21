@@ -289,15 +289,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/users/:id", async (req, res) => {
     try {
+      console.log('🔍 Fetching user by ID:', req.params.id);
       // Use MongoDB as primary database
       const user = await enhancedMongoUserService.getUser(req.params.id);
       
       if (!user) {
+        console.log('❌ User not found:', req.params.id);
         return res.status(404).json({ success: false, error: "User not found" });
       }
+      console.log('✅ User found successfully:', user._id);
       res.json({ success: true, data: user });
     } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to fetch user" });
+      console.error('❌ Error in /api/users/:id route:', error);
+      console.error('Stack trace:', error instanceof Error ? error.stack : 'No stack trace');
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch user", 
+        details: error instanceof Error ? error.message : String(error) 
+      });
     }
   });
 

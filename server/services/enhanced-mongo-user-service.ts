@@ -2,7 +2,7 @@ import type { User } from "@shared/schema";
 import { User as UserModel } from "../models/User";
 import { connectToMongoDB } from "./mongodb";
 import type { PipelineStage } from "mongoose";
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 
 export interface UserListResponse {
   users: User[];
@@ -310,14 +310,18 @@ export class EnhancedMongoUserService {
     const usersDB = client.db('users');
 
     // Build aggregation pipeline to get user with complete SF data joining 3 tables
+    let objectId;
+    try {
+      objectId = new ObjectId(id);
+    } catch (error) {
+      console.log('❌ Invalid ObjectId format:', id);
+      await client.close();
+      return undefined;
+    }
+
     const pipeline = [
       {
-        $match: { 
-          $or: [
-            { "_id": id },
-            { "_id": { $oid: id } }
-          ]
-        }
+        $match: { "_id": objectId }
       },
       // First join: sf_users → sf_user_profile (connector table)
       {
@@ -357,35 +361,42 @@ export class EnhancedMongoUserService {
     ];
 
     console.log('🔍 MongoDB getUser pipeline for ID:', id);
-    const result = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
-    await client.close();
+    
+    try {
+      const result = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+      await client.close();
 
-    if (result.length === 0) {
-      console.log('❌ User not found for ID:', id);
+      if (result.length === 0) {
+        console.log('❌ User not found for ID:', id);
+        return undefined;
+      }
+
+      const userData = result[0];
+      console.log('✅ Found user with SF data:', {
+        id: userData._id,
+        email: userData.email,
+        hasSitefinityProfile: !!userData.rawSFData?.sitefinityProfile
+      });
+
+      return {
+        _id: userData._id.toString(),
+        email: userData.email || '',
+        username: userData.email || '',
+        firstName: userData.firstName || '',
+        lastName: userData.lastName || '',
+        phone: userData.phone || '',
+        createdAt: userData.createdAt ? new Date(userData.createdAt) : new Date(),
+        updatedAt: new Date(),
+        rawSFData: userData.rawSFData,
+        metadata: {
+          source: 'SF'
+        }
+      } as User;
+    } catch (error) {
+      console.error('❌ Error in getUser MongoDB query:', error);
+      await client.close();
       return undefined;
     }
-
-    const userData = result[0];
-    console.log('✅ Found user with SF data:', {
-      id: userData._id,
-      email: userData.email,
-      hasSitefinityProfile: !!userData.rawSFData?.sitefinityProfile
-    });
-
-    return {
-      _id: userData._id,
-      email: userData.email || '',
-      username: userData.email || '',
-      firstName: userData.firstName || '',
-      lastName: userData.lastName || '',
-      phone: userData.phone || '',
-      createdAt: userData.createdAt ? new Date(userData.createdAt) : new Date(),
-      updatedAt: new Date(),
-      rawSFData: userData.rawSFData,
-      metadata: {
-        source: 'SF'
-      }
-    } as User;
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
