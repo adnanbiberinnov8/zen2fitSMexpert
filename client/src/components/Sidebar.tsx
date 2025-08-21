@@ -24,6 +24,7 @@ export default function Sidebar() {
   const navigation = [
     { name: "Dashboard", href: "/", icon: BarChart3 },
     { name: "User Profiles", href: "/users", icon: Users },
+    { name: "Users Aggregation", href: "/aggregation", icon: Database },
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "SendGrid", href: "/sendgrid", icon: Mail },

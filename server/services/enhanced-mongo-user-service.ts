@@ -549,6 +549,247 @@ export class EnhancedMongoUserService {
     }
   }
 
+  async getAggregationStats(): Promise<any> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+
+    try {
+      console.log('🔍 Analyzing 3-table join statistics');
+
+      // Get source collection counts
+      const [sfUsersCount, sfUserProfileCount, sfSitefinityProfileCount] = await Promise.all([
+        usersDB.collection('airbyte_raw_sf_users').countDocuments(),
+        usersDB.collection('airbyte_raw_sf_user_profile').countDocuments(),
+        usersDB.collection('airbyte_raw_sf_sitefinity_profile').countDocuments()
+      ]);
+
+      // Analyze join coverage with aggregation
+      const joinAnalysis = await usersDB.collection('airbyte_raw_sf_users').aggregate([
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.id',
+            foreignField: '_airbyte_data.user_id',
+            as: 'userProfile'
+          }
+        },
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_sitefinity_profile',
+            localField: 'userProfile._airbyte_data.id',
+            foreignField: '_airbyte_data.id',
+            as: 'sitefinityProfile'
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            usersWithProfile: { $sum: { $cond: [{ $gt: [{ $size: '$userProfile' }, 0] }, 1, 0] } },
+            usersWithSitefinity: { $sum: { $cond: [{ $gt: [{ $size: '$sitefinityProfile' }, 0] }, 1, 0] } },
+            completeJoinCount: { 
+              $sum: { 
+                $cond: [
+                  { $and: [
+                    { $gt: [{ $size: '$userProfile' }, 0] },
+                    { $gt: [{ $size: '$sitefinityProfile' }, 0] }
+                  ]}, 
+                  1, 0
+                ] 
+              } 
+            },
+            phoneNumbers: { 
+              $sum: { 
+                $cond: [
+                  { $and: [
+                    { $gt: [{ $size: '$sitefinityProfile' }, 0] },
+                    { $ne: [{ $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] }, null] },
+                    { $ne: [{ $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] }, ''] }
+                  ]}, 
+                  1, 0
+                ] 
+              } 
+            },
+            emailConsent: {
+              $sum: { 
+                $cond: [
+                  { $eq: [{ $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] }, true] },
+                  1, 0
+                ] 
+              } 
+            },
+            smsConsent: {
+              $sum: { 
+                $cond: [
+                  { $eq: [{ $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] }, true] },
+                  1, 0
+                ] 
+              } 
+            }
+          }
+        }
+      ]).toArray();
+
+      const analysis = joinAnalysis[0] || {
+        total: 0,
+        usersWithProfile: 0,
+        usersWithSitefinity: 0,
+        completeJoinCount: 0,
+        phoneNumbers: 0,
+        emailConsent: 0,
+        smsConsent: 0
+      };
+
+      // Check all_users collection status
+      let allUsersCollection = {
+        exists: false,
+        count: 0,
+        lastUpdated: null
+      };
+
+      try {
+        const allUsersStats = await usersDB.collection('all_users').stats();
+        const allUsersCount = await usersDB.collection('all_users').countDocuments();
+        allUsersCollection = {
+          exists: true,
+          count: allUsersCount,
+          lastUpdated: new Date().toISOString()
+        };
+      } catch (error) {
+        console.log('ℹ️ all_users collection does not exist yet');
+      }
+
+      const stats = {
+        sourceCollections: {
+          sf_users: sfUsersCount,
+          sf_user_profile: sfUserProfileCount,
+          sf_sitefinity_profile: sfSitefinityProfileCount
+        },
+        joinStats: {
+          usersWithProfile: analysis.usersWithProfile,
+          usersWithSitefinity: analysis.usersWithSitefinity,
+          completeJoinCount: analysis.completeJoinCount
+        },
+        all_users_collection: allUsersCollection,
+        dataCompleteness: {
+          phoneNumbers: analysis.phoneNumbers,
+          emailConsent: analysis.emailConsent,
+          smsConsent: analysis.smsConsent,
+          completeProfiles: analysis.completeJoinCount
+        }
+      };
+
+      await client.close();
+      return stats;
+
+    } catch (error) {
+      console.error('❌ Error getting aggregation stats:', error);
+      await client.close();
+      throw error;
+    }
+  }
+
+  async processBatch(batchSize: number, startFrom: number): Promise<any> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+
+    try {
+      console.log(`🔄 Processing batch: ${batchSize} users starting from ${startFrom}`);
+
+      // Get total count first
+      const totalUsers = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
+      
+      // Process batch with 3-table join
+      const pipeline = [
+        { $skip: startFrom },
+        { $limit: batchSize },
+        // First join: sf_users → sf_user_profile
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.id',
+            foreignField: '_airbyte_data.user_id',
+            as: 'userProfile'
+          }
+        },
+        // Second join: sf_user_profile → sf_sitefinity_profile
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_sitefinity_profile',
+            localField: 'userProfile._airbyte_data.id',
+            foreignField: '_airbyte_data.id',
+            as: 'sitefinityProfile'
+          }
+        },
+        // Transform to flattened structure
+        {
+          $addFields: {
+            email: '$_airbyte_data.user_name',
+            username: '$_airbyte_data.user_name',
+            firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
+            lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
+            phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
+            consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
+            consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
+            country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
+            createdAt: {
+              $cond: {
+                if: { $ne: ['$_airbyte_data.creation_date', null] },
+                then: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
+                else: new Date()
+              }
+            },
+            rawSFData: {
+              sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] },
+              userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
+              users: '$_airbyte_data'
+            },
+            metadata: {
+              source: 'SF',
+              batchProcessed: true,
+              processedAt: new Date()
+            }
+          }
+        },
+        {
+          $unset: ['userProfile', 'sitefinityProfile', '_airbyte_data']
+        }
+      ];
+
+      const batchResults = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+      
+      // Insert batch into all_users collection (create if doesn't exist)
+      if (batchResults.length > 0) {
+        await usersDB.collection('all_users').insertMany(batchResults);
+      }
+
+      const processedUsers = startFrom + batchSize;
+      const hasMoreBatches = processedUsers < totalUsers;
+      const batchNumber = Math.floor(startFrom / batchSize) + 1;
+      const totalBatches = Math.ceil(totalUsers / batchSize);
+
+      const result = {
+        batchNumber,
+        totalBatches,
+        processedUsers: Math.min(processedUsers, totalUsers),
+        totalUsers,
+        batchSize: batchResults.length,
+        hasMoreBatches,
+        nextStartFrom: hasMoreBatches ? processedUsers : null
+      };
+
+      await client.close();
+      return result;
+
+    } catch (error) {
+      console.error('❌ Error processing batch:', error);
+      await client.close();
+      throw error;
+    }
+  }
+
   async getUserByEmail(email: string): Promise<User | undefined> {
     await connectToMongoDB();
     return await UserModel.findOne({ email }).lean() as User | undefined;

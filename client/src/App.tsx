@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/Dashboard";
 import UserProfiles from "@/pages/UserProfiles";
+import UsersAggregation from "@/pages/UsersAggregation";
 import RuleEngine from "@/pages/RuleEngine";
 import Segments from "@/pages/Segments";
 import SendGrid from "@/pages/SendGrid";
@@ -29,6 +30,7 @@ function Router() {
         <Switch>
           <Route path="/" component={Dashboard} />
           <Route path="/users" component={UserProfiles} />
+          <Route path="/aggregation" component={UsersAggregation} />
           <Route path="/rules" component={RuleEngine} />
           <Route path="/segments" component={Segments} />
           <Route path="/sendgrid" component={SendGrid} />

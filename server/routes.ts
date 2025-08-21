@@ -357,6 +357,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/aggregation/stats", async (req, res) => {
+    try {
+      console.log('🔍 Fetching aggregation statistics');
+      const stats = await enhancedMongoUserService.getAggregationStats();
+      
+      res.json({ 
+        success: true, 
+        data: stats
+      });
+    } catch (error) {
+      console.error('❌ Error fetching aggregation stats:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch aggregation stats", 
+        details: error instanceof Error ? error.message : String(error) 
+      });
+    }
+  });
+
+  app.post("/api/aggregation/batch-process", async (req, res) => {
+    try {
+      const { batchSize, startFrom } = req.body;
+      console.log(`🔄 Starting batch processing: ${batchSize} users from ${startFrom}`);
+      
+      const result = await enhancedMongoUserService.processBatch(batchSize, startFrom);
+      
+      console.log('✅ Batch processing completed:', result);
+      res.json({ 
+        success: true, 
+        data: result
+      });
+    } catch (error) {
+      console.error('❌ Error in batch processing:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to process batch", 
+        details: error instanceof Error ? error.message : String(error) 
+      });
+    }
+  });
+
   // User profile history endpoint
   app.get("/api/users/:id/history", async (req, res) => {
     try {
