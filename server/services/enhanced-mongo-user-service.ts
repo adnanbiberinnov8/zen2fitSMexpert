@@ -77,11 +77,20 @@ export class EnhancedMongoUserService {
 
     // Check if all_users collection exists and has data
     try {
-      const allUsersCount = await usersDB.collection('all_users').countDocuments();
-      if (allUsersCount === 0) {
+      const collections = await usersDB.listCollections({ name: 'all_users' }).toArray();
+      if (collections.length === 0) {
         useAggregatedData = false;
         collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
+        console.log('ℹ️ all_users collection does not exist, using raw SF data with joins');
+      } else {
+        const allUsersCount = await usersDB.collection('all_users').countDocuments();
+        if (allUsersCount === 0) {
+          useAggregatedData = false;
+          collectionName = 'airbyte_raw_sf_users';
+          console.log('ℹ️ all_users collection empty, using raw SF data with joins');
+        } else {
+          console.log(`✅ Using all_users collection with ${allUsersCount} users`);
+        }
       }
     } catch (error) {
       useAggregatedData = false;
@@ -571,7 +580,7 @@ export class EnhancedMongoUserService {
     }
   }
 
-  async createFlattenedUsersCollection(): Promise<{ processedUsers: number; collectionName: string }> {
+  async createFlattenedUsersCollection(forceRecreate: boolean = false): Promise<{ processedUsers: number; collectionName: string }> {
     const client = new MongoClient(process.env.MONGODB_URI!);
     await client.connect();
     const usersDB = client.db('users');

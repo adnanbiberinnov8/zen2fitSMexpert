@@ -357,6 +357,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/users/recreate-aggregation", async (req, res) => {
+    try {
+      console.log('🔄 Starting aggregation recreation (drop and recreate)...');
+      
+      // Drop existing collection and recreate
+      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
+      
+      console.log(`✅ Aggregation recreation completed: ${result.processedUsers} users processed`);
+      
+      res.json({
+        success: true,
+        data: {
+          processedUsers: result.processedUsers,
+          message: "Aggregation recreated successfully"
+        }
+      });
+    } catch (error) {
+      console.error("Error recreating aggregation:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to recreate aggregation",
+        details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   app.get("/api/aggregation/stats", async (req, res) => {
     try {
       console.log('🔍 Fetching aggregation statistics');

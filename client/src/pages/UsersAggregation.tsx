@@ -102,6 +102,34 @@ export default function UsersAggregation() {
     }
   });
 
+  // Recreate aggregation mutation (drops and recreates collection)
+  const recreateAggregationMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/users/recreate-aggregation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!response.ok) throw new Error('Failed to recreate aggregation');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setProcessingStatus(prev => ({ ...prev, isProcessing: false }));
+      toast({
+        title: "Aggregation Recreated",
+        description: `Successfully recreated 'all_users' collection with ${data.data.processedUsers} users`,
+      });
+      refetchStats();
+    },
+    onError: (error) => {
+      setProcessingStatus(prev => ({ ...prev, isProcessing: false }));
+      toast({
+        title: "Recreation Failed",
+        description: error instanceof Error ? error.message : "Unknown error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+
   // Batch processing mutation (1000 users per batch)
   const batchProcessMutation = useMutation({
     mutationFn: async (batchData: { batchSize: number; startFrom: number }) => {
@@ -361,27 +389,42 @@ export default function UsersAggregation() {
 
             <Separator />
 
-            <div className="flex space-x-4">
-              <Button
-                onClick={() => createAggregationMutation.mutate()}
-                disabled={createAggregationMutation.isPending || processingStatus.isProcessing}
-                className="flex-1"
-                data-testid="button-full-aggregation"
-              >
-                <Zap className="h-4 w-4 mr-2" />
-                {createAggregationMutation.isPending ? "Creating..." : "Create Full Aggregation"}
-              </Button>
+            <div className="flex flex-col space-y-3">
+              <div className="flex space-x-3">
+                <Button
+                  onClick={() => createAggregationMutation.mutate()}
+                  disabled={createAggregationMutation.isPending || processingStatus.isProcessing}
+                  className="flex-1"
+                  data-testid="button-full-aggregation"
+                >
+                  <Zap className="h-4 w-4 mr-2" />
+                  {createAggregationMutation.isPending ? "Creating..." : "Create Full Aggregation"}
+                </Button>
 
-              <Button
-                onClick={handleStartBatchProcessing}
-                disabled={batchProcessMutation.isPending || processingStatus.isProcessing}
-                variant="outline"
-                className="flex-1"
-                data-testid="button-batch-processing"
-              >
-                <Layers className="h-4 w-4 mr-2" />
-                {processingStatus.isProcessing ? "Processing..." : "Start Batch Processing (1000/batch)"}
-              </Button>
+                <Button
+                  onClick={handleStartBatchProcessing}
+                  disabled={batchProcessMutation.isPending || processingStatus.isProcessing}
+                  variant="outline"
+                  className="flex-1"
+                  data-testid="button-batch-processing"
+                >
+                  <Layers className="h-4 w-4 mr-2" />
+                  {processingStatus.isProcessing ? "Processing..." : "Start Batch Processing (1000/batch)"}
+                </Button>
+              </div>
+
+              {aggregationData?.all_users_collection?.exists && (
+                <Button
+                  onClick={() => recreateAggregationMutation.mutate()}
+                  disabled={recreateAggregationMutation.isPending || processingStatus.isProcessing}
+                  variant="destructive"
+                  className="w-full"
+                  data-testid="button-recreate-aggregation"
+                >
+                  <Database className="h-4 w-4 mr-2" />
+                  {recreateAggregationMutation.isPending ? "Recreating..." : "Recreate All Users Collection"}
+                </Button>
+              )}
             </div>
           </div>
         </CardContent>
