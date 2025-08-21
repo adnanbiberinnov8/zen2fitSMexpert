@@ -21,6 +21,10 @@ import { MongoClient } from "mongodb";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
+// Simple in-memory cache for dashboard stats
+let statsCache: { data: any; timestamp: number } | null = null;
+const STATS_CACHE_TTL = 30000; // 30 seconds cache
+
 // MongoDB-only approach - no PostgreSQL dependency
 
 // Middleware to check API key for webhook endpoints
@@ -36,6 +40,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {
     try {
+      // Check cache first
+      const now = Date.now();
+      if (statsCache && (now - statsCache.timestamp) < STATS_CACHE_TTL) {
+        console.log('📊 Serving cached dashboard stats');
+        return res.json({ success: true, data: statsCache.data });
+      }
+
+      console.log('📊 Fetching fresh dashboard stats');
+      
       // Use MongoDB count for stats
       const totalUsers = await enhancedMongoUserService.getUserCount();
       
@@ -64,6 +77,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             emailConsentCount: coverageStats.emailConsentCount,
             smsConsentCount: coverageStats.smsConsentCount
           };
+          
+          // Cache the stats
+          statsCache = { data: stats, timestamp: now };
           res.json({ success: true, data: stats });
         } catch (mongoError) {
           // If MongoDB stats fail, return basic user count with enriched coverage
@@ -84,6 +100,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             emailConsentCount: coverageStats.emailConsentCount,
             smsConsentCount: coverageStats.smsConsentCount
           };
+          
+          // Cache the stats for fallback case too
+          statsCache = { data: stats, timestamp: now };
           res.json({ success: true, data: stats });
         }
       } else {

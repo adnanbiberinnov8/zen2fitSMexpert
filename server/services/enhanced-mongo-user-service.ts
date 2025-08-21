@@ -354,6 +354,13 @@ export class EnhancedMongoUserService {
     await client.connect();
     const usersDB = client.db('users');
     
+    // Create indexes for better performance
+    try {
+      await this.ensureIndexes(usersDB);
+    } catch (error) {
+      console.log('Index creation skipped or failed:', error);
+    }
+    
     const pipeline = [
       // Join with user profile
       {
@@ -455,6 +462,53 @@ export class EnhancedMongoUserService {
     };
 
     return await UserModel.find(searchConditions).limit(limit).lean() as User[];
+  }
+
+  // Create indexes for better query performance
+  private async ensureIndexes(usersDB: any): Promise<void> {
+    try {
+      // Index for all_users collection if it exists
+      const allUsersCollection = usersDB.collection('all_users');
+      await allUsersCollection.createIndex({ "email": 1 });
+      await allUsersCollection.createIndex({ "firstName": 1 });
+      await allUsersCollection.createIndex({ "lastName": 1 });
+      await allUsersCollection.createIndex({ "phone": 1 });
+      await allUsersCollection.createIndex({ "consent_email": 1 });
+      await allUsersCollection.createIndex({ "consent_sms": 1 });
+      await allUsersCollection.createIndex({ "consent": 1 });
+      await allUsersCollection.createIndex({ "country": 1 });
+      await allUsersCollection.createIndex({ "createdAt": 1 });
+      
+      // Compound indexes for common filter combinations
+      await allUsersCollection.createIndex({ "consent_email": 1, "consent_sms": 1 });
+      await allUsersCollection.createIndex({ "firstName": 1, "lastName": 1 });
+      
+      console.log('📊 Created performance indexes for all_users collection');
+    } catch (error) {
+      // Try indexes for raw collections
+      try {
+        const rawUsersCollection = usersDB.collection('airbyte_raw_sf_users');
+        await rawUsersCollection.createIndex({ "_airbyte_data.email": 1 });
+        await rawUsersCollection.createIndex({ "_airbyte_data.id": 1 });
+        await rawUsersCollection.createIndex({ "_airbyte_data.username": 1 });
+        
+        const userProfileCollection = usersDB.collection('airbyte_raw_sf_user_profile');
+        await userProfileCollection.createIndex({ "_airbyte_data.user_id": 1 });
+        await userProfileCollection.createIndex({ "_airbyte_data.id": 1 });
+        
+        const sitefinityCollection = usersDB.collection('airbyte_raw_sf_sitefinity_profile');
+        await sitefinityCollection.createIndex({ "_airbyte_data.id": 1 });
+        await sitefinityCollection.createIndex({ "_airbyte_data.consent_email": 1 });
+        await sitefinityCollection.createIndex({ "_airbyte_data.consent_sms": 1 });
+        await sitefinityCollection.createIndex({ "_airbyte_data.phone": 1 });
+        await sitefinityCollection.createIndex({ "_airbyte_data.first_name": 1 });
+        await sitefinityCollection.createIndex({ "_airbyte_data.last_name": 1 });
+        
+        console.log('📊 Created performance indexes for raw SF collections');
+      } catch (rawError) {
+        console.log('Index creation failed for raw collections:', rawError);
+      }
+    }
   }
 
   async getUser(id: string): Promise<User | undefined> {

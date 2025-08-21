@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Users, ShoppingCart, Layers, Plus, Clock, UserPlus, Target, Database, Eye } from "lucide-react";
+import { Users, ShoppingCart, Layers, Plus, Clock, UserPlus, Target, Database, Eye, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import Header from "@/components/Header";
 import StatsCard from "@/components/StatsCard";
@@ -10,9 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import type { DashboardStats } from "@shared/schema";
 
 export default function Dashboard() {
-  const { data: statsResponse, isLoading } = useQuery({
+  const { data: statsResponse, isLoading, isFetching } = useQuery({
     queryKey: ["/api/dashboard/stats"],
     refetchInterval: 30000, // Refresh every 30 seconds
+    staleTime: 10000, // Consider data fresh for 10 seconds
+    gcTime: 60000, // Keep in cache for 1 minute
+    refetchOnWindowFocus: false, // Don't refetch on window focus for better performance
   });
 
   const { data: activitiesResponse, isLoading: activitiesLoading } = useQuery({
@@ -33,16 +36,38 @@ export default function Dashboard() {
     <div className="flex-1 overflow-y-auto dashboard-bg">
       <div className="p-6">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#000000]">Dashboard</h1>
-          <p className="text-[#5e5e5ecc]">Monitor your customer data platform performance</p>
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold mb-2 text-[#000000] flex items-center gap-3">
+              Dashboard
+              {(isLoading || isFetching) && (
+                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+              )}
+            </h1>
+            <p className="text-[#5e5e5ecc]">Monitor your customer data platform performance</p>
+          </div>
+          {!isLoading && (
+            <div className="text-sm text-gray-500">
+              Last updated: {new Date().toLocaleTimeString()}
+            </div>
+          )}
         </div>
 
         {/* Modern Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {isLoading ? (
             <>
-              {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-32 modern-card" />)}
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="modern-card border border-gray-200 p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <Skeleton className="h-8 w-16" />
+                    <Skeleton className="h-8 w-8 rounded" />
+                  </div>
+                  <Skeleton className="h-4 w-20 mb-3" />
+                  <Skeleton className="h-2 w-full rounded-full mb-2" />
+                  <Skeleton className="h-3 w-16" />
+                </div>
+              ))}
             </>
           ) : (
             <>
