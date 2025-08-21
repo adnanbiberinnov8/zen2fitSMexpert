@@ -103,16 +103,8 @@ export default function UserProfiles() {
       return response.json();
     },
     staleTime: 0, // No caching for immediate filter response
-    // Only fetch when searching or filters are applied
-    enabled: debouncedSearchTerm.length > 0 || 
-            filters.hasPhone !== null || 
-            filters.hasName !== null || 
-            filters.emailConsent !== null || 
-            filters.smsConsent !== null || 
-            filters.country !== "all" || 
-            filters.source !== "all" || 
-            filters.dateRange !== "all" ||
-            filters.hasInterests !== null
+    // Always enabled - we want to show users even without search/filters
+    enabled: true
   });
 
   // Get dashboard stats for consistent total count

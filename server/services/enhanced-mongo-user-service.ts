@@ -289,20 +289,45 @@ export class EnhancedMongoUserService {
     await client.close();
 
     // Transform the data to match User interface
-    const transformedUsers = users.map(user => ({
-      _id: user._id,
-      email: user.email || '',
-      username: user.username || user.email || '',
-      firstName: user.firstName || '',
-      lastName: user.lastName || '',
-      phone: user.phone || '',
-      createdAt: user.createdAt || new Date(),
-      updatedAt: new Date(),
-      rawSFData: user.rawSFData,
-      metadata: {
-        source: 'SF'
+    const transformedUsers = users.map(user => {
+      if (useAggregatedData) {
+        // For all_users collection, data is already flattened
+        return {
+          _id: user._id,
+          email: user.email || '',
+          username: user.username || user.email || '',
+          firstName: user.firstName || '',
+          lastName: user.lastName || '',
+          phone: user.phone || '',
+          createdAt: user.createdAt || new Date(),
+          updatedAt: new Date(),
+          rawSFData: user.rawSFData || {
+            userData: user.userData,
+            userProfile: user.userProfile,
+            sitefinityProfile: user.sitefinityProfile
+          },
+          metadata: {
+            source: 'SF'
+          }
+        };
+      } else {
+        // For raw SF collections, use the existing transformation logic
+        return {
+          _id: user._id,
+          email: user.email || '',
+          username: user.username || user.email || '',
+          firstName: user.firstName || '',
+          lastName: user.lastName || '',
+          phone: user.phone || '',
+          createdAt: user.createdAt || new Date(),
+          updatedAt: new Date(),
+          rawSFData: user.rawSFData,
+          metadata: {
+            source: 'SF'
+          }
+        };
       }
-    }));
+    });
 
     return {
       users: transformedUsers as User[],
