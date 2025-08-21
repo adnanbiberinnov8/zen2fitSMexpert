@@ -403,11 +403,13 @@ export default function UserProfiles() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">All Countries</SelectItem>
-                            <SelectItem value="Slovenia">Slovenia</SelectItem>
-                            <SelectItem value="Croatia">Croatia</SelectItem>
-                            <SelectItem value="Serbia">Serbia</SelectItem>
-                            <SelectItem value="Austria">Austria</SelectItem>
-                            <SelectItem value="Germany">Germany</SelectItem>
+                            <SelectItem value="SI">Slovenia (SI)</SelectItem>
+                            <SelectItem value="HR">Croatia (HR)</SelectItem>
+                            <SelectItem value="RS">Serbia (RS)</SelectItem>
+                            <SelectItem value="AT">Austria (AT)</SelectItem>
+                            <SelectItem value="DE">Germany (DE)</SelectItem>
+                            <SelectItem value="Bosnia and Herzegovina">Bosnia and Herzegovina</SelectItem>
+                            <SelectItem value="Montenegro">Montenegro</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>

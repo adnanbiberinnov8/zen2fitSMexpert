@@ -159,7 +159,11 @@ export class EnhancedMongoUserService {
       }
 
       if (filters.country && filters.country !== 'all') {
-        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
+        // Handle both ISO codes and full country names
+        const countryQuery = filters.country.length === 2 ? 
+          { $regex: new RegExp(`^${filters.country}$`, 'i') } :
+          { $regex: new RegExp(filters.country, 'i') };
+        matchConditions.country = countryQuery;
       }
 
       if (Object.keys(matchConditions).length > 0) {
@@ -254,9 +258,12 @@ export class EnhancedMongoUserService {
         matchConditions.consent_sms = { $ne: true };
       }
 
-      // Country filtering - now uses computed country field
+      // Country filtering - handles both ISO codes and full names
       if (filters.country && filters.country !== "all") {
-        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
+        const countryQuery = filters.country.length === 2 ? 
+          { $regex: new RegExp(`^${filters.country}$`, 'i') } :
+          { $regex: new RegExp(filters.country, 'i') };
+        matchConditions.country = countryQuery;
       }
 
       // Add match stage if we have conditions
