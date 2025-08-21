@@ -216,8 +216,11 @@ export default function UserProfiles() {
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((users.filter(u => {
+                  // Check both flattened all_users structure and rawSFData structure
+                  const flattenedConsent = (u as any)?.consent_email === true || (u as any)?.consent === true;
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                  const rawConsent = sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                  return flattenedConsent || rawConsent;
                 }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Mail className="h-8 w-8 text-blue-600" />
@@ -227,15 +230,21 @@ export default function UserProfiles() {
               <div 
                 className="bg-blue-500 h-2 rounded-full" 
                 style={{ width: `${(users.filter(u => {
+                  // Check both flattened all_users structure and rawSFData structure
+                  const flattenedConsent = (u as any)?.consent_email === true || (u as any)?.consent === true;
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                  const rawConsent = sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                  return flattenedConsent || rawConsent;
                 }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
             <div className="text-xs text-gray-500 mt-2">
               ~{Math.round((users.filter(u => {
+                // Check both flattened all_users structure and rawSFData structure
+                const flattenedConsent = (u as any)?.consent_email === true || (u as any)?.consent === true;
                 const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                return sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                const rawConsent = sitefinityData?.consent_email === true || sitefinityData?.consent === true;
+                return flattenedConsent || rawConsent;
               }).length / Math.max(users.length, 1)) * filteredCount).toLocaleString()} estimated with email consent
             </div>
           </div>
@@ -244,8 +253,11 @@ export default function UserProfiles() {
             <div className="flex items-center justify-between mb-4">
               <div className="text-2xl font-bold text-gray-800">
                 {Math.round((users.filter(u => {
+                  // Check both flattened all_users structure and rawSFData structure
+                  const flattenedConsent = (u as any)?.consent_sms === true;
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_sms === true;
+                  const rawConsent = sitefinityData?.consent_sms === true;
+                  return flattenedConsent || rawConsent;
                 }).length / Math.max(users.length, 1)) * 100)}%
               </div>
               <Phone className="h-8 w-8 text-purple-600" />
@@ -255,15 +267,21 @@ export default function UserProfiles() {
               <div 
                 className="bg-purple-500 h-2 rounded-full" 
                 style={{ width: `${(users.filter(u => {
+                  // Check both flattened all_users structure and rawSFData structure
+                  const flattenedConsent = (u as any)?.consent_sms === true;
                   const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                  return sitefinityData?.consent_sms === true;
+                  const rawConsent = sitefinityData?.consent_sms === true;
+                  return flattenedConsent || rawConsent;
                 }).length / Math.max(users.length, 1)) * 100}%` }}
               ></div>
             </div>
             <div className="text-xs text-gray-500 mt-2">
               ~{Math.round((users.filter(u => {
+                // Check both flattened all_users structure and rawSFData structure
+                const flattenedConsent = (u as any)?.consent_sms === true;
                 const sitefinityData = (u as any)?.rawSFData?.sitefinityProfile;
-                return sitefinityData?.consent_sms === true;
+                const rawConsent = sitefinityData?.consent_sms === true;
+                return flattenedConsent || rawConsent;
               }).length / Math.max(users.length, 1)) * filteredCount).toLocaleString()} estimated with SMS consent
             </div>
           </div>

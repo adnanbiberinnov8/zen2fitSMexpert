@@ -405,7 +405,6 @@ export class EnhancedMongoUserService {
     await client.connect();
     const usersDB = client.db('users');
 
-    // Build aggregation pipeline to get user with complete SF data joining 3 tables
     let objectId;
     try {
       objectId = new ObjectId(id);
@@ -415,6 +414,58 @@ export class EnhancedMongoUserService {
       return undefined;
     }
 
+    // Check if all_users collection exists and has data
+    let useAggregatedData = true;
+    let collectionName = 'all_users';
+    
+    try {
+      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      if (allUsersCount === 0) {
+        useAggregatedData = false;
+        collectionName = 'airbyte_raw_sf_users';
+        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
+      }
+    } catch (error) {
+      useAggregatedData = false;
+      collectionName = 'airbyte_raw_sf_users';
+      console.log('ℹ️ all_users collection not available, using raw SF data with joins');
+    }
+
+    if (useAggregatedData) {
+      console.log('✅ Using optimized all_users collection for getUser');
+      
+      // Simple lookup in flattened collection
+      const user = await usersDB.collection('all_users').findOne({ "_id": objectId });
+      
+      if (!user) {
+        await client.close();
+        return undefined;
+      }
+
+      await client.close();
+
+      // Transform the flattened all_users data to User interface
+      return {
+        _id: user._id,
+        email: user.email || '',
+        username: user.username || user.email || '',
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        phone: user.phone || '',
+        createdAt: user.createdAt || new Date(),
+        updatedAt: new Date(),
+        rawSFData: user.rawSFData || {
+          userData: user.userData,
+          userProfile: user.userProfile,
+          sitefinityProfile: user.sitefinityProfile
+        },
+        metadata: {
+          source: 'SF'
+        }
+      } as User;
+    }
+
+    // Legacy path: Use raw SF collections with joins
     const pipeline = [
       {
         $match: { "_id": objectId }
