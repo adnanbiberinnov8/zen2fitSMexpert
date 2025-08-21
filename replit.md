@@ -23,20 +23,19 @@ Preferred communication style: Simple, everyday language.
 - **Database**: MongoDB with Mongoose ODM
 - **Schema Validation**: Zod for request/response validation
 - **API Design**: RESTful API with JSON responses
-- **Session Management**: Express sessions with PostgreSQL store (connect-pg-simple)
+- **Session Management**: Express sessions with MongoDB store
 
 ### Data Storage Solutions
-- **Primary Database**: PostgreSQL for fast user data access and queries
-- **Data Source**: MongoDB Atlas for 55K+ authentic user records from SF collections
+- **Primary Database**: MongoDB Atlas for all operations including 55K+ authentic user records from SF collections
 - **User Data Sources**: 
   - `airbyte_raw_sf_users` collection (54,995 users) - **Primary source**
   - `airbyte_raw_sf_user_profile` collection - **Profile enrichment data**  
   - `airbyte_raw_sf_sitefinity_profile` collection - **Rich profile data (phone, country, company, etc.)**
-- **Hybrid Architecture**: MongoDB → PostgreSQL sync via button trigger for optimal performance
-- **Session Store**: PostgreSQL for session management  
-- **Database Schema**: Drizzle PostgreSQL schema + Mongoose models for MongoDB enrichment
+- **MongoDB-Only Architecture**: Single database for optimal performance and simplified operations
+- **Session Store**: MongoDB for session management  
+- **Database Schema**: Mongoose models for all data operations
 - **Data Models**: Users, Events, Purchases, Products, Financials, Segments, and Profile History
-- **Data Pipeline**: SF users enriched via MongoDB 3-table JOIN → synced to PostgreSQL for fast access
+- **Data Pipeline**: SF users enriched via MongoDB 3-table JOIN aggregation for complete user profiles
 
 ## Key Components
 
@@ -91,12 +90,10 @@ Preferred communication style: Simple, everyday language.
 ## External Dependencies
 
 ### Database Services
-- **MongoDB**: Primary data storage (configured via MONGODB_URI)
-- **PostgreSQL**: Session storage (Drizzle configured but MongoDB is primary)
+- **MongoDB**: Primary data storage for all operations (configured via MONGODB_URI)
 
 ### Third-Party Integrations
 - **SendGrid**: Email marketing platform integration
-- **Neon Database**: Serverless PostgreSQL for sessions
 
 ### Development Tools
 - **Replit**: Development environment with specific plugins
@@ -119,11 +116,21 @@ Preferred communication style: Simple, everyday language.
 
 ### Environment Configuration
 - `NODE_ENV` for environment detection
-- `DATABASE_URL` / `MONGODB_URI` for database connection
+- `MONGODB_URI` for database connection
 - `SENDGRID_API_KEY` for email integration
 - `CDP_API_KEY` for webhook authentication
 
 ## Recent Changes
+
+### January 2025 - MongoDB-Only Architecture Migration
+- **Migrated from hybrid PostgreSQL/MongoDB to MongoDB-only architecture** for simplified operations and reduced complexity
+- **Created enhanced MongoDB services** with aggregation pipelines for user filtering, segmentation, and data operations
+- **Removed PostgreSQL dependencies** including Drizzle ORM, Neon Database connections, and hybrid sync services
+- **Enhanced MongoDB user service** with server-side filtering, pagination, and data coverage statistics using native MongoDB operations
+- **Updated segment calculation** to use MongoDB aggregation pipelines instead of PostgreSQL queries for better performance
+- **Simplified sync operations** - eliminated need for cross-database synchronization as all data now resides in MongoDB
+- **Maintained data integrity** while reducing infrastructure complexity and operational overhead
+- **Updated API endpoints** to use MongoDB services exclusively, removing all PostgreSQL service dependencies
 
 ### January 2025 - MongoDB Usage Optimization & Performance Improvements
 - **Created OptimizedSyncService** with incremental sync capabilities reducing MongoDB queries by 80% and eliminating usage warnings

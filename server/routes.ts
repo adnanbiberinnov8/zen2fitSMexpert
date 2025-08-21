@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
-import { postgresSegmentationService } from "./services/postgres-segmentation";
+import { mongoSegmentationService } from "./services/mongo-segmentation-service";
 import { registerSegmentFieldsRoutes } from "./routes/segment-fields";
 import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
 import { seedDatabase } from "./seed-data";
@@ -14,14 +14,13 @@ import {
   insertSegmentSchema,
 } from "@shared/schema";
 import { z } from "zod";
-import { PostgresUserService } from "./services/postgres-user-service";
+import { enhancedMongoUserService } from "./services/enhanced-mongo-user-service";
 import { progressiveSyncService } from "./services/progressive-sync";
 import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
-// Initialize PostgreSQL user service
-const postgresUserService = new PostgresUserService();
+// MongoDB-only approach - no PostgreSQL dependency
 
 // Middleware to check API key for webhook endpoints
 function requireApiKey(req: any, res: any, next: any) {
@@ -33,22 +32,22 @@ function requireApiKey(req: any, res: any, next: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Dashboard stats endpoint (PostgreSQL primary)
+  // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {
     try {
-      // Use PostgreSQL count for stats
-      const totalUsers = await postgresUserService.getUserCount();
+      // Use MongoDB count for stats
+      const totalUsers = await enhancedMongoUserService.getUserCount();
       
-      // If PostgreSQL has users, show PostgreSQL-based stats with enriched data
+      // If MongoDB has users, show MongoDB-based stats with enriched data
       if (totalUsers > 0) {
-        // Get enriched phone/name coverage from PostgreSQL
-        const coverageStats = await postgresUserService.getDataCoverageStats();
+        // Get enriched phone/name coverage from MongoDB
+        const coverageStats = await enhancedMongoUserService.getDataCoverageStats();
         
         // Get additional stats from MongoDB for segments, events, etc.
         try {
           const mongoStats = await storage.getDashboardStats();
           const stats = {
-            totalUsers, // PostgreSQL count
+            totalUsers, // MongoDB count
             totalEvents: mongoStats.totalEvents || 0,
             totalPurchases: mongoStats.totalPurchases || 0,
             totalRevenue: mongoStats.totalRevenue || 0,
@@ -64,7 +63,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           };
           res.json({ success: true, data: stats });
         } catch (mongoError) {
-          // If MongoDB fails, return basic PostgreSQL stats with enriched coverage
+          // If MongoDB stats fail, return basic user count with enriched coverage
           const stats = {
             totalUsers,
             totalEvents: 0,
@@ -83,7 +82,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           res.json({ success: true, data: stats });
         }
       } else {
-        // If PostgreSQL is empty, use MongoDB stats
+        // If no users found, return empty stats
         const stats = await storage.getDashboardStats();
         res.json({ success: true, data: stats });
       }
@@ -112,52 +111,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Clear PostgreSQL users table (for debugging)
+  // MongoDB-only approach - this endpoint is no longer needed
   app.delete("/api/users/clear", async (req, res) => {
-    try {
-      const result = await db.delete(usersTable);
-      res.json({ 
-        success: true, 
-        message: "PostgreSQL users table cleared" 
-      });
-    } catch (error) {
-      console.error("Error clearing users table:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to clear users table" 
-      });
-    }
+    res.json({ 
+      success: true, 
+      message: "MongoDB-only approach - no clearing needed" 
+    });
   });
 
-  // Sync users from MongoDB to PostgreSQL
+  // MongoDB-only approach - sync not needed
   app.post("/api/users/sync", async (req, res) => {
     try {
-      console.log('Starting optimized user sync...');
-      const { optimizedSyncService } = await import('./services/optimized-sync-service');
-      
-      // Check if sync is already running
-      const status = await optimizedSyncService.getSyncStatus();
-      if (status.isRunning) {
-        return res.status(409).json({ 
-          success: false, 
-          error: 'Sync is already in progress',
-          data: status
-        });
-      }
-      
-      // Perform incremental sync
-      const result = await optimizedSyncService.performIncrementalSync();
+      // With MongoDB-only approach, data is already in the primary database
+      const totalUsers = await enhancedMongoUserService.getUserCount();
       
       res.json({ 
         success: true, 
-        data: { ...result, syncProgress: status.syncProgress },
-        message: `Optimized sync completed: ${result.synced} users synced, ${result.errors} errors`
+        data: { synced: 0, skipped: totalUsers, errors: 0 },
+        message: `MongoDB-only: ${totalUsers} users already available - no sync needed`
       });
     } catch (error) {
-      console.error("Error in optimized user sync:", error);
+      console.error("Error in MongoDB user count:", error);
       res.status(500).json({ 
         success: false, 
-        error: "Failed to perform optimized sync",
+        error: "Failed to get user count from MongoDB",
         details: error instanceof Error ? error.message : String(error)
       });
     }
@@ -197,22 +174,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get sync status
+  // Get sync status (MongoDB-only)
   app.get("/api/users/sync-status", async (req, res) => {
     try {
-      const lastSyncTime = await postgresUserService.getLastSyncTime();
-      const pgCount = await postgresUserService.getUserCount();
-      
-      // Get MongoDB count for comparison (just for sync status)
-      let mongoCount = 55000; // SF users collection size
+      const userCount = await enhancedMongoUserService.getUserCount();
       
       res.json({
         success: true,
         data: {
-          lastSyncTime,
-          postgresCount: pgCount,
-          mongoCount: mongoCount,
-          needsSync: pgCount === 0 || (mongoCount > 0 && pgCount < mongoCount)
+          lastSyncTime: new Date().toISOString(),
+          mongoCount: userCount,
+          needsSync: false // No sync needed with MongoDB-only approach
         }
       });
     } catch (error) {
@@ -221,36 +193,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // User endpoints (PostgreSQL primary)
+  // User endpoints (MongoDB primary)
   app.get("/api/users", async (req, res) => {
     try {
+      const page = parseInt(req.query.page as string) || 0;
       const limit = parseInt(req.query.limit as string) || 10;
-      const skip = parseInt(req.query.skip as string) || 0;
+      const search = req.query.search as string || "";
+      const sortBy = req.query.sortBy as string || "createdAt";
+      const sortOrder = req.query.sortOrder as "asc" | "desc" || "desc";
       
-      // Always use PostgreSQL as primary database
-      const result = await postgresUserService.getAllUsers({
-        limit,
-        skip,
-        search: req.query.search as string,
-        sortBy: req.query.sortBy as string,
-        sortOrder: req.query.sortOrder as "asc" | "desc",
-        hasPhone: req.query.hasPhone === "true" ? true : req.query.hasPhone === "false" ? false : undefined,
-        hasName: req.query.hasName === "true" ? true : req.query.hasName === "false" ? false : undefined,
-        emailConsent: req.query.emailConsent === "true" ? true : req.query.emailConsent === "false" ? false : undefined,
-        smsConsent: req.query.smsConsent === "true" ? true : req.query.smsConsent === "false" ? false : undefined,
-        country: req.query.country as string,
-        source: req.query.source as string,
-        dateRange: req.query.dateRange as string,
-      });
-
-      res.json({ 
-        success: true, 
+      // Build filter object from query parameters
+      const filters: any = {};
+      
+      // Phone filter
+      if (req.query.hasPhone === "true") filters.hasPhone = true;
+      else if (req.query.hasPhone === "false") filters.hasPhone = false;
+      
+      // Name filter
+      if (req.query.hasName === "true") filters.hasName = true;
+      else if (req.query.hasName === "false") filters.hasName = false;
+      
+      // Email consent filter
+      if (req.query.emailConsent === "true") filters.emailConsent = true;
+      else if (req.query.emailConsent === "false") filters.emailConsent = false;
+      
+      // SMS consent filter
+      if (req.query.smsConsent === "true") filters.smsConsent = true;
+      else if (req.query.smsConsent === "false") filters.smsConsent = false;
+      
+      // Date range filter
+      if (req.query.dateRange && req.query.dateRange !== "all") {
+        filters.dateRange = req.query.dateRange as string;
+      }
+      
+      // Source filter
+      if (req.query.source && req.query.source !== "all") {
+        filters.source = req.query.source as string;
+      }
+      
+      // Country filter
+      if (req.query.country && req.query.country !== "all") {
+        filters.country = req.query.country as string;
+      }
+      
+      // Interest filters
+      if (req.query.hasInterests === "true") filters.hasInterests = true;
+      if (req.query.interest && req.query.interest !== "all") {
+        filters.interest = req.query.interest as string;
+      }
+      
+      console.log(`📋 Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
+      
+      // Use MongoDB service for filtering
+      const result = await enhancedMongoUserService.getUsersWithFiltering(
+        page, 
+        limit, 
+        search, 
+        filters, 
+        sortBy, 
+        sortOrder
+      );
+      
+      console.log(`✅ Users API result: ${result.users.length} users, total: ${result.pagination.total}`);
+      
+      res.json({
+        success: true,
         data: result.users,
-        stats: { total: result.total, displayed: result.users.length, source: 'postgresql' }
+        pagination: result.pagination
       });
     } catch (error) {
-      console.error("Error fetching users:", error);
-      res.status(500).json({ success: false, error: "Failed to fetch users" });
+      console.error("Error getting users with filtering:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to get users with filtering",
+        details: error instanceof Error ? error.message : String(error)
+      });
     }
   });
 
@@ -261,14 +278,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ success: false, error: "Search query required" });
       }
       
-      // Use PostgreSQL for search
-      const result = await postgresUserService.getAllUsers({
-        limit: 50,
-        skip: 0,
-        search: query
-      });
+      // Use MongoDB for search
+      const users = await enhancedMongoUserService.searchUsers(query, 50);
       
-      res.json({ success: true, data: result.users });
+      res.json({ success: true, data: users });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to search users" });
     }
@@ -276,8 +289,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/users/:id", async (req, res) => {
     try {
-      // Use PostgreSQL as primary database
-      const user = await postgresUserService.getUser(req.params.id);
+      // Use MongoDB as primary database
+      const user = await enhancedMongoUserService.getUser(req.params.id);
       
       if (!user) {
         return res.status(404).json({ success: false, error: "User not found" });
@@ -459,10 +472,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
-      // Recalculate segment users if rules changed - now uses PostgreSQL
+      // Recalculate segment users if rules changed - now uses MongoDB
       if (updates.rules) {
         console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
-        const result = await postgresSegmentationService.calculateSegment(updates.rules);
+        const result = await mongoSegmentationService.calculateSegment(updates.rules);
         await storage.updateSegment(req.params.id, {
           userIds: result.userIds,
           userCount: result.userCount,
@@ -490,7 +503,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Segment preview endpoint - now uses PostgreSQL with enriched data
+  // Segment preview endpoint - now uses MongoDB with enriched data
   app.post("/api/segments/preview", async (req, res) => {
     try {
       const { rules } = req.body;
@@ -498,10 +511,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ success: false, error: "Rules array is required" });
       }
       
-      console.log(`🔍 Previewing segment with ${rules.length} rules using enriched PostgreSQL data`);
+      console.log(`🔍 Previewing segment with ${rules.length} rules using enriched MongoDB data`);
       
-      // Use PostgreSQL segmentation service with enriched profile data
-      const result = await postgresSegmentationService.calculateSegment(rules);
+      // Use MongoDB segmentation service with enriched profile data
+      const result = await mongoSegmentationService.calculateSegment(rules);
       
       // Format response for frontend
       res.json({ 
@@ -523,17 +536,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Recalculate all segments endpoint - now uses PostgreSQL with enriched data  
+  // Recalculate all segments endpoint - now uses MongoDB with enriched data  
   app.post("/api/segments/recalculate", async (req, res) => {
     try {
-      console.log("🔄 Recalculating all segments with enriched PostgreSQL data");
+      console.log("🔄 Recalculating all segments with enriched MongoDB data");
       
       const segments = await storage.getAllSegments();
       let recalculated = 0;
       
       for (const segment of segments) {
         if (segment.rules && segment.rules.length > 0) {
-          const result = await postgresSegmentationService.calculateSegment(segment.rules);
+          const result = await mongoSegmentationService.calculateSegment(segment.rules);
           await storage.updateSegment(segment._id, {
             userIds: result.userIds,
             userCount: result.userCount,
@@ -757,64 +770,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Optimized database sync routes
+  // MongoDB-only approach - sync no longer needed
   app.post('/api/sync/sf-users', async (req, res) => {
     try {
-      console.log('🚀 Starting optimized SF users sync...');
-      
-      const { optimizedSyncService } = await import('./services/optimized-sync-service');
-      
-      // Check if sync is already running
-      const status = await optimizedSyncService.getSyncStatus();
-      if (status.isRunning) {
-        return res.status(409).json({ 
-          success: false, 
-          error: 'Sync is already in progress',
-          data: status
-        });
-      }
-      
-      // Perform incremental sync
-      const result = await optimizedSyncService.performIncrementalSync();
-      
-      console.log(`✅ Optimized sync completed: ${result.synced} synced, ${result.errors} errors`);
+      const userCount = await enhancedMongoUserService.getUserCount();
       
       res.json({ 
         success: true, 
-        message: `Successfully synced ${result.synced} users to PostgreSQL database`,
+        message: `MongoDB-only: ${userCount} users already available - no sync needed`,
         data: {
-          synced: result.synced,
-          skipped: result.skipped,
-          errors: result.errors,
-          syncProgress: status.syncProgress
+          synced: 0,
+          skipped: userCount,
+          errors: 0
         }
       });
     } catch (error) {
-      console.error('Error in optimized SF sync:', error);
+      console.error('Error getting MongoDB user count:', error);
       res.status(500).json({ 
         success: false, 
-        error: `Optimized sync failed: ${error instanceof Error ? error.message : 'Unknown error'}` 
+        error: `Failed to get user count: ${error instanceof Error ? error.message : 'Unknown error'}` 
       });
     }
   });
 
+  // MongoDB-only approach - sync status not needed
   app.get('/api/sync/status', async (req, res) => {
     try {
-      const { optimizedSyncService } = await import('./services/optimized-sync-service');
-      const status = await optimizedSyncService.getSyncStatus();
+      const userCount = await enhancedMongoUserService.getUserCount();
       
       res.json({
         success: true,
         data: {
-          isRunning: status.isRunning,
-          lastSyncTime: status.lastSyncTime?.toISOString() || null,
-          postgresCount: status.postgresCount,
-          mongoCount: status.mongoCount,
-          syncProgress: status.syncProgress
+          isRunning: false,
+          lastSyncTime: new Date().toISOString(),
+          mongoCount: userCount,
+          needsSync: false
         }
       });
     } catch (error) {
-      console.error('Error getting optimized sync status:', error);
-      res.status(500).json({ success: false, error: 'Failed to get sync status' });
+      console.error('Error getting user count:', error);
+      res.status(500).json({ success: false, error: 'Failed to get user count' });
     }
   });
 

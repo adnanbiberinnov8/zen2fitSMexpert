@@ -73,7 +73,7 @@ export interface IStorage {
 
 export class MongoStorage implements IStorage {
   constructor() {
-    // Ensure MongoDB connection
+    // Initialize MongoDB connection
     connectToMongoDB().catch(console.error);
   }
 
