@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface FlattenedUser {
   _id: string;
@@ -84,7 +86,7 @@ export default function UserProfiles() {
     setDisplayPage(0);
   }, [filters]);
 
-  // Load users from all_users collection
+  // Load users from all_users collection - only when searching
   const {
     data: usersData,
     isLoading,
@@ -112,7 +114,7 @@ export default function UserProfiles() {
       return response.json();
     },
     staleTime: 0,
-    enabled: true
+    enabled: !!debouncedSearchTerm || Object.values(filters).some(v => v !== null && v !== "all") // Only fetch when searching or filtering
   });
 
   // Get dashboard stats for metrics
@@ -128,6 +130,14 @@ export default function UserProfiles() {
   const users: FlattenedUser[] = usersData?.data || [];
   const pagination = usersData?.pagination || { total: 0, totalPages: 0 };
   const totalUsers = statsData?.data?.totalUsers || 0;
+  
+  // For stats calculations, use all users count from statsData (not filtered results)
+  const allUsersStats = {
+    total: totalUsers,
+    hasPhone: Math.round((statsData?.data?.usersWithPhone || 0) / Math.max(totalUsers, 1) * 100),
+    emailConsent: Math.round((statsData?.data?.emailConsentCount || 0) / Math.max(totalUsers, 1) * 100),
+    smsConsent: Math.round((statsData?.data?.smsConsentCount || 0) / Math.max(totalUsers, 1) * 100)
+  };
 
   // Format phone number for display
   const formatPhone = (phone: string) => {
@@ -181,12 +191,12 @@ export default function UserProfiles() {
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        {/* Stats Cards */}
+        {/* Stats Cards - Always show total database stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <Card className="modern-card border border-gray-200">
             <div className="flex items-center justify-between p-6">
               <div className="text-2xl font-bold text-gray-800">
-                {totalUsers.toLocaleString()}
+                {allUsersStats.total.toLocaleString()}
               </div>
               <Users className="h-8 w-8 text-blue-600" />
             </div>
@@ -196,7 +206,7 @@ export default function UserProfiles() {
           <Card className="modern-card border border-gray-200">
             <div className="flex items-center justify-between p-6">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((users.filter(u => u.phone && u.phone.length > 0).length / Math.max(users.length, 1)) * 100)}%
+                {allUsersStats.hasPhone}%
               </div>
               <Phone className="h-8 w-8 text-green-600" />
             </div>
@@ -206,7 +216,7 @@ export default function UserProfiles() {
           <Card className="modern-card border border-gray-200">
             <div className="flex items-center justify-between p-6">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((users.filter(u => u.consent_email === true).length / Math.max(users.length, 1)) * 100)}%
+                {allUsersStats.emailConsent}%
               </div>
               <Mail className="h-8 w-8 text-blue-600" />
             </div>
@@ -216,7 +226,7 @@ export default function UserProfiles() {
           <Card className="modern-card border border-gray-200">
             <div className="flex items-center justify-between p-6">
               <div className="text-2xl font-bold text-gray-800">
-                {Math.round((users.filter(u => u.consent_sms === true).length / Math.max(users.length, 1)) * 100)}%
+                {allUsersStats.smsConsent}%
               </div>
               <Phone className="h-8 w-8 text-purple-600" />
             </div>
@@ -402,15 +412,19 @@ export default function UserProfiles() {
         </Card>
 
         {/* Results Info */}
-        <div className="flex justify-between items-center mb-6">
-          <div className="text-sm text-gray-600">
-            Showing {users.length} of {pagination.total.toLocaleString()} users
-            {debouncedSearchTerm && ` matching "${debouncedSearchTerm}"`}
+        {(debouncedSearchTerm || Object.values(filters).some(v => v !== null && v !== "all")) && (
+          <div className="flex justify-between items-center mb-6">
+            <div className="text-sm text-gray-600">
+              {isLoading ? "Searching..." : `Showing ${users.length} of ${pagination.total.toLocaleString()} users`}
+              {debouncedSearchTerm && ` matching "${debouncedSearchTerm}"`}
+            </div>
+            {pagination.totalPages > 1 && (
+              <div className="text-sm text-gray-600">
+                Page {displayPage + 1} of {pagination.totalPages}
+              </div>
+            )}
           </div>
-          <div className="text-sm text-gray-600">
-            Page {displayPage + 1} of {pagination.totalPages}
-          </div>
-        </div>
+        )}
 
         {/* Users Table */}
         <Card className="modern-card">
@@ -426,41 +440,48 @@ export default function UserProfiles() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {!debouncedSearchTerm && !Object.values(filters).some(v => v !== null && v !== "all") ? (
                   <tr>
                     <td colSpan={5} className="text-center p-8 text-gray-500">
-                      Loading users...
+                      Start typing to search users...
+                    </td>
+                  </tr>
+                ) : isLoading ? (
+                  <tr>
+                    <td colSpan={5} className="text-center p-8 text-gray-500">
+                      Searching users...
                     </td>
                   </tr>
                 ) : users.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center p-8 text-gray-500">
-                      No users found
+                      No users found matching your search
                     </td>
                   </tr>
                 ) : (
                   users.map((user) => (
-                    <tr key={user._id} className="border-b border-gray-100 hover:bg-gray-50">
-                      
-                      {/* User Info */}
-                      <td className="p-4">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                            <UserIcon className="h-5 w-5 text-blue-600" />
-                          </div>
-                          <div>
-                            <div className="font-semibold text-gray-900">
-                              {user.firstName || user.lastName ? 
-                                `${user.firstName || ''} ${user.lastName || ''}`.trim() : 
-                                user.nickname || 'No Name'}
+                    <UserDetailDialog key={user._id} user={user}>
+                      <tr className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer">
+                        
+                        {/* User Info */}
+                        <td className="p-4">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                              <UserIcon className="h-5 w-5 text-blue-600" />
                             </div>
-                            <div className="text-sm text-gray-500">{user.email}</div>
-                            {user.username !== user.email && (
-                              <div className="text-xs text-gray-400">@{user.username}</div>
-                            )}
+                            <div>
+                              <div className="font-semibold text-gray-900">
+                                {user.firstName || user.lastName ? 
+                                  `${user.firstName || ''} ${user.lastName || ''}`.trim() : 
+                                  user.nickname || 'No Name'}
+                              </div>
+                              <div className="text-sm text-gray-500">{user.email}</div>
+                              {user.username !== user.email && (
+                                <div className="text-xs text-gray-400">@{user.username}</div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
                       {/* Contact */}
                       <td className="p-4">
@@ -517,6 +538,7 @@ export default function UserProfiles() {
                         </div>
                       </td>
                     </tr>
+                    </UserDetailDialog>
                   ))
                 )}
               </tbody>
@@ -524,8 +546,11 @@ export default function UserProfiles() {
           </div>
         </Card>
 
+        {/* User Detail Dialog Component */}
+        {/* This will be defined below the main component */}
+
         {/* Pagination */}
-        {pagination.totalPages > 1 && (
+        {pagination.totalPages > 1 && users.length > 0 && (
           <div className="flex justify-center space-x-2 mt-8">
             <Button
               variant="outline"
@@ -565,5 +590,288 @@ export default function UserProfiles() {
         )}
       </div>
     </div>
+  );
+}
+
+// User Detail Dialog Component
+interface UserDetailDialogProps {
+  user: FlattenedUser;
+  children: React.ReactNode;
+}
+
+function UserDetailDialog({ user, children }: UserDetailDialogProps) {
+  const [userDetails, setUserDetails] = useState<any>(null);
+  const [purchases, setPurchases] = useState<any[]>([]);
+  const [events, setEvents] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadUserDetails = async () => {
+    setLoading(true);
+    try {
+      // Load full user details including purchases and events
+      const [userResponse, purchasesResponse, eventsResponse] = await Promise.all([
+        fetch(`/api/users/${user._id}`),
+        fetch(`/api/users/${user._id}/purchases`),
+        fetch(`/api/users/${user._id}/events`)
+      ]);
+
+      const userData = await userResponse.json();
+      const purchasesData = await purchasesResponse.json();
+      const eventsData = await eventsResponse.json();
+
+      setUserDetails(userData.data || user);
+      setPurchases(purchasesData.data || []);
+      setEvents(eventsData.data || []);
+    } catch (error) {
+      console.error("Error loading user details:", error);
+      setUserDetails(user);
+      setPurchases([]);
+      setEvents([]);
+    }
+    setLoading(false);
+  };
+
+  const formatDate = (dateString: string) => {
+    if (!dateString) return "Never";
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'EUR'
+    }).format(amount);
+  };
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <div onClick={loadUserDetails}>
+          {children}
+        </div>
+      </DialogTrigger>
+      <DialogContent className="max-w-4xl max-h-[90vh]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center space-x-3">
+            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+              <UserIcon className="h-6 w-6 text-blue-600" />
+            </div>
+            <div>
+              <div className="text-xl font-bold">
+                {user.firstName || user.lastName ? 
+                  `${user.firstName || ''} ${user.lastName || ''}`.trim() : 
+                  user.nickname || 'No Name'}
+              </div>
+              <div className="text-sm font-normal text-gray-500">{user.email}</div>
+            </div>
+          </DialogTitle>
+        </DialogHeader>
+
+        <ScrollArea className="max-h-[70vh]">
+          {loading ? (
+            <div className="text-center p-8">Loading user details...</div>
+          ) : (
+            <div className="space-y-6">
+              
+              {/* Basic Info */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Profile Information</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Email</label>
+                      <div className="font-medium">{user.email}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Username</label>
+                      <div className="font-medium">{user.username}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Phone</label>
+                      <div className="font-medium">{user.phone || "Not provided"}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Country</label>
+                      <div className="font-medium">{user.country || "Not specified"}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Gender</label>
+                      <div className="font-medium">{user.gender || "Not specified"}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Birthday</label>
+                      <div className="font-medium">{user.birthday ? formatDate(user.birthday) : "Not provided"}</div>
+                    </div>
+                  </div>
+                  
+                  {user.about && (
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">About</label>
+                      <div className="font-medium">{user.about}</div>
+                    </div>
+                  )}
+                  
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Posts</label>
+                      <div className="font-medium">{user.posts_count || 0}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Profile</label>
+                      <Badge variant={user.is_profile_public ? "default" : "secondary"}>
+                        {user.is_profile_public ? "Public" : "Private"}
+                      </Badge>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Language</label>
+                      <div className="font-medium">{user.preferred_language || "Not set"}</div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Consent Information */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Consent & Preferences</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Email Marketing</span>
+                        <Badge variant={user.consent_email ? "default" : "secondary"}>
+                          {user.consent_email ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">SMS Marketing</span>
+                        <Badge variant={user.consent_sms ? "default" : "secondary"}>
+                          {user.consent_sms ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Promotional Emails</span>
+                        <Badge variant={user.consent_promocija_email ? "default" : "secondary"}>
+                          {user.consent_promocija_email ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Promotional SMS</span>
+                        <Badge variant={user.consent_promocija_sms ? "default" : "secondary"}>
+                          {user.consent_promocija_sms ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Offer Emails</span>
+                        <Badge variant={user.consent_ponuda_email ? "default" : "secondary"}>
+                          {user.consent_ponuda_email ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">Offer SMS</span>
+                        <Badge variant={user.consent_ponuda_sms ? "default" : "secondary"}>
+                          {user.consent_ponuda_sms ? "Consented" : "Not Consented"}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Activity Timestamps */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Activity Timeline</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Created</label>
+                      <div className="font-medium">{formatDate(user.createdAt)}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Last Modified</label>
+                      <div className="font-medium">{formatDate(user.lastModified)}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Last Login</label>
+                      <div className="font-medium">{formatDate(user.lastLogin)}</div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Purchases */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Purchase History ({purchases.length})</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {purchases.length === 0 ? (
+                    <div className="text-center text-gray-500 py-4">No purchases found</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {purchases.slice(0, 5).map((purchase, index) => (
+                        <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded">
+                          <div>
+                            <div className="font-medium">{purchase.productName || purchase.id}</div>
+                            <div className="text-sm text-gray-500">{formatDate(purchase.createdAt)}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-medium">{formatCurrency(purchase.amount || 0)}</div>
+                            <Badge variant="outline">{purchase.status || "completed"}</Badge>
+                          </div>
+                        </div>
+                      ))}
+                      {purchases.length > 5 && (
+                        <div className="text-center text-sm text-gray-500">
+                          and {purchases.length - 5} more purchases...
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Recent Events */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Recent Events ({events.length})</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {events.length === 0 ? (
+                    <div className="text-center text-gray-500 py-4">No events found</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {events.slice(0, 5).map((event, index) => (
+                        <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded">
+                          <div>
+                            <div className="font-medium">{event.name}</div>
+                            <div className="text-sm text-gray-500">{formatDate(event.createdAt)}</div>
+                          </div>
+                          <div className="text-right">
+                            <Badge variant="outline">{event.category || "general"}</Badge>
+                          </div>
+                        </div>
+                      ))}
+                      {events.length > 5 && (
+                        <div className="text-center text-sm text-gray-500">
+                          and {events.length - 5} more events...
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 }
