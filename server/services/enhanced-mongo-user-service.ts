@@ -159,7 +159,7 @@ export class EnhancedMongoUserService {
       }
 
       if (filters.country && filters.country !== 'all') {
-        matchConditions.country = filters.country;
+        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
       }
 
       if (Object.keys(matchConditions).length > 0) {
@@ -209,7 +209,7 @@ export class EnhancedMongoUserService {
         }
       });
 
-      // Build match conditions for filtering
+      // Build match conditions for filtering (after computed fields are added)
       const matchConditions: any = {};
 
       // Search functionality
@@ -234,11 +234,10 @@ export class EnhancedMongoUserService {
       }
 
       if (filters.hasName === true) {
-        matchConditions.$or = [
-          ...(matchConditions.$or || []),
+        matchConditions.$and = (matchConditions.$and || []).concat([
           { firstName: { $exists: true, $ne: null, $ne: "" } },
           { lastName: { $exists: true, $ne: null, $ne: "" } }
-        ];
+        ]);
       }
 
       // Email consent filtering
@@ -255,9 +254,9 @@ export class EnhancedMongoUserService {
         matchConditions.consent_sms = { $ne: true };
       }
 
-      // Country filtering
+      // Country filtering - now uses computed country field
       if (filters.country && filters.country !== "all") {
-        matchConditions.country = filters.country.toLowerCase();
+        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
       }
 
       // Add match stage if we have conditions
