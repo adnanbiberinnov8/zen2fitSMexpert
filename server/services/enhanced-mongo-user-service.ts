@@ -399,6 +399,156 @@ export class EnhancedMongoUserService {
     }
   }
 
+  async createFlattenedUsersCollection(): Promise<{ processedUsers: number; collectionName: string }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+
+    console.log('🔄 Creating flattened all_users collection from 3-table join');
+
+    try {
+      // Drop existing all_users collection if it exists
+      try {
+        await usersDB.collection('all_users').drop();
+        console.log('🗑️ Dropped existing all_users collection');
+      } catch (error) {
+        console.log('ℹ️ No existing all_users collection to drop');
+      }
+
+      // Build aggregation pipeline for complete 3-table join
+      const aggregationPipeline = [
+        // First join: sf_users → sf_user_profile (connector table)
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.id',
+            foreignField: '_airbyte_data.user_id',
+            as: 'userProfile'
+          }
+        },
+        // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_sitefinity_profile',
+            localField: 'userProfile._airbyte_data.id',
+            foreignField: '_airbyte_data.id',
+            as: 'sitefinityProfile'
+          }
+        },
+        // Transform data into flattened structure
+        {
+          $addFields: {
+            // Core user fields
+            email: '$_airbyte_data.user_name',
+            username: '$_airbyte_data.user_name',
+            firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
+            lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
+            phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
+            nickname: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.nickname', 0] },
+            
+            // Consent fields
+            consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
+            consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
+            consent_promocija_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_email', 0] },
+            consent_promocija_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_s_m_s', 0] },
+            consent_ponuda_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_email', 0] },
+            consent_ponuda_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_s_m_s', 0] },
+            
+            // Profile information
+            country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
+            gender: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.gender', 0] },
+            birthday: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.birthday', 0] },
+            about: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.about', 0] },
+            preferred_language: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.preferred_language', 0] },
+            interests: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.interest', 0] },
+            posts_count: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.posts_count', 0] },
+            is_profile_public: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.is_profile_public', 0] },
+            
+            // Timestamps
+            createdAt: {
+              $cond: {
+                if: { $ne: ['$_airbyte_data.creation_date', null] },
+                then: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
+                else: new Date()
+              }
+            },
+            lastModified: {
+              $cond: {
+                if: { $ne: ['$_airbyte_data.last_modified', null] },
+                then: { $dateFromString: { dateString: '$_airbyte_data.last_modified', onError: new Date() } },
+                else: new Date()
+              }
+            },
+            lastLogin: {
+              $cond: {
+                if: { $ne: ['$_airbyte_data.last_login_date', null] },
+                then: { $dateFromString: { dateString: '$_airbyte_data.last_login_date', onError: new Date() } },
+                else: new Date()
+              }
+            },
+            
+            // Keep complete raw data for backward compatibility
+            rawSFData: {
+              sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] },
+              userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
+              users: '$_airbyte_data'
+            },
+            
+            // Metadata
+            metadata: {
+              source: 'SF',
+              hasEnrichedData: { $gt: [{ $size: '$sitefinityProfile' }, 0] },
+              aggregationDate: new Date()
+            }
+          }
+        },
+        // Remove intermediate lookup fields
+        {
+          $unset: ['userProfile', 'sitefinityProfile', '_airbyte_data']
+        },
+        // Write to new collection
+        {
+          $out: 'all_users'
+        }
+      ];
+
+      console.log('🔄 Executing aggregation pipeline...');
+      await usersDB.collection('airbyte_raw_sf_users').aggregate(aggregationPipeline).toArray();
+
+      // Get count of processed users
+      const processedUsers = await usersDB.collection('all_users').countDocuments();
+      
+      console.log(`✅ Successfully created all_users collection with ${processedUsers} users`);
+      
+      // Create indexes for better query performance
+      await usersDB.collection('all_users').createIndexes([
+        { key: { email: 1 }, name: 'email_index' },
+        { key: { firstName: 1 }, name: 'firstName_index' },
+        { key: { lastName: 1 }, name: 'lastName_index' },
+        { key: { phone: 1 }, name: 'phone_index' },
+        { key: { country: 1 }, name: 'country_index' },
+        { key: { consent_email: 1 }, name: 'consent_email_index' },
+        { key: { consent_sms: 1 }, name: 'consent_sms_index' },
+        { key: { createdAt: 1 }, name: 'createdAt_index' },
+        { key: { 'metadata.source': 1 }, name: 'source_index' }
+      ]);
+
+      console.log('✅ Created indexes for optimized querying');
+      
+      await client.close();
+      
+      return {
+        processedUsers,
+        collectionName: 'all_users'
+      };
+      
+    } catch (error) {
+      console.error('❌ Error creating flattened collection:', error);
+      await client.close();
+      throw error;
+    }
+  }
+
   async getUserByEmail(email: string): Promise<User | undefined> {
     await connectToMongoDB();
     return await UserModel.findOne({ email }).lean() as User | undefined;

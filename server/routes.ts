@@ -336,6 +336,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/users/create-aggregation", async (req, res) => {
+    try {
+      console.log('🔄 Starting aggregation script to create all_users collection');
+      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
+      
+      console.log('✅ Aggregation completed successfully:', result);
+      res.json({ 
+        success: true, 
+        data: result,
+        message: `Successfully created 'all_users' collection with ${result.processedUsers} users` 
+      });
+    } catch (error) {
+      console.error('❌ Error creating aggregation:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to create aggregation", 
+        details: error instanceof Error ? error.message : String(error) 
+      });
+    }
+  });
+
   // User profile history endpoint
   app.get("/api/users/:id/history", async (req, res) => {
     try {
