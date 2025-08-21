@@ -41,8 +41,8 @@ export class EnhancedMongoUserService {
     await client.connect();
     const usersDB = client.db('users');
     
-    // Get count from the actual SF users collection  
-    const count = await usersDB.collection('airbyte_tmp_oky_sf_users').countDocuments();
+    // Get count from raw SF user profile collection (avoiding temporary collections)
+    const count = await usersDB.collection('airbyte_raw_sf_user_profile').countDocuments();
     await client.close();
     
     return count;
@@ -64,32 +64,25 @@ export class EnhancedMongoUserService {
     // Build pipeline to get users and join with profile data
     const pipeline: any[] = [];
 
-    // Start with the actual users collection and join by ID
-    pipeline.push({
-      $lookup: {
-        from: 'airbyte_tmp_xyg_sf_sitefinity_profile',
-        localField: '_airbyte_data.id',
-        foreignField: '_airbyte_data.id', 
-        as: 'profileData'
-      }
-    });
-
-    // Add computed fields from joined data
+    // Since we're starting with user_profile collection, no join needed initially
+    // The user profile collection already contains the main profile data
+    
+    // Add computed fields directly from the user profile data
     pipeline.push({
       $addFields: {
-        firstName: { $arrayElemAt: ['$profileData._airbyte_data.first_name', 0] },
-        lastName: { $arrayElemAt: ['$profileData._airbyte_data.last_name', 0] }, 
-        phone: { $arrayElemAt: ['$profileData._airbyte_data.phone', 0] },
-        email: '$_airbyte_data.email',
-        username: '$_airbyte_data.user_name',
-        consent_email: { $arrayElemAt: ['$profileData._airbyte_data.consent_email', 0] },
-        consent_sms: { $arrayElemAt: ['$profileData._airbyte_data.consent_sms', 0] },
-        country: { $arrayElemAt: ['$profileData._airbyte_data.country', 0] },
-        createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
+        firstName: null, // User profile collection doesn't have these
+        lastName: null,
+        phone: null,
+        email: null, // Will try to get from user_id lookup
+        username: '$_airbyte_data.user_id', // Use user_id as username
+        consent_email: null,
+        consent_sms: null,
+        country: null,
+        createdAt: { $dateFromString: { dateString: '$_airbyte_data.last_modified', onError: new Date() } },
         // Store raw SF data for profile display
         rawSFData: {
-          userData: '$_airbyte_data',
-          sitefinityProfile: { $arrayElemAt: ['$profileData._airbyte_data', 0] }
+          userProfile: '$_airbyte_data',
+          sitefinityProfile: null
         }
       }
     });
@@ -169,7 +162,7 @@ export class EnhancedMongoUserService {
 
     // Get total count for pagination
     const countPipeline = [...pipeline, { $count: "total" }];
-    const countResult = await usersDB.collection('airbyte_tmp_oky_sf_users').aggregate(countPipeline).toArray();
+    const countResult = await usersDB.collection('airbyte_raw_sf_user_profile').aggregate(countPipeline).toArray();
     const total = countResult[0]?.total || 0;
 
     // Add pagination
@@ -177,7 +170,7 @@ export class EnhancedMongoUserService {
     pipeline.push({ $limit: limit });
 
     // Execute the aggregation
-    const users = await usersDB.collection('airbyte_tmp_oky_sf_users').aggregate(pipeline).toArray();
+    const users = await usersDB.collection('airbyte_raw_sf_user_profile').aggregate(pipeline).toArray();
 
     await client.close();
 
@@ -242,7 +235,7 @@ export class EnhancedMongoUserService {
       }
     ];
 
-    const result = await usersDB.collection('airbyte_tmp_xyg_sf_sitefinity_profile').aggregate(pipeline).toArray();
+    const result = await usersDB.collection('airbyte_raw_sf_user_profile').aggregate(pipeline).toArray();
     const stats = result[0];
     
     const totalUsers = stats.totalUsers[0]?.count || 0;
@@ -310,7 +303,7 @@ export class EnhancedMongoUserService {
       }
     ];
 
-    const result = await usersDB.collection('airbyte_tmp_oky_sf_users').aggregate(pipeline).toArray();
+    const result = await usersDB.collection('airbyte_raw_sf_user_profile').aggregate(pipeline).toArray();
     await client.close();
 
     if (result.length === 0) return undefined;
