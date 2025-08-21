@@ -1,7 +1,7 @@
-import { User as UserModel } from "../models/User";
 import { connectToMongoDB } from "./mongodb";
 import type { SegmentRule } from "@shared/schema";
 import type { PipelineStage } from "mongoose";
+import { MongoClient, ObjectId } from "mongodb";
 
 export interface SegmentCalculationResult {
   userIds: string[];
@@ -11,7 +11,7 @@ export interface SegmentCalculationResult {
 
 export class MongoSegmentationService {
   /**
-   * Calculate segment users from MongoDB using aggregation pipeline
+   * Calculate segment users from all_users collection using aggregation pipeline
    */
   async calculateSegment(rules: SegmentRule[]): Promise<SegmentCalculationResult> {
     if (rules.length === 0) {
@@ -19,11 +19,75 @@ export class MongoSegmentationService {
     }
 
     try {
-      await connectToMongoDB();
       console.log(`🔍 Calculating segment with ${rules.length} rules using MongoDB aggregation`);
       
+      // Connect directly to users database
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Try to use all_users collection first, fallback to 3-table join if needed
+      let collectionName = 'all_users';
+      let useAggregatedData = true;
+      
+      try {
+        const allUsersCount = await usersDB.collection('all_users').countDocuments();
+        if (allUsersCount === 0) {
+          useAggregatedData = false;
+          collectionName = 'airbyte_raw_sf_users';
+          console.log('ℹ️ all_users collection empty, using raw SF data with joins for segment calculation');
+        }
+      } catch (error) {
+        useAggregatedData = false;
+        collectionName = 'airbyte_raw_sf_users';
+        console.log('ℹ️ all_users collection not available, using raw SF data with joins for segment calculation');
+      }
+      
       // Build MongoDB aggregation pipeline
-      const pipeline: PipelineStage[] = [];
+      const pipeline: any[] = [];
+      
+      if (!useAggregatedData) {
+        // Add joins for raw data (same as user service)
+        pipeline.push(
+          {
+            $lookup: {
+              from: 'airbyte_raw_sf_user_profile',
+              localField: '_airbyte_data.id',
+              foreignField: '_airbyte_data.user_id',
+              as: 'userProfile'
+            }
+          },
+          {
+            $lookup: {
+              from: 'airbyte_raw_sf_sitefinity_profile',
+              localField: 'userProfile._airbyte_data.id',
+              foreignField: '_airbyte_data.id',
+              as: 'sitefinityProfile'
+            }
+          },
+          {
+            $addFields: {
+              // Flatten the structure to match all_users format
+              email: '$_airbyte_data.email',
+              username: '$_airbyte_data.username',
+              firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
+              lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
+              phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
+              country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
+              gender: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.gender', 0] },
+              consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
+              consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
+              consent: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent', 0] },
+              consent_promocija_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_email', 0] },
+              consent_promocija_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_sms', 0] },
+              consent_ponuda_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_email', 0] },
+              consent_ponuda_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_sms', 0] },
+              createdAt: '$_airbyte_data.date_created',
+              lastModified: '$_airbyte_data.last_modified'
+            }
+          }
+        );
+      }
       
       // Build match conditions from rules
       const matchConditions = this.buildMongoConditions(rules);
@@ -32,7 +96,7 @@ export class MongoSegmentationService {
         pipeline.push({ $match: matchConditions });
       }
       
-      // Project only needed fields
+      // Project only needed fields for response
       pipeline.push({
         $project: {
           _id: 1,
@@ -40,15 +104,15 @@ export class MongoSegmentationService {
           firstName: 1,
           lastName: 1,
           phone: 1,
-          preferences: 1,
-          profile: 1,
-          metadata: 1,
-          "rawSFData.sitefinityProfile": 1
+          country: 1,
+          consent_email: 1,
+          consent_sms: 1
         }
       });
       
       // Execute aggregation
-      const matchingUsers = await UserModel.aggregate(pipeline);
+      const matchingUsers = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
+      await client.close();
       
       console.log(`✅ Found ${matchingUsers.length} users matching segment criteria`);
       if (matchingUsers.length > 0) {
@@ -150,15 +214,15 @@ export class MongoSegmentationService {
         case "registeredAt":
           return this.buildDateCondition("createdAt", operator, value);
           
-        // Enriched profile fields from Sitefinity
+        // Enriched profile fields from Sitefinity (flattened in all_users)
         case "enriched_company":
-          return this.buildStringCondition("rawSFData.sitefinityProfile.company", operator, value);
+          return this.buildStringCondition("company", operator, value);
           
         case "enriched_job_title":
-          return this.buildStringCondition("rawSFData.sitefinityProfile.job_title", operator, value);
+          return this.buildStringCondition("job_title", operator, value);
           
         case "enriched_nationality":
-          return this.buildStringCondition("rawSFData.sitefinityProfile.nationality", operator, value);
+          return this.buildStringCondition("nationality", operator, value);
           
         case "consent_email":
           return this.buildConsentCondition("email", operator, value);
@@ -266,43 +330,13 @@ export class MongoSegmentationService {
   }
 
   private buildPhoneCondition(operator: string, value: any): any {
-    const phoneCondition = this.buildStringCondition("phone", operator, value);
-    const enrichedPhoneCondition = this.buildStringCondition("rawSFData.sitefinityProfile.phone", operator, value);
-    
-    if (operator === "is_not_empty") {
-      return {
-        $or: [
-          phoneCondition,
-          enrichedPhoneCondition
-        ]
-      };
-    } else if (operator === "is_empty") {
-      return {
-        $and: [
-          phoneCondition,
-          enrichedPhoneCondition
-        ]
-      };
-    } else {
-      return {
-        $or: [
-          phoneCondition,
-          enrichedPhoneCondition
-        ]
-      };
-    }
+    // In all_users collection, phone is already flattened at the top level
+    return this.buildStringCondition("phone", operator, value);
   }
 
   private buildCountryCondition(operator: string, value: any): any {
-    const addressCountryCondition = this.buildStringCondition("address.country", operator, value);
-    const enrichedCountryCondition = this.buildStringCondition("rawSFData.sitefinityProfile.nationality", operator, value);
-    
-    return {
-      $or: [
-        addressCountryCondition,
-        enrichedCountryCondition
-      ]
-    };
+    // In all_users collection, country is already flattened at the top level
+    return this.buildStringCondition("country", operator, value);
   }
 
   private buildAgeCondition(operator: string, value: any): any {
@@ -339,14 +373,14 @@ export class MongoSegmentationService {
     if (consentType === "email") {
       const condition = {
         $or: [
-          { "rawSFData.sitefinityProfile.consent_email": boolValue },
-          { "rawSFData.sitefinityProfile.consent": boolValue }
+          { "consent_email": boolValue },
+          { "consent": boolValue }
         ]
       };
       
       return operator === "not_equals" ? { $not: condition } : condition;
     } else if (consentType === "sms") {
-      const condition = { "rawSFData.sitefinityProfile.consent_sms": boolValue };
+      const condition = { "consent_sms": boolValue };
       return operator === "not_equals" ? { $not: condition } : condition;
     }
     
