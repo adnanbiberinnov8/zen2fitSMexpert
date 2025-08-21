@@ -60,7 +60,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             phoneCoverage: coverageStats.phoneCoverage,
             nameCoverage: coverageStats.nameCoverage,
             usersWithPhone: coverageStats.usersWithPhone,
-            usersWithName: coverageStats.usersWithName
+            usersWithName: coverageStats.usersWithName,
+            emailConsentCount: coverageStats.emailConsentCount,
+            smsConsentCount: coverageStats.smsConsentCount
           };
           res.json({ success: true, data: stats });
         } catch (mongoError) {
@@ -78,7 +80,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             phoneCoverage: coverageStats.phoneCoverage,
             nameCoverage: coverageStats.nameCoverage,
             usersWithPhone: coverageStats.usersWithPhone,
-            usersWithName: coverageStats.usersWithName
+            usersWithName: coverageStats.usersWithName,
+            emailConsentCount: coverageStats.emailConsentCount,
+            smsConsentCount: coverageStats.smsConsentCount
           };
           res.json({ success: true, data: stats });
         }

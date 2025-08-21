@@ -31,6 +31,8 @@ export interface DataCoverageStats {
   nameCoverage: number;
   usersWithPhone: number;
   usersWithName: number;
+  emailConsentCount: number;
+  smsConsentCount: number;
 }
 
 export class EnhancedMongoUserService {
@@ -392,6 +394,25 @@ export class EnhancedMongoUserService {
             },
             { $count: "count" }
           ],
+          emailConsent: [
+            {
+              $match: {
+                $or: [
+                  { "sitefinityProfile._airbyte_data.consent_email": true },
+                  { "sitefinityProfile._airbyte_data.consent": true }
+                ]
+              }
+            },
+            { $count: "count" }
+          ],
+          smsConsent: [
+            {
+              $match: {
+                "sitefinityProfile._airbyte_data.consent_sms": true
+              }
+            },
+            { $count: "count" }
+          ],
           totalUsers: [
             { $count: "count" }
           ]
@@ -405,6 +426,8 @@ export class EnhancedMongoUserService {
     const totalUsers = stats.totalUsers[0]?.count || 0;
     const usersWithPhone = stats.phoneCoverage[0]?.count || 0;
     const usersWithName = stats.nameCoverage[0]?.count || 0;
+    const emailConsentCount = stats.emailConsent[0]?.count || 0;
+    const smsConsentCount = stats.smsConsent[0]?.count || 0;
 
     await client.close();
 
@@ -412,7 +435,9 @@ export class EnhancedMongoUserService {
       phoneCoverage: totalUsers > 0 ? Math.round((usersWithPhone / totalUsers) * 100) : 0,
       nameCoverage: totalUsers > 0 ? Math.round((usersWithName / totalUsers) * 100) : 0,
       usersWithPhone,
-      usersWithName
+      usersWithName,
+      emailConsentCount,
+      smsConsentCount
     };
   }
 
