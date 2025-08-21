@@ -7,9 +7,8 @@ import { apiRequest } from "@/lib/queryClient";
 interface SyncStatusData {
   isRunning: boolean;
   lastSyncTime: string | null;
-  postgresCount: number;
   mongoCount: number;
-  syncProgress: number;
+  needsSync: boolean;
 }
 
 export function SyncStatus() {
@@ -43,51 +42,30 @@ export function SyncStatus() {
     );
   }
 
-  const { isRunning, lastSyncTime, postgresCount, mongoCount, syncProgress } = syncStatus.data;
+  const { isRunning, lastSyncTime, mongoCount, needsSync } = syncStatus.data;
 
   return (
     <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
       <div className="flex items-center justify-between">
         <h3 className="font-medium flex items-center gap-2">
           <Database className="h-4 w-4" />
-          Database Sync Status
+          MongoDB Database Status
         </h3>
         
-        {isRunning ? (
-          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-            <Loader2 className="h-3 w-3 animate-spin mr-1" />
-            Syncing...
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-            <CheckCircle className="h-3 w-3 mr-1" />
-            Ready
-          </Badge>
-        )}
+        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+          <CheckCircle className="h-3 w-3 mr-1" />
+          MongoDB Ready
+        </Badge>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 text-sm">
-        <div>
-          <div className="text-gray-600 dark:text-gray-400">PostgreSQL Users</div>
-          <div className="font-medium">{postgresCount.toLocaleString()}</div>
-        </div>
-        <div>
-          <div className="text-gray-600 dark:text-gray-400">MongoDB Available</div>
-          <div className="font-medium">{mongoCount.toLocaleString()}</div>
-        </div>
+      <div className="text-sm">
+        <div className="text-gray-600 dark:text-gray-400">Total Users in MongoDB</div>
+        <div className="font-medium text-lg">{mongoCount?.toLocaleString() || '0'}</div>
       </div>
 
-      <div className="space-y-2">
-        <div className="flex justify-between text-sm">
-          <span className="text-gray-600 dark:text-gray-400">Sync Progress</span>
-          <span className="font-medium">{syncProgress}%</span>
-        </div>
-        <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-          <div 
-            className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
-            style={{ width: `${Math.min(syncProgress, 100)}%` }}
-          />
-        </div>
+      <div className="text-sm">
+        <div className="text-gray-600 dark:text-gray-400">Database Status</div>
+        <div className="font-medium text-green-600">MongoDB-Only Architecture - No Sync Required</div>
       </div>
 
       {lastSyncTime && (
@@ -98,22 +76,14 @@ export function SyncStatus() {
 
       <Button 
         onClick={handleTriggerSync}
-        disabled={isRunning}
+        disabled={!needsSync}
         size="sm"
         className="w-full"
         data-testid="button-trigger-sync"
+        variant="outline"
       >
-        {isRunning ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin mr-2" />
-            Syncing in Progress...
-          </>
-        ) : (
-          <>
-            <Database className="h-4 w-4 mr-2" />
-            Update Database
-          </>
-        )}
+        <CheckCircle className="h-4 w-4 mr-2" />
+        MongoDB Ready - No Action Needed
       </Button>
     </div>
   );
