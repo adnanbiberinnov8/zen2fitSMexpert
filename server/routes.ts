@@ -17,6 +17,7 @@ import { z } from "zod";
 import { enhancedMongoUserService } from "./services/enhanced-mongo-user-service";
 import { progressiveSyncService } from "./services/progressive-sync";
 import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
+import { MongoClient } from "mongodb";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -298,7 +299,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sortOrder = req.query.sortOrder as "asc" | "desc" || "desc";
 
       // Connect directly to all_users collection
-      const { MongoClient } = require('mongodb');
       const client = new MongoClient(process.env.MONGODB_URI!);
       await client.connect();
       const usersDB = client.db('users');
