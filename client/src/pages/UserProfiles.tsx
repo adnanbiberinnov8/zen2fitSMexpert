@@ -34,6 +34,7 @@ interface FilterState {
 export default function UserProfiles() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<string>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [displayPage, setDisplayPage] = useState(0);
@@ -54,6 +55,15 @@ export default function UserProfiles() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // Debounce search term with 500ms delay
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
   
 
   // Phone formatting helper
@@ -68,7 +78,7 @@ export default function UserProfiles() {
     isLoading,
     refetch
   } = useQuery({
-    queryKey: ["/api/users", searchTerm, filters, sortBy, sortOrder, displayPage],
+    queryKey: ["/api/users", debouncedSearchTerm, filters, sortBy, sortOrder, displayPage],
     queryFn: async () => {
       // Build query parameters for server-side filtering
       const params = new URLSearchParams({
@@ -78,7 +88,7 @@ export default function UserProfiles() {
         sortOrder,
       });
 
-      if (searchTerm) params.append("search", searchTerm);
+      if (debouncedSearchTerm) params.append("search", debouncedSearchTerm);
       if (filters.hasPhone !== null) params.append("hasPhone", filters.hasPhone.toString());
       if (filters.hasName !== null) params.append("hasName", filters.hasName.toString());
       if (filters.emailConsent !== null) params.append("emailConsent", filters.emailConsent.toString());
@@ -92,7 +102,7 @@ export default function UserProfiles() {
     },
     staleTime: 0, // No caching for immediate filter response
     // Only fetch when searching or filters are applied
-    enabled: searchTerm.length > 0 || 
+    enabled: debouncedSearchTerm.length > 0 || 
             filters.hasPhone !== null || 
             filters.hasName !== null || 
             filters.emailConsent !== null || 
@@ -119,7 +129,7 @@ export default function UserProfiles() {
   // Reset display page when search or filters change
   useEffect(() => {
     setDisplayPage(0);
-  }, [searchTerm, filters, sortBy, sortOrder]);
+  }, [debouncedSearchTerm, filters, sortBy, sortOrder]);
 
   // Create a mock filteredAndSortedUsers for stats calculation that represents the filtered dataset
   const filteredAndSortedUsers = useMemo(() => {
@@ -537,11 +547,11 @@ export default function UserProfiles() {
             <div className="modern-card p-8 text-center">
               <User className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <p className="text-gray-500">
-                {searchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
+                {debouncedSearchTerm || Object.values(filters).some(f => f !== null && f !== "all") 
                   ? "No users found matching your search criteria" 
                   : "Start typing in the search box or apply filters to find users"}
               </p>
-              {(searchTerm || Object.values(filters).some(f => f !== null && f !== "all")) ? (
+              {(debouncedSearchTerm || Object.values(filters).some(f => f !== null && f !== "all")) ? (
                 <Button onClick={clearFilters} variant="outline" className="mt-4 border-purple-500 text-purple-600 hover:bg-purple-50">
                   Clear Search & Filters
                 </Button>
