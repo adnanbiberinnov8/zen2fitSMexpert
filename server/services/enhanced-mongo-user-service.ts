@@ -36,12 +36,23 @@ export interface DataCoverageStats {
 export class EnhancedMongoUserService {
   
   async getUserCount(): Promise<number> {
-    // Connect to the 'users' database to get SF collection count
+    // Connect to the 'users' database to get count from aggregated collection
     const client = new MongoClient(process.env.MONGODB_URI!);
     await client.connect();
     const usersDB = client.db('users');
     
-    // Get count from raw SF users collection (main source)
+    try {
+      // Try to get count from all_users collection first (optimized)
+      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      if (allUsersCount > 0) {
+        await client.close();
+        return allUsersCount;
+      }
+    } catch (error) {
+      console.log('ℹ️ all_users collection not available, falling back to raw collection');
+    }
+    
+    // Fallback to raw SF users collection if all_users doesn't exist
     const count = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
     await client.close();
     
@@ -56,112 +67,197 @@ export class EnhancedMongoUserService {
     sortBy: string = "createdAt",
     sortOrder: "asc" | "desc" = "desc"
   ): Promise<UserListResponse> {
-    // Connect directly to the 'users' database with SF collections
+    // Connect directly to the 'users' database
     const client = new MongoClient(process.env.MONGODB_URI!);
     await client.connect();
     const usersDB = client.db('users');
 
-    // Build pipeline to get users and join with profile data
+    let collectionName = 'all_users';
+    let useAggregatedData = true;
+
+    // Check if all_users collection exists and has data
+    try {
+      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      if (allUsersCount === 0) {
+        useAggregatedData = false;
+        collectionName = 'airbyte_raw_sf_users';
+        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
+      }
+    } catch (error) {
+      useAggregatedData = false;
+      collectionName = 'airbyte_raw_sf_users';
+      console.log('ℹ️ all_users collection not available, using raw SF data with joins');
+    }
+
+    // Build pipeline for either aggregated or raw data
     const pipeline: any[] = [];
 
-    // First join: sf_users → sf_user_profile (connector table)
-    pipeline.push({
-      $lookup: {
-        from: 'airbyte_raw_sf_user_profile',
-        localField: '_airbyte_data.id',
-        foreignField: '_airbyte_data.user_id',
-        as: 'userProfile'
-      }
-    });
+    if (useAggregatedData) {
+      // Optimized path: Use flattened all_users collection
+      console.log('✅ Using optimized all_users collection for queries');
+      
+      // Search and filtering for aggregated data
+      const matchConditions: any = {};
 
-    // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
-    pipeline.push({
-      $lookup: {
-        from: 'airbyte_raw_sf_sitefinity_profile',
-        localField: 'userProfile._airbyte_data.id',
-        foreignField: '_airbyte_data.id',
-        as: 'sitefinityProfile'
+      // Search functionality
+      if (searchTerm) {
+        matchConditions.$or = [
+          { email: { $regex: searchTerm, $options: 'i' } },
+          { username: { $regex: searchTerm, $options: 'i' } },
+          { firstName: { $regex: searchTerm, $options: 'i' } },
+          { lastName: { $regex: searchTerm, $options: 'i' } },
+          { phone: { $regex: searchTerm, $options: 'i' } }
+        ];
       }
-    });
 
-    // Add computed fields from the 3-table join
-    pipeline.push({
-      $addFields: {
-        firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
-        lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
-        phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
-        email: '$_airbyte_data.email',
-        username: '$_airbyte_data.user_name',
-        consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
-        consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
-        country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
-        createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
-        // Store all raw SF data for profile display
-        rawSFData: {
-          userData: '$_airbyte_data',
-          userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
-          sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] }
+      // Filters
+      if (filters.hasPhone !== null) {
+        if (filters.hasPhone) {
+          matchConditions.phone = { $ne: null, $ne: '' };
+        } else {
+          matchConditions.$or = [
+            { phone: { $exists: false } },
+            { phone: null },
+            { phone: '' }
+          ];
         }
       }
-    });
 
-    // Build match conditions for filtering
-    const matchConditions: any = {};
+      if (filters.hasName !== null) {
+        if (filters.hasName) {
+          matchConditions.$and = [
+            { firstName: { $ne: null, $ne: '' } },
+            { lastName: { $ne: null, $ne: '' } }
+          ];
+        } else {
+          matchConditions.$or = [
+            { firstName: { $exists: false } },
+            { firstName: null },
+            { firstName: '' },
+            { lastName: { $exists: false } },
+            { lastName: null },
+            { lastName: '' }
+          ];
+        }
+      }
 
-    // Search functionality
-    if (searchTerm) {
-      matchConditions.$or = [
-        { email: { $regex: searchTerm, $options: "i" } },
-        { firstName: { $regex: searchTerm, $options: "i" } },
-        { lastName: { $regex: searchTerm, $options: "i" } },
-        { phone: { $regex: searchTerm, $options: "i" } }
-      ];
+      if (filters.emailConsent !== null) {
+        matchConditions.consent_email = filters.emailConsent;
+      }
+
+      if (filters.smsConsent !== null) {
+        matchConditions.consent_sms = filters.smsConsent;
+      }
+
+      if (filters.country && filters.country !== 'all') {
+        matchConditions.country = filters.country;
+      }
+
+      if (Object.keys(matchConditions).length > 0) {
+        pipeline.push({ $match: matchConditions });
+      }
+
+    } else {
+      // Legacy path: Use raw SF collections with joins
+      // First join: sf_users → sf_user_profile (connector table)
+      pipeline.push({
+        $lookup: {
+          from: 'airbyte_raw_sf_user_profile',
+          localField: '_airbyte_data.id',
+          foreignField: '_airbyte_data.user_id',
+          as: 'userProfile'
+        }
+      });
+
+      // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
+      pipeline.push({
+        $lookup: {
+          from: 'airbyte_raw_sf_sitefinity_profile',
+          localField: 'userProfile._airbyte_data.id',
+          foreignField: '_airbyte_data.id',
+          as: 'sitefinityProfile'
+        }
+      });
+
+      // Add computed fields from the 3-table join
+      pipeline.push({
+        $addFields: {
+          firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
+          lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
+          phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
+          email: '$_airbyte_data.email',
+          username: '$_airbyte_data.user_name',
+          consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
+          consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
+          country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
+          createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
+          // Store all raw SF data for profile display
+          rawSFData: {
+            userData: '$_airbyte_data',
+            userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
+            sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] }
+          }
+        }
+      });
+
+      // Build match conditions for filtering
+      const matchConditions: any = {};
+
+      // Search functionality
+      if (searchTerm) {
+        matchConditions.$or = [
+          { email: { $regex: searchTerm, $options: "i" } },
+          { firstName: { $regex: searchTerm, $options: "i" } },
+          { lastName: { $regex: searchTerm, $options: "i" } },
+          { phone: { $regex: searchTerm, $options: "i" } }
+        ];
+      }
+
+      // Apply filters
+      if (filters.hasPhone === true) {
+        matchConditions.phone = { $exists: true, $ne: null, $ne: "" };
+      } else if (filters.hasPhone === false) {
+        matchConditions.$or = [
+          { phone: { $exists: false } },
+          { phone: null },
+          { phone: "" }
+        ];
+      }
+
+      if (filters.hasName === true) {
+        matchConditions.$or = [
+          ...(matchConditions.$or || []),
+          { firstName: { $exists: true, $ne: null, $ne: "" } },
+          { lastName: { $exists: true, $ne: null, $ne: "" } }
+        ];
+      }
+
+      // Email consent filtering
+      if (filters.emailConsent === true) {
+        matchConditions.consent_email = true;
+      } else if (filters.emailConsent === false) {
+        matchConditions.consent_email = { $ne: true };
+      }
+
+      // SMS consent filtering  
+      if (filters.smsConsent === true) {
+        matchConditions.consent_sms = true;
+      } else if (filters.smsConsent === false) {
+        matchConditions.consent_sms = { $ne: true };
+      }
+
+      // Country filtering
+      if (filters.country && filters.country !== "all") {
+        matchConditions.country = filters.country.toLowerCase();
+      }
+
+      // Add match stage if we have conditions
+      if (Object.keys(matchConditions).length > 0) {
+        pipeline.push({ $match: matchConditions });
+      }
     }
 
-    // Apply filters
-    if (filters.hasPhone === true) {
-      matchConditions.phone = { $exists: true, $ne: null, $ne: "" };
-    } else if (filters.hasPhone === false) {
-      matchConditions.$or = [
-        { phone: { $exists: false } },
-        { phone: null },
-        { phone: "" }
-      ];
-    }
-
-    if (filters.hasName === true) {
-      matchConditions.$or = [
-        ...(matchConditions.$or || []),
-        { firstName: { $exists: true, $ne: null, $ne: "" } },
-        { lastName: { $exists: true, $ne: null, $ne: "" } }
-      ];
-    }
-
-    // Email consent filtering
-    if (filters.emailConsent === true) {
-      matchConditions.consent_email = true;
-    } else if (filters.emailConsent === false) {
-      matchConditions.consent_email = { $ne: true };
-    }
-
-    // SMS consent filtering  
-    if (filters.smsConsent === true) {
-      matchConditions.consent_sms = true;
-    } else if (filters.smsConsent === false) {
-      matchConditions.consent_sms = { $ne: true };
-    }
-
-    // Country filtering
-    if (filters.country && filters.country !== "all") {
-      matchConditions.country = filters.country.toLowerCase();
-    }
-
-    // Add match stage if we have conditions
-    if (Object.keys(matchConditions).length > 0) {
-      pipeline.push({ $match: matchConditions });
-    }
-
-    // Sort stage
+    // Sort stage (applies to both paths)
     const sortDirection = sortOrder === "asc" ? 1 : -1;
     let sortField = sortBy;
 
@@ -180,15 +276,15 @@ export class EnhancedMongoUserService {
 
     // Get total count for pagination
     const countPipeline = [...pipeline, { $count: "total" }];
-    const countResult = await usersDB.collection('airbyte_raw_sf_users').aggregate(countPipeline).toArray();
+    const countResult = await usersDB.collection(collectionName).aggregate(countPipeline).toArray();
     const total = countResult[0]?.total || 0;
 
     // Add pagination
     pipeline.push({ $skip: page * limit });
     pipeline.push({ $limit: limit });
 
-    // Execute the aggregation from the main sf_users collection
-    const users = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+    // Execute the aggregation from the appropriate collection
+    const users = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
 
     await client.close();
 

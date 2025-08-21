@@ -55,30 +55,7 @@ export default function UserProfiles() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  // Create aggregation mutation for flattened all_users collection
-  const createAggregationMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/users/create-aggregation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (!response.ok) throw new Error('Failed to create aggregation');
-      return response.json();
-    },
-    onSuccess: (data) => {
-      toast({
-        title: "Aggregation Created",
-        description: `Successfully created 'all_users' collection with ${data.data.processedUsers} users`,
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: "Aggregation Failed",
-        description: error instanceof Error ? error.message : "Unknown error occurred",
-        variant: "destructive"
-      });
-    }
-  });
+  // Removed aggregation mutation - moved to Users Aggregation page
 
   // Debounce search term with 500ms delay
   useEffect(() => {
@@ -310,17 +287,6 @@ export default function UserProfiles() {
               </div>
 
               <div className="flex items-center space-x-3">
-                {/* Aggregation Button */}
-                <Button 
-                  onClick={() => createAggregationMutation.mutate()}
-                  disabled={createAggregationMutation.isPending}
-                  variant="outline" 
-                  className="border-green-500 text-green-600 hover:bg-green-50"
-                  data-testid="button-create-aggregation"
-                >
-                  <Layers className="h-4 w-4 mr-2" />
-                  {createAggregationMutation.isPending ? "Creating..." : "Create All Users Collection"}
-                </Button>
 
                 <Sheet>
                   <SheetTrigger asChild>
