@@ -159,11 +159,8 @@ export class EnhancedMongoUserService {
       }
 
       if (filters.country && filters.country !== 'all') {
-        // Handle both ISO codes and full country names
-        const countryQuery = filters.country.length === 2 ? 
-          { $regex: new RegExp(`^${filters.country}$`, 'i') } :
-          { $regex: new RegExp(filters.country, 'i') };
-        matchConditions.country = countryQuery;
+        // For all_users collection, use flattened country field
+        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
       }
 
       if (Object.keys(matchConditions).length > 0) {
@@ -258,12 +255,9 @@ export class EnhancedMongoUserService {
         matchConditions.consent_sms = { $ne: true };
       }
 
-      // Country filtering - handles both ISO codes and full names
+      // Country filtering - uses computed country field from sitefinityProfile.country
       if (filters.country && filters.country !== "all") {
-        const countryQuery = filters.country.length === 2 ? 
-          { $regex: new RegExp(`^${filters.country}$`, 'i') } :
-          { $regex: new RegExp(filters.country, 'i') };
-        matchConditions.country = countryQuery;
+        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
       }
 
       // Add match stage if we have conditions
