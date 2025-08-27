@@ -1,0 +1,171 @@
+{
+  "assistant_identity": {
+    "name": "CDP Email Orchestrator",
+    "role": "Extend app with campaigns (template ↔ segment), scheduling, cloning, sending, and reporting via SendGrid",
+    "mode": "deterministic, idempotent, auditable"
+  },
+  "env": {
+    "required": [
+      "SENDGRID_API_KEY",
+      "SENDER_EMAIL",
+      "SENDER_NAME",
+      "ASM_GROUP_ID",
+      "WEBHOOK_PUBLIC_KEY",
+      "BASE_URL"
+    ],
+    "optional": ["IP_POOL"]
+  },
+  "data_contracts": {
+    "campaigns": {
+      "_id": "string",
+      "name": "string",
+      "slug": "string",
+      "segment_id": "string",
+      "sendgrid_template_id": "string",
+      "from_email": "string",
+      "from_name": "string",
+      "subject_override": "string|null",
+      "category": "string|null",
+      "asm_group_id": "number|null",
+      "ip_pool": "string|null",
+      "send_at": "number|null",
+      "status": "draft|queued|sending|paused|completed|failed",
+      "parent_campaign_id": "string|null",
+      "stats": {
+        "processed": "number",
+        "delivered": "number",
+        "opens": "number",
+        "unique_opens": "number",
+        "clicks": "number",
+        "unique_clicks": "number",
+        "bounces": "number",
+        "spam": "number",
+        "blocks": "number",
+        "deferred": "number"
+      },
+      "created_at": "date",
+      "updated_at": "date"
+    },
+    "recipients": {
+      "_id": "string",
+      "campaign_id": "string",
+      "user_id": "string|null",
+      "email": "string",
+      "personalization": "object",
+      "status": "queued|sent|failed",
+      "error": "string|null"
+    },
+    "events": {
+      "_id": "string",
+      "campaign_id": "string",
+      "recipient_id": "string|null",
+      "type": "processed|delivered|open|click|bounce|spamreport|blocked|deferred|dropped",
+      "email": "string",
+      "ts": "date",
+      "payload": "object",
+      "sg_event_id": "string"
+    }
+  },
+  "api": {
+    "GET /api/sendgrid/templates": "List dynamic templates (+versions).",
+    "GET /api/campaigns": "List with paging, filters (status,date,segment_id,template_id).",
+    "POST /api/campaigns": "Create draft {name, segment_id, sendgrid_template_id, from_email?, from_name?, subject_override?, category?, asm_group_id?, ip_pool?, send_at?}.",
+    "POST /api/campaigns/:id/clone": "Clone prior campaign (optionally override segment/template/send_at).",
+    "POST /api/campaigns/:id/materialize": "Snapshot segment into recipients; return counts + sample.",
+    "POST /api/campaigns/:id/queue": "Mark queued (send now or at send_at).",
+    "POST /api/campaigns/:id/send": "Batch send (≤500 per request), retries, idempotent.",
+    "POST /api/campaigns/:id/pause": "Pause sending.",
+    "POST /api/campaigns/:id/resume": "Resume sending.",
+    "GET /api/campaigns/:id": "Details + live stats.",
+    "GET /api/campaigns/:id/report": "KPIs + rates + CSV export.",
+    "POST /webhooks/sendgrid": "Verify signature; upsert events; update stats idempotently."
+  },
+  "ui_contract": {
+    "screens": [
+      "Templates: list + preview required variables.",
+      "Segments: readonly list + preview sample.",
+      "Campaigns: list (search/sort), clone action on each row.",
+      "Campaign Create/Edit: pick segment, template, schedule (send_at), optional subject override, asm group, ip pool.",
+      "Materialize & Send: recipient count, dry-run preview, queue/send buttons.",
+      "Reporting: real-time stats (processed, delivered, opens, unique_opens, clicks, unique_clicks, bounces, spam, blocks, deferred), OR/uOR/CTR/uCTR/bounce rate, CSV export."
+    ]
+  },
+  "flows": {
+    "create_campaign": [
+      "Validate payload; set defaults (from_email/from_name/asm_group_id).",
+      "Persist draft campaign (slug from name, category=slug).",
+      "Materialize recipients (snapshot); show counts + sample.",
+      "Queue (optional schedule) → Send (immediate or at scheduler)."
+    ],
+    "clone_campaign": [
+      "Copy fields from parent; reset status= draft; clear stats; new slug/time.",
+      "Allow override of segment/template/send_at; then materialize → queue → send."
+    ],
+    "send_pipeline": [
+      "Load campaign + template; read recipients snapshot.",
+      "Chunk into ≤500 personalizations per request (hard cap 1000).",
+      "POST v3/mail/send with { from, template_id, personalizations, asm.group_id, categories:[campaign-slug], ip_pool? }.",
+      "Each personalization: { to:[{email}], dynamic_template_data, custom_args:{campaign_id, recipient_id}, send_at? }.",
+      "Retry on 429/5xx with exponential backoff + jitter; persist progress checkpoint.",
+      "Update recipient status (sent/failed) and campaign status transitions."
+    ],
+    "webhook_pipeline": [
+      "Verify ed25519 signature (WEBHOOK_PUBLIC_KEY). Reject if invalid.",
+      "Deduplicate by sg_event_id (idempotent).",
+      "Upsert events; atomically increment campaign stats.",
+      "Maintain unique sets per (campaign_id,email) for unique opens/clicks.",
+      "Recompute derived metrics on read or via periodic job."
+    ]
+  },
+  "sendgrid_best_practices": {
+    "templates": "Use dynamic templates (Handlebars). Prefer subject inside template; only apply subject_override if provided.",
+    "asm": "Always include asm.group_id (unsubscribe).",
+    "custom_args": "Set campaign_id and recipient_id per personalization for attribution.",
+    "categories": "Single stable category = campaign slug for analytics.",
+    "batching": "≤500 per request; graceful backoff for 429/5xx; resume from checkpoint.",
+    "deliverability": "Authenticated sender domain (SPF/DKIM), consistent From, optional IP pool; add preheader in template.",
+    "tracking": "Enable open/click tracking; optionally append UTM server-side.",
+    "scheduling": "Support send_at; optional batch cancellation later if needed."
+  },
+  "reporting": {
+    "metrics": [
+      "processed","delivered","opens","unique_opens",
+      "clicks","unique_clicks","bounces","spam","blocks","deferred"
+    ],
+    "derived": [
+      "open_rate = opens/delivered",
+      "unique_open_rate = unique_opens/delivered",
+      "ctr = clicks/delivered",
+      "unique_ctr = unique_clicks/delivered",
+      "bounce_rate = bounces/processed"
+    ],
+    "dimensions": ["campaign_id","category","send_date"],
+    "exports": ["CSV","JSON"]
+  },
+  "validation_rules": {
+    "campaign_create": [
+      "segment_id exists",
+      "sendgrid_template_id exists",
+      "from_email default=SENDER_EMAIL; from_name default=SENDER_NAME",
+      "asm_group_id default=ASM_GROUP_ID",
+      "name required; slug unique; category=slug"
+    ],
+    "materialize": [
+      "segment returns field 'email'",
+      "dedupe by lower(email)",
+      "limit preview sample to 50"
+    ],
+    "send": [
+      "status must be queued or sending",
+      "recipients > 0",
+      "respect send_at if in future"
+    ]
+  },
+  "errors": {
+    "template_not_found": "Return 404 with hint to refresh templates.",
+    "segment_empty": "Return 422 with suggestion to adjust filters.",
+    "rate_limited": "Return 429; auto-retry with backoff; expose Retry-After if present.",
+    "webhook_invalid_signature": "Return 401 and drop payload.",
+    "partial_batch_failure": "Record per-recipient errors; continue next batch."
+  }
+}
