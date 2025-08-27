@@ -59,12 +59,25 @@ interface CampaignMetrics {
 
 export default function CampaignDetails() {
   const params = useParams();
-  const campaignId = params?.id;
+  const rawCampaignId = params?.id;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  // Don't make API calls if campaignId is invalid
-  if (!campaignId || campaignId === '[object Object]') {
+  // Validate campaign ID more strictly
+  const isValidId = rawCampaignId && 
+                   typeof rawCampaignId === 'string' && 
+                   rawCampaignId !== '[object Object]' &&
+                   rawCampaignId !== 'undefined' &&
+                   rawCampaignId !== 'null' &&
+                   rawCampaignId.length >= 5 &&
+                   !rawCampaignId.includes('object') &&
+                   !rawCampaignId.includes('[') &&
+                   !rawCampaignId.includes(']');
+
+  const campaignId = isValidId ? rawCampaignId : null;
+
+  // Don't render if campaign ID is invalid
+  if (!isValidId) {
     return (
       <div className="container mx-auto p-6">
         <Card>
@@ -72,7 +85,9 @@ export default function CampaignDetails() {
             <div className="text-center">
               <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
               <h3 className="text-lg font-semibold mb-2">Invalid Campaign ID</h3>
-              <p className="text-gray-600 mb-4">The campaign ID in the URL is not valid.</p>
+              <p className="text-gray-600 mb-4">
+                The campaign ID in the URL is not valid: "{rawCampaignId || 'undefined'}"
+              </p>
               <Link href="/campaigns">
                 <Button>Back to Campaigns</Button>
               </Link>
@@ -85,12 +100,12 @@ export default function CampaignDetails() {
 
   const { data: campaign, isLoading, error } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}`],
-    enabled: !!campaignId && typeof campaignId === 'string' && campaignId !== '[object Object]',
+    enabled: isValidId,
   });
 
   const { data: metrics } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}/report`],
-    enabled: !!campaignId && typeof campaignId === 'string' && campaignId !== '[object Object]',
+    enabled: isValidId,
   });
 
   const queueMutation = useMutation({

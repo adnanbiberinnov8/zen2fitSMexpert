@@ -54,7 +54,7 @@ export default function Campaigns() {
   const { toast } = useToast();
 
   const { data: campaigns, isLoading, error } = useQuery({
-    queryKey: ["/api/campaigns", filters],
+    queryKey: ["/api/campaigns"],
     enabled: true,
   });
 
