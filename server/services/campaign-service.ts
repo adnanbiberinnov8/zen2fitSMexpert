@@ -46,11 +46,11 @@ export class CampaignService {
       slug,
       segment_id: data.segment_id,
       sendgrid_template_id: data.sendgrid_template_id,
-      from_email: data.from_email || process.env.SENDER_EMAIL || '',
-      from_name: data.from_name || process.env.SENDER_NAME || '',
+      from_email: data.from_email || process.env.SENDER_EMAIL || 'campaigns@yourcompany.com',
+      from_name: data.from_name || process.env.SENDER_NAME || 'Your Company',
       subject_override: data.subject_override || null,
       category: data.category || slug,
-      asm_group_id: data.asm_group_id || parseInt(process.env.ASM_GROUP_ID || '0') || null,
+      asm_group_id: data.asm_group_id || (process.env.ASM_GROUP_ID ? parseInt(process.env.ASM_GROUP_ID) : null),
       ip_pool: data.ip_pool || process.env.IP_POOL || null,
       send_at: data.send_at || null,
       status: 'draft',
@@ -99,7 +99,7 @@ export class CampaignService {
     await RecipientModel.deleteMany({ campaign_id: campaignId });
 
     // Get segment users
-    const segmentUsers = await mongoSegmentationService.executeSegment(campaign.segment_id);
+    const segmentUsers = await mongoSegmentationService.executeSegmentById(campaign.segment_id);
     
     if (segmentUsers.users.length === 0) {
       throw new Error('Segment contains no users');
