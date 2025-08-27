@@ -27,7 +27,7 @@ Preferred communication style: Simple, everyday language.
 - **Primary Database**: MongoDB Atlas, storing over 55K authentic user records from SF collections.
 - **User Data Sources**: `airbyte_raw_sf_users` (primary), `airbyte_raw_sf_user_profile`, and `airbyte_raw_sf_sitefinity_profile` for enrichment.
 - **Architecture**: Pure MongoDB architecture for all operations, including session management.
-- **Data Models**: Users, Events, Purchases, Products, Financials, Segments, Profile History, Campaigns, Recipients, and Campaign Events.
+- **Data Models**: Users, Events, Purchases, Products, Financials, Segments, Profile History, Campaigns (with string-based nanoid IDs), Recipients, and Campaign Events.
 - **Data Pipeline**: SF users are enriched via MongoDB 3-table JOIN aggregation for complete user profiles.
 - **Optimized Data Aggregation**: Flattened collection generation (`all_users`) via one-click aggregation for improved search and segmentation.
 
@@ -36,7 +36,7 @@ Preferred communication style: Simple, everyday language.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Segmentation Engine**: Rule-based dynamic segmentation using MongoDB aggregation, with preview functionality and complex logical operators.
-- **Email Campaigns**: Template management, segment-based campaigns, scheduling, cloning, batch sending, and comprehensive reporting via SendGrid integration.
+- **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 
@@ -49,7 +49,7 @@ User data is enriched from three related SF collections through MongoDB aggregat
 - **MongoDB**: Primary data storage (configured via `MONGODB_URI`).
 
 ### Third-Party Integrations
-- **SendGrid**: Email marketing platform integration (configured via `SENDGRID_API_KEY`).
+- **SendGrid**: Email delivery service integration (configured via `SENDGRID_API_KEY`). Used only for sending emails, not for campaign orchestration which is handled internally.
 
 ### Development Tools
 - **Replit**: Development environment.

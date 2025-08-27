@@ -15,6 +15,7 @@ const CampaignStatsSchema = new mongoose.Schema({
 }, { _id: false });
 
 const CampaignSchema = new mongoose.Schema<Campaign>({
+  _id: { type: String, required: true },
   name: { type: String, required: true },
   slug: { type: String, required: true, unique: true },
   segment_id: { type: String, required: true },
@@ -35,7 +36,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   stats: { type: CampaignStatsSchema, default: () => ({}) },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }
-});
+}, { _id: false }); // Disable automatic ObjectId generation
 
 // Update the updated_at field on save
 CampaignSchema.pre('save', function(next) {

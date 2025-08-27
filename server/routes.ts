@@ -896,7 +896,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Fetch users in segment
         users = await Promise.all(
-          segment.userIds.map(userId => storage.getUser(userId))
+          segment.userIds.map((userId: string) => storage.getUser(userId))
         );
         users = users.filter(Boolean); // Remove undefined users
       }
