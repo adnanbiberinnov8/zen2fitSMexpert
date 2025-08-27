@@ -59,18 +59,38 @@ interface CampaignMetrics {
 
 export default function CampaignDetails() {
   const params = useParams();
-  const campaignId = params.id;
+  const campaignId = params?.id;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
+  // Don't make API calls if campaignId is invalid
+  if (!campaignId || campaignId === '[object Object]') {
+    return (
+      <div className="container mx-auto p-6">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Invalid Campaign ID</h3>
+              <p className="text-gray-600 mb-4">The campaign ID in the URL is not valid.</p>
+              <Link href="/campaigns">
+                <Button>Back to Campaigns</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const { data: campaign, isLoading, error } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}`],
-    enabled: !!campaignId,
+    enabled: !!campaignId && typeof campaignId === 'string' && campaignId !== '[object Object]',
   });
 
   const { data: metrics } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}/report`],
-    enabled: !!campaignId,
+    enabled: !!campaignId && typeof campaignId === 'string' && campaignId !== '[object Object]',
   });
 
   const queueMutation = useMutation({
