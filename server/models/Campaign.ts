@@ -1,0 +1,53 @@
+import mongoose from "mongoose";
+import { Campaign } from "../../shared/campaign-schema.js";
+
+const CampaignStatsSchema = new mongoose.Schema({
+  processed: { type: Number, default: 0 },
+  delivered: { type: Number, default: 0 },
+  opens: { type: Number, default: 0 },
+  unique_opens: { type: Number, default: 0 },
+  clicks: { type: Number, default: 0 },
+  unique_clicks: { type: Number, default: 0 },
+  bounces: { type: Number, default: 0 },
+  spam: { type: Number, default: 0 },
+  blocks: { type: Number, default: 0 },
+  deferred: { type: Number, default: 0 },
+}, { _id: false });
+
+const CampaignSchema = new mongoose.Schema<Campaign>({
+  name: { type: String, required: true },
+  slug: { type: String, required: true, unique: true },
+  segment_id: { type: String, required: true },
+  sendgrid_template_id: { type: String, required: true },
+  from_email: { type: String, required: true },
+  from_name: { type: String, required: true },
+  subject_override: { type: String, default: null },
+  category: { type: String, default: null },
+  asm_group_id: { type: Number, default: null },
+  ip_pool: { type: String, default: null },
+  send_at: { type: Number, default: null },
+  status: { 
+    type: String, 
+    enum: ["draft", "queued", "sending", "paused", "completed", "failed"],
+    default: "draft"
+  },
+  parent_campaign_id: { type: String, default: null },
+  stats: { type: CampaignStatsSchema, default: () => ({}) },
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now }
+});
+
+// Update the updated_at field on save
+CampaignSchema.pre('save', function(next) {
+  this.updated_at = new Date();
+  next();
+});
+
+// Create indexes
+CampaignSchema.index({ slug: 1 });
+CampaignSchema.index({ segment_id: 1 });
+CampaignSchema.index({ status: 1 });
+CampaignSchema.index({ created_at: -1 });
+CampaignSchema.index({ send_at: 1 });
+
+export const CampaignModel = mongoose.model<Campaign>("Campaign", CampaignSchema);

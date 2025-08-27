@@ -18,6 +18,7 @@ import { enhancedMongoUserService } from "./services/enhanced-mongo-user-service
 import { progressiveSyncService } from "./services/progressive-sync";
 import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
 import { MongoClient } from "mongodb";
+import { registerCampaignRoutes } from "./routes/campaigns.js";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1072,6 +1073,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register segment fields routes for rule engine
   registerSegmentFieldsRoutes(app);
+
+  // Register campaign routes
+  registerCampaignRoutes(app);
 
   const httpServer = createServer(app);
   return httpServer;

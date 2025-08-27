@@ -14,6 +14,8 @@ import SendGrid from "@/pages/SendGrid";
 import Exports from "@/pages/Exports";
 import Settings from "@/pages/Settings";
 import SheetsEnrichment from "@/pages/SheetsEnrichment";
+import Campaigns from "@/pages/Campaigns";
+import CampaignCreate from "@/pages/CampaignCreate";
 import Login from "@/pages/Login";
 import Sidebar from "@/components/Sidebar";
 function Router() {
@@ -33,6 +35,8 @@ function Router() {
           <Route path="/aggregation" component={UsersAggregation} />
           <Route path="/rules" component={RuleEngine} />
           <Route path="/segments" component={Segments} />
+          <Route path="/campaigns" component={Campaigns} />
+          <Route path="/campaigns/new" component={CampaignCreate} />
           <Route path="/sendgrid" component={SendGrid} />
           <Route path="/exports" component={Exports} />
           <Route path="/sheets" component={SheetsEnrichment} />

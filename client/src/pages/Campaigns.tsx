@@ -1,0 +1,329 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { 
+  Plus,
+  Mail,
+  Users,
+  BarChart3,
+  Copy,
+  Play,
+  Pause,
+  FileText,
+  Calendar,
+  CheckCircle,
+  AlertCircle,
+  Clock
+} from "lucide-react";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+
+interface Campaign {
+  _id: string;
+  name: string;
+  slug: string;
+  segment_id: string;
+  sendgrid_template_id: string;
+  status: "draft" | "queued" | "sending" | "paused" | "completed" | "failed";
+  stats: {
+    processed: number;
+    delivered: number;
+    opens: number;
+    unique_opens: number;
+    clicks: number;
+    unique_clicks: number;
+    bounces: number;
+    spam: number;
+    blocks: number;
+    deferred: number;
+  };
+  created_at: string;
+  updated_at: string;
+  send_at?: number;
+}
+
+export default function Campaigns() {
+  const [filters, setFilters] = useState({
+    status: "all",
+    page: 0,
+    limit: 20
+  });
+  const { toast } = useToast();
+
+  const { data: campaigns, isLoading, error } = useQuery({
+    queryKey: ["/api/campaigns", filters],
+    enabled: true,
+  });
+
+  const cloneMutation = useMutation({
+    mutationFn: async (campaignId: string) => {
+      return apiRequest(`/api/campaigns/${campaignId}/clone`, "POST", {});
+    },
+    onSuccess: () => {
+      toast({ title: "Campaign cloned successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to clone campaign", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const statusActions = useMutation({
+    mutationFn: async ({ campaignId, action }: { campaignId: string; action: string }) => {
+      return apiRequest(`/api/campaigns/${campaignId}/${action}`, "POST");
+    },
+    onSuccess: (_, { action }) => {
+      toast({ title: `Campaign ${action}ed successfully` });
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+    },
+    onError: (error: Error, { action }) => {
+      toast({ title: `Failed to ${action} campaign`, description: error.message, variant: "destructive" });
+    }
+  });
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "completed": return <CheckCircle className="h-4 w-4" />;
+      case "failed": return <AlertCircle className="h-4 w-4" />;
+      case "sending": case "queued": return <Clock className="h-4 w-4" />;
+      default: return <FileText className="h-4 w-4" />;
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "completed": return "bg-green-500/10 text-green-700 border-green-500/20";
+      case "failed": return "bg-red-500/10 text-red-700 border-red-500/20";
+      case "sending": return "bg-blue-500/10 text-blue-700 border-blue-500/20";
+      case "queued": return "bg-yellow-500/10 text-yellow-700 border-yellow-500/20";
+      case "paused": return "bg-orange-500/10 text-orange-700 border-orange-500/20";
+      default: return "bg-gray-500/10 text-gray-700 border-gray-500/20";
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="container mx-auto p-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 bg-gray-200 rounded w-1/3"></div>
+          <div className="grid gap-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-32 bg-gray-200 rounded"></div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="container mx-auto p-6">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Error Loading Campaigns</h3>
+              <p className="text-gray-600">{error instanceof Error ? error.message : "Unknown error"}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const campaignList = (campaigns as any)?.data || [];
+  const pagination = (campaigns as any)?.pagination || { page: 0, limit: 20, total: 0, totalPages: 0 };
+
+  return (
+    <div className="container mx-auto p-6">
+      <div className="flex justify-between items-center mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">Email Campaigns</h1>
+          <p className="text-gray-600">Create and manage targeted email campaigns</p>
+        </div>
+        <Link href="/campaigns/new">
+          <Button data-testid="button-create-campaign">
+            <Plus className="h-4 w-4 mr-2" />
+            New Campaign
+          </Button>
+        </Link>
+      </div>
+
+      <div className="mb-6">
+        <div className="flex gap-2">
+          {["all", "draft", "queued", "sending", "completed", "failed"].map((status) => (
+            <Button
+              key={status}
+              variant={filters.status === status ? "default" : "outline"}
+              size="sm"
+              onClick={() => setFilters({ ...filters, status, page: 0 })}
+              data-testid={`filter-${status}`}
+            >
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-4">
+        {campaignList.map((campaign: Campaign) => (
+          <Card key={campaign._id} className="hover:shadow-md transition-shadow">
+            <CardHeader>
+              <div className="flex justify-between items-start">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="text-lg">{campaign.name}</CardTitle>
+                    <Badge 
+                      variant="outline" 
+                      className={getStatusColor(campaign.status)}
+                    >
+                      {getStatusIcon(campaign.status)}
+                      <span className="ml-1">{campaign.status}</span>
+                    </Badge>
+                  </div>
+                  <CardDescription>
+                    Created {formatDate(campaign.created_at)}
+                    {campaign.send_at && (
+                      <span className="ml-2">
+                        • Scheduled for {formatDate(new Date(campaign.send_at).toISOString())}
+                      </span>
+                    )}
+                  </CardDescription>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => cloneMutation.mutate(campaign._id)}
+                    disabled={cloneMutation.isPending}
+                    data-testid={`button-clone-${campaign._id}`}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  {campaign.status === "queued" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                      disabled={statusActions.isPending}
+                      data-testid={`button-pause-${campaign._id}`}
+                    >
+                      <Pause className="h-4 w-4" />
+                    </Button>
+                  )}
+                  {campaign.status === "paused" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                      disabled={statusActions.isPending}
+                      data-testid={`button-resume-${campaign._id}`}
+                    >
+                      <Play className="h-4 w-4" />
+                    </Button>
+                  )}
+                  <Link href={`/campaigns/${campaign._id}`}>
+                    <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
+                      <BarChart3 className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-gray-500" />
+                  <span>
+                    <span className="font-medium">{campaign.stats.delivered}</span> delivered
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-gray-500" />
+                  <span>
+                    <span className="font-medium">{campaign.stats.unique_opens}</span> opened
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-gray-500" />
+                  <span>
+                    <span className="font-medium">{campaign.stats.unique_clicks}</span> clicked
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-gray-500" />
+                  <span>
+                    {campaign.stats.delivered > 0 
+                      ? `${Math.round((campaign.stats.unique_opens / campaign.stats.delivered) * 100)}% OR`
+                      : "0% OR"
+                    }
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {campaignList.length === 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center py-8">
+              <Mail className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No Campaigns Yet</h3>
+              <p className="text-gray-600 mb-4">
+                Create your first email campaign to start engaging with your audience
+              </p>
+              <Link href="/campaigns/new">
+                <Button data-testid="button-create-first-campaign">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Campaign
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pagination */}
+      {pagination.totalPages > 1 && (
+        <div className="flex justify-center gap-2 mt-6">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page === 0}
+            onClick={() => setFilters({ ...filters, page: pagination.page - 1 })}
+            data-testid="button-prev-page"
+          >
+            Previous
+          </Button>
+          <span className="px-4 py-2 text-sm text-gray-600">
+            Page {pagination.page + 1} of {pagination.totalPages}
+          </span>
+          <Button
+            variant="outline" 
+            size="sm"
+            disabled={pagination.page >= pagination.totalPages - 1}
+            onClick={() => setFilters({ ...filters, page: pagination.page + 1 })}
+            data-testid="button-next-page"
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

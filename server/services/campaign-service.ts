@@ -1,0 +1,474 @@
+import { CampaignModel } from '../models/Campaign.js';
+import { RecipientModel } from '../models/Recipient.js';
+import { CampaignEventModel } from '../models/CampaignEvent.js';
+import { sendGridService } from './sendgrid-service.js';
+import { mongoSegmentationService } from './mongo-segmentation-service.js';
+import { 
+  Campaign, 
+  CampaignCreate, 
+  CampaignClone, 
+  Recipient, 
+  CampaignEvent,
+  CampaignMetrics 
+} from '../../shared/campaign-schema.js';
+import { nanoid } from 'nanoid';
+
+export class CampaignService {
+  
+  // Create campaign slug from name
+  private createSlug(name: string): string {
+    return name.toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .trim();
+  }
+
+  // Generate unique slug
+  private async generateUniqueSlug(baseName: string): Promise<string> {
+    let slug = this.createSlug(baseName);
+    let counter = 1;
+    
+    while (await CampaignModel.findOne({ slug })) {
+      slug = `${this.createSlug(baseName)}-${counter}`;
+      counter++;
+    }
+    
+    return slug;
+  }
+
+  async createCampaign(data: CampaignCreate): Promise<Campaign> {
+    const slug = await this.generateUniqueSlug(data.name);
+    
+    const campaign = new CampaignModel({
+      _id: nanoid(),
+      name: data.name,
+      slug,
+      segment_id: data.segment_id,
+      sendgrid_template_id: data.sendgrid_template_id,
+      from_email: data.from_email || process.env.SENDER_EMAIL || '',
+      from_name: data.from_name || process.env.SENDER_NAME || '',
+      subject_override: data.subject_override || null,
+      category: data.category || slug,
+      asm_group_id: data.asm_group_id || parseInt(process.env.ASM_GROUP_ID || '0') || null,
+      ip_pool: data.ip_pool || process.env.IP_POOL || null,
+      send_at: data.send_at || null,
+      status: 'draft',
+      stats: {},
+    });
+
+    return await campaign.save();
+  }
+
+  async cloneCampaign(campaignId: string, overrides: CampaignClone = {}): Promise<Campaign> {
+    const parent = await CampaignModel.findById(campaignId);
+    if (!parent) {
+      throw new Error('Parent campaign not found');
+    }
+
+    const slug = await this.generateUniqueSlug(`${parent.name}-copy`);
+    
+    const cloned = new CampaignModel({
+      _id: nanoid(),
+      name: `${parent.name} (Copy)`,
+      slug,
+      segment_id: overrides.segment_id || parent.segment_id,
+      sendgrid_template_id: overrides.sendgrid_template_id || parent.sendgrid_template_id,
+      from_email: parent.from_email,
+      from_name: parent.from_name,
+      subject_override: parent.subject_override,
+      category: slug,
+      asm_group_id: parent.asm_group_id,
+      ip_pool: parent.ip_pool,
+      send_at: overrides.send_at || null,
+      status: 'draft',
+      parent_campaign_id: parent._id,
+      stats: {},
+    });
+
+    return await cloned.save();
+  }
+
+  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[] }> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    // Clear existing recipients
+    await RecipientModel.deleteMany({ campaign_id: campaignId });
+
+    // Get segment users
+    const segmentUsers = await mongoSegmentationService.executeSegment(campaign.segment_id);
+    
+    if (segmentUsers.users.length === 0) {
+      throw new Error('Segment contains no users');
+    }
+
+    // Deduplicate by email (case-insensitive)
+    const uniqueEmails = new Map<string, any>();
+    segmentUsers.users.forEach((user: any) => {
+      const email = user.email?.toLowerCase();
+      if (email && !uniqueEmails.has(email)) {
+        uniqueEmails.set(email, user);
+      }
+    });
+
+    // Create recipient records
+    const recipients: Recipient[] = [];
+    for (const [email, user] of Array.from(uniqueEmails.entries())) {
+      recipients.push({
+        _id: nanoid(),
+        campaign_id: campaignId,
+        user_id: user._id || null,
+        email: user.email,
+        personalization: {
+          firstName: user.firstName || '',
+          lastName: user.lastName || '',
+          email: user.email,
+          // Add any other personalization data from user profile
+          ...user.rawSFData?.sitefinityProfile || {}
+        },
+        status: 'queued'
+      });
+    }
+
+    // Batch insert recipients
+    if (recipients.length > 0) {
+      await RecipientModel.insertMany(recipients);
+    }
+
+    // Return count and sample
+    const sample = recipients.slice(0, 50).map(r => ({
+      email: r.email,
+      personalization: r.personalization
+    }));
+
+    return { count: recipients.length, sample };
+  }
+
+  async queueCampaign(campaignId: string): Promise<Campaign> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    if (campaign.status !== 'draft') {
+      throw new Error('Only draft campaigns can be queued');
+    }
+
+    const recipientCount = await RecipientModel.countDocuments({ 
+      campaign_id: campaignId,
+      status: 'queued'
+    });
+
+    if (recipientCount === 0) {
+      throw new Error('No recipients to send to. Please materialize recipients first.');
+    }
+
+    campaign.status = 'queued';
+    await campaign.save();
+
+    // If send_at is null or in the past, start sending immediately
+    if (!campaign.send_at || campaign.send_at <= Date.now()) {
+      // Start sending in background (don't await)
+      setImmediate(() => this.processCampaignSending(campaignId));
+    }
+
+    return campaign;
+  }
+
+  async sendCampaignBatch(campaignId: string, batchSize: number = 500): Promise<{ sent: number; failed: number }> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    // Get queued recipients
+    const recipients = await RecipientModel.find({
+      campaign_id: campaignId,
+      status: 'queued'
+    }).limit(batchSize);
+
+    if (recipients.length === 0) {
+      return { sent: 0, failed: 0 };
+    }
+
+    // Prepare personalizations for SendGrid
+    const personalizations = recipients.map(recipient => ({
+      to: [{ email: recipient.email }],
+      dynamic_template_data: recipient.personalization,
+      custom_args: {
+        campaign_id: campaignId,
+        recipient_id: recipient._id
+      },
+      ...(campaign.send_at && campaign.send_at > Date.now() && {
+        send_at: campaign.send_at
+      })
+    }));
+
+    try {
+      // Send via SendGrid
+      await sendGridService.sendBatch({
+        templateId: campaign.sendgrid_template_id,
+        fromEmail: campaign.from_email,
+        fromName: campaign.from_name,
+        category: campaign.category || campaign.slug,
+        asmGroupId: campaign.asm_group_id || undefined,
+        ipPool: campaign.ip_pool || undefined,
+        personalizations
+      });
+
+      // Mark recipients as sent
+      const recipientIds = recipients.map(r => r._id);
+      await RecipientModel.updateMany(
+        { _id: { $in: recipientIds } },
+        { status: 'sent' }
+      );
+
+      return { sent: recipients.length, failed: 0 };
+
+    } catch (error: any) {
+      console.error('SendGrid batch send failed:', error);
+      
+      // Mark recipients as failed
+      const recipientIds = recipients.map(r => r._id);
+      await RecipientModel.updateMany(
+        { _id: { $in: recipientIds } },
+        { 
+          status: 'failed',
+          error: error.message || 'Unknown error'
+        }
+      );
+
+      // If rate limited, throw specific error
+      if (error.message?.includes('Rate limited')) {
+        throw error;
+      }
+
+      return { sent: 0, failed: recipients.length };
+    }
+  }
+
+  private async processCampaignSending(campaignId: string): Promise<void> {
+    try {
+      const campaign = await CampaignModel.findById(campaignId);
+      if (!campaign || campaign.status !== 'queued') {
+        return;
+      }
+
+      campaign.status = 'sending';
+      await campaign.save();
+
+      let totalSent = 0;
+      let totalFailed = 0;
+      const batchSize = 500;
+      
+      while (true) {
+        const result = await this.sendCampaignBatch(campaignId, batchSize);
+        totalSent += result.sent;
+        totalFailed += result.failed;
+
+        // If no more recipients to send, break
+        if (result.sent === 0) {
+          break;
+        }
+
+        // Rate limiting backoff
+        if (result.failed > 0) {
+          await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5 seconds
+        } else {
+          await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second between batches
+        }
+      }
+
+      // Update campaign status
+      campaign.status = totalFailed > 0 && totalSent === 0 ? 'failed' : 'completed';
+      await campaign.save();
+
+    } catch (error) {
+      console.error('Campaign sending failed:', error);
+      await CampaignModel.findByIdAndUpdate(campaignId, { status: 'failed' });
+    }
+  }
+
+  async pauseCampaign(campaignId: string): Promise<Campaign> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    if (campaign.status !== 'sending' && campaign.status !== 'queued') {
+      throw new Error('Only sending or queued campaigns can be paused');
+    }
+
+    campaign.status = 'paused';
+    return await campaign.save();
+  }
+
+  async resumeCampaign(campaignId: string): Promise<Campaign> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    if (campaign.status !== 'paused') {
+      throw new Error('Only paused campaigns can be resumed');
+    }
+
+    campaign.status = 'queued';
+    await campaign.save();
+
+    // Resume sending
+    setImmediate(() => this.processCampaignSending(campaignId));
+
+    return campaign;
+  }
+
+  async getCampaigns(filters: {
+    status?: string;
+    segment_id?: string;
+    template_id?: string;
+    page?: number;
+    limit?: number;
+  } = {}): Promise<{ campaigns: Campaign[]; total: number }> {
+    const query: any = {};
+    
+    if (filters.status) query.status = filters.status;
+    if (filters.segment_id) query.segment_id = filters.segment_id;
+    if (filters.template_id) query.sendgrid_template_id = filters.template_id;
+
+    const page = Math.max(0, filters.page || 0);
+    const limit = Math.min(100, Math.max(1, filters.limit || 20));
+
+    const [campaigns, total] = await Promise.all([
+      CampaignModel.find(query)
+        .sort({ created_at: -1 })
+        .skip(page * limit)
+        .limit(limit)
+        .lean(),
+      CampaignModel.countDocuments(query)
+    ]);
+
+    return { campaigns, total };
+  }
+
+  async getCampaign(campaignId: string): Promise<Campaign | null> {
+    return await CampaignModel.findById(campaignId).lean();
+  }
+
+  async getCampaignMetrics(campaignId: string): Promise<CampaignMetrics> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    const stats = campaign.stats;
+    
+    return {
+      open_rate: stats.delivered > 0 ? stats.opens / stats.delivered : 0,
+      unique_open_rate: stats.delivered > 0 ? stats.unique_opens / stats.delivered : 0,
+      ctr: stats.delivered > 0 ? stats.clicks / stats.delivered : 0,
+      unique_ctr: stats.delivered > 0 ? stats.unique_clicks / stats.delivered : 0,
+      bounce_rate: stats.processed > 0 ? stats.bounces / stats.processed : 0,
+    };
+  }
+
+  async processWebhookEvent(events: any[]): Promise<void> {
+    for (const event of events) {
+      try {
+        // Extract campaign and recipient info from custom_args
+        const campaignId = event.campaign_id;
+        const recipientId = event.recipient_id;
+        
+        if (!campaignId) {
+          continue; // Skip events without campaign attribution
+        }
+
+        // Check if event already exists (idempotent)
+        const existingEvent = await CampaignEventModel.findOne({
+          sg_event_id: event.sg_event_id || event.event_id || `${event.email}-${event.event}-${event.timestamp}`
+        });
+
+        if (existingEvent) {
+          continue; // Skip duplicate event
+        }
+
+        // Create campaign event
+        const campaignEvent = new CampaignEventModel({
+          _id: nanoid(),
+          campaign_id: campaignId,
+          recipient_id: recipientId || null,
+          type: event.event,
+          email: event.email,
+          ts: new Date(event.timestamp * 1000),
+          payload: event,
+          sg_event_id: event.sg_event_id || event.event_id || `${event.email}-${event.event}-${event.timestamp}`
+        });
+
+        await campaignEvent.save();
+
+        // Update campaign stats atomically
+        await this.updateCampaignStats(campaignId, event.event, event.email);
+
+      } catch (error) {
+        console.error('Error processing webhook event:', error, event);
+      }
+    }
+  }
+
+  private async updateCampaignStats(campaignId: string, eventType: string, email: string): Promise<void> {
+    const updateQuery: any = {};
+    
+    switch (eventType) {
+      case 'processed':
+        updateQuery['$inc'] = { 'stats.processed': 1 };
+        break;
+      case 'delivered':
+        updateQuery['$inc'] = { 'stats.delivered': 1 };
+        break;
+      case 'open':
+        updateQuery['$inc'] = { 'stats.opens': 1 };
+        // For unique opens, we need to check if this email has opened before
+        const hasOpenedBefore = await CampaignEventModel.findOne({
+          campaign_id: campaignId,
+          email: email,
+          type: 'open'
+        });
+        if (!hasOpenedBefore) {
+          updateQuery['$inc']['stats.unique_opens'] = 1;
+        }
+        break;
+      case 'click':
+        updateQuery['$inc'] = { 'stats.clicks': 1 };
+        // For unique clicks, check if this email has clicked before
+        const hasClickedBefore = await CampaignEventModel.findOne({
+          campaign_id: campaignId,
+          email: email,
+          type: 'click'
+        });
+        if (!hasClickedBefore) {
+          updateQuery['$inc']['stats.unique_clicks'] = 1;
+        }
+        break;
+      case 'bounce':
+        updateQuery['$inc'] = { 'stats.bounces': 1 };
+        break;
+      case 'spamreport':
+        updateQuery['$inc'] = { 'stats.spam': 1 };
+        break;
+      case 'blocked':
+        updateQuery['$inc'] = { 'stats.blocks': 1 };
+        break;
+      case 'deferred':
+        updateQuery['$inc'] = { 'stats.deferred': 1 };
+        break;
+    }
+
+    if (Object.keys(updateQuery).length > 0) {
+      await CampaignModel.updateOne({ _id: campaignId }, updateQuery);
+    }
+  }
+}
+
+export const campaignService = new CampaignService();

@@ -27,6 +27,7 @@ export default function Sidebar() {
     { name: "Users Aggregation", href: "/aggregation", icon: Database },
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
+    { name: "Campaigns", href: "/campaigns", icon: Mail },
     { name: "SendGrid", href: "/sendgrid", icon: Mail },
     { name: "Exports", href: "/exports", icon: Download },
     { name: "Sheets Enrichment", href: "/sheets", icon: FileSpreadsheet },

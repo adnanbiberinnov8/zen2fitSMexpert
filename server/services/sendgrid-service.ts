@@ -1,0 +1,128 @@
+import sgMail from '@sendgrid/mail';
+import { SendGridTemplate } from '../../shared/campaign-schema.js';
+
+export class SendGridService {
+  private apiKey: string;
+  private baseUrl = 'https://api.sendgrid.com/v3';
+
+  constructor() {
+    this.apiKey = process.env.SENDGRID_API_KEY || '';
+    if (!this.apiKey) {
+      throw new Error('SENDGRID_API_KEY environment variable is required');
+    }
+    sgMail.setApiKey(this.apiKey);
+  }
+
+  async getTemplates(): Promise<SendGridTemplate[]> {
+    try {
+      const response = await fetch(`${this.baseUrl}/templates?generations=dynamic`, {
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`SendGrid API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      
+      // Get template versions for each template
+      const templatesWithVersions = await Promise.all(
+        data.templates.map(async (template: any) => {
+          const versionsResponse = await fetch(`${this.baseUrl}/templates/${template.id}/versions`, {
+            headers: {
+              'Authorization': `Bearer ${this.apiKey}`,
+              'Content-Type': 'application/json'
+            }
+          });
+
+          const versionsData = versionsResponse.ok ? await versionsResponse.json() : { versions: [] };
+          
+          return {
+            ...template,
+            versions: versionsData.versions || []
+          };
+        })
+      );
+
+      return templatesWithVersions;
+    } catch (error) {
+      console.error('Error fetching SendGrid templates:', error);
+      throw error;
+    }
+  }
+
+  async sendBatch(campaignData: {
+    templateId: string;
+    fromEmail: string;
+    fromName: string;
+    category: string;
+    asmGroupId?: number;
+    ipPool?: string;
+    personalizations: Array<{
+      to: Array<{ email: string }>;
+      dynamic_template_data: any;
+      custom_args: { campaign_id: string; recipient_id: string };
+      send_at?: number;
+    }>;
+  }) {
+    try {
+      const mailData = {
+        from: {
+          email: campaignData.fromEmail,
+          name: campaignData.fromName
+        },
+        template_id: campaignData.templateId,
+        personalizations: campaignData.personalizations,
+        categories: [campaignData.category],
+        ...(campaignData.asmGroupId && {
+          asm: { group_id: campaignData.asmGroupId }
+        }),
+        ...(campaignData.ipPool && {
+          ip_pool_name: campaignData.ipPool
+        })
+      };
+
+      const response = await sgMail.send(mailData as any);
+      return response;
+    } catch (error: any) {
+      console.error('SendGrid batch send error:', error);
+      
+      if (error.code === 429) {
+        // Rate limited - extract retry-after if available
+        const retryAfter = error.response?.headers?.['retry-after'];
+        throw new Error(`Rate limited. Retry after: ${retryAfter || 'unknown'}`);
+      }
+      
+      throw error;
+    }
+  }
+
+  async verifyWebhookSignature(payload: string, signature: string, timestamp: string): Promise<boolean> {
+    try {
+      const crypto = await import('crypto');
+      const publicKey = process.env.WEBHOOK_PUBLIC_KEY;
+      
+      if (!publicKey) {
+        console.error('WEBHOOK_PUBLIC_KEY not configured');
+        return false;
+      }
+
+      // Create verification payload
+      const timestampedPayload = timestamp + payload;
+      
+      // Verify ed25519 signature
+      const verifier = crypto.createVerify('ed25519');
+      verifier.update(timestampedPayload);
+      
+      return verifier.verify(publicKey, signature, 'base64');
+    } catch (error) {
+      console.error('Webhook signature verification error:', error);
+      return false;
+    }
+  }
+}
+
+export const sendGridService = new SendGridService();
