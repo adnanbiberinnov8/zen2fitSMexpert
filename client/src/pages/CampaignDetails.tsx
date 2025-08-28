@@ -179,6 +179,20 @@ export default function CampaignDetails() {
     }
   });
 
+  const simulateEventsMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/campaigns/${campaignId}/simulate-events`, "POST");
+    },
+    onSuccess: () => {
+      toast({ title: "Email events simulated successfully" });
+      queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}/report`] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to simulate events", description: error.message, variant: "destructive" });
+    }
+  });
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed": return <CheckCircle className="h-5 w-5" />;
@@ -282,6 +296,17 @@ export default function CampaignDetails() {
                 Queue Campaign
               </Button>
             </>
+          )}
+          {(campaignData.status === "completed" || campaignData.status === "sending") && (
+            <Button
+              variant="outline"
+              onClick={() => simulateEventsMutation.mutate()}
+              disabled={simulateEventsMutation.isPending}
+              data-testid="button-simulate-events"
+            >
+              <BarChart3 className="h-4 w-4 mr-2" />
+              {simulateEventsMutation.isPending ? "Simulating..." : "Simulate Email Events"}
+            </Button>
           )}
           {campaignData.status === "queued" && (
             <Button
