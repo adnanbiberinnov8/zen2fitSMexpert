@@ -140,24 +140,59 @@ export class MongoSegmentationService {
    * Build MongoDB match conditions from segment rules
    */
   private buildMongoConditions(rules: SegmentRule[]): any {
+    if (rules.length === 0) {
+      return {};
+    }
+    
+    if (rules.length === 1) {
+      const condition = this.buildSingleCondition(rules[0]);
+      return condition || {};
+    }
+    
+    // Build conditions with proper logical operators
     const conditions: any[] = [];
+    const orGroups: any[] = [];
+    let currentAndGroup: any[] = [];
     
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];
       const condition = this.buildSingleCondition(rule);
       
-      if (condition) {
-        conditions.push(condition);
+      if (!condition) continue;
+      
+      // For the first rule, or when logicalOperator is AND (or undefined)
+      if (i === 0 || !rule.logicalOperator || rule.logicalOperator === 'AND') {
+        currentAndGroup.push(condition);
+      } else if (rule.logicalOperator === 'OR') {
+        // Finish current AND group and start new OR group
+        if (currentAndGroup.length > 0) {
+          if (currentAndGroup.length === 1) {
+            orGroups.push(currentAndGroup[0]);
+          } else {
+            orGroups.push({ $and: currentAndGroup });
+          }
+          currentAndGroup = [];
+        }
+        currentAndGroup.push(condition);
       }
     }
     
-    if (conditions.length === 0) {
+    // Add final AND group
+    if (currentAndGroup.length > 0) {
+      if (currentAndGroup.length === 1) {
+        orGroups.push(currentAndGroup[0]);
+      } else {
+        orGroups.push({ $and: currentAndGroup });
+      }
+    }
+    
+    // Combine OR groups
+    if (orGroups.length === 0) {
       return {};
-    } else if (conditions.length === 1) {
-      return conditions[0];
+    } else if (orGroups.length === 1) {
+      return orGroups[0];
     } else {
-      // Combine with AND logic by default
-      return { $and: conditions };
+      return { $or: orGroups };
     }
   }
 
@@ -264,7 +299,11 @@ export class MongoSegmentationService {
         };
       case "is_not_empty":
         return { 
-          [fieldPath]: { $exists: true, $ne: null, $ne: "" }
+          $and: [
+            { [fieldPath]: { $exists: true } },
+            { [fieldPath]: { $ne: null } },
+            { [fieldPath]: { $ne: "" } }
+          ]
         };
       default:
         return { [fieldPath]: value };
