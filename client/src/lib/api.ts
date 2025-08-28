@@ -1,87 +1,87 @@
 import { apiRequest } from "./queryClient";
 
 export async function fetchDashboardStats() {
-  const response = await apiRequest("GET", "/api/dashboard/stats");
+  const response = await apiRequest("/api/dashboard/stats", "GET");
   return response.json();
 }
 
 export async function fetchUsers(limit = 100, skip = 0) {
-  const response = await apiRequest("GET", `/api/users?limit=${limit}&skip=${skip}`);
+  const response = await apiRequest(`/api/users?limit=${limit}&skip=${skip}`, "GET");
   return response.json();
 }
 
 export async function fetchUser(id: string) {
-  const response = await apiRequest("GET", `/api/users/${id}`);
+  const response = await apiRequest(`/api/users/${id}`, "GET");
   return response.json();
 }
 
 export async function createUser(userData: any) {
-  const response = await apiRequest("POST", "/api/users", userData);
+  const response = await apiRequest("/api/users", "POST", userData);
   return response.json();
 }
 
 export async function updateUser(id: string, updates: any) {
-  const response = await apiRequest("PUT", `/api/users/${id}`, updates);
+  const response = await apiRequest(`/api/users/${id}`, "PUT", updates);
   return response.json();
 }
 
 export async function fetchUserHistory(id: string, limit = 100) {
-  const response = await apiRequest("GET", `/api/users/${id}/history?limit=${limit}`);
+  const response = await apiRequest(`/api/users/${id}/history?limit=${limit}`, "GET");
   return response.json();
 }
 
 export async function fetchUserEvents(id: string, limit = 50) {
-  const response = await apiRequest("GET", `/api/users/${id}/events?limit=${limit}`);
+  const response = await apiRequest(`/api/users/${id}/events?limit=${limit}`, "GET");
   return response.json();
 }
 
 export async function fetchUserPurchases(id: string, limit = 50) {
-  const response = await apiRequest("GET", `/api/users/${id}/purchases?limit=${limit}`);
+  const response = await apiRequest(`/api/users/${id}/purchases?limit=${limit}`, "GET");
   return response.json();
 }
 
 export async function fetchUserFinancial(id: string) {
-  const response = await apiRequest("GET", `/api/users/${id}/financial`);
+  const response = await apiRequest(`/api/users/${id}/financial`, "GET");
   return response.json();
 }
 
 export async function fetchSegments(limit = 100, skip = 0) {
-  const response = await apiRequest("GET", `/api/segments?limit=${limit}&skip=${skip}`);
+  const response = await apiRequest(`/api/segments?limit=${limit}&skip=${skip}`, "GET");
   return response.json();
 }
 
 export async function fetchSegment(id: string) {
-  const response = await apiRequest("GET", `/api/segments/${id}`);
+  const response = await apiRequest(`/api/segments/${id}`, "GET");
   return response.json();
 }
 
 export async function createSegment(segmentData: any) {
-  const response = await apiRequest("POST", "/api/segments", segmentData);
+  const response = await apiRequest("/api/segments", "POST", segmentData);
   return response.json();
 }
 
 export async function updateSegment(id: string, updates: any) {
-  const response = await apiRequest("PUT", `/api/segments/${id}`, updates);
+  const response = await apiRequest(`/api/segments/${id}`, "PUT", updates);
   return response.json();
 }
 
 export async function deleteSegment(id: string) {
-  const response = await apiRequest("DELETE", `/api/segments/${id}`);
+  const response = await apiRequest(`/api/segments/${id}`, "DELETE");
   return response.json();
 }
 
 export async function previewSegment(rules: any[]) {
-  const response = await apiRequest("POST", "/api/segments/preview", { rules });
+  const response = await apiRequest("/api/segments/preview", "POST", { rules });
   return response.json();
 }
 
 export async function recalculateSegments() {
-  const response = await apiRequest("POST", "/api/segments/recalculate");
+  const response = await apiRequest("/api/segments/recalculate", "POST");
   return response.json();
 }
 
 export async function enrichContactsFromSheets(sheetUrl?: string, overrideExisting?: boolean) {
-  const response = await apiRequest("POST", "/api/users/enrich-from-sheets", {
+  const response = await apiRequest("/api/users/enrich-from-sheets", "POST", {
     ...(sheetUrl && { sheetUrl }),
     ...(overrideExisting !== undefined && { overrideExisting })
   });
@@ -89,17 +89,17 @@ export async function enrichContactsFromSheets(sheetUrl?: string, overrideExisti
 }
 
 export async function fetchSendGridStatus() {
-  const response = await apiRequest("GET", "/api/sendgrid/status");
+  const response = await apiRequest("/api/sendgrid/status", "GET");
   return response.json();
 }
 
 export async function fetchSendGridLists() {
-  const response = await apiRequest("GET", "/api/sendgrid/lists");
+  const response = await apiRequest("/api/sendgrid/lists", "GET");
   return response.json();
 }
 
 export async function createSendGridList(name: string, segmentId?: string) {
-  const response = await apiRequest("POST", "/api/sendgrid/create-list", { name, segmentId });
+  const response = await apiRequest("/api/sendgrid/create-list", "POST", { name, segmentId });
   return response.json();
 }
 
