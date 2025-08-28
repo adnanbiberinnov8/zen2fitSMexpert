@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { 
   Plus,
   Mail,
@@ -16,7 +17,10 @@ import {
   Calendar,
   CheckCircle,
   AlertCircle,
-  Clock
+  Clock,
+  Edit,
+  Trash2,
+  MoreVertical
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -81,6 +85,19 @@ export default function Campaigns() {
     },
     onError: (error: Error, { action }) => {
       toast({ title: `Failed to ${action} campaign`, description: error.message, variant: "destructive" });
+    }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (campaignId: string) => {
+      return apiRequest(`/api/campaigns/${campaignId}`, "DELETE");
+    },
+    onSuccess: () => {
+      toast({ title: "Campaign deleted successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to delete campaign", description: error.message, variant: "destructive" });
     }
   });
 
@@ -204,42 +221,67 @@ export default function Campaigns() {
                   </CardDescription>
                 </div>
                 <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => cloneMutation.mutate(campaign._id)}
-                    disabled={cloneMutation.isPending}
-                    data-testid={`button-clone-${campaign._id}`}
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                  {campaign.status === "queued" && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
-                      disabled={statusActions.isPending}
-                      data-testid={`button-pause-${campaign._id}`}
-                    >
-                      <Pause className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {campaign.status === "paused" && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
-                      disabled={statusActions.isPending}
-                      data-testid={`button-resume-${campaign._id}`}
-                    >
-                      <Play className="h-4 w-4" />
-                    </Button>
-                  )}
                   <Link href={`/campaigns/${campaign._id}`}>
                     <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
                       <BarChart3 className="h-4 w-4" />
                     </Button>
                   </Link>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
+                        <MoreVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <Link href={`/campaigns/${campaign._id}/edit`}>
+                        <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
+                          <Edit className="h-4 w-4 mr-2" />
+                          Edit Campaign
+                        </DropdownMenuItem>
+                      </Link>
+                      <DropdownMenuItem
+                        onClick={() => cloneMutation.mutate(campaign._id)}
+                        disabled={cloneMutation.isPending}
+                        data-testid={`menu-clone-${campaign._id}`}
+                      >
+                        <Copy className="h-4 w-4 mr-2" />
+                        Clone Campaign
+                      </DropdownMenuItem>
+                      {campaign.status === "queued" && (
+                        <DropdownMenuItem
+                          onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                          disabled={statusActions.isPending}
+                          data-testid={`menu-pause-${campaign._id}`}
+                        >
+                          <Pause className="h-4 w-4 mr-2" />
+                          Pause
+                        </DropdownMenuItem>
+                      )}
+                      {campaign.status === "paused" && (
+                        <DropdownMenuItem
+                          onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                          disabled={statusActions.isPending}
+                          data-testid={`menu-resume-${campaign._id}`}
+                        >
+                          <Play className="h-4 w-4 mr-2" />
+                          Resume
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => {
+                          if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
+                            deleteMutation.mutate(campaign._id);
+                          }
+                        }}
+                        disabled={deleteMutation.isPending}
+                        data-testid={`menu-delete-${campaign._id}`}
+                        className="text-red-600 focus:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete Campaign
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             </CardHeader>

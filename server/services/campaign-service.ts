@@ -425,6 +425,63 @@ export class CampaignService {
     return campaign as any;
   }
 
+  async updateCampaign(campaignId: string, updateData: Partial<Campaign>): Promise<Campaign | null> {
+    try {
+      const campaign = await CampaignModel.findByIdAndUpdate(
+        campaignId, 
+        { 
+          ...updateData, 
+          updated_at: new Date() 
+        }, 
+        { new: true }
+      ).lean();
+
+      if (!campaign) {
+        return null;
+      }
+
+      // Add recipient count like in getCampaign
+      let recipientCount = 0;
+      try {
+        const { Segment } = await import('../models/Segment');
+        const segment = await Segment.findById(campaign.segment_id);
+        if (segment) {
+          recipientCount = segment.userCount || 0;
+        }
+      } catch (error) {
+        console.error('Error getting segment for updated campaign:', error);
+        recipientCount = await RecipientModel.countDocuments({ 
+          campaign_id: campaignId 
+        });
+      }
+
+      (campaign as any).recipient_count = recipientCount;
+      return campaign as any;
+    } catch (error) {
+      console.error('Error updating campaign:', error);
+      throw error;
+    }
+  }
+
+  async deleteCampaign(campaignId: string): Promise<boolean> {
+    try {
+      // Delete associated recipients first
+      await RecipientModel.deleteMany({ campaign_id: campaignId });
+      
+      // Delete campaign events
+      const { CampaignEventModel } = await import('../models/CampaignEvent');
+      await CampaignEventModel.deleteMany({ campaign_id: campaignId });
+      
+      // Delete the campaign
+      const result = await CampaignModel.findByIdAndDelete(campaignId);
+      
+      return result !== null;
+    } catch (error) {
+      console.error('Error deleting campaign:', error);
+      throw error;
+    }
+  }
+
   async getCampaignMetrics(campaignId: string): Promise<CampaignMetrics> {
     const campaign = await CampaignModel.findById(campaignId);
     if (!campaign) {

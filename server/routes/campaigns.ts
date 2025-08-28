@@ -274,6 +274,52 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
+  // Update campaign
+  app.put("/api/campaigns/:id", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const campaign = await campaignService.updateCampaign(campaignId, req.body);
+      
+      if (!campaign) {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+      
+      res.json({ success: true, data: campaign });
+    } catch (error: any) {
+      console.error("Error updating campaign:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to update campaign" 
+      });
+    }
+  });
+
+  // Delete campaign
+  app.delete("/api/campaigns/:id", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const deleted = await campaignService.deleteCampaign(campaignId);
+      
+      if (!deleted) {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+      
+      res.json({ success: true, message: "Campaign deleted successfully" });
+    } catch (error: any) {
+      console.error("Error deleting campaign:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to delete campaign" 
+      });
+    }
+  });
+
   // Get campaign details
   app.get("/api/campaigns/:id", async (req, res) => {
     try {

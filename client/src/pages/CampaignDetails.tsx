@@ -18,7 +18,9 @@ import {
   AlertCircle,
   Clock,
   Download,
-  Send
+  Send,
+  Edit,
+  Trash2
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -147,6 +149,19 @@ export default function CampaignDetails() {
     }
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/campaigns/${campaignId}`, "DELETE");
+    },
+    onSuccess: () => {
+      toast({ title: "Campaign deleted successfully" });
+      setLocation("/campaigns");
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to delete campaign", description: error.message, variant: "destructive" });
+    }
+  });
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed": return <CheckCircle className="h-5 w-5" />;
@@ -264,6 +279,26 @@ export default function CampaignDetails() {
           <Button variant="outline" data-testid="button-export">
             <Download className="h-4 w-4 mr-2" />
             Export Report
+          </Button>
+          <Link href={`/campaigns/${campaignId}/edit`}>
+            <Button variant="outline" data-testid="button-edit">
+              <Edit className="h-4 w-4 mr-2" />
+              Edit
+            </Button>
+          </Link>
+          <Button 
+            variant="outline" 
+            onClick={() => {
+              if (confirm('Are you sure you want to delete this campaign? This action cannot be undone.')) {
+                deleteMutation.mutate();
+              }
+            }}
+            disabled={deleteMutation.isPending}
+            data-testid="button-delete"
+            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete
           </Button>
         </div>
       </div>
