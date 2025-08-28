@@ -213,8 +213,8 @@ export default function UserProfiles() {
   };
 
   // Format phone number for display
-  const formatPhone = (phone: string) => {
-    if (!phone) return "";
+  const formatPhone = (phone: string | null | undefined) => {
+    if (!phone || typeof phone !== 'string') return "";
     return phone.replace(/(\d{3})(\d{3})(\d{4})/, "($1) $2-$3");
   };
 
