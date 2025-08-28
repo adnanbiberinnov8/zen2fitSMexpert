@@ -504,17 +504,26 @@ export class CampaignService {
       try {
         // Debug webhook event structure occasionally for troubleshooting
         if (event.category || event.custom_args) {
-          console.log('✅ Found campaign data - Type:', event.event, 'Category:', event.category, 'Custom Args:', event.custom_args);
+          console.log('🔍 Processing webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Custom Args:', event.custom_args);
         }
         
-        // Extract campaign and recipient info from custom_args or categories
+        // Extract campaign and recipient info from custom_args or direct fields
         let campaignId = event.campaign_id;
         let recipientId = event.recipient_id;
         
-        // If not in direct fields, check custom_args
+        // If not in direct fields, check custom_args (SendGrid might nest them differently)
         if (!campaignId && event.custom_args) {
           campaignId = event.custom_args.campaign_id;
           recipientId = event.custom_args.recipient_id;
+        }
+        
+        // SendGrid sometimes stores custom args in different fields - check all possibilities
+        if (!campaignId && event.sg_message_id) {
+          // Extract from unique_args if available
+          if (event.unique_args) {
+            campaignId = event.unique_args.campaign_id;
+            recipientId = event.unique_args.recipient_id;
+          }
         }
         
         // If still not found, try to extract from categories (SendGrid uses categories for tracking)
