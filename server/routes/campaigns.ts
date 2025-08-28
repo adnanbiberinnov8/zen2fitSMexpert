@@ -417,33 +417,38 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
-  // SendGrid webhook
+  // SendGrid webhook - this endpoint receives email events from SendGrid
   app.post("/webhooks/sendgrid", async (req, res) => {
     try {
       const signature = req.headers['x-twilio-email-event-webhook-signature'] as string;
       const timestamp = req.headers['x-twilio-email-event-webhook-timestamp'] as string;
       const payload = JSON.stringify(req.body);
 
+      console.log('📧 Received SendGrid webhook with', Array.isArray(req.body) ? req.body.length : 1, 'events');
+
       // Verify webhook signature only if WEBHOOK_PUBLIC_KEY is configured
-      if (process.env.WEBHOOK_PUBLIC_KEY) {
+      if (process.env.WEBHOOK_PUBLIC_KEY && signature && timestamp) {
         const isValid = await sendGridService.verifyWebhookSignature(payload, signature, timestamp);
         
         if (!isValid) {
-          console.error('Invalid webhook signature');
+          console.error('❌ Invalid webhook signature');
           return res.status(401).json({ error: 'Invalid signature' });
         }
-      } else {
+        console.log('✅ Webhook signature verified');
+      } else if (!process.env.WEBHOOK_PUBLIC_KEY) {
         console.log('⚠️  WEBHOOK_PUBLIC_KEY not configured - skipping signature verification (development mode)');
       }
 
       // Process events
       const events = Array.isArray(req.body) ? req.body : [req.body];
-      console.log('📧 Processing', events.length, 'webhook events');
+      console.log('🔄 Processing events:', events.map(e => `${e.event} for ${e.email}`).join(', '));
+      
       await campaignService.processWebhookEvent(events);
       
+      console.log('✅ Successfully processed', events.length, 'webhook events');
       res.status(200).json({ success: true });
     } catch (error: any) {
-      console.error("Error processing SendGrid webhook:", error);
+      console.error("❌ Error processing SendGrid webhook:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   });

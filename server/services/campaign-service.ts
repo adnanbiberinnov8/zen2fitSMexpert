@@ -502,13 +502,34 @@ export class CampaignService {
   async processWebhookEvent(events: any[]): Promise<void> {
     for (const event of events) {
       try {
-        // Extract campaign and recipient info from custom_args
-        const campaignId = event.campaign_id;
-        const recipientId = event.recipient_id;
+        // Extract campaign and recipient info from custom_args or categories
+        let campaignId = event.campaign_id;
+        let recipientId = event.recipient_id;
+        
+        // If not in direct fields, check custom_args
+        if (!campaignId && event.custom_args) {
+          campaignId = event.custom_args.campaign_id;
+          recipientId = event.custom_args.recipient_id;
+        }
+        
+        // If still not found, try to extract from categories (SendGrid uses categories for tracking)
+        if (!campaignId && event.category && Array.isArray(event.category)) {
+          // Look for category that matches our campaign slug pattern
+          for (const cat of event.category) {
+            const campaign = await CampaignModel.findOne({ category: cat });
+            if (campaign) {
+              campaignId = campaign._id;
+              break;
+            }
+          }
+        }
         
         if (!campaignId) {
+          console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
           continue; // Skip events without campaign attribution
         }
+        
+        console.log('📊 Processing', event.event, 'event for campaign', campaignId);
 
         // Check if event already exists (idempotent)
         const existingEvent = await CampaignEventModel.findOne({
