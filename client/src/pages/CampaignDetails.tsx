@@ -162,6 +162,23 @@ export default function CampaignDetails() {
     }
   });
 
+  const materializeMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/campaigns/${campaignId}/materialize`, "POST");
+    },
+    onSuccess: (response) => {
+      const data = response.json ? response.json() : response;
+      toast({ 
+        title: "Recipients materialized successfully",
+        description: `${(data as any)?.count || 'Recipients'} recipients ready for sending`
+      });
+      queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to materialize recipients", description: error.message, variant: "destructive" });
+    }
+  });
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed": return <CheckCircle className="h-5 w-5" />;
@@ -246,14 +263,25 @@ export default function CampaignDetails() {
         </div>
         <div className="flex gap-2">
           {campaignData.status === "draft" && (
-            <Button
-              onClick={() => queueMutation.mutate()}
-              disabled={queueMutation.isPending}
-              data-testid="button-queue"
-            >
-              <Send className="h-4 w-4 mr-2" />
-              Queue Campaign
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                onClick={() => materializeMutation.mutate()}
+                disabled={materializeMutation.isPending}
+                data-testid="button-materialize"
+              >
+                <Users className="h-4 w-4 mr-2" />
+                {materializeMutation.isPending ? "Materializing..." : "Materialize Recipients"}
+              </Button>
+              <Button
+                onClick={() => queueMutation.mutate()}
+                disabled={queueMutation.isPending}
+                data-testid="button-queue"
+              >
+                <Send className="h-4 w-4 mr-2" />
+                Queue Campaign
+              </Button>
+            </>
           )}
           {campaignData.status === "queued" && (
             <Button
