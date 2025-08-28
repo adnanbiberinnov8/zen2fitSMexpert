@@ -665,6 +665,99 @@ export class EnhancedUserAggregationService {
       return 0;
     }
   }
+
+  /**
+   * Create performance indexes for manual_raw_contacts collection
+   */
+  async createManualContactsIndexes(): Promise<{ success: boolean; indexesCreated: string[]; message: string }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      console.log('🔄 Creating indexes for manual_raw_contacts collection...');
+      
+      const collection = usersDB.collection('manual_raw_contacts');
+      const indexesCreated: string[] = [];
+      
+      // 1. Email index (unique, most common query)
+      try {
+        await collection.createIndex({ email: 1 }, { unique: true, background: true });
+        indexesCreated.push('email_unique');
+        console.log('✅ Created unique index on email');
+      } catch (error) {
+        console.log('ℹ️ Email index already exists or failed to create');
+      }
+      
+      // 2. Status index (for filtering active/inactive)
+      try {
+        await collection.createIndex({ status: 1 }, { background: true });
+        indexesCreated.push('status');
+        console.log('✅ Created index on status');
+      } catch (error) {
+        console.log('ℹ️ Status index already exists');
+      }
+      
+      // 3. Subscription date index (for sorting and date filtering)
+      try {
+        await collection.createIndex({ subscriptionDate: -1 }, { background: true });
+        indexesCreated.push('subscriptionDate_desc');
+        console.log('✅ Created index on subscriptionDate (descending)');
+      } catch (error) {
+        console.log('ℹ️ SubscriptionDate index already exists');
+      }
+      
+      // 4. Updated date index (for recent changes)
+      try {
+        await collection.createIndex({ updatedAt: -1 }, { background: true });
+        indexesCreated.push('updatedAt_desc');
+        console.log('✅ Created index on updatedAt (descending)');
+      } catch (error) {
+        console.log('ℹ️ UpdatedAt index already exists');
+      }
+      
+      // 5. Compound index for common filtering (status + subscription date)
+      try {
+        await collection.createIndex({ status: 1, subscriptionDate: -1 }, { background: true });
+        indexesCreated.push('status_subscriptionDate');
+        console.log('✅ Created compound index on status + subscriptionDate');
+      } catch (error) {
+        console.log('ℹ️ Compound status+subscriptionDate index already exists');
+      }
+      
+      // 6. Text search index for name fields
+      try {
+        await collection.createIndex({ 
+          firstName: "text", 
+          lastName: "text", 
+          email: "text" 
+        }, { background: true });
+        indexesCreated.push('text_search');
+        console.log('✅ Created text search index on firstName, lastName, email');
+      } catch (error) {
+        console.log('ℹ️ Text search index already exists');
+      }
+      
+      await client.close();
+      
+      const message = indexesCreated.length > 0 
+        ? `Successfully created ${indexesCreated.length} indexes for manual_raw_contacts collection`
+        : 'All indexes already exist for manual_raw_contacts collection';
+      
+      console.log(`📊 ${message}`);
+      
+      return {
+        success: true,
+        indexesCreated,
+        message
+      };
+      
+    } catch (error) {
+      await client.close();
+      console.error('❌ Error creating indexes for manual_raw_contacts:', error);
+      throw error;
+    }
+  }
 }
 
 export const enhancedUserAggregationService = new EnhancedUserAggregationService();

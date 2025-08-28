@@ -1014,6 +1014,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create indexes for manual_raw_contacts collection endpoint
+  app.post('/api/aggregation/create-newsletter-indexes', async (req, res) => {
+    try {
+      console.log('🔄 Creating indexes for manual_raw_contacts collection...');
+      const result = await enhancedUserAggregationService.createManualContactsIndexes();
+      
+      res.json({
+        success: true,
+        data: result,
+        message: result.message
+      });
+    } catch (error) {
+      console.error('Error creating newsletter indexes:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to create newsletter indexes',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Debug endpoint to check newsletter data structure
   app.get('/api/debug/newsletter-raw', async (req, res) => {
     try {
