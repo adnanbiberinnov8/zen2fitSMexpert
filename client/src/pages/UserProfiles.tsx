@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Progress } from "@/components/ui/progress";
 import { apiRequest } from "@/lib/queryClient";
 
 interface FlattenedUser {
@@ -134,29 +135,70 @@ export default function UserProfiles() {
   const pagination = usersData?.pagination || { total: 0, totalPages: 0 };
   const totalUsers = statsData?.data?.totalUsers || 0;
 
+  // Job status state
+  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+  const [jobProgress, setJobProgress] = useState<any>(null);
+
+  // Poll for job status
+  const { data: jobStatusData } = useQuery({
+    queryKey: ["/api/aggregation/job-status"],
+    enabled: isGenerating || currentJobId !== null,
+    refetchInterval: isGenerating ? 2000 : false, // Poll every 2 seconds when generating
+  });
+
+  // Update job progress when data changes
+  useEffect(() => {
+    if (jobStatusData?.data) {
+      setJobProgress(jobStatusData.data);
+      
+      if (jobStatusData.data.status === 'completed') {
+        setIsGenerating(false);
+        setCurrentJobId(null);
+        toast({
+          title: "Success",
+          description: jobStatusData.data.message || "Unified collection generated successfully",
+        });
+        queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      } else if (jobStatusData.data.status === 'failed') {
+        setIsGenerating(false);
+        setCurrentJobId(null);
+        toast({
+          title: "Error",
+          description: jobStatusData.data.error || "Failed to generate unified collection",
+          variant: "destructive",
+        });
+      }
+    } else if (!isGenerating) {
+      setJobProgress(null);
+    }
+  }, [jobStatusData, isGenerating, queryClient, toast]);
+
   // Unified collection generation mutation
   const generateUnifiedMutation = useMutation({
     mutationFn: () => apiRequest("/api/aggregation/create-unified", "POST"),
     onMutate: () => {
       setIsGenerating(true);
+      setJobProgress(null);
     },
     onSuccess: (data: any) => {
+      if (data.data?.jobId) {
+        setCurrentJobId(data.data.jobId);
+      }
       toast({
-        title: "Success",
-        description: data.message || "Unified collection generated successfully",
+        title: "Job Started",
+        description: data.message || "Unified collection generation started",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
-      setIsGenerating(false);
     },
     onError: (error: any) => {
-      console.error("Error generating unified collection:", error);
+      console.error("Error starting unified collection job:", error);
       toast({
         title: "Error",
-        description: error.details || "Failed to generate unified collection",
+        description: error.details || "Failed to start unified collection job",
         variant: "destructive",
       });
       setIsGenerating(false);
+      setCurrentJobId(null);
     },
   });
   
@@ -500,20 +542,37 @@ export default function UserProfiles() {
                   </SelectContent>
                 </Select>
 
-                <Button 
-                  variant="outline" 
-                  onClick={() => generateUnifiedMutation.mutate()} 
-                  disabled={isGenerating}
-                  className="h-12 px-6" 
-                  data-testid="button-generate-unified"
-                >
-                  {isGenerating ? (
-                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Database className="h-4 w-4 mr-2" />
+                <div className="flex flex-col gap-2">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => generateUnifiedMutation.mutate()} 
+                    disabled={isGenerating}
+                    className="h-12 px-6" 
+                    data-testid="button-generate-unified"
+                  >
+                    {isGenerating ? (
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Database className="h-4 w-4 mr-2" />
+                    )}
+                    {isGenerating ? "Generating..." : "Generate Unified"}
+                  </Button>
+                  
+                  {/* Job Progress Display */}
+                  {jobProgress && isGenerating && (
+                    <div className="w-48">
+                      <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
+                        <span className="truncate">{jobProgress.message}</span>
+                        <span className="font-medium">{jobProgress.progress || 0}%</span>
+                      </div>
+                      <Progress 
+                        value={jobProgress.progress || 0} 
+                        className="h-1" 
+                        data-testid="progress-unified-generation"
+                      />
+                    </div>
                   )}
-                  {isGenerating ? "Generating..." : "Generate Unified"}
-                </Button>
+                </div>
 
                 <Button variant="outline" onClick={exportUsers} className="h-12 px-6" data-testid="button-export">
                   <Download className="h-4 w-4 mr-2" />

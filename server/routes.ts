@@ -993,22 +993,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
 
-  // Create unified all_users collection endpoint
+  // Create unified all_users collection endpoint (background job)
   app.post('/api/aggregation/create-unified', async (req, res) => {
     try {
-      console.log('🔄 Starting unified all_users collection creation...');
-      const result = await enhancedUserAggregationService.createUnifiedAllUsersCollection();
+      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
+      console.log('🔄 Starting unified all_users collection creation job...');
+      const result = await unifiedCollectionJobManager.startUnifiedCollectionJob();
       
       res.json({
         success: true,
         data: result,
-        message: `Successfully created unified collection with ${result.totalUsers} total users (${result.sfUsers} SF + ${result.newsletterUsers} newsletter, ${result.duplicatesSkipped} duplicates skipped)`
+        message: result.message
       });
     } catch (error) {
-      console.error('Error creating unified collection:', error);
+      console.error('Error starting unified collection job:', error);
       res.status(500).json({
         success: false,
-        error: 'Failed to create unified collection',
+        error: 'Failed to start unified collection job',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // Get unified collection job status
+  app.get('/api/aggregation/job-status/:jobId?', async (req, res) => {
+    try {
+      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
+      const { jobId } = req.params;
+      
+      if (jobId) {
+        const job = unifiedCollectionJobManager.getJobStatus(jobId);
+        if (!job) {
+          return res.status(404).json({
+            success: false,
+            error: 'Job not found'
+          });
+        }
+        res.json({
+          success: true,
+          data: job
+        });
+      } else {
+        // Get current running job
+        const currentJob = unifiedCollectionJobManager.getCurrentJob();
+        res.json({
+          success: true,
+          data: currentJob
+        });
+      }
+    } catch (error) {
+      console.error('Error getting job status:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get job status',
         details: error instanceof Error ? error.message : 'Unknown error'
       });
     }
