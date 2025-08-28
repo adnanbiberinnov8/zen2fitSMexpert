@@ -52,6 +52,8 @@ interface Campaign {
 export default function Campaigns() {
   const [filters, setFilters] = useState({
     status: "all",
+    sortBy: "updated_at",
+    sortOrder: "desc" as "asc" | "desc",
     page: 0,
     limit: 20
   });
@@ -164,6 +166,40 @@ export default function Campaigns() {
   const campaignList = (campaigns as any)?.data || [];
   const pagination = (campaigns as any)?.pagination || { page: 0, limit: 20, total: 0, totalPages: 0 };
 
+  // Filter and sort campaigns locally
+  const filteredAndSortedCampaigns = campaignList
+    .filter((campaign: Campaign) => 
+      filters.status === "all" || campaign.status === filters.status
+    )
+    .sort((a: Campaign, b: Campaign) => {
+      let aValue: any;
+      let bValue: any;
+      
+      switch (filters.sortBy) {
+        case "name":
+          aValue = a.name.toLowerCase();
+          bValue = b.name.toLowerCase();
+          break;
+        case "status":
+          aValue = a.status;
+          bValue = b.status;
+          break;
+        case "created_at":
+          aValue = new Date(a.created_at).getTime();
+          bValue = new Date(b.created_at).getTime();
+          break;
+        case "updated_at":
+        default:
+          aValue = new Date(a.updated_at).getTime();
+          bValue = new Date(b.updated_at).getTime();
+          break;
+      }
+      
+      if (aValue < bValue) return filters.sortOrder === "asc" ? -1 : 1;
+      if (aValue > bValue) return filters.sortOrder === "asc" ? 1 : -1;
+      return 0;
+    });
+
   return (
     <div className="container mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
@@ -179,9 +215,10 @@ export default function Campaigns() {
         </Link>
       </div>
 
-      <div className="mb-6">
-        <div className="flex gap-2">
-          {["all", "draft", "queued", "sending", "completed", "failed"].map((status) => (
+      <div className="mb-6 space-y-4">
+        {/* Status Filters */}
+        <div className="flex flex-wrap gap-2">
+          {["all", "draft", "queued", "sending", "paused", "completed", "failed"].map((status) => (
             <Button
               key={status}
               variant={filters.status === status ? "default" : "outline"}
@@ -193,10 +230,41 @@ export default function Campaigns() {
             </Button>
           ))}
         </div>
+
+        {/* Sort Controls */}
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-medium text-gray-700">Sort by:</span>
+          <div className="flex gap-2">
+            {[
+              { key: "updated_at", label: "Last Updated" },
+              { key: "created_at", label: "Created" },
+              { key: "name", label: "Name" },
+              { key: "status", label: "Status" }
+            ].map((sort) => (
+              <Button
+                key={sort.key}
+                variant={filters.sortBy === sort.key ? "default" : "outline"}
+                size="sm"
+                onClick={() => setFilters({ ...filters, sortBy: sort.key })}
+                data-testid={`sort-${sort.key}`}
+              >
+                {sort.label}
+              </Button>
+            ))}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setFilters({ ...filters, sortOrder: filters.sortOrder === "asc" ? "desc" : "asc" })}
+            data-testid="sort-order"
+          >
+            {filters.sortOrder === "asc" ? "↑" : "↓"}
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4">
-        {campaignList.map((campaign: Campaign) => (
+        {filteredAndSortedCampaigns.map((campaign: Campaign) => (
           <Card key={campaign._id} className="hover:shadow-md transition-shadow">
             <CardHeader>
               <div className="flex justify-between items-start">

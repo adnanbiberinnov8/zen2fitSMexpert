@@ -155,21 +155,32 @@ export class SendGridService {
   async verifyWebhookSignature(payload: string, signature: string, timestamp: string): Promise<boolean> {
     try {
       const crypto = await import('crypto');
-      const publicKey = process.env.WEBHOOK_PUBLIC_KEY;
+      let publicKey = process.env.WEBHOOK_PUBLIC_KEY;
       
       if (!publicKey) {
         console.error('WEBHOOK_PUBLIC_KEY not configured');
         return false;
       }
 
+      // Ensure the public key is in proper PEM format for Ed25519
+      if (!publicKey.includes('BEGIN PUBLIC KEY')) {
+        // Convert base64 key to PEM format if needed
+        const base64Key = publicKey.replace(/\s/g, '');
+        publicKey = `-----BEGIN PUBLIC KEY-----\n${base64Key}\n-----END PUBLIC KEY-----`;
+      }
+
       // Create verification payload
       const timestampedPayload = timestamp + payload;
       
-      // Verify ed25519 signature
-      const verifier = crypto.createVerify('ed25519');
-      verifier.update(timestampedPayload);
+      // Verify ed25519 signature using Node.js crypto
+      const isValid = crypto.verify(
+        'Ed25519',
+        Buffer.from(timestampedPayload, 'utf8'),
+        publicKey,
+        Buffer.from(signature, 'base64')
+      );
       
-      return verifier.verify(publicKey, signature, 'base64');
+      return isValid;
     } catch (error) {
       console.error('Webhook signature verification error:', error);
       return false;
