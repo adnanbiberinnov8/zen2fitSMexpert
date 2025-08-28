@@ -907,13 +907,17 @@ export class EnhancedMongoUserService {
       };
 
       try {
-        const allUsersStats = await usersDB.collection('all_users').stats();
         const allUsersCount = await usersDB.collection('all_users').countDocuments();
-        allUsersCollection = {
-          exists: true,
-          count: allUsersCount,
-          lastUpdated: new Date().toISOString()
-        };
+        if (allUsersCount > 0) {
+          allUsersCollection = {
+            exists: true,
+            count: allUsersCount,
+            lastUpdated: new Date().toISOString()
+          };
+          console.log(`✅ all_users collection found with ${allUsersCount} users`);
+        } else {
+          console.log('ℹ️ all_users collection exists but is empty');
+        }
       } catch (error) {
         console.log('ℹ️ all_users collection does not exist yet');
       }

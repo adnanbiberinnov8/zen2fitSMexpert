@@ -22,6 +22,7 @@ import { registerCampaignRoutes } from "./routes/campaigns.js";
 import newsletterUsersRouter from "./routes/newsletter-users";
 import { connectToMongoDB } from "./services/mongodb";
 import mongoose from 'mongoose';
+import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1082,6 +1083,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
+
+  // Create unified all_users collection endpoint
+  app.post('/api/aggregation/create-unified', async (req, res) => {
+    try {
+      console.log('🔄 Starting unified all_users collection creation...');
+      const result = await enhancedUserAggregationService.createUnifiedAllUsersCollection();
+      
+      res.json({
+        success: true,
+        data: result,
+        message: `Successfully created unified collection with ${result.totalUsers} total users (${result.sfUsers} SF + ${result.newsletterUsers} newsletter, ${result.duplicatesSkipped} duplicates skipped)`
+      });
+    } catch (error) {
+      console.error('Error creating unified collection:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to create unified collection',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
 
   // Debug endpoint to check newsletter data structure
   app.get('/api/debug/newsletter-raw', async (req, res) => {

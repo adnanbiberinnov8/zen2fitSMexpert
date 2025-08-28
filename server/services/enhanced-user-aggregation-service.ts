@@ -3,8 +3,8 @@ import { newsletterUserService } from './newsletter-user-service';
 import { User } from '../../shared/schema';
 
 export interface AggregatedUser extends User {
-  userType: 'SF' | 'Newsletter';
-  isNewsletter: boolean;
+  userType: 'user' | 'newsletter';
+  source?: string;
 }
 
 export interface UserAggregationResponse {
@@ -23,11 +23,83 @@ export interface FilterState {
   marketingConsent?: boolean;
   country?: string;
   source?: string;
-  userType?: 'all' | 'SF' | 'Newsletter';
+  userType?: 'all' | 'user' | 'newsletter';
   dateRange?: string;
 }
 
 export class EnhancedUserAggregationService {
+  
+  /**
+   * Create unified all_users collection from SF users and newsletter users
+   */
+  async createUnifiedAllUsersCollection(): Promise<{ success: boolean; totalUsers: number; sfUsers: number; newsletterUsers: number; duplicatesSkipped: number }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      console.log('🔄 Creating unified all_users collection...');
+      
+      // Drop existing all_users collection
+      try {
+        await usersDB.collection('all_users').drop();
+        console.log('🗑️ Dropped existing all_users collection');
+      } catch (e) {
+        // Collection doesn't exist, that's fine
+      }
+      
+      // Step 1: Get all SF users with 3-table join
+      const sfUsers = await this.getEnrichedSFUsers();
+      console.log(`📊 Retrieved ${sfUsers.length} SF users`);
+      
+      // Step 2: Get all newsletter users
+      const newsletterUsers = await this.getEnrichedNewsletterUsers();
+      console.log(`📧 Retrieved ${newsletterUsers.length} newsletter users`);
+      
+      // Step 3: Create email lookup from SF users for deduplication
+      const sfEmails = new Set(sfUsers.map(user => user.email.toLowerCase()));
+      
+      // Step 4: Filter newsletter users to skip duplicates
+      const uniqueNewsletterUsers = newsletterUsers.filter(user => 
+        !sfEmails.has(user.email.toLowerCase())
+      );
+      
+      const duplicatesSkipped = newsletterUsers.length - uniqueNewsletterUsers.length;
+      console.log(`🔄 Skipped ${duplicatesSkipped} newsletter users with duplicate emails`);
+      
+      // Step 5: Combine all users with unique IDs
+      const allUsers = [
+        ...sfUsers.map(user => ({ ...user, userType: 'user' as const })),
+        ...uniqueNewsletterUsers.map((user, index) => ({ 
+          ...user, 
+          _id: `newsletter_${user._id}_${index}`, // Ensure unique ID
+          userType: 'newsletter' as const 
+        }))
+      ];
+      
+      // Step 6: Insert into all_users collection in batches for better performance
+      if (allUsers.length > 0) {
+        const batchSize = 1000;
+        for (let i = 0; i < allUsers.length; i += batchSize) {
+          const batch = allUsers.slice(i, i + batchSize);
+          await usersDB.collection('all_users').insertMany(batch, { ordered: false });
+          console.log(`📝 Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(allUsers.length/batchSize)} (${batch.length} users)`);
+        }
+        console.log(`✅ Created all_users collection with ${allUsers.length} total users`);
+      }
+      
+      return {
+        success: true,
+        totalUsers: allUsers.length,
+        sfUsers: sfUsers.length,
+        newsletterUsers: uniqueNewsletterUsers.length,
+        duplicatesSkipped
+      };
+      
+    } finally {
+      await client.close();
+    }
+  }
   
   async getAggregatedUsers(
     page: number = 0,
@@ -38,15 +110,238 @@ export class EnhancedUserAggregationService {
     sortOrder: "asc" | "desc" = "desc"
   ): Promise<UserAggregationResponse> {
     
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      // Check if all_users collection exists
+      let useUnifiedCollection = false;
+      try {
+        const count = await usersDB.collection('all_users').countDocuments({}, { limit: 1 });
+        if (count > 0) {
+          useUnifiedCollection = true;
+        }
+      } catch (e) {
+        console.log('all_users collection not found, falling back to separate collections');
+      }
+      
+      if (useUnifiedCollection) {
+        return await this.getAggregatedUsersFromUnified(page, limit, searchTerm, filters, sortBy, sortOrder);
+      } else {
+        return await this.getAggregatedUsersFromSeparate(page, limit, searchTerm, filters, sortBy, sortOrder);
+      }
+      
+    } finally {
+      await client.close();
+    }
+  }
+  
+  /**
+   * Get SF users with 3-table join enrichment
+   */
+  private async getEnrichedSFUsers(): Promise<AggregatedUser[]> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      const pipeline = [
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_user_profile',
+            localField: '_airbyte_data.Id',
+            foreignField: '_airbyte_data.id',
+            as: 'userProfile'
+          }
+        },
+        {
+          $lookup: {
+            from: 'airbyte_raw_sf_sitefinity_profile',
+            localField: '_airbyte_data.Id',
+            foreignField: '_airbyte_data.id',
+            as: 'sitefinityProfile'
+          }
+        },
+        {
+          $match: {
+            '_airbyte_data.Email': { $exists: true, $ne: null, $ne: '' }
+          }
+        },
+        {
+          $project: {
+            _id: { $toString: '$_id' },
+            email: '$_airbyte_data.Email',
+            firstName: '$_airbyte_data.FirstName',
+            lastName: '$_airbyte_data.LastName',
+            phone: '$_airbyte_data.Phone',
+            username: '$_airbyte_data.Username',
+            source: 'SF',
+            createdAt: '$_airbyte_extracted_at',
+            updatedAt: '$_airbyte_extracted_at',
+            address: {
+              street: '$_airbyte_data.Street',
+              city: '$_airbyte_data.City',
+              state: '$_airbyte_data.State',
+              zipCode: '$_airbyte_data.PostalCode',
+              country: '$_airbyte_data.Country'
+            },
+            preferences: {
+              newsletter: { $ifNull: ['$_airbyte_data.HasOptedOutOfEmail', false] },
+              marketing: { $ifNull: ['$_airbyte_data.HasOptedOutOfEmail', false] }
+            },
+            metadata: {
+              originalSFId: '$_airbyte_data.Id',
+              syncedAt: '$_airbyte_extracted_at',
+              source: 'SF'
+            },
+            rawSFData: {
+              sfUser: '$_airbyte_data',
+              userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
+              sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] }
+            }
+          }
+        }
+      ];
+      
+      const users = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+      return users;
+      
+    } finally {
+      await client.close();
+    }
+  }
+  
+  /**
+   * Get enriched newsletter users 
+   */
+  private async getEnrichedNewsletterUsers(): Promise<AggregatedUser[]> {
+    const newsletterUsers = await newsletterUserService.getAllNewsletterUsers();
+    
+    return newsletterUsers.map(user => ({
+      _id: user._id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phone: user.phone,
+      username: undefined, // Newsletter users don't have usernames
+      source: 'newsletter',
+      createdAt: new Date(user.subscriptionDate),
+      updatedAt: new Date(user.updatedAt),
+      preferences: {
+        newsletter: user.status === 'active',
+        marketing: user.status === 'active',
+        sms: user.customFields?.sms_consent === 1
+      },
+      metadata: {
+        source: 'newsletter',
+        dataCompleteness: {
+          hasPhone: !!user.phone,
+          hasName: !!(user.firstName || user.lastName)
+        }
+      },
+      profile: {
+        company: user.customFields?.organization,
+        jobTitle: user.customFields?.job_title,
+        language: user.customFields?.language
+      },
+      interests: user.tags || [],
+      rawSFData: {
+        newsletterData: user.customFields
+      }
+    }));
+  }
+  
+  /**
+   * Get aggregated users from unified all_users collection
+   */
+  private async getAggregatedUsersFromUnified(
+    page: number,
+    limit: number,
+    searchTerm: string,
+    filters: FilterState,
+    sortBy: string,
+    sortOrder: "asc" | "desc"
+  ): Promise<UserAggregationResponse> {
+    
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      const pipeline: any[] = [];
+      
+      // Match filters
+      const matchConditions: any = {};
+      
+      if (searchTerm) {
+        matchConditions.$or = [
+          { email: { $regex: searchTerm, $options: 'i' } },
+          { firstName: { $regex: searchTerm, $options: 'i' } },
+          { lastName: { $regex: searchTerm, $options: 'i' } }
+        ];
+      }
+      
+      if (filters.userType && filters.userType !== 'all') {
+        matchConditions.userType = filters.userType;
+      }
+      
+      if (Object.keys(matchConditions).length > 0) {
+        pipeline.push({ $match: matchConditions });
+      }
+      
+      // Add sorting
+      const sortObj: any = {};
+      sortObj[sortBy] = sortOrder === 'asc' ? 1 : -1;
+      pipeline.push({ $sort: sortObj });
+      
+      // Get total count
+      const countPipeline = [...pipeline, { $count: 'total' }];
+      const countResult = await usersDB.collection('all_users').aggregate(countPipeline).toArray();
+      const total = countResult[0]?.total || 0;
+      
+      // Add pagination
+      pipeline.push({ $skip: page * limit });
+      pipeline.push({ $limit: limit });
+      
+      const users = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      
+      return {
+        users: users,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
+      };
+      
+    } finally {
+      await client.close();
+    }
+  }
+  
+  /**
+   * Fallback method for separate collections
+   */
+  private async getAggregatedUsersFromSeparate(
+    page: number,
+    limit: number,
+    searchTerm: string,
+    filters: FilterState,
+    sortBy: string,
+    sortOrder: "asc" | "desc"
+  ): Promise<UserAggregationResponse> {
+    
     const sfUsers = await this.getSFUsers(page, limit, searchTerm, filters, sortBy, sortOrder);
     const newsletterUsers = await this.getNewsletterUsers(page, limit, searchTerm, filters, sortBy, sortOrder);
     
     // Combine and sort users based on userType filter
     let combinedUsers: AggregatedUser[] = [];
     
-    if (filters.userType === 'SF') {
+    if (filters.userType === 'user') {
       combinedUsers = sfUsers;
-    } else if (filters.userType === 'Newsletter') {
+    } else if (filters.userType === 'newsletter') {
       combinedUsers = newsletterUsers;
     } else {
       combinedUsers = [...sfUsers, ...newsletterUsers];

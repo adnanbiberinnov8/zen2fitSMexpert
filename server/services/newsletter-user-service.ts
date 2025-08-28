@@ -162,6 +162,14 @@ export class NewsletterUserService {
     return result.modifiedCount;
   }
 
+  async getAllNewsletterUsers(): Promise<NewsletterUser[]> {
+    await connectToMongoDB();
+    const collection = mongoose.connection.db.collection('manual_raw_contacts');
+    const rawUsers = await collection.find({}).toArray();
+    
+    return rawUsers.map(raw => this.transformRawToNewsletterUser(raw));
+  }
+
   async getActiveEmailsForSegmentation(): Promise<string[]> {
     const users = await NewsletterUserModel
       .find({ status: 'active' }, { email: 1 })

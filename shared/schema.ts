@@ -6,11 +6,12 @@ import { z } from "zod";
 // User schema and types
 export const userSchema = z.object({
   _id: z.string().optional(),
-  username: z.string().min(1),
+  username: z.string().optional(), // Make optional for newsletter users
   email: z.string().email(),
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   phone: z.string().optional(),
+  userType: z.enum(["user", "newsletter"]).optional(), // Add user type
   dateOfBirth: z.date().optional(),
   address: z.object({
     street: z.string().optional(),

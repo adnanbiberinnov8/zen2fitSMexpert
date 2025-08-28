@@ -19,6 +19,7 @@ import CampaignCreate from "@/pages/CampaignCreate";
 import CampaignDetails from "@/pages/CampaignDetails";
 import CampaignEdit from "@/pages/CampaignEdit";
 import NewsletterUsers from "@/pages/NewsletterUsers";
+import UnifiedUsers from "@/pages/UnifiedUsers";
 import Login from "@/pages/Login";
 import Sidebar from "@/components/Sidebar";
 function Router() {
@@ -43,6 +44,7 @@ function Router() {
           <Route path="/campaigns/:id/edit" component={CampaignEdit} />
           <Route path="/campaigns/:id" component={CampaignDetails} />
           <Route path="/newsletter-users" component={NewsletterUsers} />
+          <Route path="/unified-users" component={UnifiedUsers} />
           <Route path="/sendgrid" component={SendGrid} />
           <Route path="/exports" component={Exports} />
           <Route path="/sheets" component={SheetsEnrichment} />
