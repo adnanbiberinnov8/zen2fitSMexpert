@@ -1081,6 +1081,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
 
+  // Debug endpoint to check newsletter data structure
+  app.get('/api/debug/newsletter-raw', async (req, res) => {
+    try {
+      const { MongoClient } = require('mongodb');
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const db = client.db('users');
+      const collection = db.collection('manual_raw_contacts');
+      
+      // Get a few sample records to understand the structure
+      const samples = await collection.find({}).limit(3).toArray();
+      
+      // Get one record with email field to understand mapping
+      const withEmail = await collection.findOne({ email: { $exists: true } });
+      const withGdpr = await collection.findOne({ gdpr: { $exists: true } });
+      const withConsent = await collection.findOne({ consent: { $exists: true } });
+      
+      await client.close();
+      
+      res.json({
+        success: true,
+        data: {
+          totalRecords: await collection.countDocuments(),
+          sampleRecords: samples,
+          withEmail,
+          withGdpr,
+          withConsent,
+          allFields: samples.length > 0 ? Object.keys(samples[0]) : []
+        }
+      });
+    } catch (error) {
+      console.error('Error fetching debug newsletter data:', error);
+      res.status(500).json({ success: false, error: 'Failed to fetch data' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
