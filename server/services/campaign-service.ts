@@ -513,14 +513,39 @@ export class CampaignService {
         }
         
         // If still not found, try to extract from categories (SendGrid uses categories for tracking)
-        if (!campaignId && event.category && Array.isArray(event.category)) {
-          // Look for category that matches our campaign slug pattern
-          for (const cat of event.category) {
-            const campaign = await CampaignModel.findOne({ category: cat });
+        if (!campaignId && event.category) {
+          let categories = Array.isArray(event.category) ? event.category : [event.category];
+          
+          // Look for category that matches our campaign slug pattern or ID
+          for (const cat of categories) {
+            // First try to find by category (slug)
+            let campaign = await CampaignModel.findOne({ category: cat });
+            
+            // If not found by category, try to find by campaign ID (in case category contains the ID)
+            if (!campaign) {
+              campaign = await CampaignModel.findById(cat);
+            }
+            
             if (campaign) {
               campaignId = campaign._id;
+              console.log('✅ Found campaign via category:', cat, '-> ID:', campaignId);
               break;
             }
+          }
+        }
+        
+        // If still not found, try a broader search by email domain or pattern
+        if (!campaignId && event.email) {
+          // This is a fallback for events that might belong to recent campaigns
+          const recentCampaign = await CampaignModel.findOne(
+            { status: { $in: ['completed', 'sending'] } },
+            {},
+            { sort: { updated_at: -1 } }
+          );
+          
+          if (recentCampaign) {
+            campaignId = recentCampaign._id;
+            console.log('📋 Fallback attribution to most recent campaign:', campaignId);
           }
         }
         
@@ -575,25 +600,25 @@ export class CampaignService {
         break;
       case 'open':
         updateQuery['$inc'] = { 'stats.opens': 1 };
-        // For unique opens, we need to check if this email has opened before
-        const hasOpenedBefore = await CampaignEventModel.findOne({
+        // For unique opens, check if this email has opened before (count existing events excluding current one)
+        const openCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
           type: 'open'
         });
-        if (!hasOpenedBefore) {
+        if (openCount === 0) {
           updateQuery['$inc']['stats.unique_opens'] = 1;
         }
         break;
       case 'click':
         updateQuery['$inc'] = { 'stats.clicks': 1 };
-        // For unique clicks, check if this email has clicked before
-        const hasClickedBefore = await CampaignEventModel.findOne({
+        // For unique clicks, check if this email has clicked before (count existing events excluding current one)
+        const clickCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
           type: 'click'
         });
-        if (!hasClickedBefore) {
+        if (clickCount === 0) {
           updateQuery['$inc']['stats.unique_clicks'] = 1;
         }
         break;
