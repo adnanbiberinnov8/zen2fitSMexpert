@@ -500,18 +500,36 @@ export class CampaignService {
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
-    for (const event of events) {
+    console.log(`\n🎯 SENDGRID WEBHOOK LISTENER - Primljeno ${events.length} događaja`);
+    console.log(`📅 Vreme: ${new Date().toLocaleString('sr-RS')}`);
+    console.log(`═══════════════════════════════════════════════════════════`);
+    
+    for (const [index, event] of events.entries()) {
       try {
-        // Debug all webhook events to track what we receive
-        console.log(`📧 Webhook: ${event.event} for ${event.email}`);
-        if (event.category) {
-          console.log(`   ✅ HAS CATEGORY: ${JSON.stringify(event.category)}`);
+        console.log(`\n📧 DOGAĐAJ #${index + 1}: ${event.event?.toUpperCase()} za ${event.email}`);
+        console.log(`   📧 Email: ${event.email || 'N/A'}`);
+        console.log(`   ⏰ Timestamp: ${event.timestamp || 'N/A'}`);
+        console.log(`   🔵 Event Type: ${event.event || 'N/A'}`);
+        console.log(`   🆔 SG Event ID: ${event.sg_event_id || 'N/A'}`);
+        console.log(`   💌 SG Message ID: ${event.sg_message_id || 'N/A'}`);
+        
+        // Detaljno logovanje svih mogućih polja
+        console.log(`   📂 Category: ${event.category ? JSON.stringify(event.category) : 'UNDEFINED'}`);
+        console.log(`   🏷️  Categories: ${event.categories ? JSON.stringify(event.categories) : 'UNDEFINED'}`);
+        console.log(`   🔗 Unique Args: ${event.unique_args ? JSON.stringify(event.unique_args) : 'UNDEFINED'}`);
+        console.log(`   🎯 Custom Args: ${event.custom_args ? JSON.stringify(event.custom_args) : 'UNDEFINED'}`);
+        console.log(`   📋 All Keys: [${Object.keys(event).join(', ')}]`);
+        
+        // Dodatni debug za sva polja koja počinju sa 'c'
+        const cFields = Object.keys(event).filter(key => key.startsWith('c'));
+        if (cFields.length > 0) {
+          console.log(`   🔍 C-Fields found: ${cFields.map(key => `${key}=${JSON.stringify(event[key])}`).join(', ')}`);
         }
-        if (event.unique_args) {
-          console.log(`   ✅ HAS UNIQUE_ARGS: ${JSON.stringify(event.unique_args)}`);
-        }
-        if (!event.category && !event.unique_args && !event.custom_args) {
-          console.log(`   ❌ NO CAMPAIGN DATA`);
+        
+        if (event.category || event.unique_args || event.custom_args) {
+          console.log(`   ✅ SADRŽI CAMPAIGN DATA!`);
+        } else {
+          console.log(`   ❌ NEMA CAMPAIGN DATA`);
         }
         
         // Extract campaign and recipient info from custom_args or direct fields
