@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity } from "lucide-react";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity, Database, RefreshCw } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { apiRequest } from "@/lib/queryClient";
 
 interface FlattenedUser {
   _id: string;
@@ -71,6 +72,7 @@ export default function UserProfiles() {
   const ITEMS_PER_PAGE = 20;
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [isGenerating, setIsGenerating] = useState(false);
 
   // Debounce search term with 500ms delay
   useEffect(() => {
@@ -131,6 +133,32 @@ export default function UserProfiles() {
   const users: FlattenedUser[] = usersData?.data || [];
   const pagination = usersData?.pagination || { total: 0, totalPages: 0 };
   const totalUsers = statsData?.data?.totalUsers || 0;
+
+  // Unified collection generation mutation
+  const generateUnifiedMutation = useMutation({
+    mutationFn: () => apiRequest("/api/aggregation/create-unified", "POST"),
+    onMutate: () => {
+      setIsGenerating(true);
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Success",
+        description: data.message || "Unified collection generated successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      setIsGenerating(false);
+    },
+    onError: (error: any) => {
+      console.error("Error generating unified collection:", error);
+      toast({
+        title: "Error",
+        description: error.details || "Failed to generate unified collection",
+        variant: "destructive",
+      });
+      setIsGenerating(false);
+    },
+  });
   
   // For stats calculations, use all users count from statsData (not filtered results)
   const allUsersStats = {
@@ -437,6 +465,21 @@ export default function UserProfiles() {
                     <SelectItem value="email">Email</SelectItem>
                   </SelectContent>
                 </Select>
+
+                <Button 
+                  variant="outline" 
+                  onClick={() => generateUnifiedMutation.mutate()} 
+                  disabled={isGenerating}
+                  className="h-12 px-6" 
+                  data-testid="button-generate-unified"
+                >
+                  {isGenerating ? (
+                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Database className="h-4 w-4 mr-2" />
+                  )}
+                  {isGenerating ? "Generating..." : "Generate Unified"}
+                </Button>
 
                 <Button variant="outline" onClick={exportUsers} className="h-12 px-6" data-testid="button-export">
                   <Download className="h-4 w-4 mr-2" />
