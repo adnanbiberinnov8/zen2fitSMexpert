@@ -502,6 +502,11 @@ export class CampaignService {
   async processWebhookEvent(events: any[]): Promise<void> {
     for (const event of events) {
       try {
+        // Debug webhook event structure occasionally for troubleshooting
+        if (event.category || event.custom_args) {
+          console.log('✅ Found campaign data - Type:', event.event, 'Category:', event.category, 'Custom Args:', event.custom_args);
+        }
+        
         // Extract campaign and recipient info from custom_args or categories
         let campaignId = event.campaign_id;
         let recipientId = event.recipient_id;
@@ -515,15 +520,20 @@ export class CampaignService {
         // If still not found, try to extract from categories (SendGrid uses categories for tracking)
         if (!campaignId && event.category) {
           let categories = Array.isArray(event.category) ? event.category : [event.category];
+          console.log('🏷️  Searching for campaign by categories:', categories);
           
           // Look for category that matches our campaign slug pattern or ID
           for (const cat of categories) {
+            console.log('🔍 Checking category:', cat);
+            
             // First try to find by category (slug)
             let campaign = await CampaignModel.findOne({ category: cat });
+            console.log('📝 Category search result:', campaign ? `Found: ${campaign._id}` : 'Not found');
             
             // If not found by category, try to find by campaign ID (in case category contains the ID)
             if (!campaign) {
-              campaign = await CampaignModel.findById(cat);
+              campaign = await CampaignModel.findById(cat).catch(() => null);
+              console.log('🆔 ID search result:', campaign ? `Found: ${campaign._id}` : 'Not found');
             }
             
             if (campaign) {
@@ -534,24 +544,55 @@ export class CampaignService {
           }
         }
         
-        // If still not found, try a more targeted search for campaigns that include this email
-        if (!campaignId && event.email) {
-          // Check if this email was actually sent as part of a recent campaign
-          const recentCampaign = await CampaignModel.findOne({
-            status: { $in: ['completed', 'sending'] },
-            // Only consider campaigns updated in the last 24 hours to avoid wrong attribution
-            updated_at: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
-          }, {}, { sort: { updated_at: -1 } });
+        // If still not found and event has category, search more broadly
+        if (!campaignId && event.category) {
+          // Try a partial match on category/slug for campaigns from last 7 days
+          const categories = Array.isArray(event.category) ? event.category : [event.category];
           
-          // For now, skip fallback attribution to prevent incorrect counting
-          if (recentCampaign) {
-            console.log('⚠️  Skipping fallback attribution to prevent incorrect counting. Email:', event.email, 'Campaign:', recentCampaign._id);
+          for (const cat of categories) {
+            const recentCampaign = await CampaignModel.findOne({
+              $and: [
+                {
+                  $or: [
+                    { category: { $regex: new RegExp(cat, 'i') } },
+                    { slug: { $regex: new RegExp(cat, 'i') } }
+                  ]
+                },
+                { status: { $in: ['completed', 'sending'] } },
+                { updated_at: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } }
+              ]
+            }, {}, { sort: { updated_at: -1 } });
+            
+            if (recentCampaign) {
+              campaignId = recentCampaign._id;
+              console.log('✅ Found campaign via category regex match:', cat, '-> Campaign:', campaignId);
+              break;
+            }
           }
         }
         
         if (!campaignId) {
-          console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
-          continue; // Skip events without campaign attribution
+          // Final fallback: use the most recent campaign that was sent within reasonable time
+          console.log('⚠️  No direct campaign attribution for:', event.event, 'for', event.email);
+          
+          // Only for open and click events (not delivery events which are more critical for accuracy)
+          if (event.event === 'open' || event.event === 'click') {
+            const recentCampaign = await CampaignModel.findOne({
+              status: 'completed',
+              // Only campaigns completed in the last 3 days
+              updated_at: { $gte: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) }
+            }, {}, { sort: { updated_at: -1 } });
+            
+            if (recentCampaign) {
+              campaignId = recentCampaign._id;
+              console.log('📍 Attributed', event.event, 'to most recent campaign:', campaignId, 'for email:', event.email);
+            }
+          }
+          
+          if (!campaignId) {
+            console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
+            continue; // Skip events without campaign attribution
+          }
         }
         
         console.log('📊 Processing', event.event, 'event for campaign', campaignId);

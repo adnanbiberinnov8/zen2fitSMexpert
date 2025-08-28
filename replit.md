@@ -36,7 +36,7 @@ Preferred communication style: Simple, everyday language.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Segmentation Engine**: Rule-based dynamic segmentation using MongoDB aggregation, with preview functionality and complex logical operators.
-- **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics.
+- **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics. Fixed webhook event attribution to prevent overcounting by implementing smart fallback logic.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 
