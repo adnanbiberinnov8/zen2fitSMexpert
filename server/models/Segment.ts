@@ -16,7 +16,7 @@ const SegmentSchema: Schema = new Schema({
     value: { type: Schema.Types.Mixed, required: true },
     logicalOperator: { type: String, enum: ['AND', 'OR'] },
   }],
-  userIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+  userIds: [{ type: String }],
   userCount: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
   lastCalculated: { type: Date },
