@@ -534,30 +534,38 @@ export class CampaignService {
         }
         console.log(`───────────────────────────────────────────────────────────`);
         
-        // Extract campaign and recipient info from custom_args or direct fields
+        // Extract campaign and recipient info - SendGrid sends them directly in root
         let campaignId = event.campaign_id;
         let recipientId = event.recipient_id;
         
-        // If not in direct fields, check custom_args (SendGrid might nest them differently)
-        if (!campaignId && event.custom_args) {
-          campaignId = event.custom_args.campaign_id;
-          recipientId = event.custom_args.recipient_id;
+        if (campaignId) {
+          console.log('✅ Found campaign in direct fields:', campaignId);
+          if (recipientId) {
+            console.log('✅ Found recipient in direct fields:', recipientId);
+          }
         }
         
-        // SendGrid sometimes stores custom args in different fields - check all possibilities
+        // Fallback: check other possible locations
         if (!campaignId) {
-          // Extract from unique_args if available (SendGrid's preferred method)
-          if (event.unique_args) {
-            campaignId = event.unique_args.campaign_id;
-            recipientId = event.unique_args.recipient_id;
-            console.log('✅ Found campaign in unique_args:', campaignId);
+          // Check custom_args
+          if (event.custom_args) {
+            campaignId = event.custom_args.campaign_id;
+            recipientId = event.custom_args.recipient_id;
+            if (campaignId) console.log('✅ Found campaign in custom_args:', campaignId);
           }
           
-          // Some events might have the data in sg_template_data
+          // Check unique_args
+          if (!campaignId && event.unique_args) {
+            campaignId = event.unique_args.campaign_id;
+            recipientId = event.unique_args.recipient_id;
+            if (campaignId) console.log('✅ Found campaign in unique_args:', campaignId);
+          }
+          
+          // Check sg_template_data
           if (!campaignId && event.sg_template_data) {
             campaignId = event.sg_template_data.campaign_id;
             recipientId = event.sg_template_data.recipient_id;
-            console.log('✅ Found campaign in sg_template_data:', campaignId);
+            if (campaignId) console.log('✅ Found campaign in sg_template_data:', campaignId);
           }
         }
         
