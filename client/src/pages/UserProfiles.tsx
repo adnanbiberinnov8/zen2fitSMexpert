@@ -148,24 +148,24 @@ export default function UserProfiles() {
 
   // Update job progress when data changes
   useEffect(() => {
-    if (jobStatusData?.data) {
+    if (jobStatusData && typeof jobStatusData === 'object' && 'data' in jobStatusData && jobStatusData.data) {
       setJobProgress(jobStatusData.data);
       
-      if (jobStatusData.data.status === 'completed') {
+      if ((jobStatusData.data as any).status === 'completed') {
         setIsGenerating(false);
         setCurrentJobId(null);
         toast({
           title: "Success",
-          description: jobStatusData.data.message || "Unified collection generated successfully",
+          description: (jobStatusData.data as any).message || "Unified collection generated successfully",
         });
         queryClient.invalidateQueries({ queryKey: ["/api/users"] });
         queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
-      } else if (jobStatusData.data.status === 'failed') {
+      } else if ((jobStatusData.data as any).status === 'failed') {
         setIsGenerating(false);
         setCurrentJobId(null);
         toast({
           title: "Error",
-          description: jobStatusData.data.error || "Failed to generate unified collection",
+          description: (jobStatusData.data as any).error || "Failed to generate unified collection",
           variant: "destructive",
         });
       }
@@ -280,7 +280,7 @@ export default function UserProfiles() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
-      <Header />
+      <Header title="Customer Data" description="Unified customer data from SF users and newsletter subscribers" />
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
@@ -1024,15 +1024,15 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                   <div className="grid grid-cols-3 gap-4">
                     <div className="text-center p-4 bg-gray-50 rounded">
                       <div className="text-sm text-gray-600 mb-1">Created</div>
-                      <div className="font-medium">{formatDate(user.createdAt)}</div>
+                      <div className="font-medium">{user.createdAt ? formatDate(user.createdAt) : 'N/A'}</div>
                     </div>
                     <div className="text-center p-4 bg-gray-50 rounded">
                       <div className="text-sm text-gray-600 mb-1">Last Modified</div>
-                      <div className="font-medium">{formatDate(user.lastModified)}</div>
+                      <div className="font-medium">{user.lastModified ? formatDate(user.lastModified) : 'N/A'}</div>
                     </div>
                     <div className="text-center p-4 bg-gray-50 rounded">
                       <div className="text-sm text-gray-600 mb-1">Last Login</div>
-                      <div className="font-medium">{formatDate(user.lastLogin)}</div>
+                      <div className="font-medium">{user.lastLogin ? formatDate(user.lastLogin) : 'N/A'}</div>
                     </div>
                   </div>
                 </CardContent>
