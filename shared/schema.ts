@@ -58,6 +58,29 @@ export const insertUserSchema = userSchema.omit({ _id: true, createdAt: true, up
 export type User = z.infer<typeof userSchema>;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
+// Newsletter User schema and types
+export const newsletterUserSchema = z.object({
+  _id: z.string().optional(),
+  email: z.string().email(),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  phone: z.string().optional(),
+  source: z.string().default("manual"),
+  status: z.enum(["active", "unsubscribed", "bounced"]).default("active"),
+  tags: z.array(z.string()).default([]),
+  customFields: z.record(z.any()).default({}),
+  subscriptionDate: z.date().default(() => new Date()),
+  unsubscribeDate: z.date().optional(),
+  doubleOptIn: z.boolean().default(false),
+  createdAt: z.date().optional(),
+  updatedAt: z.date().optional(),
+});
+
+export const insertNewsletterUserSchema = newsletterUserSchema.omit({ _id: true, createdAt: true, updatedAt: true });
+
+export type NewsletterUser = z.infer<typeof newsletterUserSchema>;
+export type InsertNewsletterUser = z.infer<typeof insertNewsletterUserSchema>;
+
 // Event schema and types
 export const eventSchema = z.object({
   _id: z.string().optional(),

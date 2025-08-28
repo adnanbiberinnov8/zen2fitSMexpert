@@ -2,6 +2,7 @@ import { connectToMongoDB } from "./mongodb";
 import type { SegmentRule } from "@shared/schema";
 import type { PipelineStage } from "mongoose";
 import { MongoClient, ObjectId } from "mongodb";
+import { newsletterUserService } from "./newsletter-user-service";
 
 export interface SegmentCalculationResult {
   userIds: string[];
@@ -11,7 +12,7 @@ export interface SegmentCalculationResult {
 
 export class MongoSegmentationService {
   /**
-   * Calculate segment users from all_users collection using aggregation pipeline
+   * Calculate segment users from SF users and newsletter users using aggregation pipeline
    */
   async calculateSegment(rules: SegmentRule[]): Promise<SegmentCalculationResult> {
     if (rules.length === 0) {
@@ -19,7 +20,7 @@ export class MongoSegmentationService {
     }
 
     try {
-      console.log(`🔍 Calculating segment with ${rules.length} rules using MongoDB aggregation`);
+      console.log(`🔍 Calculating segment with ${rules.length} rules using enhanced aggregation (SF + Newsletter users)`);
       
       // Connect directly to users database
       const client = new MongoClient(process.env.MONGODB_URI!);
@@ -110,25 +111,46 @@ export class MongoSegmentationService {
         }
       });
       
-      // Execute aggregation
-      const matchingUsers = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
+      // Execute aggregation for SF users
+      const sfMatchingUsers = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
       await client.close();
       
-      console.log(`✅ Found ${matchingUsers.length} users matching segment criteria`);
-      if (matchingUsers.length > 0) {
-        console.log('Sample matched users:', matchingUsers.slice(0, 3).map(u => ({ 
+      console.log(`✅ Found ${sfMatchingUsers.length} SF users matching segment criteria`);
+      
+      // Get matching newsletter users
+      const newsletterMatchingUsers = await this.getMatchingNewsletterUsers(rules);
+      console.log(`✅ Found ${newsletterMatchingUsers.length} newsletter users matching segment criteria`);
+      
+      // Combine both user types
+      const allMatchingUsers = [
+        ...sfMatchingUsers.map(user => ({
+          ...user,
+          _id: user._id?.toString() || user._id,
+          userType: 'SF' as const
+        })),
+        ...newsletterMatchingUsers.map(user => ({
+          ...user,
+          userType: 'Newsletter' as const
+        }))
+      ];
+      
+      // Remove duplicates by email (SF users take priority)
+      const uniqueUsers = this.removeDuplicatesByEmail(allMatchingUsers);
+      
+      console.log(`✅ Total unique users after combining SF + Newsletter: ${uniqueUsers.length}`);
+      if (uniqueUsers.length > 0) {
+        console.log('Sample matched users:', uniqueUsers.slice(0, 3).map(u => ({ 
           email: u.email, 
           firstName: u.firstName, 
-          lastName: u.lastName 
+          lastName: u.lastName,
+          userType: u.userType 
         })));
       }
       
-      const userIds = matchingUsers.map(user => user._id.toString()).filter(Boolean);
-      
       return {
-        userIds,
-        userCount: userIds.length,
-        preview: matchingUsers.slice(0, 10) // Return first 10 for preview
+        userIds: uniqueUsers.map(user => user._id?.toString() || user._id),
+        userCount: uniqueUsers.length,
+        preview: uniqueUsers.slice(0, 10) // Return first 10 for preview
       };
     } catch (error) {
       console.error('Error calculating MongoDB segment:', error);
@@ -535,6 +557,155 @@ export class MongoSegmentationService {
         operators: ["equals", "not_equals"]
       }
     ];
+  }
+
+  /**
+   * Get matching newsletter users based on segment rules
+   */
+  private async getMatchingNewsletterUsers(rules: SegmentRule[]): Promise<any[]> {
+    try {
+      // Get all active newsletter users
+      const result = await newsletterUserService.getNewsletterUsers(0, 10000, 'active');
+      const newsletterUsers = result.data;
+      
+      // Apply rules to filter newsletter users
+      const matchingUsers = newsletterUsers.filter(user => {
+        return this.userMatchesRules(user, rules);
+      });
+      
+      // Transform to match expected format
+      return matchingUsers.map(user => ({
+        _id: user._id,
+        email: user.email,
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        phone: user.phone || '',
+        country: '', // Newsletter users may not have country
+        consent_email: user.status === 'active',
+        consent_sms: false, // Newsletter users don't have SMS consent by default
+        userType: 'Newsletter'
+      }));
+      
+    } catch (error) {
+      console.error('Error getting matching newsletter users:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Check if a user matches the segment rules
+   */
+  private userMatchesRules(user: any, rules: SegmentRule[]): boolean {
+    if (rules.length === 0) return true;
+    
+    // Simple rule matching for newsletter users
+    for (const rule of rules) {
+      const matches = this.userMatchesSingleRule(user, rule);
+      
+      // For now, use AND logic (all rules must match)
+      // TODO: Implement proper logical operators for newsletter users
+      if (!matches) return false;
+    }
+    
+    return true;
+  }
+
+  /**
+   * Check if a user matches a single rule
+   */
+  private userMatchesSingleRule(user: any, rule: SegmentRule): boolean {
+    const { field, operator, value } = rule;
+    
+    let userValue: any;
+    
+    switch (field) {
+      case 'email':
+        userValue = user.email || '';
+        break;
+      case 'firstName':
+        userValue = user.firstName || '';
+        break;
+      case 'lastName':
+        userValue = user.lastName || '';
+        break;
+      case 'phone':
+        userValue = user.phone || '';
+        break;
+      case 'newsletter':
+        userValue = user.status === 'active';
+        break;
+      case 'consent_email':
+        userValue = user.status === 'active';
+        break;
+      default:
+        return true; // Unknown fields match by default for newsletter users
+    }
+    
+    return this.evaluateCondition(userValue, operator, value);
+  }
+
+  /**
+   * Evaluate a condition between user value and rule value
+   */
+  private evaluateCondition(userValue: any, operator: string, ruleValue: any): boolean {
+    switch (operator) {
+      case '=':
+      case 'equals':
+        return userValue === ruleValue;
+      case '!=':
+      case 'not_equals':
+        return userValue !== ruleValue;
+      case 'contains':
+        return String(userValue).toLowerCase().includes(String(ruleValue).toLowerCase());
+      case 'not_contains':
+        return !String(userValue).toLowerCase().includes(String(ruleValue).toLowerCase());
+      case 'is_empty':
+        return !userValue || userValue === '';
+      case 'is_not_empty':
+        return userValue && userValue !== '';
+      case '>':
+      case 'greater_than':
+        return Number(userValue) > Number(ruleValue);
+      case '<':
+      case 'less_than':
+        return Number(userValue) < Number(ruleValue);
+      case '>=':
+      case 'greater_than_or_equal':
+        return Number(userValue) >= Number(ruleValue);
+      case '<=':
+      case 'less_than_or_equal':
+        return Number(userValue) <= Number(ruleValue);
+      default:
+        return true;
+    }
+  }
+
+  /**
+   * Remove duplicate users by email, prioritizing SF users
+   */
+  private removeDuplicatesByEmail(users: any[]): any[] {
+    const emailMap = new Map<string, any>();
+    
+    users.forEach(user => {
+      const email = user.email?.toLowerCase();
+      if (!email) return;
+      
+      const existing = emailMap.get(email);
+      
+      if (!existing) {
+        emailMap.set(email, user);
+      } else {
+        // Priority: SF users over Newsletter users
+        if (existing.userType === 'Newsletter' && user.userType === 'SF') {
+          emailMap.set(email, {
+            ...user,
+            hasNewsletterSubscription: true
+          });
+        }
+      }
+    });
+    
+    return Array.from(emailMap.values());
   }
 }
 

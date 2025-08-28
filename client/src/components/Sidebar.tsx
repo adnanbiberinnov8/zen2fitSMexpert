@@ -9,7 +9,8 @@ import {
   Settings,
   Database,
   LogOut,
-  FileSpreadsheet
+  FileSpreadsheet,
+  UserPlus
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -25,6 +26,7 @@ export default function Sidebar() {
     { name: "Dashboard", href: "/", icon: BarChart3 },
     { name: "User Profiles", href: "/users", icon: Users },
     { name: "Users Aggregation", href: "/aggregation", icon: Database },
+    { name: "Newsletter Users", href: "/newsletter-users", icon: UserPlus },
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },

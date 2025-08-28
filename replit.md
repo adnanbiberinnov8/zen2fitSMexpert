@@ -26,13 +26,17 @@ Preferred communication style: Simple, everyday language.
 ### Data Storage Solutions
 - **Primary Database**: MongoDB Atlas, storing over 55K authentic user records from SF collections.
 - **User Data Sources**: `airbyte_raw_sf_users` (primary), `airbyte_raw_sf_user_profile`, and `airbyte_raw_sf_sitefinity_profile` for enrichment.
+- **Newsletter Users Database**: Separate `manual_raw_contacts` collection for newsletter subscribers with independent management while integrating with segmentation.
 - **Architecture**: Pure MongoDB architecture for all operations, including session management.
-- **Data Models**: Users, Events, Purchases, Products, Financials, Segments, Profile History, Campaigns (with string-based nanoid IDs), Recipients, and Campaign Events.
+- **Data Models**: Users, Newsletter Users, Events, Purchases, Products, Financials, Segments, Profile History, Campaigns (with string-based nanoid IDs), Recipients, and Campaign Events.
 - **Data Pipeline**: SF users are enriched via MongoDB 3-table JOIN aggregation for complete user profiles.
+- **Enhanced User Aggregation**: Combined SF users and newsletter users with "Newsletter" source flag and duplicate email handling.
 - **Optimized Data Aggregation**: Flattened collection generation (`all_users`) via one-click aggregation for improved search and segmentation.
 
 ### Key Features
 - **User Management**: Advanced search, filtering, sorting, pagination, CSV export, profile history, financial summaries, and raw data display.
+- **Newsletter Users Management**: Separate database for newsletter subscribers with CRUD operations, bulk import, tag management, and status tracking.
+- **Enhanced Segmentation**: Rule-based dynamic segmentation including both SF users and newsletter users with intelligent duplicate handling.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Segmentation Engine**: Rule-based dynamic segmentation using MongoDB aggregation, with preview functionality and complex logical operators.

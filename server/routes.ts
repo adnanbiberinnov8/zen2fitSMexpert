@@ -19,6 +19,7 @@ import { progressiveSyncService } from "./services/progressive-sync";
 import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
 import { MongoClient } from "mongodb";
 import { registerCampaignRoutes } from "./routes/campaigns.js";
+import newsletterUsersRouter from "./routes/newsletter-users";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1076,6 +1077,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register campaign routes
   registerCampaignRoutes(app);
+
+  // Register newsletter users routes
+  app.use('/api/newsletter-users', newsletterUsersRouter);
 
   const httpServer = createServer(app);
   return httpServer;
