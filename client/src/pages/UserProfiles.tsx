@@ -214,8 +214,8 @@ export default function UserProfiles() {
         
         {/* Hero Section with Stats */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">User Management</h1>
-          <p className="text-gray-600 mb-8">Search and manage your customer database</p>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Customer Data</h1>
+          <p className="text-gray-600 mb-8">Unified customer data from SF users and newsletter subscribers</p>
           
           {/* Stats Grid */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">

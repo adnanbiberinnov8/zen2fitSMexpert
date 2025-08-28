@@ -34,18 +34,16 @@ Preferred communication style: Simple, everyday language.
 - **Optimized Data Aggregation**: Flattened collection generation (`all_users`) via one-click aggregation for improved search and segmentation.
 
 ### Key Features
-- **User Management**: Advanced search, filtering, sorting, pagination, CSV export, profile history, financial summaries, and raw data display.
-- **Newsletter Users Management**: Separate database for newsletter subscribers with CRUD operations, bulk import, tag management, and status tracking.
-- **Enhanced Segmentation**: Rule-based dynamic segmentation including both SF users and newsletter users with intelligent duplicate handling.
+- **Unified Customer Data Management**: Single interface for all customer data (SF users + newsletter subscribers) through unified aggregation with advanced search, filtering, sorting, pagination, and CSV export.
+- **Enhanced Segmentation**: Rule-based dynamic segmentation using unified customer data with intelligent duplicate handling and complex logical operators.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
-- **Segmentation Engine**: Rule-based dynamic segmentation using MongoDB aggregation, with preview functionality and complex logical operators.
 - **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics. Fixed webhook event attribution to prevent overcounting by implementing smart fallback logic.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 
 ### Data Flow
-User data is enriched from three related SF collections through MongoDB aggregation. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
+User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection. The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
 
 ## External Dependencies
 

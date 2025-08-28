@@ -317,120 +317,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // New endpoint for flattened users from all_users collection - must come before /api/users/:id
+  // Legacy flattened endpoint - redirect to unified endpoint
   app.get("/api/users/flattened", async (req, res) => {
-    try {
-      const page = parseInt(req.query.skip as string) / parseInt(req.query.limit as string) || 0;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const search = req.query.search as string || "";
-      const sortBy = req.query.sortBy as string || "lastModified";
-      const sortOrder = req.query.sortOrder as "asc" | "desc" || "desc";
-
-      // Connect directly to all_users collection
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-
-      // Build aggregation pipeline
-      const pipeline: any[] = [];
-      
-      // Match conditions
-      const matchConditions: any = {};
-
-      // Search across multiple fields
-      if (search) {
-        matchConditions.$or = [
-          { email: { $regex: search, $options: 'i' } },
-          { username: { $regex: search, $options: 'i' } },
-          { firstName: { $regex: search, $options: 'i' } },
-          { lastName: { $regex: search, $options: 'i' } },
-          { nickname: { $regex: search, $options: 'i' } },
-          { phone: { $regex: search, $options: 'i' } }
-        ];
+    // Convert skip-based pagination to page-based
+    const skip = parseInt(req.query.skip as string) || 0;
+    const limit = parseInt(req.query.limit as string) || 20;
+    const page = Math.floor(skip / limit);
+    
+    // Build new query string for unified endpoint
+    const newQuery = new URLSearchParams();
+    newQuery.set('page', page.toString());
+    newQuery.set('limit', limit.toString());
+    
+    // Copy other query parameters
+    Object.entries(req.query).forEach(([key, value]) => {
+      if (key !== 'skip' && value) {
+        newQuery.set(key, value as string);
       }
-
-      // Filters (simplified - no conflicting $or conditions)
-      if (req.query.hasPhone === "true") {
-        matchConditions.phone = { $ne: null, $ne: '' };
-      } else if (req.query.hasPhone === "false") {
-        matchConditions.$and = (matchConditions.$and || []).concat([{
-          $or: [
-            { phone: { $exists: false } },
-            { phone: null },
-            { phone: '' }
-          ]
-        }]);
-      }
-
-      if (req.query.hasName === "true") {
-        matchConditions.$and = (matchConditions.$and || []).concat([
-          { firstName: { $ne: null, $ne: '' } },
-          { lastName: { $ne: null, $ne: '' } }
-        ]);
-      }
-
-      if (req.query.emailConsent === "true") {
-        matchConditions.consent_email = true;
-      } else if (req.query.emailConsent === "false") {
-        matchConditions.consent_email = { $ne: true };
-      }
-
-      if (req.query.smsConsent === "true") {
-        matchConditions.consent_sms = true;
-      } else if (req.query.smsConsent === "false") {
-        matchConditions.consent_sms = { $ne: true };
-      }
-
-      if (req.query.country && req.query.country !== "all") {
-        matchConditions.country = req.query.country;
-      }
-
-      if (req.query.gender && req.query.gender !== "all") {
-        matchConditions.gender = req.query.gender;
-      }
-
-      if (Object.keys(matchConditions).length > 0) {
-        pipeline.push({ $match: matchConditions });
-      }
-
-      // Sort
-      const sortDirection = sortOrder === "asc" ? 1 : -1;
-      pipeline.push({ $sort: { [sortBy]: sortDirection } });
-
-      // Get total count
-      const countPipeline = [...pipeline, { $count: "total" }];
-      const countResult = await usersDB.collection('all_users').aggregate(countPipeline).toArray();
-      const total = countResult[0]?.total || 0;
-
-      // Add pagination
-      pipeline.push({ $skip: page * limit });
-      pipeline.push({ $limit: limit });
-
-      // Execute query
-      const users = await usersDB.collection('all_users').aggregate(pipeline).toArray();
-
-      await client.close();
-
-      console.log(`📋 Flattened Users API: page=${page}, limit=${limit}, search="${search}", total=${total}`);
-
-      res.json({
-        success: true,
-        data: users,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit)
-        }
-      });
-    } catch (error) {
-      console.error("Error getting flattened users:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get flattened users",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
+    });
+    
+    console.log(`🔄 Redirecting flattened request to unified endpoint: /api/users?${newQuery.toString()}`);
+    
+    // Redirect to the unified endpoint
+    res.redirect(302, `/api/users?${newQuery.toString()}`);
   });
 
   app.get("/api/users/:id", async (req, res) => {
