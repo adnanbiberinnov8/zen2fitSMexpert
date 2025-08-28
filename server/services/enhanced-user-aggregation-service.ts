@@ -228,6 +228,9 @@ export class EnhancedUserAggregationService {
       source: 'newsletter',
       createdAt: new Date(user.subscriptionDate),
       updatedAt: new Date(user.updatedAt),
+      address: {
+        country: user.customFields?.language || null // Map language to country for segmentation
+      },
       preferences: {
         newsletter: user.status === 'active',
         marketing: user.status === 'active',
