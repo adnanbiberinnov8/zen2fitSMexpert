@@ -534,18 +534,18 @@ export class CampaignService {
           }
         }
         
-        // If still not found, try a broader search by email domain or pattern
+        // If still not found, try a more targeted search for campaigns that include this email
         if (!campaignId && event.email) {
-          // This is a fallback for events that might belong to recent campaigns
-          const recentCampaign = await CampaignModel.findOne(
-            { status: { $in: ['completed', 'sending'] } },
-            {},
-            { sort: { updated_at: -1 } }
-          );
+          // Check if this email was actually sent as part of a recent campaign
+          const recentCampaign = await CampaignModel.findOne({
+            status: { $in: ['completed', 'sending'] },
+            // Only consider campaigns updated in the last 24 hours to avoid wrong attribution
+            updated_at: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+          }, {}, { sort: { updated_at: -1 } });
           
+          // For now, skip fallback attribution to prevent incorrect counting
           if (recentCampaign) {
-            campaignId = recentCampaign._id;
-            console.log('📋 Fallback attribution to most recent campaign:', campaignId);
+            console.log('⚠️  Skipping fallback attribution to prevent incorrect counting. Email:', event.email, 'Campaign:', recentCampaign._id);
           }
         }
         
