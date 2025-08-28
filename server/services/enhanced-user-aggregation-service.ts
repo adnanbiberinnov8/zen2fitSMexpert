@@ -570,6 +570,24 @@ export class EnhancedUserAggregationService {
     });
   }
 
+  async getUnifiedUserCount(): Promise<number> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      // Try to get count from unified all_users collection first
+      const count = await usersDB.collection('all_users').countDocuments();
+      await client.close();
+      return count;
+    } catch (error) {
+      await client.close();
+      // If all_users doesn't exist, fall back to combined count
+      const stats = await this.getAggregatedStats();
+      return stats.totalUsers;
+    }
+  }
+
   async getAggregatedStats(): Promise<{
     totalUsers: number;
     sfUsers: number;

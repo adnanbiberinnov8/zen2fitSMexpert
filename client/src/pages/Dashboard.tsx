@@ -48,10 +48,10 @@ export default function Dashboard() {
           </div>
           {!isLoading && (
             <div className="flex items-center gap-3">
-              <Link href="/unified-users">
+              <Link href="/users">
                 <Button size="sm" variant="outline" className="bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100">
-                  <Database className="h-4 w-4 mr-2" />
-                  Unified Users
+                  <Users className="h-4 w-4 mr-2" />
+                  View All Users
                 </Button>
               </Link>
               <div className="text-sm text-gray-500">

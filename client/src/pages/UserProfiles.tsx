@@ -87,17 +87,17 @@ export default function UserProfiles() {
     setDisplayPage(0);
   }, [filters]);
 
-  // Load users from all_users collection - only when searching
+  // Load users from unified collection (SF users + newsletter users)
   const {
     data: usersData,
     isLoading,
     refetch
   } = useQuery({
-    queryKey: ["/api/users/flattened", debouncedSearchTerm, filters, sortBy, sortOrder, displayPage],
+    queryKey: ["/api/users", debouncedSearchTerm, filters, sortBy, sortOrder, displayPage],
     queryFn: async () => {
       const params = new URLSearchParams({
         limit: ITEMS_PER_PAGE.toString(),
-        skip: (displayPage * ITEMS_PER_PAGE).toString(),
+        page: displayPage.toString(),
         sortBy,
         sortOrder,
       });
@@ -111,7 +111,7 @@ export default function UserProfiles() {
       if (filters.gender !== "all") params.append("gender", filters.gender);
       if (filters.isPublic !== null) params.append("isPublic", filters.isPublic.toString());
 
-      const response = await fetch(`/api/users/flattened?${params.toString()}`);
+      const response = await fetch(`/api/users?${params.toString()}`);
       return response.json();
     },
     staleTime: 0,

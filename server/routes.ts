@@ -54,8 +54,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log('📊 Fetching fresh dashboard stats');
       
-      // Use MongoDB count for stats
-      const totalUsers = await enhancedMongoUserService.getUserCount();
+      // Use unified aggregation service for user count (includes SF + newsletter users)
+      const totalUsers = await enhancedUserAggregationService.getUnifiedUserCount();
       
       // If MongoDB has users, show MongoDB-based stats with enriched data
       if (totalUsers > 0) {
@@ -272,19 +272,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         filters.interest = req.query.interest as string;
       }
       
-      console.log(`📋 Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
+      console.log(`📋 Unified Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
       
-      // Use MongoDB service for filtering
-      const result = await enhancedMongoUserService.getUsersWithFiltering(
+      // Use unified aggregation service for filtering (includes SF users + newsletter users)
+      const result = await enhancedUserAggregationService.getAggregatedUsers(
         page, 
         limit, 
         search, 
-        filters, 
+        filters as any,
         sortBy, 
         sortOrder
       );
       
-      console.log(`✅ Users API result: ${result.users.length} users, total: ${result.pagination.total}`);
+      console.log(`✅ Unified Users API result: ${result.users.length} users, total: ${result.pagination.total}`);
       
       res.json({
         success: true,
