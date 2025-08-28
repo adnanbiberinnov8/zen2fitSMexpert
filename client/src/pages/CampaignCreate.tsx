@@ -326,7 +326,6 @@ export default function CampaignCreate() {
                 <div className="flex justify-end">
                   <Button 
                     type="submit" 
-                    disabled={!form.watch("name") || !form.watch("segment_id") || !form.watch("sendgrid_template_id")}
                     data-testid="button-next-step1"
                   >
                     Next: Advanced Settings
