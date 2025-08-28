@@ -504,7 +504,8 @@ export class CampaignService {
     console.log(`📅 Vreme: ${new Date().toLocaleString('sr-RS')}`);
     console.log(`═══════════════════════════════════════════════════════════`);
     
-    for (const [index, event] of events.entries()) {
+    for (let index = 0; index < events.length; index++) {
+      const event = events[index];
       try {
         console.log(`\n📧 DOGAĐAJ #${index + 1}: ${event.event?.toUpperCase()} za ${event.email}`);
         console.log(`   📧 Email: ${event.email || 'N/A'}`);
@@ -531,6 +532,7 @@ export class CampaignService {
         } else {
           console.log(`   ❌ NEMA CAMPAIGN DATA`);
         }
+        console.log(`───────────────────────────────────────────────────────────`);
         
         // Extract campaign and recipient info from custom_args or direct fields
         let campaignId = event.campaign_id;
