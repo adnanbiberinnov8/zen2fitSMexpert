@@ -659,9 +659,11 @@ export class CampaignService {
         });
 
         await campaignEvent.save();
+        console.log('✅ Campaign event saved, now updating statistics...');
 
         // Update campaign stats atomically
         await this.updateCampaignStats(campaignId, event.event, event.email);
+        console.log('✅ Statistics update completed!');
 
       } catch (error) {
         console.error('Error processing webhook event:', error, event);
