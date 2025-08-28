@@ -225,11 +225,12 @@ export class EnhancedUserAggregationService {
       lastName: user.lastName,
       phone: user.phone,
       username: undefined, // Newsletter users don't have usernames
+      country: user.customFields?.country || null, // Map language to country for segmentation
       source: 'newsletter',
       createdAt: new Date(user.subscriptionDate),
       updatedAt: new Date(user.updatedAt),
       address: {
-        country: user.customFields?.language || null // Map language to country for segmentation
+        country: user.customFields?.country || null // Keep for consistency
       },
       preferences: {
         newsletter: user.status === 'active',
