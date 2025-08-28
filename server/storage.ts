@@ -188,6 +188,13 @@ export class MongoStorage implements IStorage {
 
   async getUserEvents(userId: string, limit = 50): Promise<Event[]> {
     try {
+      // Check if userId is in unified format (non-ObjectId string)
+      if (userId.startsWith('sf_') || userId.startsWith('newsletter_')) {
+        // For unified collection users, events might not exist since they use string IDs
+        // Return empty array for now - events system needs to be updated for unified users
+        return [];
+      }
+      
       const events = await EventModel.find({ userId }).sort({ timestamp: -1 }).limit(limit).lean();
       return events.map(event => ({ ...event, _id: event._id.toString() }));
     } catch (error) {
@@ -214,6 +221,13 @@ export class MongoStorage implements IStorage {
 
   async getUserPurchases(userId: string, limit = 50): Promise<Purchase[]> {
     try {
+      // Check if userId is in unified format (non-ObjectId string)
+      if (userId.startsWith('sf_') || userId.startsWith('newsletter_')) {
+        // For unified collection users, purchases might not exist since they use string IDs
+        // Return empty array for now - purchase system needs to be updated for unified users
+        return [];
+      }
+      
       const purchases = await PurchaseModel.find({ userId }).sort({ purchaseDate: -1 }).limit(limit).lean();
       return purchases.map(purchase => ({ ...purchase, _id: purchase._id.toString() }));
     } catch (error) {

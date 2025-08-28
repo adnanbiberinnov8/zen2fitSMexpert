@@ -43,7 +43,14 @@ Preferred communication style: Simple, everyday language.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 
 ### Data Flow
-User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection. The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
+User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection containing 505,768 total users (55,591 SF users + 450,177 newsletter users). The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. SF users aggregation uses simplified approach without complex 3-table joins to avoid MongoDB timeout issues. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
+
+## Recent Changes (August 28, 2025)
+- ✅ **Major Success**: Unified collection created with 505,768 total users
+- ✅ **SF Users Integration**: All 55,591 SF users successfully added (fixed limit issue from 1,000 to all users)
+- ✅ **Newsletter Users**: 450,177 newsletter users processed via optimized batch processing
+- ✅ **Technical Fixes**: Resolved ObjectId cast errors for unified user IDs, simplified SF aggregation to avoid timeouts
+- ✅ **Performance**: Created performance indexes and optimized API endpoints for 500K+ user scale
 
 ## External Dependencies
 

@@ -149,14 +149,13 @@ export class EnhancedUserAggregationService {
     try {
       console.log('🔄 Simplified SF Users - fetching without joins to avoid timeout...');
       
-      // Simple approach: just get SF users without complex joins
+      // Simple approach: just get ALL SF users without complex joins
       // We'll add enrichment later once basic integration works
       const sfUsers = await usersDB.collection('airbyte_raw_sf_users')
         .find({
           '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
         })
-        .limit(1000) // Process first 1000 SF users
-        .maxTimeMS(10000) // 10 second timeout
+        .maxTimeMS(60000) // 60 second timeout for all SF users
         .toArray();
       
       console.log(`📊 Found ${sfUsers.length} SF users with valid emails`);
