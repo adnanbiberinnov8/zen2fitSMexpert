@@ -82,12 +82,8 @@ class UnifiedCollectionJobManager {
         message: 'Creating unified collection...'
       });
 
-      const result = await Promise.race([
-        enhancedUserAggregationService.createUnifiedAllUsersCollection(),
-        new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Unified collection creation timed out after 60 seconds')), 60000)
-        )
-      ]);
+      // Remove artificial timeout - let MongoDB handle its own timeouts
+      const result = await enhancedUserAggregationService.createUnifiedAllUsersCollection();
 
       this.updateJob(jobId, {
         status: 'completed',

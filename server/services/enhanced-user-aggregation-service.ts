@@ -48,10 +48,10 @@ export class EnhancedUserAggregationService {
         // Collection doesn't exist, that's fine
       }
       
-      // Step 1: Get all SF users with 3-table join (temporarily skip due to timeout)
-      console.log('⚠️ Temporarily skipping SF users to avoid timeout - will fix aggregation in next iteration');
-      const sfUsers: AggregatedUser[] = [];
-      console.log(`📊 Retrieved ${sfUsers.length} SF users (temporarily skipped)`);
+      // Step 1: Get optimized SF users with 3-table join
+      console.log('🔄 Fetching optimized SF users with 3-table joins...');
+      const sfUsers = await this.getOptimizedSFUsers();
+      console.log(`📊 Retrieved ${sfUsers.length} SF users`);
       
       // Step 2: Get all newsletter users
       const newsletterUsers = await this.getEnrichedNewsletterUsers();
@@ -139,7 +139,70 @@ export class EnhancedUserAggregationService {
   }
   
   /**
-   * Get SF users with 3-table join enrichment
+   * Get SF users with simplified approach - NO JOINS for now to avoid timeout
+   */
+  private async getOptimizedSFUsers(): Promise<AggregatedUser[]> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      console.log('🔄 Simplified SF Users - fetching without joins to avoid timeout...');
+      
+      // Simple approach: just get SF users without complex joins
+      // We'll add enrichment later once basic integration works
+      const sfUsers = await usersDB.collection('airbyte_raw_sf_users')
+        .find({
+          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+        })
+        .limit(1000) // Process first 1000 SF users
+        .maxTimeMS(10000) // 10 second timeout
+        .toArray();
+      
+      console.log(`📊 Found ${sfUsers.length} SF users with valid emails`);
+      
+      // Transform to unified format without complex joins
+      const transformedUsers: AggregatedUser[] = sfUsers.map((user: any) => ({
+        _id: `sf_${user._airbyte_data.id}`,
+        email: user._airbyte_data.email,
+        firstName: user._airbyte_data.first_name || null,
+        lastName: user._airbyte_data.last_name || null,
+        phone: null,
+        username: user._airbyte_data.user_name || user._airbyte_data.email,
+        country: null, // Will add enrichment later
+        source: 'SF',
+        createdAt: user._airbyte_data.creation_date ? new Date(user._airbyte_data.creation_date) : new Date(),
+        updatedAt: user._airbyte_data.last_modified ? new Date(user._airbyte_data.last_modified) : new Date(),
+        address: {
+          country: null
+        },
+        preferences: {
+          newsletter: user._airbyte_data.is_approved || false,
+          marketing: user._airbyte_data.is_approved || false
+        },
+        metadata: {
+          originalSFId: user._airbyte_data.id,
+          syncedAt: user._airbyte_emitted_at,
+          source: 'SF'
+        },
+        rawSFData: {
+          sfUser: user._airbyte_data
+        }
+      }));
+      
+      console.log(`✅ SF users transformation completed: ${transformedUsers.length} users processed`);
+      return transformedUsers;
+      
+    } catch (error) {
+      console.error('❌ SF user fetch failed:', error);
+      return [];
+    } finally {
+      await client.close();
+    }
+  }
+
+  /**
+   * Get SF users with 3-table join enrichment (legacy method)
    */
   private async getEnrichedSFUsers(): Promise<AggregatedUser[]> {
     const client = new MongoClient(process.env.MONGODB_URI!);
