@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { 
@@ -29,8 +29,8 @@ const campaignCreateSchema = z.object({
   name: z.string().min(1, "Campaign name is required"),
   segment_id: z.string().min(1, "Please select a segment"),
   sendgrid_template_id: z.string().min(1, "Please select a template"),
-  from_email: z.string().email("Invalid email address").optional(),
-  from_name: z.string().optional(),
+  from_email: z.string().email("Invalid email address").min(1, "Sender email is required"),
+  from_name: z.string().min(1, "Sender name is required"),
   subject_override: z.string().optional(),
   category: z.string().optional(),
   asm_group_id: z.number().optional(),
@@ -141,6 +141,16 @@ export default function CampaignCreate() {
       }
       setStep(2);
     } else if (step === 2) {
+      // Validate advanced settings - require from_email and from_name
+      if (!data.from_email || !data.from_name) {
+        toast({ 
+          title: "Required fields missing", 
+          description: "Please provide both sender email and sender name.", 
+          variant: "destructive" 
+        });
+        return;
+      }
+      
       // Create the campaign
       const result = await createMutation.mutateAsync(data);
       
@@ -336,6 +346,8 @@ export default function CampaignCreate() {
                 </CardTitle>
                 <CardDescription>
                   Customize sender details, subject line, and delivery options
+                  <br />
+                  <span className="text-red-600 text-sm">* Sender email and name are required</span>
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -345,15 +357,21 @@ export default function CampaignCreate() {
                     name="from_email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>From Email</FormLabel>
+                        <FormLabel className="flex items-center gap-1">
+                          From Email
+                          <span className="text-red-500">*</span>
+                        </FormLabel>
                         <FormControl>
                           <Input 
                             type="email" 
-                            placeholder="Default sender email" 
+                            placeholder="e.g., marketing@company.com" 
                             {...field} 
                             data-testid="input-from-email"
                           />
                         </FormControl>
+                        <FormDescription>
+                          The email address that will appear as the sender
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -364,14 +382,20 @@ export default function CampaignCreate() {
                     name="from_name"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>From Name</FormLabel>
+                        <FormLabel className="flex items-center gap-1">
+                          From Name
+                          <span className="text-red-500">*</span>
+                        </FormLabel>
                         <FormControl>
                           <Input 
-                            placeholder="Default sender name" 
+                            placeholder="e.g., Marketing Team" 
                             {...field}
                             data-testid="input-from-name"
                           />
                         </FormControl>
+                        <FormDescription>
+                          The friendly name that will appear as the sender
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -425,10 +449,10 @@ export default function CampaignCreate() {
                   </Button>
                   <Button 
                     type="submit" 
-                    disabled={createMutation.isPending}
+                    disabled={createMutation.isPending || !form.watch("from_email") || !form.watch("from_name")}
                     data-testid="button-create-campaign"
                   >
-                    {createMutation.isPending ? "Creating..." : "Create Campaign"}
+                    {createMutation.isPending ? "Creating..." : "Next: Preview & Send"}
                   </Button>
                 </div>
               </CardContent>
