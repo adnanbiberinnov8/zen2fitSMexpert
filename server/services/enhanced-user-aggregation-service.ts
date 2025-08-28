@@ -671,6 +671,134 @@ export class EnhancedUserAggregationService {
   }
 
   /**
+   * Create performance indexes for all_users collection to speed up dashboard stats
+   */
+  async createAllUsersIndexes(): Promise<void> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      console.log('📊 Creating performance indexes for all_users collection');
+      
+      // Create compound indexes for common queries
+      await usersDB.collection('all_users').createIndex({ userType: 1 });
+      await usersDB.collection('all_users').createIndex({ email: 1 }, { unique: false }); // Not unique due to potential duplicates
+      await usersDB.collection('all_users').createIndex({ firstName: 1, lastName: 1 });
+      await usersDB.collection('all_users').createIndex({ country: 1 });
+      await usersDB.collection('all_users').createIndex({ createdAt: 1 });
+      await usersDB.collection('all_users').createIndex({ source: 1 });
+      
+      // Compound index for common search patterns
+      await usersDB.collection('all_users').createIndex({ 
+        userType: 1, 
+        email: 1 
+      });
+      
+      // Text index for search functionality
+      await usersDB.collection('all_users').createIndex({
+        email: "text",
+        firstName: "text", 
+        lastName: "text"
+      });
+      
+      console.log('✅ Created performance indexes for all_users collection');
+      
+    } catch (error) {
+      console.error('Error creating indexes:', error);
+    } finally {
+      await client.close();
+    }
+  }
+
+  /**
+   * Get optimized dashboard stats with aggregation instead of multiple queries
+   */
+  async getOptimizedDashboardStats(): Promise<{
+    totalUsers: number;
+    sfUsers: number;
+    newsletterUsers: number;
+    usersWithPhone: number;
+    emailConsentCount: number;
+    smsConsentCount: number;
+  }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      // Single aggregation query to get all stats at once
+      const pipeline = [
+        {
+          $group: {
+            _id: null,
+            totalUsers: { $sum: 1 },
+            sfUsers: {
+              $sum: {
+                $cond: [{ $eq: ["$userType", "user"] }, 1, 0]
+              }
+            },
+            newsletterUsers: {
+              $sum: {
+                $cond: [{ $eq: ["$userType", "newsletter"] }, 1, 0]
+              }
+            },
+            usersWithPhone: {
+              $sum: {
+                $cond: [
+                  { $and: [
+                    { $ne: ["$phone", null] },
+                    { $ne: ["$phone", ""] }
+                  ]}, 
+                  1, 
+                  0
+                ]
+              }
+            },
+            emailConsentCount: {
+              $sum: {
+                $cond: [{ $eq: ["$preferences.newsletter", true] }, 1, 0]
+              }
+            },
+            smsConsentCount: {
+              $sum: {
+                $cond: [{ $eq: ["$preferences.sms", true] }, 1, 0]
+              }
+            }
+          }
+        }
+      ];
+      
+      const result = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      const stats = result[0] || {
+        totalUsers: 0,
+        sfUsers: 0,
+        newsletterUsers: 0,
+        usersWithPhone: 0,
+        emailConsentCount: 0,
+        smsConsentCount: 0
+      };
+      
+      await client.close();
+      return stats;
+      
+    } catch (error) {
+      await client.close();
+      console.error('Error getting optimized stats:', error);
+      // Fallback to existing method
+      const count = await this.getUnifiedUserCount();
+      return {
+        totalUsers: count,
+        sfUsers: 0,
+        newsletterUsers: 0,
+        usersWithPhone: 0,
+        emailConsentCount: 0,
+        smsConsentCount: 0
+      };
+    }
+  }
+
+  /**
    * Create performance indexes for manual_raw_contacts collection
    */
   async createManualContactsIndexes(): Promise<{ success: boolean; indexesCreated: string[]; message: string }> {
