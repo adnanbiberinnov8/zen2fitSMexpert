@@ -370,9 +370,21 @@ export class CampaignService {
     // Add recipient counts to each campaign
     const campaignsWithCounts = await Promise.all(
       campaigns.map(async (campaign) => {
-        const recipientCount = await RecipientModel.countDocuments({ 
-          campaign_id: campaign._id 
-        });
+        let recipientCount = 0;
+        try {
+          const { Segment } = await import('../models/Segment');
+          const segment = await Segment.findById(campaign.segment_id);
+          if (segment) {
+            // Use the segment's pre-calculated user count
+            recipientCount = segment.userCount || 0;
+          }
+        } catch (error) {
+          console.error('Error getting segment for campaign:', campaign._id, error);
+          // Fallback to materialized recipients count
+          recipientCount = await RecipientModel.countDocuments({ 
+            campaign_id: campaign._id 
+          });
+        }
         return { ...campaign, recipient_count: recipientCount };
       })
     );
@@ -386,10 +398,26 @@ export class CampaignService {
       return null;
     }
 
-    // Add recipient count to the campaign data
-    const recipientCount = await RecipientModel.countDocuments({ 
-      campaign_id: campaignId 
-    });
+    // Get recipient count from the segment's stored userCount
+    let recipientCount = 0;
+    try {
+      const { Segment } = await import('../models/Segment');
+      console.log('🔍 Looking for segment with ID:', campaign.segment_id);
+      const segment = await Segment.findById(campaign.segment_id);
+      if (segment) {
+        console.log('✅ Found segment with userCount:', segment.userCount);
+        // Use the segment's pre-calculated user count
+        recipientCount = segment.userCount || 0;
+      } else {
+        console.log('❌ Segment not found for ID:', campaign.segment_id);
+      }
+    } catch (error) {
+      console.error('Error getting segment for campaign:', error);
+      // Fallback to materialized recipients count
+      recipientCount = await RecipientModel.countDocuments({ 
+        campaign_id: campaignId 
+      });
+    }
 
     // Add recipient count to the campaign object
     (campaign as any).recipient_count = recipientCount;
