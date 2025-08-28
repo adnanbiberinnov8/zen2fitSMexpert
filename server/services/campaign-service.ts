@@ -502,9 +502,9 @@ export class CampaignService {
   async processWebhookEvent(events: any[]): Promise<void> {
     for (const event of events) {
       try {
-        // Debug webhook event structure occasionally for troubleshooting
-        if (event.category || event.custom_args) {
-          console.log('🔍 Processing webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Custom Args:', event.custom_args);
+        // Debug webhook event structure when we have campaign data
+        if (event.category || event.custom_args || event.unique_args) {
+          console.log('🔍 Processing webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Custom Args:', event.custom_args, 'Unique Args:', event.unique_args);
         }
         
         // Extract campaign and recipient info from custom_args or direct fields
@@ -518,11 +518,19 @@ export class CampaignService {
         }
         
         // SendGrid sometimes stores custom args in different fields - check all possibilities
-        if (!campaignId && event.sg_message_id) {
-          // Extract from unique_args if available
+        if (!campaignId) {
+          // Extract from unique_args if available (SendGrid's preferred method)
           if (event.unique_args) {
             campaignId = event.unique_args.campaign_id;
             recipientId = event.unique_args.recipient_id;
+            console.log('✅ Found campaign in unique_args:', campaignId);
+          }
+          
+          // Some events might have the data in sg_template_data
+          if (!campaignId && event.sg_template_data) {
+            campaignId = event.sg_template_data.campaign_id;
+            recipientId = event.sg_template_data.recipient_id;
+            console.log('✅ Found campaign in sg_template_data:', campaignId);
           }
         }
         
@@ -581,27 +589,8 @@ export class CampaignService {
         }
         
         if (!campaignId) {
-          // Final fallback: use the most recent campaign that was sent within reasonable time
-          console.log('⚠️  No direct campaign attribution for:', event.event, 'for', event.email);
-          
-          // Only for open and click events (not delivery events which are more critical for accuracy)
-          if (event.event === 'open' || event.event === 'click') {
-            const recentCampaign = await CampaignModel.findOne({
-              status: 'completed',
-              // Only campaigns completed in the last 3 days
-              updated_at: { $gte: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) }
-            }, {}, { sort: { updated_at: -1 } });
-            
-            if (recentCampaign) {
-              campaignId = recentCampaign._id;
-              console.log('📍 Attributed', event.event, 'to most recent campaign:', campaignId, 'for email:', event.email);
-            }
-          }
-          
-          if (!campaignId) {
-            console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
-            continue; // Skip events without campaign attribution
-          }
+          console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
+          continue; // Skip events without proper campaign attribution to prevent incorrect counting
         }
         
         console.log('📊 Processing', event.event, 'event for campaign', campaignId);
