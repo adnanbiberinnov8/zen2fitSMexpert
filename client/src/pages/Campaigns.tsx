@@ -370,20 +370,20 @@ export default function Campaigns() {
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-4 w-4 text-gray-500" />
                   <span>
-                    <span className="font-medium">{campaign.stats.unique_opens}</span> opened
+                    <span className="font-medium">{campaign.stats.opens}</span> opened
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-gray-500" />
                   <span>
-                    <span className="font-medium">{campaign.stats.unique_clicks}</span> clicked
+                    <span className="font-medium">{campaign.stats.clicks}</span> clicked
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle className="h-4 w-4 text-gray-500" />
                   <span>
                     {campaign.stats.delivered > 0 
-                      ? `${Math.round((campaign.stats.unique_opens / campaign.stats.delivered) * 100)}% OR`
+                      ? `${Math.round((campaign.stats.opens / campaign.stats.delivered) * 100)}% OR`
                       : "0% OR"
                     }
                   </span>

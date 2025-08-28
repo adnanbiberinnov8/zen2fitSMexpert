@@ -356,14 +356,14 @@ export default function CampaignDetails() {
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-purple-600">{campaignData.stats.unique_opens}</div>
-            <p className="text-xs text-gray-600 uppercase">Unique Opens</p>
+            <div className="text-2xl font-bold text-purple-600">{campaignData.stats.opens}</div>
+            <p className="text-xs text-gray-600 uppercase">Opens</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-orange-600">{campaignData.stats.unique_clicks}</div>
-            <p className="text-xs text-gray-600 uppercase">Unique Clicks</p>
+            <div className="text-2xl font-bold text-orange-600">{campaignData.stats.clicks}</div>
+            <p className="text-xs text-gray-600 uppercase">Clicks</p>
           </CardContent>
         </Card>
         <Card>
@@ -379,16 +379,16 @@ export default function CampaignDetails() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <Card>
             <CardContent className="pt-6">
-              <div className="text-2xl font-bold">{metricsData.unique_open_rate.toFixed(1)}%</div>
+              <div className="text-2xl font-bold">{metricsData.open_rate.toFixed(1)}%</div>
               <p className="text-xs text-gray-600 uppercase">Open Rate</p>
-              <Progress value={metricsData.unique_open_rate} className="mt-2" />
+              <Progress value={metricsData.open_rate} className="mt-2" />
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-2xl font-bold">{metricsData.unique_ctr.toFixed(1)}%</div>
+              <div className="text-2xl font-bold">{metricsData.ctr.toFixed(1)}%</div>
               <p className="text-xs text-gray-600 uppercase">Click Rate</p>
-              <Progress value={metricsData.unique_ctr} className="mt-2" />
+              <Progress value={metricsData.ctr} className="mt-2" />
             </CardContent>
           </Card>
           <Card>
@@ -401,15 +401,15 @@ export default function CampaignDetails() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-2xl font-bold">
-                {campaignData.stats.delivered > 0 
-                  ? ((campaignData.stats.unique_clicks / campaignData.stats.unique_opens) * 100).toFixed(1)
+                {campaignData.stats.opens > 0 
+                  ? ((campaignData.stats.clicks / campaignData.stats.opens) * 100).toFixed(1)
                   : '0.0'
                 }%
               </div>
               <p className="text-xs text-gray-600 uppercase">Click-to-Open Rate</p>
               <Progress 
-                value={campaignData.stats.delivered > 0 
-                  ? (campaignData.stats.unique_clicks / campaignData.stats.unique_opens) * 100
+                value={campaignData.stats.opens > 0 
+                  ? (campaignData.stats.clicks / campaignData.stats.opens) * 100
                   : 0
                 } 
                 className="mt-2" 
