@@ -110,6 +110,12 @@ export default function CampaignDetails() {
     enabled: isValidId,
   });
 
+  // Fetch segment information
+  const { data: segmentData } = useQuery({
+    queryKey: [`/api/segments/${(campaign as any)?.data?.segment_id}`],
+    enabled: isValidId && !!(campaign as any)?.data?.segment_id,
+  });
+
   const queueMutation = useMutation({
     mutationFn: async () => {
       return apiRequest(`/api/campaigns/${campaignId}/queue`, "POST");
@@ -262,6 +268,17 @@ export default function CampaignDetails() {
               </span>
             )}
           </p>
+          {segmentData?.data && (
+            <div className="flex items-center gap-2 mt-2">
+              <Users className="h-4 w-4 text-blue-500" />
+              <span className="text-sm text-blue-600 font-medium">
+                Segment: {segmentData.data.name}
+              </span>
+              <span className="text-xs text-gray-500">
+                ({segmentData.data.userCount || 0} users)
+              </span>
+            </div>
+          )}
         </div>
         <div className="flex gap-2">
           {campaignData.status === "draft" && (
