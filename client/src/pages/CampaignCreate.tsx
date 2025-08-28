@@ -17,11 +17,7 @@ import {
   Mail,
   Users,
   FileText,
-  Calendar,
-  Settings,
-  Send,
-  Eye,
-  AlertCircle
+  Settings
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -63,8 +59,6 @@ interface Segment {
 
 export default function CampaignCreate() {
   const [, setLocation] = useLocation();
-  const [step, setStep] = useState(1);
-  const [previewData, setPreviewData] = useState<any>(null);
   const { toast } = useToast();
 
   const form = useForm<CampaignCreateForm>({
@@ -112,51 +106,11 @@ export default function CampaignCreate() {
     }
   });
 
-  const materializeMutation = useMutation({
-    mutationFn: async (campaignId: string) => {
-      const response = await fetch(`/api/campaigns/${campaignId}/materialize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" }
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to preview recipients");
-      }
-      return response.json();
-    },
-    onSuccess: (result) => {
-      setPreviewData(result.data);
-      setStep(3);
-    },
-    onError: (error: Error) => {
-      toast({ title: "Failed to preview recipients", description: error.message, variant: "destructive" });
-    }
-  });
+
 
   const onSubmit = async (data: CampaignCreateForm) => {
-    if (step === 1) {
-      // Validate required fields for step 1
-      if (!data.name || !data.segment_id || !data.sendgrid_template_id) {
-        return;
-      }
-      setStep(2);
-    } else if (step === 2) {
-      // Validate advanced settings - require from_email and from_name
-      if (!data.from_email || !data.from_name) {
-        toast({ 
-          title: "Required fields missing", 
-          description: "Please provide both sender email and sender name.", 
-          variant: "destructive" 
-        });
-        return;
-      }
-      
-      // Create the campaign
-      const result = await createMutation.mutateAsync(data);
-      
-      // Then materialize recipients for preview
-      materializeMutation.mutate(result.data._id);
-    }
+    // Create the campaign directly
+    createMutation.mutate(data);
   };
 
   const templateOptions = (templates as any)?.data || [];
@@ -193,56 +147,23 @@ export default function CampaignCreate() {
         </div>
       </div>
 
-      {/* Progress Steps */}
-      <div className="flex items-center justify-center mb-8">
-        <div className="flex items-center space-x-4">
-          {[
-            { number: 1, label: "Campaign Details", icon: FileText },
-            { number: 2, label: "Advanced Settings", icon: Settings },
-            { number: 3, label: "Preview & Send", icon: Send }
-          ].map((stepItem, index) => {
-            const Icon = stepItem.icon;
-            const isActive = step === stepItem.number;
-            const isCompleted = step > stepItem.number;
-            
-            return (
-              <div key={stepItem.number} className="flex items-center">
-                <div className={`
-                  flex items-center justify-center w-10 h-10 rounded-full border-2 
-                  ${isActive ? 'border-blue-500 bg-blue-500 text-white' : 
-                    isCompleted ? 'border-green-500 bg-green-500 text-white' : 
-                    'border-gray-300 text-gray-500'}
-                `}>
-                  <Icon className="h-4 w-4" />
-                </div>
-                <div className={`ml-2 ${isActive ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>
-                  {stepItem.label}
-                </div>
-                {index < 2 && (
-                  <div className={`w-12 h-px mx-4 ${step > stepItem.number ? 'bg-green-500' : 'bg-gray-300'}`} />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           
-          {/* Step 1: Campaign Details */}
-          {step === 1 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <FileText className="h-5 w-5" />
-                  Campaign Details
-                </CardTitle>
-                <CardDescription>
-                  Choose your campaign name, target segment, and email template
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
+          {/* Campaign Details */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                Campaign Details
+              </CardTitle>
+              <CardDescription>
+                Choose your campaign name, target segment, and email template
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
                 <FormField
                   control={form.control}
                   name="name"
@@ -323,33 +244,23 @@ export default function CampaignCreate() {
                   )}
                 />
 
-                <div className="flex justify-end">
-                  <Button 
-                    type="submit" 
-                    data-testid="button-next-step1"
-                  >
-                    Next: Advanced Settings
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+            </CardContent>
+          </Card>
 
-          {/* Step 2: Advanced Settings */}
-          {step === 2 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Settings className="h-5 w-5" />
-                  Advanced Settings
-                </CardTitle>
-                <CardDescription>
-                  Customize sender details, subject line, and delivery options
-                  <br />
-                  <span className="text-red-600 text-sm">* Sender email and name are required</span>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
+          {/* Advanced Settings */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Settings className="h-5 w-5" />
+                Advanced Settings
+              </CardTitle>
+              <CardDescription>
+                Customize sender details, subject line, and delivery options
+                <br />
+                <span className="text-red-600 text-sm">* Sender email and name are required</span>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <FormField
                     control={form.control}
@@ -437,120 +348,25 @@ export default function CampaignCreate() {
                   )}
                 />
 
-                <div className="flex justify-between">
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={() => setStep(1)}
-                    data-testid="button-back-step2"
-                  >
-                    Back
-                  </Button>
-                  <Button 
-                    type="submit" 
-                    disabled={createMutation.isPending || !form.watch("from_email") || !form.watch("from_name")}
-                    data-testid="button-create-campaign"
-                  >
-                    {createMutation.isPending ? "Creating..." : "Next: Preview & Send"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Step 3: Preview & Send */}
-          {step === 3 && previewData && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Eye className="h-5 w-5" />
-                  Preview & Send
-                </CardTitle>
-                <CardDescription>
-                  Review your campaign and recipient list before sending
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Card className="p-4">
-                    <div className="text-2xl font-bold text-blue-600">{previewData.count}</div>
-                    <div className="text-sm text-gray-600">Total Recipients</div>
-                  </Card>
-                  <Card className="p-4">
-                    <div className="text-2xl font-bold text-green-600">{form.watch("name")}</div>
-                    <div className="text-sm text-gray-600">Campaign Name</div>
-                  </Card>
-                  <Card className="p-4">
-                    <div className="text-2xl font-bold text-purple-600">
-                      {selectedTemplate?.name}
-                    </div>
-                    <div className="text-sm text-gray-600">Template</div>
-                  </Card>
-                </div>
-
-                <div>
-                  <Label className="text-base font-semibold">Sample Recipients</Label>
-                  <div className="mt-2 space-y-2 max-h-60 overflow-y-auto">
-                    {previewData.sample.slice(0, 10).map((recipient: any, index: number) => (
-                      <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
-                        <span className="font-medium">{recipient.email}</span>
-                        <span className="text-sm text-gray-600">
-                          {recipient.personalization.firstName} {recipient.personalization.lastName}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  {previewData.sample.length > 10 && (
-                    <p className="text-sm text-gray-600 mt-2">
-                      ...and {previewData.count - 10} more recipients
-                    </p>
-                  )}
-                </div>
-
-                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                  <div className="flex items-start gap-3">
-                    <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
-                    <div>
-                      <h4 className="font-medium text-yellow-800">Ready to Send</h4>
-                      <p className="text-sm text-yellow-700 mt-1">
-                        Your campaign has been created and recipients have been prepared. 
-                        You can now queue it for sending or schedule it for later.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex justify-between">
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={() => setLocation("/campaigns")}
-                    data-testid="button-back-to-campaigns"
-                  >
-                    Back to Campaigns
-                  </Button>
-                  <div className="space-x-2">
-                    <Button 
-                      type="button" 
-                      variant="outline"
-                      onClick={() => setLocation("/campaigns")}
-                      data-testid="button-save-draft"
-                    >
-                      Save as Draft
-                    </Button>
-                    <Button 
-                      type="button"
-                      onClick={() => setLocation("/campaigns")}
-                      data-testid="button-queue-send"
-                    >
-                      <Send className="h-4 w-4 mr-2" />
-                      Queue for Sending
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+              <div className="flex justify-between">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setLocation("/campaigns")}
+                  data-testid="button-back-to-campaigns"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={createMutation.isPending}
+                  data-testid="button-create-campaign"
+                >
+                  {createMutation.isPending ? "Creating..." : "Create Campaign"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </form>
       </Form>
     </div>
