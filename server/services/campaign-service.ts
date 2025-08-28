@@ -508,6 +508,15 @@ export class CampaignService {
       const event = events[index];
       try {
         console.log(`\n📧 DOGAĐAJ #${index + 1}: ${event.event?.toUpperCase()} za ${event.email}`);
+        
+        // DETALJNI ISPIS SVIH KEY-VALUE PAROVA
+        console.log(`   🔍 KOMPLETAN WEBHOOK SADRŽAJ:`);
+        Object.keys(event).forEach(key => {
+          const value = event[key];
+          const valueStr = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          console.log(`      📝 ${key}: ${valueStr}`);
+        });
+        
         console.log(`   📧 Email: ${event.email || 'N/A'}`);
         console.log(`   ⏰ Timestamp: ${event.timestamp || 'N/A'}`);
         console.log(`   🔵 Event Type: ${event.event || 'N/A'}`);
@@ -521,13 +530,7 @@ export class CampaignService {
         console.log(`   🎯 Custom Args: ${event.custom_args ? JSON.stringify(event.custom_args) : 'UNDEFINED'}`);
         console.log(`   📋 All Keys: [${Object.keys(event).join(', ')}]`);
         
-        // Dodatni debug za sva polja koja počinju sa 'c'
-        const cFields = Object.keys(event).filter(key => key.startsWith('c'));
-        if (cFields.length > 0) {
-          console.log(`   🔍 C-Fields found: ${cFields.map(key => `${key}=${JSON.stringify(event[key])}`).join(', ')}`);
-        }
-        
-        if (event.category || event.unique_args || event.custom_args) {
+        if (event.category || event.unique_args || event.custom_args || event.campaign_id) {
           console.log(`   ✅ SADRŽI CAMPAIGN DATA!`);
         } else {
           console.log(`   ❌ NEMA CAMPAIGN DATA`);
