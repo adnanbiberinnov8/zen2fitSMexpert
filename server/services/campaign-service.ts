@@ -354,7 +354,20 @@ export class CampaignService {
   }
 
   async getCampaign(campaignId: string): Promise<Campaign | null> {
-    return await CampaignModel.findById(campaignId).lean();
+    const campaign = await CampaignModel.findById(campaignId).lean();
+    if (!campaign) {
+      return null;
+    }
+
+    // Add recipient count to the campaign data
+    const recipientCount = await RecipientModel.countDocuments({ 
+      campaign_id: campaignId 
+    });
+
+    // Add recipient count to the campaign object
+    (campaign as any).recipient_count = recipientCount;
+
+    return campaign as Campaign & { recipient_count: number };
   }
 
   async getCampaignMetrics(campaignId: string): Promise<CampaignMetrics> {

@@ -321,7 +321,8 @@ export function registerCampaignRoutes(app: Express) {
           name: campaign.name,
           status: campaign.status,
           created_at: campaign.created_at,
-          updated_at: campaign.updated_at
+          updated_at: campaign.updated_at,
+          recipient_count: (campaign as any).recipient_count || 0
         },
         stats: campaign.stats,
         metrics: {
@@ -336,14 +337,14 @@ export function registerCampaignRoutes(app: Express) {
       if (format === 'csv') {
         // Return CSV format
         const csvHeaders = [
-          'Campaign ID', 'Campaign Name', 'Status', 'Created At',
+          'Campaign ID', 'Campaign Name', 'Status', 'Created At', 'Total Recipients',
           'Processed', 'Delivered', 'Opens', 'Unique Opens', 'Clicks', 'Unique Clicks',
           'Bounces', 'Spam', 'Blocks', 'Deferred',
           'Open Rate (%)', 'Unique Open Rate (%)', 'CTR (%)', 'Unique CTR (%)', 'Bounce Rate (%)'
         ].join(',');
         
         const csvRow = [
-          campaign._id, `"${campaign.name}"`, campaign.status, campaign.created_at,
+          campaign._id, `"${campaign.name}"`, campaign.status, campaign.created_at, (campaign as any).recipient_count || 0,
           campaign.stats.processed, campaign.stats.delivered, 
           campaign.stats.opens, campaign.stats.unique_opens,
           campaign.stats.clicks, campaign.stats.unique_clicks,

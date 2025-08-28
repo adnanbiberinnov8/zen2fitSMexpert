@@ -269,7 +269,13 @@ export default function CampaignDetails() {
       </div>
 
       {/* Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold text-indigo-600">{(campaignData as any).recipient_count || 0}</div>
+            <p className="text-xs text-gray-600 uppercase">Total Recipients</p>
+          </CardContent>
+        </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-2xl font-bold text-blue-600">{campaignData.stats.processed}</div>
