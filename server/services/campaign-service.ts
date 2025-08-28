@@ -689,34 +689,41 @@ export class CampaignService {
         updateQuery['$inc'] = { 'stats.opens': 1 };
         console.log('📈 Incrementing opens count');
         
-        // For unique opens, check if this email has opened before
+        // For unique opens, check if this email has opened before (including current event)
         const openCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
           type: 'open'
         });
-        if (openCount === 0) {
+        console.log(`📊 Email ${email} has opened ${openCount} times (including current event)`);
+        
+        // If count is 1, this is the first open (including the current one we just saved)
+        if (openCount === 1) {
+          if (!updateQuery['$inc']) updateQuery['$inc'] = {};
           updateQuery['$inc']['stats.unique_opens'] = 1;
           console.log('📈 First open from this email - incrementing unique_opens');
         } else {
-          console.log(`📊 Email ${email} has opened ${openCount} times before`);
+          console.log(`📊 Email ${email} has opened before - not incrementing unique_opens`);
         }
         break;
       case 'click':
         updateQuery['$inc'] = { 'stats.clicks': 1 };
         console.log('📈 Incrementing clicks count');
         
-        // For unique clicks, check if this email has clicked before
+        // For unique clicks, check if this email has clicked before (including current event)
         const clickCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
           type: 'click'
         });
-        if (clickCount === 0) {
+        console.log(`📊 Email ${email} has clicked ${clickCount} times (including current event)`);
+        
+        // If count is 1, this is the first click (including the current one we just saved)
+        if (clickCount === 1) {
           updateQuery['$inc']['stats.unique_clicks'] = 1;
           console.log('📈 First click from this email - incrementing unique_clicks');
         } else {
-          console.log(`📊 Email ${email} has clicked ${clickCount} times before`);
+          console.log(`📊 Email ${email} has clicked before - not incrementing unique_clicks`);
         }
         break;
       case 'bounce':
