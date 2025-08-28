@@ -1,6 +1,7 @@
 import { Express } from "express";
 import { campaignService } from "../services/campaign-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
+import { campaignScheduler } from "../services/campaign-scheduler.js";
 import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
 import { ZodError } from "zod";
 
@@ -443,5 +444,32 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
+  // Get scheduler status
+  app.get("/api/campaigns/scheduler/status", async (req, res) => {
+    try {
+      const status = campaignScheduler.getStatus();
+      res.json({ success: true, data: status });
+    } catch (error: any) {
+      console.error("Error getting scheduler status:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to get scheduler status" 
+      });
+    }
+  });
+
+  // Manually trigger scheduler check
+  app.post("/api/campaigns/scheduler/check", async (req, res) => {
+    try {
+      await campaignScheduler.checkScheduledCampaigns();
+      res.json({ success: true, message: "Scheduler check triggered" });
+    } catch (error: any) {
+      console.error("Error triggering scheduler check:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to trigger scheduler check" 
+      });
+    }
+  });
 
 }

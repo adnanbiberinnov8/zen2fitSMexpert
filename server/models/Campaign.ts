@@ -29,7 +29,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   send_at: { type: Number, default: null },
   status: { 
     type: String, 
-    enum: ["draft", "queued", "sending", "paused", "completed", "failed"],
+    enum: ["draft", "scheduled", "queued", "sending", "paused", "completed", "failed"],
     default: "draft"
   },
   parent_campaign_id: { type: String, default: null },

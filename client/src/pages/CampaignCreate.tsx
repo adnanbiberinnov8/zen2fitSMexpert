@@ -12,12 +12,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { 
   ArrowLeft,
   Mail,
   Users,
   FileText,
-  Settings
+  Settings,
+  Calendar,
+  Clock
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -32,6 +35,17 @@ const campaignCreateSchema = z.object({
   asm_group_id: z.number().optional(),
   ip_pool: z.string().optional(),
   send_at: z.number().optional(),
+  schedule_enabled: z.boolean().optional(),
+  schedule_date: z.string().optional(),
+  schedule_time: z.string().optional(),
+}).refine(data => {
+  if (data.schedule_enabled && (!data.schedule_date || !data.schedule_time)) {
+    return false;
+  }
+  return true;
+}, {
+  message: "Date and time are required when scheduling is enabled",
+  path: ["schedule_date"],
 });
 
 type CampaignCreateForm = z.infer<typeof campaignCreateSchema>;
@@ -71,6 +85,9 @@ export default function CampaignCreate() {
       from_name: "",
       subject_override: "",
       category: "",
+      schedule_enabled: false,
+      schedule_date: "",
+      schedule_time: "",
     }
   });
 
@@ -109,8 +126,21 @@ export default function CampaignCreate() {
 
 
   const onSubmit = async (data: CampaignCreateForm) => {
-    // Create the campaign directly
-    createMutation.mutate(data);
+    // Process scheduling data
+    let processedData = { ...data };
+    
+    if (data.schedule_enabled && data.schedule_date && data.schedule_time) {
+      // Combine date and time to create a Unix timestamp
+      const scheduledDateTime = new Date(`${data.schedule_date}T${data.schedule_time}:00`);
+      processedData.send_at = scheduledDateTime.getTime();
+    }
+    
+    // Remove UI-only fields before sending to API
+    delete processedData.schedule_enabled;
+    delete processedData.schedule_date;
+    delete processedData.schedule_time;
+    
+    createMutation.mutate(processedData);
   };
 
   const templateOptions = (templates as any)?.data || [];
@@ -347,6 +377,93 @@ export default function CampaignCreate() {
                     </FormItem>
                   )}
                 />
+
+            </CardContent>
+          </Card>
+
+          {/* Scheduling */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-5 w-5" />
+                Scheduling
+              </CardTitle>
+              <CardDescription>
+                Schedule your campaign for later or send immediately
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <FormField
+                control={form.control}
+                name="schedule_enabled"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center space-x-2">
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          data-testid="switch-schedule-enabled"
+                        />
+                      </FormControl>
+                      <FormLabel className="text-base font-medium">
+                        Schedule campaign for later
+                      </FormLabel>
+                    </div>
+                    <FormDescription>
+                      {field.value ? "Campaign will be scheduled and sent automatically at the specified time" : "Campaign will be queued for immediate sending when launched"}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {form.watch("schedule_enabled") && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FormField
+                    control={form.control}
+                    name="schedule_date"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4" />
+                          Date
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            type="date"
+                            {...field}
+                            min={new Date().toISOString().split('T')[0]}
+                            data-testid="input-schedule-date"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="schedule_time"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center gap-2">
+                          <Clock className="h-4 w-4" />
+                          Time
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            type="time"
+                            {...field}
+                            data-testid="input-schedule-time"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              )}
 
               <div className="flex justify-between">
                 <Button 

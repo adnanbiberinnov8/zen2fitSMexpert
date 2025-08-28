@@ -1,0 +1,98 @@
+import { CampaignModel } from "../models/Campaign.js";
+import { campaignService } from "./campaign-service.js";
+
+export class CampaignScheduler {
+  private intervalId: NodeJS.Timeout | null = null;
+  private isRunning = false;
+  private readonly checkInterval = 30000; // Check every 30 seconds
+
+  start(): void {
+    if (this.isRunning) {
+      console.log("📅 Campaign scheduler already running");
+      return;
+    }
+
+    this.isRunning = true;
+    console.log("📅 Starting campaign scheduler - checking every 30 seconds");
+    
+    // Check immediately on start
+    this.checkScheduledCampaigns();
+    
+    // Then check every 30 seconds
+    this.intervalId = setInterval(() => {
+      this.checkScheduledCampaigns();
+    }, this.checkInterval);
+  }
+
+  stop(): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+    this.isRunning = false;
+    console.log("📅 Campaign scheduler stopped");
+  }
+
+  async checkScheduledCampaigns(): Promise<void> {
+    try {
+      const now = Date.now();
+      
+      // Find campaigns that are scheduled and ready to execute
+      const readyCampaigns = await CampaignModel.find({
+        status: "scheduled",
+        send_at: { $lte: now }
+      });
+
+      if (readyCampaigns.length > 0) {
+        console.log(`🚀 Found ${readyCampaigns.length} scheduled campaigns ready to execute`);
+        
+        for (const campaign of readyCampaigns) {
+          try {
+            console.log(`📧 Executing scheduled campaign: ${campaign.name} (${campaign._id})`);
+            await campaignService.queueCampaign(campaign._id);
+          } catch (error) {
+            console.error(`❌ Failed to execute scheduled campaign ${campaign._id}:`, error);
+            
+            // Mark campaign as failed if it can't be queued
+            campaign.status = "failed";
+            await campaign.save();
+          }
+        }
+      }
+
+      // Also check for queued campaigns that have a future send_at (should be scheduled instead)
+      const missScheduledCampaigns = await CampaignModel.find({
+        status: "queued",
+        send_at: { $gt: now }
+      });
+
+      if (missScheduledCampaigns.length > 0) {
+        console.log(`🔄 Found ${missScheduledCampaigns.length} campaigns that should be scheduled instead of queued`);
+        
+        for (const campaign of missScheduledCampaigns) {
+          campaign.status = "scheduled";
+          await campaign.save();
+          console.log(`📅 Moved campaign ${campaign.name} to scheduled status`);
+        }
+      }
+
+    } catch (error) {
+      console.error("❌ Error in campaign scheduler:", error);
+    }
+  }
+
+  isSchedulerRunning(): boolean {
+    return this.isRunning;
+  }
+
+  getStatus() {
+    return {
+      running: this.isRunning,
+      checkInterval: this.checkInterval,
+      lastCheck: new Date().toISOString()
+    };
+  }
+}
+
+// Export singleton instance
+export const campaignScheduler = new CampaignScheduler();

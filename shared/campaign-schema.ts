@@ -3,6 +3,7 @@ import { z } from "zod";
 // Campaign Status Enum
 export const CampaignStatus = z.enum([
   "draft",
+  "scheduled", 
   "queued", 
   "sending",
   "paused",
@@ -76,7 +77,7 @@ export const CampaignCreateSchema = z.object({
   category: z.string().optional(),
   asm_group_id: z.number().optional(),
   ip_pool: z.string().optional(),
-  send_at: z.number().optional(),
+  send_at: z.number().optional(), // Unix timestamp for scheduled sending
 });
 
 // Campaign Clone Schema

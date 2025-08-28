@@ -170,8 +170,8 @@ export class CampaignService {
       throw new Error('Campaign not found');
     }
 
-    if (campaign.status !== 'draft') {
-      throw new Error('Only draft campaigns can be queued');
+    if (!['draft', 'scheduled'].includes(campaign.status)) {
+      throw new Error('Only draft or scheduled campaigns can be queued');
     }
 
     const recipientCount = await RecipientModel.countDocuments({ 
@@ -183,14 +183,22 @@ export class CampaignService {
       throw new Error('No recipients to send to. Please materialize recipients first.');
     }
 
+    const now = Date.now();
+
+    // If campaign has a future send_at, schedule it
+    if (campaign.send_at && campaign.send_at > now) {
+      campaign.status = 'scheduled';
+      await campaign.save();
+      console.log(`📅 Campaign ${campaign.name} scheduled for ${new Date(campaign.send_at).toLocaleString()}`);
+      return campaign;
+    }
+
+    // Otherwise queue for immediate sending
     campaign.status = 'queued';
     await campaign.save();
 
-    // If send_at is null or in the past, start sending immediately
-    if (!campaign.send_at || campaign.send_at <= Date.now()) {
-      // Start sending in background (don't await)
-      setImmediate(() => this.processCampaignSending(campaignId));
-    }
+    // Start sending in background (don't await)
+    setImmediate(() => this.processCampaignSending(campaignId));
 
     return campaign;
   }
@@ -270,7 +278,7 @@ export class CampaignService {
   private async processCampaignSending(campaignId: string): Promise<void> {
     try {
       const campaign = await CampaignModel.findById(campaignId);
-      if (!campaign || campaign.status !== 'queued') {
+      if (!campaign || !['queued', 'paused'].includes(campaign.status)) {
         return;
       }
 

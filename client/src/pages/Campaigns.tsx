@@ -31,7 +31,7 @@ interface Campaign {
   slug: string;
   segment_id: string;
   sendgrid_template_id: string;
-  status: "draft" | "queued" | "sending" | "paused" | "completed" | "failed";
+  status: "draft" | "scheduled" | "queued" | "sending" | "paused" | "completed" | "failed";
   stats: {
     processed: number;
     delivered: number;
@@ -108,6 +108,7 @@ export default function Campaigns() {
       case "completed": return <CheckCircle className="h-4 w-4" />;
       case "failed": return <AlertCircle className="h-4 w-4" />;
       case "sending": case "queued": return <Clock className="h-4 w-4" />;
+      case "scheduled": return <Calendar className="h-4 w-4" />;
       default: return <FileText className="h-4 w-4" />;
     }
   };
@@ -118,6 +119,7 @@ export default function Campaigns() {
       case "failed": return "bg-red-500/10 text-red-700 border-red-500/20";
       case "sending": return "bg-blue-500/10 text-blue-700 border-blue-500/20";
       case "queued": return "bg-yellow-500/10 text-yellow-700 border-yellow-500/20";
+      case "scheduled": return "bg-purple-500/10 text-purple-700 border-purple-500/20";
       case "paused": return "bg-orange-500/10 text-orange-700 border-orange-500/20";
       default: return "bg-gray-500/10 text-gray-700 border-gray-500/20";
     }
