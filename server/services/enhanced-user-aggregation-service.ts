@@ -146,11 +146,24 @@ export class EnhancedUserAggregationService {
     const usersDB = client.db('users');
     
     try {
+      // First, check if the collection exists and has data
+      const sfCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments({}, { limit: 10 });
+      console.log(`📊 Found ${sfCount} documents in airbyte_raw_sf_users collection`);
+      
+      if (sfCount === 0) {
+        console.log('⚠️ No SF users found in airbyte_raw_sf_users collection');
+        return [];
+      }
+      
+      // Sample a few documents to check structure
+      const samples = await usersDB.collection('airbyte_raw_sf_users').find({}).limit(3).toArray();
+      console.log('📋 Sample SF user structure:', JSON.stringify(samples[0], null, 2));
+      
       const pipeline = [
         {
           $lookup: {
             from: 'airbyte_raw_sf_user_profile',
-            localField: '_airbyte_data.Id',
+            localField: '_airbyte_data.id',
             foreignField: '_airbyte_data.id',
             as: 'userProfile'
           }
@@ -158,41 +171,43 @@ export class EnhancedUserAggregationService {
         {
           $lookup: {
             from: 'airbyte_raw_sf_sitefinity_profile',
-            localField: '_airbyte_data.Id',
+            localField: '_airbyte_data.id',
             foreignField: '_airbyte_data.id',
             as: 'sitefinityProfile'
           }
         },
+        // Remove email filter temporarily to see if we get any SF users
+        // We'll filter out users with no email later in the application layer
         {
           $match: {
-            '_airbyte_data.Email': { $exists: true, $ne: null, $ne: '' }
+            '_airbyte_data': { $exists: true }
           }
         },
         {
           $project: {
             _id: { $toString: '$_id' },
-            email: '$_airbyte_data.Email',
-            firstName: '$_airbyte_data.FirstName',
-            lastName: '$_airbyte_data.LastName',
-            phone: '$_airbyte_data.Phone',
-            username: '$_airbyte_data.Username',
+            email: '$_airbyte_data.email',
+            firstName: '$_airbyte_data.first_name',
+            lastName: '$_airbyte_data.last_name',
+            phone: '$_airbyte_data.phone',
+            username: '$_airbyte_data.user_name',
             source: 'SF',
-            createdAt: '$_airbyte_extracted_at',
-            updatedAt: '$_airbyte_extracted_at',
+            createdAt: '$_airbyte_data.creation_date',
+            updatedAt: '$_airbyte_data.last_modified',
             address: {
-              street: '$_airbyte_data.Street',
-              city: '$_airbyte_data.City',
-              state: '$_airbyte_data.State',
-              zipCode: '$_airbyte_data.PostalCode',
-              country: '$_airbyte_data.Country'
+              street: '$_airbyte_data.street',
+              city: '$_airbyte_data.city',
+              state: '$_airbyte_data.state',
+              zipCode: '$_airbyte_data.postal_code',
+              country: '$_airbyte_data.country'
             },
             preferences: {
-              newsletter: { $ifNull: ['$_airbyte_data.HasOptedOutOfEmail', false] },
-              marketing: { $ifNull: ['$_airbyte_data.HasOptedOutOfEmail', false] }
+              newsletter: { $ifNull: ['$_airbyte_data.is_approved', false] },
+              marketing: { $ifNull: ['$_airbyte_data.is_approved', false] }
             },
             metadata: {
-              originalSFId: '$_airbyte_data.Id',
-              syncedAt: '$_airbyte_extracted_at',
+              originalSFId: '$_airbyte_data.id',
+              syncedAt: '$_airbyte_emitted_at',
               source: 'SF'
             },
             rawSFData: {
@@ -205,6 +220,25 @@ export class EnhancedUserAggregationService {
       ];
       
       const users = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+      console.log(`📊 SF aggregation pipeline returned ${users.length} users`);
+      
+      if (users.length === 0) {
+        console.log('⚠️ SF aggregation returned 0 users - checking match criteria');
+        // Try different field variations to see what's available
+        const emailCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
+          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+        });
+        const EmailCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
+          '_airbyte_data.Email': { $exists: true, $ne: null, $ne: '' }
+        });
+        const totalWithData = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
+          '_airbyte_data': { $exists: true }
+        });
+        console.log(`📧 Documents with lowercase email field: ${emailCount}`);
+        console.log(`📧 Documents with uppercase Email field: ${EmailCount}`);
+        console.log(`📧 Total documents with _airbyte_data: ${totalWithData}`);
+      }
+      
       return users;
       
     } finally {
@@ -727,6 +761,14 @@ export class EnhancedUserAggregationService {
     const usersDB = client.db('users');
     
     try {
+      // First, let's check what userTypes actually exist in the collection
+      const userTypeSample = await usersDB.collection('all_users').aggregate([
+        { $group: { _id: "$userType", count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ]).toArray();
+      
+      console.log('📊 UserType distribution in all_users collection:', userTypeSample);
+      
       // Single aggregation query to get all stats at once
       const pipeline = [
         {

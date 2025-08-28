@@ -1123,6 +1123,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Debug endpoint to check SF collection structure
+  app.post("/api/debug/sf-structure", async (req, res) => {
+    try {
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Check if SF collections exist
+      const collections = await usersDB.listCollections().toArray();
+      const sfCollections = collections.filter(c => c.name.includes('sf'));
+      
+      console.log('📊 Available SF collections:', sfCollections.map(c => c.name));
+      
+      // Get count and sample from main SF collection
+      const sfCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
+      console.log(`📊 Total SF users: ${sfCount}`);
+      
+      const sample = await usersDB.collection('airbyte_raw_sf_users').findOne();
+      console.log('📋 Sample SF user:', JSON.stringify(sample, null, 2));
+      
+      await client.close();
+      
+      res.json({ 
+        success: true, 
+        collections: sfCollections.map(c => c.name),
+        sfCount,
+        sample 
+      });
+    } catch (error) {
+      console.error('Debug SF structure error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
