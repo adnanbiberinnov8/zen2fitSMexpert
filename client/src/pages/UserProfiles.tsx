@@ -163,6 +163,8 @@ export default function UserProfiles() {
   // For stats calculations, use all users count from statsData (not filtered results)
   const allUsersStats = {
     total: totalUsers,
+    sfUsers: statsData?.data?.sfUsers || 0,
+    newsletterUsers: statsData?.data?.newsletterUsers || 0,
     hasPhone: Math.round((statsData?.data?.usersWithPhone || 0) / Math.max(totalUsers, 1) * 100),
     emailConsent: Math.round((statsData?.data?.emailConsentCount || 0) / Math.max(totalUsers, 1) * 100),
     smsConsent: Math.round((statsData?.data?.smsConsentCount || 0) / Math.max(totalUsers, 1) * 100)
@@ -246,7 +248,7 @@ export default function UserProfiles() {
           <p className="text-gray-600 mb-8">Unified customer data from SF users and newsletter subscribers</p>
           
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-6">
             <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
@@ -258,6 +260,38 @@ export default function UserProfiles() {
                   </div>
                   <div className="p-3 bg-blue-100 rounded-full">
                     <Users className="h-6 w-6 text-blue-600" />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-2xl font-bold text-gray-900">
+                      {allUsersStats.sfUsers.toLocaleString()}
+                    </div>
+                    <div className="text-sm text-gray-600">SF Users</div>
+                  </div>
+                  <div className="p-3 bg-indigo-100 rounded-full">
+                    <UserIcon className="h-6 w-6 text-indigo-600" />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-2xl font-bold text-gray-900">
+                      {allUsersStats.newsletterUsers.toLocaleString()}
+                    </div>
+                    <div className="text-sm text-gray-600">Newsletter Users</div>
+                  </div>
+                  <div className="p-3 bg-orange-100 rounded-full">
+                    <Mail className="h-6 w-6 text-orange-600" />
                   </div>
                 </div>
               </CardContent>
@@ -288,8 +322,8 @@ export default function UserProfiles() {
                     </div>
                     <div className="text-sm text-gray-600">Email Consent</div>
                   </div>
-                  <div className="p-3 bg-blue-100 rounded-full">
-                    <Mail className="h-6 w-6 text-blue-600" />
+                  <div className="p-3 bg-emerald-100 rounded-full">
+                    <Shield className="h-6 w-6 text-emerald-600" />
                   </div>
                 </div>
               </CardContent>
