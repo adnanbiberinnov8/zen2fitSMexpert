@@ -5,6 +5,7 @@ import { connectToMongoDB } from './mongodb';
 import mongoose from 'mongoose';
 
 export class NewsletterUserService {
+  private loggedSample = false;
   
   async createNewsletterUser(data: InsertNewsletterUser): Promise<NewsletterUser> {
     const newsletterUser = new NewsletterUserModel({
@@ -252,107 +253,82 @@ export class NewsletterUserService {
     // Extract data from various possible structures - try all known patterns
     const data = rawDoc._airbyte_data || rawDoc.data || rawDoc;
     
-    // Log first few records to understand structure (only in dev)
-    if (process.env.NODE_ENV === 'development' && Math.random() < 0.001) {
-      console.log('📊 Newsletter Data Sample:', {
-        keys: Object.keys(rawDoc),
-        dataKeys: data ? Object.keys(data) : 'no data',
-        hasEmail: !!rawDoc.email || !!data?.email,
-        sample: rawDoc
-      });
+    // Always log first record to understand structure
+    if (process.env.NODE_ENV === 'development' && !this.loggedSample) {
+      this.loggedSample = true;
+      console.log('📊 RAW NEWSLETTER DATA STRUCTURE:');
+      console.log('🔍 Main Document Keys:', Object.keys(rawDoc));
+      console.log('🔍 _airbyte_data Keys:', rawDoc._airbyte_data ? Object.keys(rawDoc._airbyte_data) : 'none');
+      console.log('🔍 data Keys:', rawDoc.data ? Object.keys(rawDoc.data) : 'none');
+      console.log('🔍 Full Sample Document:', JSON.stringify(rawDoc, null, 2));
     }
     
-    // Try different field mapping patterns based on your data structure
-    const email = 
-      rawDoc.email || 
-      data?.email || 
-      rawDoc.Email || 
-      data?.Email || 
-      rawDoc.e_mail || 
-      data?.e_mail ||
-      rawDoc.email_address ||
-      data?.email_address || '';
+    // Map email field - use correct field name "Email" (capital E)
+    const email = rawDoc.Email || rawDoc.email || '';
     
-    // Map GDPR consent - trying different field names
-    const gdprConsent = 
-      rawDoc.gdpr_consent || 
-      data?.gdpr_consent || 
-      rawDoc.gdpr || 
-      data?.gdpr ||
-      rawDoc.GDPR_Consent ||
-      data?.GDPR_Consent ||
-      rawDoc.consent ||
-      data?.consent;
+    // Map GDPR consent - use correct field name "*GDPR Consent/$numberInt"
+    const gdprConsentRaw = rawDoc['*GDPR Consent/$numberInt'] || rawDoc['*GDPR Consent'];
+    const gdprConsent = parseInt(gdprConsentRaw) || 0;
     
-    // Map SMS consent
-    const smsConsent = 
-      rawDoc.sms_consent || 
-      data?.sms_consent || 
-      rawDoc.sms || 
-      data?.sms ||
-      rawDoc.SMS_Consent ||
-      data?.SMS_Consent;
+    // Map SMS consent - use correct field name "*SMS Consent/$numberInt"
+    const smsConsentRaw = rawDoc['*SMS Consent/$numberInt'] || rawDoc['*SMS Consent'];
+    const smsConsent = parseInt(smsConsentRaw) || 0;
     
-    // Map interest field (you specified "ttWomanInterest")
-    const interest = 
-      rawDoc.interest || 
-      data?.interest || 
-      rawDoc.Interest ||
-      data?.Interest ||
-      rawDoc.ttWomanInterest ||
-      data?.ttWomanInterest || '';
+    // Map interest field - use correct field name "*Interest"
+    const interest = rawDoc['*Interest'] || '';
     
-    // Map language (you specified "bg")
-    const language = 
-      rawDoc.language || 
-      data?.language || 
-      rawDoc.Language ||
-      data?.Language ||
-      rawDoc.lang ||
-      data?.lang || '';
+    // Map language field - use correct field name "*Language"
+    const language = rawDoc['*Language'] || '';
     
-    // Determine status based on GDPR consent
-    let status: 'active' | 'unsubscribed' | 'bounced' = 'active';
-    if (gdprConsent === 0 || gdprConsent === false || gdprConsent === '0') {
-      status = 'unsubscribed';
+    // Extract country from language field (as you requested)
+    let country = '';
+    if (language) {
+      const langUpper = language.toUpperCase();
+      // Match your language codes
+      if (langUpper === 'BG' || langUpper.includes('BULGARIAN')) {
+        country = 'BG';
+      } else if (langUpper === 'RS' || langUpper.includes('SERBIAN')) {
+        country = 'RS';
+      } else if (langUpper === 'HR' || langUpper.includes('CROATIAN')) {
+        country = 'HR';
+      } else if (langUpper === 'SI' || langUpper.includes('SLOVENIAN')) {
+        country = 'SI';
+      } else if (langUpper === 'EN' || langUpper.includes('ENGLISH')) {
+        country = 'EN';
+      } else if (langUpper === 'TT') {
+        country = 'TT'; // Tom Tailor specific code
+      } else {
+        country = langUpper; // Use language code as country if no mapping found
+      }
+    }
+    
+    // Determine status based on GDPR consent (1 = active, 0 = unsubscribed)
+    let status: 'active' | 'unsubscribed' | 'bounced' = 'unsubscribed'; // Default to unsubscribed
+    if (gdprConsent === 1) {
+      status = 'active';
     }
     
     // Create tags based on your key fields
     const tags: string[] = [];
-    if (interest && (interest === 'ttWomanInterest' || interest.toString().includes('ttWoman'))) {
+    if (interest === 'ttWomanInterest') {
       tags.push('ttWomanInterest');
     }
-    if (language === 'bg' || language === 'bulgarian') {
-      tags.push('lang-bg');
+    if (country) {
+      tags.push(`country-${country}`);
     }
-    if (smsConsent === 1 || smsConsent === true || smsConsent === '1') {
+    if (language) {
+      tags.push(`lang-${language}`);
+    }
+    if (smsConsent === 1) {
       tags.push('sms-consent');
     }
     
     return {
       _id: rawDoc._id?.toString() || `newsletter_${Math.random().toString(36).substr(2, 9)}`,
       email: email,
-      firstName: 
-        rawDoc.firstName || 
-        data?.firstName || 
-        rawDoc.first_name || 
-        data?.first_name ||
-        rawDoc.FirstName ||
-        data?.FirstName || '',
-      lastName: 
-        rawDoc.lastName || 
-        data?.lastName || 
-        rawDoc.last_name || 
-        data?.last_name ||
-        rawDoc.LastName ||
-        data?.LastName || '',
-      phone: 
-        rawDoc.phone || 
-        data?.phone || 
-        rawDoc.Phone ||
-        data?.Phone ||
-        rawDoc.phone_number ||
-        data?.phone_number || '',
+      firstName: rawDoc['First Name'] || '',
+      lastName: rawDoc['Last Name'] || '',
+      phone: rawDoc['Phone Number/$numberLong'] || rawDoc['Phone Number'] || '',
       source: 'newsletter',
       status: status,
       tags: tags,
@@ -361,15 +337,18 @@ export class NewsletterUserService {
         sms_consent: smsConsent,
         interest: interest,
         language: language,
-        // Store original data for debugging
-        raw_keys: Object.keys(rawDoc),
-        data_keys: data ? Object.keys(data) : null
+        country: country,
+        date_created: rawDoc['Date Created'] || '',
+        ip_address: rawDoc['IP Address'] || '',
+        user_agent: rawDoc['User Agent'] || '',
+        organization: rawDoc['Organization'] || rawDoc['Account (previously Organization)'] || '',
+        job_title: rawDoc['Job Title'] || ''
       },
-      subscriptionDate: rawDoc.created_at || rawDoc.createdAt || rawDoc._airbyte_extracted_at || new Date().toISOString(),
-      unsubscribeDate: status === 'unsubscribed' ? (rawDoc.updated_at || rawDoc.updatedAt) : undefined,
+      subscriptionDate: rawDoc['Date Created'] || new Date().toISOString(),
+      unsubscribeDate: status === 'unsubscribed' ? rawDoc['Date Created'] : undefined,
       doubleOptIn: false,
-      createdAt: rawDoc.created_at || rawDoc.createdAt || rawDoc._airbyte_extracted_at || new Date().toISOString(),
-      updatedAt: rawDoc.updated_at || rawDoc.updatedAt || rawDoc._airbyte_extracted_at || new Date().toISOString()
+      createdAt: rawDoc['Date Created'] || new Date().toISOString(),
+      updatedAt: rawDoc['Date Created'] || new Date().toISOString()
     };
   }
 }

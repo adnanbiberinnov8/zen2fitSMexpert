@@ -20,6 +20,8 @@ import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichme
 import { MongoClient } from "mongodb";
 import { registerCampaignRoutes } from "./routes/campaigns.js";
 import newsletterUsersRouter from "./routes/newsletter-users";
+import { connectToMongoDB } from "./services/mongodb";
+import mongoose from 'mongoose';
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1084,31 +1086,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Debug endpoint to check newsletter data structure
   app.get('/api/debug/newsletter-raw', async (req, res) => {
     try {
-      const { MongoClient } = require('mongodb');
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const db = client.db('users');
-      const collection = db.collection('manual_raw_contacts');
+      await connectToMongoDB();
+      const collection = mongoose.connection.db.collection('manual_raw_contacts');
       
       // Get a few sample records to understand the structure
-      const samples = await collection.find({}).limit(3).toArray();
+      const samples = await collection.find({}).limit(5).toArray();
       
-      // Get one record with email field to understand mapping
-      const withEmail = await collection.findOne({ email: { $exists: true } });
-      const withGdpr = await collection.findOne({ gdpr: { $exists: true } });
-      const withConsent = await collection.findOne({ consent: { $exists: true } });
+      // Get total count
+      const total = await collection.countDocuments();
       
-      await client.close();
+      // Analyze field structure
+      const fieldAnalysis = {};
+      samples.forEach(record => {
+        Object.keys(record).forEach(key => {
+          if (!fieldAnalysis[key]) {
+            fieldAnalysis[key] = {
+              type: typeof record[key],
+              sampleValues: new Set()
+            };
+          }
+          const value = record[key];
+          if (value !== null && value !== undefined) {
+            fieldAnalysis[key].sampleValues.add(String(value).substring(0, 100));
+          }
+        });
+      });
+      
+      // Convert Sets to arrays for JSON serialization
+      Object.keys(fieldAnalysis).forEach(key => {
+        fieldAnalysis[key].sampleValues = Array.from(fieldAnalysis[key].sampleValues).slice(0, 5);
+      });
       
       res.json({
         success: true,
         data: {
-          totalRecords: await collection.countDocuments(),
+          totalRecords: total,
           sampleRecords: samples,
-          withEmail,
-          withGdpr,
-          withConsent,
-          allFields: samples.length > 0 ? Object.keys(samples[0]) : []
+          fieldAnalysis
         }
       });
     } catch (error) {
