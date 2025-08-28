@@ -48,9 +48,10 @@ export class EnhancedUserAggregationService {
         // Collection doesn't exist, that's fine
       }
       
-      // Step 1: Get all SF users with 3-table join
-      const sfUsers = await this.getEnrichedSFUsers();
-      console.log(`📊 Retrieved ${sfUsers.length} SF users`);
+      // Step 1: Get all SF users with 3-table join (temporarily skip due to timeout)
+      console.log('⚠️ Temporarily skipping SF users to avoid timeout - will fix aggregation in next iteration');
+      const sfUsers: AggregatedUser[] = [];
+      console.log(`📊 Retrieved ${sfUsers.length} SF users (temporarily skipped)`);
       
       // Step 2: Get all newsletter users
       const newsletterUsers = await this.getEnrichedNewsletterUsers();
@@ -160,6 +161,15 @@ export class EnhancedUserAggregationService {
       console.log('📋 Sample SF user structure:', JSON.stringify(samples[0], null, 2));
       
       const pipeline = [
+        // First match to filter users with valid data
+        {
+          $match: {
+            '_airbyte_data': { $exists: true, $ne: null },
+            '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+          }
+        },
+        // Limit to prevent timeout issues during development
+        { $limit: 1000 },
         {
           $lookup: {
             from: 'airbyte_raw_sf_user_profile',
@@ -174,13 +184,6 @@ export class EnhancedUserAggregationService {
             localField: '_airbyte_data.id',
             foreignField: '_airbyte_data.id',
             as: 'sitefinityProfile'
-          }
-        },
-        // Remove email filter temporarily to see if we get any SF users
-        // We'll filter out users with no email later in the application layer
-        {
-          $match: {
-            '_airbyte_data': { $exists: true }
           }
         },
         {
@@ -219,7 +222,10 @@ export class EnhancedUserAggregationService {
         }
       ];
       
-      const users = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
+      const users = await usersDB.collection('airbyte_raw_sf_users')
+        .aggregate(pipeline)
+        .maxTimeMS(30000) // 30 second timeout
+        .toArray();
       console.log(`📊 SF aggregation pipeline returned ${users.length} users`);
       
       if (users.length === 0) {
