@@ -502,9 +502,16 @@ export class CampaignService {
   async processWebhookEvent(events: any[]): Promise<void> {
     for (const event of events) {
       try {
-        // Debug webhook events when we have campaign data (reduced logging)
-        if (event.category || event.custom_args || event.unique_args) {
-          console.log('🔍 Webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Unique Args:', event.unique_args);
+        // Debug all webhook events to track what we receive
+        console.log(`📧 Webhook: ${event.event} for ${event.email}`);
+        if (event.category) {
+          console.log(`   ✅ HAS CATEGORY: ${JSON.stringify(event.category)}`);
+        }
+        if (event.unique_args) {
+          console.log(`   ✅ HAS UNIQUE_ARGS: ${JSON.stringify(event.unique_args)}`);
+        }
+        if (!event.category && !event.unique_args && !event.custom_args) {
+          console.log(`   ❌ NO CAMPAIGN DATA`);
         }
         
         // Extract campaign and recipient info from custom_args or direct fields
