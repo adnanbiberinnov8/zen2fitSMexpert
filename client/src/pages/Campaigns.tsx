@@ -244,7 +244,13 @@ export default function Campaigns() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-indigo-500" />
+                  <span>
+                    <span className="font-medium text-indigo-600">{(campaign as any).recipient_count || 0}</span> recipients
+                  </span>
+                </div>
                 <div className="flex items-center gap-2">
                   <Mail className="h-4 w-4 text-gray-500" />
                   <span>
@@ -252,19 +258,19 @@ export default function Campaigns() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-gray-500" />
+                  <BarChart3 className="h-4 w-4 text-gray-500" />
                   <span>
                     <span className="font-medium">{campaign.stats.unique_opens}</span> opened
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-gray-500" />
+                  <Calendar className="h-4 w-4 text-gray-500" />
                   <span>
                     <span className="font-medium">{campaign.stats.unique_clicks}</span> clicked
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-gray-500" />
+                  <CheckCircle className="h-4 w-4 text-gray-500" />
                   <span>
                     {campaign.stats.delivered > 0 
                       ? `${Math.round((campaign.stats.unique_opens / campaign.stats.delivered) * 100)}% OR`

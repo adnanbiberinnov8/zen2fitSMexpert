@@ -98,16 +98,33 @@ export class CampaignService {
     // Clear existing recipients
     await RecipientModel.deleteMany({ campaign_id: campaignId });
 
-    // Get segment users
-    const segmentUsers = await mongoSegmentationService.executeSegmentById(campaign.segment_id);
+    // Get segment and calculate users
+    const { Segment } = await import('../models/Segment');
+    const segment = await Segment.findById(campaign.segment_id);
+    if (!segment) {
+      throw new Error('Segment not found');
+    }
+
+    // Calculate segment users using the mongo segmentation service
+    const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules);
     
-    if (segmentUsers.users.length === 0) {
+    if (segmentResult.userIds.length === 0) {
       throw new Error('Segment contains no users');
+    }
+
+    // Get full user data for each user ID in the segment result
+    const { enhancedMongoUserService } = await import('./enhanced-mongo-user-service');
+    const users = [];
+    for (const userId of segmentResult.userIds.slice(0, 10000)) { // Limit to 10k users for performance
+      const user = await enhancedMongoUserService.getUser(userId);
+      if (user && user.email) {
+        users.push(user);
+      }
     }
 
     // Deduplicate by email (case-insensitive)
     const uniqueEmails = new Map<string, any>();
-    segmentUsers.users.forEach((user: any) => {
+    users.forEach((user: any) => {
       const email = user.email?.toLowerCase();
       if (email && !uniqueEmails.has(email)) {
         uniqueEmails.set(email, user);
@@ -350,7 +367,17 @@ export class CampaignService {
       CampaignModel.countDocuments(query)
     ]);
 
-    return { campaigns, total };
+    // Add recipient counts to each campaign
+    const campaignsWithCounts = await Promise.all(
+      campaigns.map(async (campaign) => {
+        const recipientCount = await RecipientModel.countDocuments({ 
+          campaign_id: campaign._id 
+        });
+        return { ...campaign, recipient_count: recipientCount };
+      })
+    );
+
+    return { campaigns: campaignsWithCounts, total };
   }
 
   async getCampaign(campaignId: string): Promise<Campaign | null> {
@@ -367,7 +394,7 @@ export class CampaignService {
     // Add recipient count to the campaign object
     (campaign as any).recipient_count = recipientCount;
 
-    return campaign as Campaign & { recipient_count: number };
+    return campaign as any;
   }
 
   async getCampaignMetrics(campaignId: string): Promise<CampaignMetrics> {
