@@ -672,16 +672,22 @@ export class CampaignService {
   private async updateCampaignStats(campaignId: string, eventType: string, email: string): Promise<void> {
     const updateQuery: any = {};
     
-    switch (eventType) {
+    console.log(`📊 Updating stats for campaign ${campaignId}, event: ${eventType}, email: ${email}`);
+    
+    switch (eventType.toLowerCase()) {
       case 'processed':
         updateQuery['$inc'] = { 'stats.processed': 1 };
+        console.log('📈 Incrementing processed count');
         break;
       case 'delivered':
         updateQuery['$inc'] = { 'stats.delivered': 1 };
+        console.log('📈 Incrementing delivered count');
         break;
       case 'open':
         updateQuery['$inc'] = { 'stats.opens': 1 };
-        // For unique opens, check if this email has opened before (count existing events excluding current one)
+        console.log('📈 Incrementing opens count');
+        
+        // For unique opens, check if this email has opened before
         const openCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
@@ -689,11 +695,16 @@ export class CampaignService {
         });
         if (openCount === 0) {
           updateQuery['$inc']['stats.unique_opens'] = 1;
+          console.log('📈 First open from this email - incrementing unique_opens');
+        } else {
+          console.log(`📊 Email ${email} has opened ${openCount} times before`);
         }
         break;
       case 'click':
         updateQuery['$inc'] = { 'stats.clicks': 1 };
-        // For unique clicks, check if this email has clicked before (count existing events excluding current one)
+        console.log('📈 Incrementing clicks count');
+        
+        // For unique clicks, check if this email has clicked before
         const clickCount = await CampaignEventModel.countDocuments({
           campaign_id: campaignId,
           email: email,
@@ -701,24 +712,36 @@ export class CampaignService {
         });
         if (clickCount === 0) {
           updateQuery['$inc']['stats.unique_clicks'] = 1;
+          console.log('📈 First click from this email - incrementing unique_clicks');
+        } else {
+          console.log(`📊 Email ${email} has clicked ${clickCount} times before`);
         }
         break;
       case 'bounce':
         updateQuery['$inc'] = { 'stats.bounces': 1 };
+        console.log('📈 Incrementing bounces count');
         break;
       case 'spamreport':
+      case 'spam':
         updateQuery['$inc'] = { 'stats.spam': 1 };
+        console.log('📈 Incrementing spam count');
         break;
       case 'blocked':
         updateQuery['$inc'] = { 'stats.blocks': 1 };
+        console.log('📈 Incrementing blocks count');
         break;
       case 'deferred':
         updateQuery['$inc'] = { 'stats.deferred': 1 };
+        console.log('📈 Incrementing deferred count');
         break;
+      default:
+        console.log(`⚠️  Unknown event type: ${eventType} - no stats update`);
+        return;
     }
 
     if (Object.keys(updateQuery).length > 0) {
       await CampaignModel.updateOne({ _id: campaignId }, updateQuery);
+      console.log(`✅ Campaign stats updated successfully for ${eventType}`);
     }
   }
 }
