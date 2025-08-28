@@ -502,9 +502,9 @@ export class CampaignService {
   async processWebhookEvent(events: any[]): Promise<void> {
     for (const event of events) {
       try {
-        // Debug webhook event structure when we have campaign data
+        // Debug webhook events when we have campaign data (reduced logging)
         if (event.category || event.custom_args || event.unique_args) {
-          console.log('🔍 Processing webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Custom Args:', event.custom_args, 'Unique Args:', event.unique_args);
+          console.log('🔍 Webhook event - Type:', event.event, 'Email:', event.email, 'Category:', event.category, 'Unique Args:', event.unique_args);
         }
         
         // Extract campaign and recipient info from custom_args or direct fields
@@ -535,28 +535,32 @@ export class CampaignService {
         }
         
         // If still not found, try to extract from categories (SendGrid uses categories for tracking)
-        if (!campaignId && event.category) {
-          let categories = Array.isArray(event.category) ? event.category : [event.category];
-          console.log('🏷️  Searching for campaign by categories:', categories);
+        if (!campaignId) {
+          let categories: string[] = [];
           
-          // Look for category that matches our campaign slug pattern or ID
-          for (const cat of categories) {
-            console.log('🔍 Checking category:', cat);
+          // SendGrid might send category in different fields
+          if (event.category) {
+            categories = Array.isArray(event.category) ? event.category : [event.category];
+          } else if (event.categories) {
+            categories = Array.isArray(event.categories) ? event.categories : [event.categories];
+          }
+          
+          if (categories.length > 0) {
+            console.log('🏷️  Searching for campaign by categories:', categories);
             
-            // First try to find by category (slug)
-            let campaign = await CampaignModel.findOne({ category: cat });
-            console.log('📝 Category search result:', campaign ? `Found: ${campaign._id}` : 'Not found');
-            
-            // If not found by category, try to find by campaign ID (in case category contains the ID)
-            if (!campaign) {
-              campaign = await CampaignModel.findById(cat).catch(() => null);
-              console.log('🆔 ID search result:', campaign ? `Found: ${campaign._id}` : 'Not found');
-            }
-            
-            if (campaign) {
-              campaignId = campaign._id;
-              console.log('✅ Found campaign via category:', cat, '-> ID:', campaignId);
-              break;
+            // Look for category that matches our campaign category
+            for (const cat of categories) {
+              console.log('🔍 Checking category:', cat);
+              
+              // Try to find by exact category match first
+              let campaign = await CampaignModel.findOne({ category: cat });
+              console.log('📝 Category search result:', campaign ? `Found: ${campaign._id} (${campaign.name})` : 'Not found');
+              
+              if (campaign) {
+                campaignId = campaign._id;
+                console.log('✅ Found campaign via category:', cat, '-> ID:', campaignId);
+                break;
+              }
             }
           }
         }
