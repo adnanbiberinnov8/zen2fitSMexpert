@@ -391,52 +391,163 @@ export class EnhancedUserAggregationService {
       // Collection doesn't exist, that's fine
     }
     
-    // Get newsletter users
-    const newsletterUsers = await this.getEnrichedNewsletterUsersV2();
-    console.log(`📧 Retrieved ${newsletterUsers.length} newsletter users`);
+    // Step 1: Insert SF users first (they're already in memory and manageable)
+    let totalInserted = 0;
+    let duplicatesSkipped = 0;
+    let newsletterUsersInserted = 0;
     
-    // Create email lookup for deduplication
+    if (enrichedSFUsers.length > 0) {
+      const sfUsersWithType = enrichedSFUsers.map(user => ({ ...user, userType: 'loyalty' }));
+      const batchSize = 1000;
+      
+      for (let i = 0; i < sfUsersWithType.length; i += batchSize) {
+        const batch = sfUsersWithType.slice(i, i + batchSize);
+        await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
+        console.log(`📝 Inserted SF batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(sfUsersWithType.length/batchSize)}`);
+      }
+      totalInserted += sfUsersWithType.length;
+    }
+    
+    // Step 2: Create email lookup for deduplication using SF users only
     const sfEmails = new Set(
       enrichedSFUsers.map(user => user.profile?.email?.toLowerCase()).filter(Boolean)
     );
+    console.log(`🔍 Created deduplication set with ${sfEmails.size} SF emails`);
     
-    // Filter newsletter users to skip duplicates
-    const uniqueNewsletterUsers = newsletterUsers.filter(user => 
-      !sfEmails.has(user.profile?.email?.toLowerCase())
-    );
+    // Step 3: Process newsletter users in chunks to avoid memory issues
+    console.log('📧 Processing newsletter users in memory-efficient chunks...');
+    let chunkIndex = 0;
+    let newsletterUserIndex = 0;
     
-    const duplicatesSkipped = newsletterUsers.length - uniqueNewsletterUsers.length;
-    console.log(`🔄 Skipped ${duplicatesSkipped} newsletter users with duplicate emails`);
-    
-    // Combine all users
-    const allUsers = [
-      ...enrichedSFUsers.map(user => ({ ...user, userType: 'loyalty' })),
-      ...uniqueNewsletterUsers.map((user, index) => ({ 
-        ...user, 
-        _id: `newsletter_${user._id}_${index}`,
-        userType: 'newsletter'
-      }))
-    ];
-    
-    // Insert in batches
-    if (allUsers.length > 0) {
-      const batchSize = 1000;
-      for (let i = 0; i < allUsers.length; i += batchSize) {
-        const batch = allUsers.slice(i, i + batchSize);
-        await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
-        console.log(`📝 Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(allUsers.length/batchSize)}`);
+    for await (const newsletterChunk of newsletterUserService.getAllNewsletterUsersInChunks(5000)) {
+      chunkIndex++;
+      console.log(`📦 Processing newsletter chunk ${chunkIndex} with ${newsletterChunk.length} users`);
+      
+      // Transform to enriched format and filter duplicates within this chunk
+      const enrichedChunk = newsletterChunk.map(user => ({
+        _id: user._id,
+        source: 'newsletter',
+        userType: 'newsletter',
+        originalId: user._id,
+        
+        // Profile
+        profile: {
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          phone: user.phone,
+          country: user.customFields?.country,
+          username: user.email?.split('@')[0]
+        },
+        
+        // Security
+        security: {
+          accountStatus: user.status === 'active' ? 'active' : 'inactive',
+          createdAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date(),
+          updatedAt: user.updatedAt ? new Date(user.updatedAt) : new Date()
+        },
+        
+        // Preferences
+        preferences: {
+          newsletter: user.status === 'active',
+          marketing: user.doubleOptIn || false,
+          channels: {
+            email: user.status === 'active',
+            sms: user.customFields?.sms_consent === 1
+          }
+        },
+        
+        // Consents
+        consents: [
+          {
+            type: 'newsletter',
+            status: user.status === 'active',
+            source: 'newsletter_signup',
+            collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
+          },
+          {
+            type: 'sms_marketing',
+            status: user.customFields?.sms_consent === 1,
+            source: 'newsletter_signup', 
+            collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
+          }
+        ],
+        
+        // Activity
+        activity: {
+          lastSeenAt: user.updatedAt ? new Date(user.updatedAt) : new Date(),
+          eventsCount: 0,
+          purchasesCount: 0
+        },
+        
+        // Metadata
+        metadata: {
+          syncedAt: new Date(),
+          dataCompleteness: {
+            hasProfile: false, // Newsletter users don't have rich profiles
+            hasName: !!(user.firstName || user.lastName),
+            hasPhone: !!user.phone
+          },
+          source: 'newsletter',
+          newsletterSource: user.source,
+          newsletterTags: user.tags
+        },
+        
+        // Raw data
+        raw: {
+          sfUser: undefined,
+          sfSitefinityProfile: undefined,
+          newsletterUser: user
+        }
+      }));
+      
+      // Filter out duplicates (users that exist in SF)
+      const uniqueChunk = enrichedChunk.filter(user => {
+        const email = user.profile?.email?.toLowerCase();
+        if (email && sfEmails.has(email)) {
+          duplicatesSkipped++;
+          return false;
+        }
+        return true;
+      });
+      
+      // Update IDs to be unique
+      const uniqueChunkWithIds = uniqueChunk.map((user) => ({
+        ...user,
+        _id: `newsletter_${user._id}_${newsletterUserIndex++}`
+      }));
+      
+      // Insert this chunk directly to database
+      if (uniqueChunkWithIds.length > 0) {
+        const insertBatchSize = 1000;
+        for (let i = 0; i < uniqueChunkWithIds.length; i += insertBatchSize) {
+          const insertBatch = uniqueChunkWithIds.slice(i, i + insertBatchSize);
+          await usersDB.collection('all_users_v2').insertMany(insertBatch, { ordered: false });
+          console.log(`📝 Inserted newsletter batch ${Math.floor(i/insertBatchSize) + 1}/${Math.ceil(uniqueChunkWithIds.length/insertBatchSize)} from chunk ${chunkIndex}`);
+        }
+        newsletterUsersInserted += uniqueChunkWithIds.length;
+        totalInserted += uniqueChunkWithIds.length;
       }
+      
+      console.log(`✅ Chunk ${chunkIndex}: processed ${newsletterChunk.length}, kept ${uniqueChunkWithIds.length}, skipped ${newsletterChunk.length - uniqueChunkWithIds.length} duplicates`);
     }
     
+    console.log(`🔄 Total duplicates skipped: ${duplicatesSkipped} newsletter users with duplicate emails`);
+    
     // Create indexes for performance
-    await usersDB.collection('all_users_v2').createIndex({ 'profile.email': 1 });
-    await usersDB.collection('all_users_v2').createIndex({ 'userType': 1 });
-    await usersDB.collection('all_users_v2').createIndex({ 'security.createdAt': -1 });
+    console.log('📊 Creating performance indexes for all_users_v2 collection');
+    try {
+      await usersDB.collection('all_users_v2').createIndex({ 'profile.email': 1 });
+      await usersDB.collection('all_users_v2').createIndex({ 'userType': 1 });
+      await usersDB.collection('all_users_v2').createIndex({ 'security.createdAt': -1 });
+    } catch (e) {
+      console.log('⚠️  Indexes already exist or failed to create:', e);
+    }
     
     return {
-      totalUsers: allUsers.length,
+      totalUsers: totalInserted,
       loyaltyUsers: enrichedSFUsers.length,
-      newsletterUsers: uniqueNewsletterUsers.length,
+      newsletterUsers: newsletterUsersInserted,
       duplicatesSkipped
     };
   }

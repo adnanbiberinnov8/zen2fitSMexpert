@@ -164,10 +164,47 @@ export class NewsletterUserService {
 
   async getAllNewsletterUsers(): Promise<NewsletterUser[]> {
     await connectToMongoDB();
-    const collection = mongoose.connection.db.collection('manual_raw_contacts');
+    const collection = mongoose.connection.db?.collection('manual_raw_contacts');
+    if (!collection) {
+      throw new Error('Unable to connect to MongoDB collection');
+    }
     const rawUsers = await collection.find({}).toArray();
     
     return rawUsers.map(raw => this.transformRawToNewsletterUser(raw));
+  }
+
+  /**
+   * Process newsletter users in chunks to avoid memory issues
+   * This method yields batches of users instead of loading all into memory
+   */
+  async *getAllNewsletterUsersInChunks(chunkSize: number = 5000): AsyncGenerator<NewsletterUser[], void, unknown> {
+    await connectToMongoDB();
+    const collection = mongoose.connection.db?.collection('manual_raw_contacts');
+    if (!collection) {
+      throw new Error('Unable to connect to MongoDB collection');
+    }
+
+    let skip = 0;
+    let hasMore = true;
+
+    while (hasMore) {
+      const rawUsers = await collection
+        .find({})
+        .skip(skip)
+        .limit(chunkSize)
+        .toArray();
+
+      if (rawUsers.length === 0) {
+        hasMore = false;
+        break;
+      }
+
+      const transformedUsers = rawUsers.map(raw => this.transformRawToNewsletterUser(raw));
+      yield transformedUsers;
+
+      skip += chunkSize;
+      hasMore = rawUsers.length === chunkSize;
+    }
   }
 
   async getActiveEmailsForSegmentation(): Promise<string[]> {
