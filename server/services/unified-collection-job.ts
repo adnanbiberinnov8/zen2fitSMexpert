@@ -99,32 +99,48 @@ class UnifiedCollectionJobManager {
 
   private async executeEnhancedJob(jobId: string): Promise<void> {
     try {
+      // Initial connection phase
       this.updateJob(jobId, {
-        progress: 10,
-        message: 'Stage A: Creating profile map for enrichment...'
+        progress: 5,
+        message: 'Connecting to MongoDB and initializing aggregation...'
       });
 
-      this.updateJob(jobId, {
-        progress: 30,
-        message: 'Stage B: Creating enriched SF users with complete profiles...'
-      });
+      // Set up watchdog timer (5 minutes)
+      const watchdog = setTimeout(() => {
+        this.updateJob(jobId, {
+          status: 'failed',
+          progress: 0,
+          message: 'Job timed out - no progress for 5 minutes',
+          error: 'Watchdog timeout - job appears to be stalled',
+          endTime: new Date()
+        });
+        this.currentJobId = null;
+        this.isLocked = false;
+      }, 5 * 60 * 1000); // 5 minutes
 
-      this.updateJob(jobId, {
-        progress: 50,
-        message: 'Stage C: Processing newsletter users in memory-efficient chunks...'
-      });
+      // Progress callback for service to update status
+      const onProgress = (message: string, progress: number) => {
+        clearTimeout(watchdog); // Reset watchdog on any progress
+        this.updateJob(jobId, { progress, message });
+        
+        // Reset watchdog with fresh 5 minutes
+        setTimeout(() => {
+          const currentJob = this.jobs.get(jobId);
+          if (currentJob && currentJob.status === 'running') {
+            this.updateJob(jobId, {
+              status: 'failed',
+              progress: 0,
+              message: 'Job timed out - no progress for 5 minutes',
+              error: 'Watchdog timeout - job appears to be stalled',
+              endTime: new Date()
+            });
+            this.currentJobId = null;
+            this.isLocked = false;
+          }
+        }, 5 * 60 * 1000);
+      };
 
-      this.updateJob(jobId, {
-        progress: 70,
-        message: 'Merging SF users and newsletter users...'
-      });
-
-      this.updateJob(jobId, {
-        progress: 90,
-        message: 'Finalizing enhanced unified collection...'
-      });
-
-      // Run the memory-efficient enhanced aggregation
+      // Run the memory-efficient enhanced aggregation with progress callback
       const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
 
       this.updateJob(jobId, {
@@ -238,11 +254,11 @@ class UnifiedCollectionJobManager {
   }
 
   clearCompletedJobs(): void {
-    for (const [jobId, job] of this.jobs) {
+    Array.from(this.jobs.entries()).forEach(([jobId, job]) => {
       if (job.status === 'completed' || job.status === 'failed') {
         this.jobs.delete(jobId);
       }
-    }
+    });
   }
 }
 

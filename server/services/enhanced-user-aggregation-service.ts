@@ -43,8 +43,24 @@ export class EnhancedUserAggregationService {
     profilesEnriched: number;
     duplicatesSkipped: number 
   }> {
-    const client = new MongoClient(process.env.MONGODB_URI!);
-    await client.connect();
+    console.log('🔌 Initializing MongoDB connection with timeouts...');
+    const client = new MongoClient(process.env.MONGODB_URI!, {
+      serverSelectionTimeoutMS: 30000, // 30 second server selection timeout
+      connectTimeoutMS: 30000,         // 30 second connection timeout
+      socketTimeoutMS: 0,              // No socket timeout for long aggregation operations
+      maxPoolSize: 10                  // Connection pool size
+    });
+    
+    console.log('🔗 Connecting to MongoDB Atlas...');
+    try {
+      const connectStart = Date.now();
+      await client.connect();
+      console.log(`✅ MongoDB connection established in ${Date.now() - connectStart}ms`);
+    } catch (connectError) {
+      console.error('❌ MongoDB connection failed:', connectError);
+      throw new Error(`MongoDB connection timeout: ${connectError}`);
+    }
+    
     const usersDB = client.db('users');
     
     try {
@@ -397,7 +413,7 @@ export class EnhancedUserAggregationService {
       const deleteResult = await usersDB.collection('all_users_v2').deleteMany({});
       console.log(`✅ Cleared ${deleteResult.deletedCount} existing documents in ${Date.now() - startTime}ms`);
     } catch (e) {
-      console.log('⚠️  Collection clear failed (may not exist):', e.message);
+      console.log('⚠️  Collection clear failed (may not exist):', (e as Error).message);
     }
     
     // Step 1: Insert SF users first (they're already in memory and manageable)
@@ -405,16 +421,33 @@ export class EnhancedUserAggregationService {
     let duplicatesSkipped = 0;
     let newsletterUsersInserted = 0;
     
+    // Step 1: Insert SF users with throttling for system stability
     if (enrichedSFUsers.length > 0) {
       const sfUsersWithType = enrichedSFUsers.map(user => ({ ...user, userType: 'loyalty' }));
-      const batchSize = 1000;
+      const batchSize = 1000; // User-requested batch size for reliability
+      const throttleDelayMs = 2000; // 2 second delay between batches
+      
+      console.log(`📝 Processing ${sfUsersWithType.length} SF users in batches of ${batchSize} with ${throttleDelayMs}ms throttling...`);
       
       for (let i = 0; i < sfUsersWithType.length; i += batchSize) {
         const batch = sfUsersWithType.slice(i, i + batchSize);
+        const batchNumber = Math.floor(i/batchSize) + 1;
+        const totalBatches = Math.ceil(sfUsersWithType.length/batchSize);
+        
+        const batchStart = Date.now();
         await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
-        console.log(`📝 Inserted SF batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(sfUsersWithType.length/batchSize)}`);
+        const batchTime = Date.now() - batchStart;
+        
+        console.log(`📝 ✅ SF batch ${batchNumber}/${totalBatches} completed in ${batchTime}ms`);
+        
+        // Throttle between batches for system stability (except last batch)
+        if (batchNumber < totalBatches) {
+          console.log(`⏱️  Throttling ${throttleDelayMs}ms before next SF batch...`);
+          await new Promise(resolve => setTimeout(resolve, throttleDelayMs));
+        }
       }
       totalInserted += sfUsersWithType.length;
+      console.log(`✅ SF user insertion completed: ${sfUsersWithType.length} users in ${Math.ceil(sfUsersWithType.length/batchSize)} batches`);
     }
     
     // Step 2: Create email lookup for deduplication using SF users only
@@ -526,16 +559,35 @@ export class EnhancedUserAggregationService {
         _id: `newsletter_${user._id}_${newsletterUserIndex++}`
       }));
       
-      // Insert this chunk directly to database
+      // Insert this chunk with throttling for system stability
       if (uniqueChunkWithIds.length > 0) {
-        const insertBatchSize = 1000;
+        const insertBatchSize = 1000; // User-requested batch size
+        const newsletterThrottleMs = 3000; // 3 seconds between newsletter batches (slower than SF)
+        const totalInsertBatches = Math.ceil(uniqueChunkWithIds.length/insertBatchSize);
+        
+        console.log(`📝 Newsletter chunk ${chunkIndex}: inserting ${uniqueChunkWithIds.length} users in ${totalInsertBatches} batches with ${newsletterThrottleMs}ms throttling`);
+        
         for (let i = 0; i < uniqueChunkWithIds.length; i += insertBatchSize) {
           const insertBatch = uniqueChunkWithIds.slice(i, i + insertBatchSize);
+          const insertBatchNumber = Math.floor(i/insertBatchSize) + 1;
+          
+          const insertStart = Date.now();
           await usersDB.collection('all_users_v2').insertMany(insertBatch, { ordered: false });
-          console.log(`📝 Inserted newsletter batch ${Math.floor(i/insertBatchSize) + 1}/${Math.ceil(uniqueChunkWithIds.length/insertBatchSize)} from chunk ${chunkIndex}`);
+          const insertTime = Date.now() - insertStart;
+          
+          console.log(`📝 ✅ Newsletter batch ${insertBatchNumber}/${totalInsertBatches} (chunk ${chunkIndex}) completed in ${insertTime}ms`);
+          console.log(`📊 Progress: ${newsletterUsersInserted + i + insertBatch.length} / ~450k newsletter users processed`);
+          
+          // Throttle between newsletter batches (except last batch in chunk)
+          if (insertBatchNumber < totalInsertBatches) {
+            console.log(`⏱️  Throttling ${newsletterThrottleMs}ms before next newsletter batch...`);
+            await new Promise(resolve => setTimeout(resolve, newsletterThrottleMs));
+          }
         }
+        
         newsletterUsersInserted += uniqueChunkWithIds.length;
         totalInserted += uniqueChunkWithIds.length;
+        console.log(`✅ Newsletter chunk ${chunkIndex} insertion completed: ${uniqueChunkWithIds.length} users`);
       }
       
       console.log(`✅ Chunk ${chunkIndex}: processed ${newsletterChunk.length}, kept ${uniqueChunkWithIds.length}, skipped ${newsletterChunk.length - uniqueChunkWithIds.length} duplicates`);
