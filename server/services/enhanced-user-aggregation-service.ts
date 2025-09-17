@@ -84,6 +84,7 @@ export class EnhancedUserAggregationService {
    * Debug method to inspect database collections and structure
    */
   public async debugCollections(): Promise<any> {
+    console.log('[enhanced-debug] starting debugCollections method');
     const client = new MongoClient(process.env.MONGODB_URI as string);
     await client.connect();
     const usersDB = client.db('users');
@@ -103,19 +104,36 @@ export class EnhancedUserAggregationService {
         sampleDocs: {}
       };
       
+      // Focus on SF newsletter subscription and user profile collections
+      const keyCollections = [
+        'airbyte_raw_sf_fm_sf_newslettersubscription',
+        'airbyte_raw_sf_users',
+        'airbyte_raw_sf_user_profile', 
+        'airbyte_raw_sf_sitefinity_profile',
+        'manual_raw_contacts'
+      ].filter(name => collections.some(c => c.name === name));
+      
+      console.log('🔍 Key collections to examine:', keyCollections);
+      
       // Sample documents from key collections
-      for (const collection of sfCollections.slice(0, 3)) { // Limit to first 3
+      for (const collectionName of keyCollections) {
         try {
-          const sampleDoc = await usersDB.collection(collection.name).findOne();
+          const collection = usersDB.collection(collectionName);
+          const count = await collection.countDocuments();
+          const sampleDoc = await collection.findOne();
+          
           if (sampleDoc) {
-            results.sampleDocs[collection.name] = {
+            results.sampleDocs[collectionName] = {
               fields: Object.keys(sampleDoc),
               sampleData: sampleDoc,
-              count: await usersDB.collection(collection.name).countDocuments()
+              count
             };
+            console.log(`📄 ${collectionName}: ${count} documents, fields: ${Object.keys(sampleDoc).join(', ')}`);
+          } else {
+            console.log(`📄 ${collectionName}: ${count} documents, no sample data`);
           }
         } catch (e) {
-          console.log(`❌ Error sampling ${collection.name}:`, e);
+          console.log(`❌ Error sampling ${collectionName}:`, e);
         }
       }
       
