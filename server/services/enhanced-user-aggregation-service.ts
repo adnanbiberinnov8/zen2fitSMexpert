@@ -257,7 +257,7 @@ export class EnhancedUserAggregationService {
         }
       },
       {
-        $project: {
+        $addFields: {
           // Identity
           _id: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
           source: { $literal: 'SF' },
@@ -289,7 +289,7 @@ export class EnhancedUserAggregationService {
             marketing: { $ifNull: ['$_airbyte_data.is_approved', false] },
             channels: {
               email: true,
-              sms: false // Will be enriched in pass 2
+              smsConsent: false // Will be enriched in pass 2 (renamed to avoid conflict)
             }
           },
           
@@ -320,6 +320,17 @@ export class EnhancedUserAggregationService {
             sfUser: '$_airbyte_data',
             sfSitefinityProfile: null // Will be enriched in pass 2
           }
+        }
+      },
+      {
+        $project: {
+          // Clean up - keep only our new fields, exclude original airbyte fields
+          _airbyte_ab_id: 0,
+          _airbyte_data: 0,
+          _airbyte_emitted_at: 0,
+          _airbyte_extracted_at: 0,
+          _airbyte_hashid: 0,
+          _airbyte_meta: 0
         }
       },
       {
@@ -376,7 +387,7 @@ export class EnhancedUserAggregationService {
                 'profile.phone': profile.phone || null,
                 'profile.birthday': profile.birthday || null,
                 'profile.country': profile.country || '$profile.country',
-                'preferences.channels.sms': profile.consentSms || false,
+                'preferences.channels.smsConsent': profile.consentSms || false,
                 'metadata.dataCompleteness.hasProfile': true,
                 'metadata.dataCompleteness.hasPhone': !!profile.phone,
                 'raw.sfSitefinityProfile': profile.rawProfile || null
@@ -440,7 +451,7 @@ export class EnhancedUserAggregationService {
             $set: {
               'profile.phone': profile.phone || null,
               'profile.birthday': profile.birthday || null,
-              'preferences.channels.sms': profile.consentSms || false,
+              'preferences.channels.smsConsent': profile.consentSms || false,
               'metadata.dataCompleteness.hasProfile': true,
               'metadata.dataCompleteness.hasPhone': !!profile.phone,
               'raw.sfSitefinityProfile': profile.rawProfile || null
