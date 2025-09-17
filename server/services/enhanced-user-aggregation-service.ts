@@ -202,7 +202,10 @@ export class EnhancedUserAggregationService {
     }
     
     await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
-      .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 120000 })
+      .aggregate(pipeline, { 
+        allowDiskUse: true,
+        maxTimeMS: 600000 // 10 minutes instead of 2
+      })
       .toArray();
     
     // Create indexes on profile_map
@@ -351,7 +354,10 @@ export class EnhancedUserAggregationService {
     ];
     
     await usersDB.collection('airbyte_raw_sf_users')
-      .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 180000 })
+      .aggregate(pipeline, { 
+        allowDiskUse: true,
+        maxTimeMS: 600000 // 10 minutes instead of 3
+      })
       .toArray();
     
     // Create performance indexes on sf_users_enriched

@@ -1,0 +1,54 @@
+Enhanced job execution failed: MongoServerError: PlanExecutor error during aggregation :: caused by :: operation exceeded time limit
+    at Connection.sendCommand (/home/runner/workspace/node_modules/mongodb/src/cmap/connection.ts:559:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async Connection.command (/home/runner/workspace/node_modules/mongodb/src/cmap/connection.ts:633:22)
+    at async Server.command (/home/runner/workspace/node_modules/mongodb/src/sdam/server.ts:342:21)
+    at async AggregateOperation.executeCommand (/home/runner/workspace/node_modules/mongodb/src/operations/command.ts:179:12)
+    at async AggregateOperation.execute (/home/runner/workspace/node_modules/mongodb/src/operations/aggregate.ts:155:12)
+    at async tryOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:283:14)
+    at async executeOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:115:12)
+    at async AggregationCursor._initialize (/home/runner/workspace/node_modules/mongodb/src/cursor/aggregation_cursor.ts:92:22)
+    at async AggregationCursor.cursorInit (/home/runner/workspace/node_modules/mongodb/src/cursor/abstract_cursor.ts:944:21)
+    at async AggregationCursor.fetchBatch (/home/runner/workspace/node_modules/mongodb/src/cursor/abstract_cursor.ts:982:7)
+    at async AggregationCursor.next (/home/runner/workspace/node_modules/mongodb/src/cursor/abstract_cursor.ts:612:9)
+    at async AggregationCursor.[Symbol.asyncIterator] (/home/runner/workspace/node_modules/mongodb/src/cursor/abstract_cursor.ts:506:26)
+    at async AggregationCursor.toArray (/home/runner/workspace/node_modules/mongodb/src/cursor/abstract_cursor.ts:700:22)
+    at async EnhancedUserAggregationService.createEnrichedSFUsers (/home/runner/workspace/server/services/enhanced-user-aggregation-service.ts:353:5)
+    at async EnhancedUserAggregationService.createEnhancedUnifiedCollection (/home/runner/workspace/server/services/enhanced-user-aggregation-service.ts:59:51)
+    at async UnifiedCollectionJobManager.executeEnhancedJob (/home/runner/workspace/server/services/unified-collection-job.ts:128:22) {
+  errorLabelSet: Set(0) {},
+  errorResponse: {
+    writeConcernError: {
+      code: 50,
+      codeName: 'MaxTimeMSExpired',
+      errmsg: 'operation exceeded time limit',
+      errInfo: [Object]
+    },
+    ok: 0,
+    errmsg: 'PlanExecutor error during aggregation :: caused by :: operation exceeded time limit',
+    code: 50,
+    codeName: 'MaxTimeMSExpired',
+    '$clusterTime': {
+      clusterTime: new Timestamp({ t: 1758101989, i: 1 }),
+      signature: [Object]
+    },
+    operationTime: new Timestamp({ t: 1758101809, i: 1 })
+  },
+  writeConcernError: {
+    code: 50,
+    codeName: 'MaxTimeMSExpired',
+    errmsg: 'operation exceeded time limit',
+    errInfo: { writeConcern: [Object] }
+  },
+  ok: 0,
+  code: 50,
+  codeName: 'MaxTimeMSExpired',
+  '$clusterTime': {
+    clusterTime: new Timestamp({ t: 1758101989, i: 1 }),
+    signature: {
+      hash: Binary.createFromBase64('nt1ef7z34YzB/cxMKIOKaGXJbpM=', 0),
+      keyId: new Long('7493632571809464322')
+    }
+  },
+  operationTime: new Timestamp({ t: 1758101809, i: 1 })
+}
