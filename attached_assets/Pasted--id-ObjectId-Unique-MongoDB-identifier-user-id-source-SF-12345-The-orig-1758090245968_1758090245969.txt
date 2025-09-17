@@ -1,0 +1,83 @@
+{
+  "_id": ObjectId("..."), // Unique MongoDB identifier
+  "user_id_source": "SF-12345", // The original user ID from Sitefinity/Ucommerce
+  "created_at": ISODate("..."),
+  "updated_at": ISODate("..."),
+  "last_active_at": ISODate("..."), // Updated on login, purchase, or significant interaction
+
+  "profile": {
+    "first_name": "John",
+    "last_name": "Doe",
+    "email": "john.doe@email.com", // This field should be unique and indexed
+    "phone_number": "+38612345678"
+  },
+
+  "security": {
+    "password_hash": "...", // Hashed password from Sitefinity
+    "account_status": "active" // e.g., "active", "disabled", "pending_deletion"
+  },
+
+  "preferences": {
+    "content_interest": ["women", "men"], // e.g., ["women"], ["men"], ["women", "men"]
+   "preferred_channel": "email" // User's preferred communication channel
+ },
+
+  "consents": {
+    "membership_level": "Family Loyalty Club", // "Newsletter Subscriber" or "Family Loyalty Club"
+    "terms_accepted": {
+      "version": "2.1",
+      "timestamp": ISODate("...")
+    },
+    "email_marketing": {
+      "status": true,
+      "timestamp": ISODate("...")
+    },
+    "sms_marketing": {
+      "status": true,
+      "timestamp": ISODate("...")
+    },
+    "personalization_and_profiling": {
+      "status": true, // This is the key consent for the Loyalty Club
+      "timestamp": ISODate("...")
+    }
+  },
+
+  "activity": {
+    "favorites": [
+      { "product_id": "SKU-A1", "added_at": ISODate("...") },
+      { "product_id": "SKU-B2", "added_at": ISODate("...") }
+    ],
+    "abandoned_baskets": [
+      {
+        "basket_id": "BASKET-001",
+        "products": [
+          { "product_id": "SKU-C3", "quantity": 1 }
+        ],
+        "last_updated": ISODate("...")
+      }
+    ],
+    "email_interactions": [
+      { "campaign_id": "SUMMER25", "action": "open", "timestamp": ISODate("...") },
+      { "campaign_id": "SUMMER25", "action": "click", "link": "...", "timestamp": ISODate("...") }
+    ]
+    // Browsing history can be stored here or in a separate collection if it becomes very large
+  },
+
+  "orders": [
+    // This array will be populated from BBiS data
+    {
+      "order_id": "ORDER-9876",
+      "order_date": ISODate("..."),
+      "total_amount": 99.99,
+      "currency": "EUR",
+      "items": [
+        { "product_id": "SKU-D4", "quantity": 1, "price": 99.99 }
+      ]
+    }
+  ],
+
+  "source_details": {
+    "original_source": "ActiveCampaign Migration", // "Website Registration", "In-Store Form", "Facebook Ads", "ActiveCampaign Migration"
+    "lead_id": "FB-LEAD-555" // Optional, if from a lead source
+  }
+}
