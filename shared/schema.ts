@@ -11,7 +11,7 @@ export const userSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   phone: z.string().optional(),
-  userType: z.enum(["user", "newsletter"]).optional(), // Add user type
+  userType: z.enum(["loyalty", "newsletter"]).optional(), // Add user type
   dateOfBirth: z.date().optional(),
   address: z.object({
     street: z.string().optional(),

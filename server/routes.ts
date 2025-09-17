@@ -996,7 +996,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
 
-  // Create unified all_users collection endpoint (background job)
+  // Create enhanced unified all_users collection with complete profile data
+  app.post('/api/aggregation/create-enhanced', requireApiKey, async (req, res) => {
+    try {
+      console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
+      
+      res.json({
+        success: true,
+        data: result,
+        message: `Enhanced aggregation completed! ${result.totalUsers} total users (${result.loyaltyUsers} loyalty with rich profiles, ${result.newsletterUsers} newsletter). ${result.profilesEnriched} SF users enriched with complete profile data from sf_sitefinity_profile.`
+      });
+    } catch (error: any) {
+      console.error('❌ Enhanced aggregation failed:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to create enhanced unified collection'
+      });
+    }
+  });
+
+  // Create unified all_users collection endpoint (background job - Legacy)
   app.post('/api/aggregation/create-unified', async (req, res) => {
     try {
       const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');

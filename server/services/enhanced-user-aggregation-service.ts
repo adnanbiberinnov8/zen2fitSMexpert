@@ -3,7 +3,7 @@ import { newsletterUserService } from './newsletter-user-service';
 import { User } from '../../shared/schema';
 
 export interface AggregatedUser extends User {
-  userType: 'user' | 'newsletter';
+  userType: 'loyalty' | 'newsletter';
   source?: string;
 }
 
@@ -23,14 +23,435 @@ export interface FilterState {
   marketingConsent?: boolean;
   country?: string;
   source?: string;
-  userType?: 'all' | 'user' | 'newsletter';
+  userType?: 'all' | 'loyalty' | 'newsletter';
   dateRange?: string;
 }
 
 export class EnhancedUserAggregationService {
+
+  /**
+   * Create enhanced unified collection with complete SF profile data
+   * Stage A: Create profile_map from sf_sitefinity_profile  
+   * Stage B: Create sf_users_enriched with complete profiles
+   * Stage C: Create all_users_v2 with enhanced structure
+   */
+  async createEnhancedUnifiedCollection(): Promise<{ 
+    success: boolean; 
+    totalUsers: number; 
+    loyaltyUsers: number; 
+    newsletterUsers: number; 
+    profilesEnriched: number;
+    duplicatesSkipped: number 
+  }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
+      
+      // Stage A: Create profile_map collection with indexes
+      console.log('📋 Stage A: Creating profile_map from sf_sitefinity_profile...');
+      await this.createProfileMap(usersDB);
+      
+      // Stage B: Create sf_users_enriched with complete profile data  
+      console.log('🔗 Stage B: Creating sf_users_enriched with profile joins...');
+      const { enrichedUsers, profilesEnriched } = await this.createEnrichedSFUsers(usersDB);
+      
+      // Stage C: Create all_users_v2 with enhanced structure
+      console.log('🎯 Stage C: Creating all_users_v2 with enhanced structure...');
+      const { totalUsers, loyaltyUsers, newsletterUsers, duplicatesSkipped } = await this.createFinalUnifiedCollection(usersDB, enrichedUsers);
+      
+      console.log('✅ Enhanced aggregation pipeline completed successfully!');
+      console.log(`📊 Results: ${totalUsers} total users (${loyaltyUsers} loyalty, ${newsletterUsers} newsletter)`);
+      console.log(`🎨 Profile enrichment: ${profilesEnriched} SF users enriched with complete profiles`);
+      
+      return {
+        success: true,
+        totalUsers,
+        loyaltyUsers,
+        newsletterUsers,
+        profilesEnriched,
+        duplicatesSkipped
+      };
+      
+    } finally {
+      await client.close();
+    }
+  }
   
   /**
-   * Create unified all_users collection from SF users and newsletter users
+   * Stage A: Create profile_map collection from sf_sitefinity_profile
+   */
+  private async createProfileMap(usersDB: any): Promise<void> {
+    console.log('🔍 Building profile_map collection...');
+    
+    // Drop and recreate profile_map collection
+    try {
+      await usersDB.collection('profile_map').drop();
+    } catch (e) {
+      // Collection doesn't exist, that's fine
+    }
+    
+    // Create indexes for performance
+    await usersDB.collection('airbyte_raw_sf_sitefinity_profile').createIndex({ '_airbyte_data.id': 1 });
+    
+    const pipeline = [
+      {
+        $match: {
+          '_airbyte_data': { $exists: true, $ne: null },
+          $or: [
+            { '_airbyte_data.id': { $exists: true, $ne: null } },
+            { '_airbyte_data.email': { $exists: true, $ne: '' } }
+          ]
+        }
+      },
+      {
+        $project: {
+          _id: { $ifNull: ['$_airbyte_data.id', { $toLower: { $ifNull: ['$_airbyte_data.email',''] } }] },
+          firstName: '$_airbyte_data.first_name',
+          lastName: '$_airbyte_data.last_name', 
+          phone: '$_airbyte_data.phone',
+          birthday: '$_airbyte_data.birthday',
+          country: '$_airbyte_data.country',
+          consent: '$_airbyte_data.consent',
+          consentSms: '$_airbyte_data.consent_sms',
+          consentEmail: '$_airbyte_data.consent_email',
+          normalizedEmail: { $toLower: { $ifNull: ['$_airbyte_data.email', ''] } },
+          rawProfile: '$_airbyte_data',
+          syncedAt: '$_airbyte_emitted_at'
+        }
+      },
+      {
+        $out: 'profile_map'
+      }
+    ];
+    
+    await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
+      .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 120000 })
+      .toArray();
+    
+    // Create indexes on profile_map
+    await usersDB.collection('profile_map').createIndex({ '_id': 1 });
+    await usersDB.collection('profile_map').createIndex({ 'normalizedEmail': 1 });
+    
+    const profileCount = await usersDB.collection('profile_map').countDocuments();
+    console.log(`✅ Profile map created with ${profileCount} profiles`);
+  }
+  
+  /**
+   * Stage B: Create sf_users_enriched with complete profile data
+   */
+  private async createEnrichedSFUsers(usersDB: any): Promise<{ enrichedUsers: any[], profilesEnriched: number }> {
+    console.log('🔗 Creating enriched SF users with complete profiles...');
+    
+    // Drop and recreate sf_users_enriched
+    try {
+      await usersDB.collection('sf_users_enriched').drop();
+    } catch (e) {
+      // Collection doesn't exist, that's fine
+    }
+    
+    const pipeline = [
+      {
+        $match: {
+          '_airbyte_data': { $exists: true, $ne: null },
+          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+        }
+      },
+      {
+        $lookup: {
+          from: 'profile_map',
+          let: { sfId: '$_airbyte_data.id', sfEmail: { $toLower: '$_airbyte_data.email' } },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $or: [
+                    { $eq: ['$_id','$$sfId'] },
+                    { $and: [
+                      { $ne: ['$$sfEmail',''] },
+                      { $eq: ['$normalizedEmail','$$sfEmail'] }
+                    ]}
+                  ]
+                }
+              }
+            }
+          ],
+          as: 'profileData'
+        }
+      },
+      {
+        $lookup: {
+          from: 'airbyte_raw_sf_user_profile',
+          localField: '_airbyte_data.id',
+          foreignField: '_airbyte_data.id',
+          as: 'userProfile'
+        }
+      },
+      {
+        $replaceWith: {
+          // Identity
+          _id: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
+          source: { $literal: 'SF' },
+          userType: { $literal: 'loyalty' },
+          originalId: '$_airbyte_data.id',
+          
+          // Profile (enriched from sf_sitefinity_profile)
+          profile: {
+            firstName: { $ifNull: [{ $arrayElemAt: ['$profileData.firstName', 0] }, '$_airbyte_data.first_name'] },
+            lastName: { $ifNull: [{ $arrayElemAt: ['$profileData.lastName', 0] }, '$_airbyte_data.last_name'] },
+            email: '$_airbyte_data.email',
+            phone: { $arrayElemAt: ['$profileData.phone', 0] },
+            birthday: { $arrayElemAt: ['$profileData.birthday', 0] },
+            country: { $ifNull: [{ $arrayElemAt: ['$profileData.country', 0] }, '$_airbyte_data.country'] },
+            username: { $ifNull: ['$_airbyte_data.user_name', '$_airbyte_data.email'] }
+          },
+          
+          // Security
+          security: {
+            accountStatus: { $cond: [{ $ifNull: ['$_airbyte_data.is_approved', false] }, 'active', 'pending'] },
+            createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
+            updatedAt: { $dateFromString: { dateString: '$_airbyte_data.last_modified', onError: new Date() } }
+          },
+          
+          // Preferences
+          preferences: {
+            newsletter: { $ifNull: ['$_airbyte_data.is_approved', false] },
+            marketing: { $ifNull: ['$_airbyte_data.is_approved', false] },
+            channels: {
+              email: true,
+              sms: { $ifNull: [{ $arrayElemAt: ['$profileData.consentSms', 0] }, false] }
+            }
+          },
+          
+          // Consents (from sf_sitefinity_profile)
+          consents: [
+            {
+              type: 'email_marketing',
+              status: { $ifNull: [{ $arrayElemAt: ['$profileData.consentEmail', 0] }, false] },
+              source: 'sitefinity_profile',
+              collectedAt: '$_airbyte_emitted_at'
+            },
+            {
+              type: 'sms_marketing', 
+              status: { $ifNull: [{ $arrayElemAt: ['$profileData.consentSms', 0] }, false] },
+              source: 'sitefinity_profile',
+              collectedAt: '$_airbyte_emitted_at'
+            },
+            {
+              type: 'general_consent',
+              status: { $ifNull: [{ $arrayElemAt: ['$profileData.consent', 0] }, false] },
+              source: 'sitefinity_profile',
+              collectedAt: '$_airbyte_emitted_at'
+            }
+          ],
+          
+          // Activity
+          activity: {
+            lastSeenAt: '$_airbyte_emitted_at',
+            eventsCount: { $literal: 0 },
+            purchasesCount: { $literal: 0 }
+          },
+          
+          // Metadata
+          metadata: {
+            syncedAt: '$_airbyte_emitted_at',
+            dataCompleteness: {
+              hasProfile: { $gt: [{ $size: '$profileData' }, 0] },
+              hasName: {
+                $or: [
+                  { $ne: [{ $arrayElemAt: ['$profileData.firstName', 0] }, null] },
+                  { $ne: ['$_airbyte_data.first_name', null] }
+                ]
+              },
+              hasPhone: { $ne: [{ $arrayElemAt: ['$profileData.phone', 0] }, null] }
+            },
+            source: 'SF',
+            originalSFId: '$_airbyte_data.id'
+          },
+          
+          // Raw data
+          raw: {
+            sfUser: '$_airbyte_data',
+            sfSitefinityProfile: { $arrayElemAt: ['$profileData.rawProfile', 0] },
+            sfUserProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] }
+          }
+        }
+      },
+      {
+        $out: 'sf_users_enriched'
+      }
+    ];
+    
+    await usersDB.collection('airbyte_raw_sf_users')
+      .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 180000 })
+      .toArray();
+    
+    // Get the enriched users and count profiles enriched
+    const enrichedUsers = await usersDB.collection('sf_users_enriched').find({}).toArray();
+    const profilesEnriched = await usersDB.collection('sf_users_enriched').countDocuments({
+      'metadata.dataCompleteness.hasProfile': true
+    });
+    
+    console.log(`✅ Created ${enrichedUsers.length} enriched SF users, ${profilesEnriched} with complete profiles`);
+    return { enrichedUsers, profilesEnriched };
+  }
+  
+  /**
+   * Stage C: Create final all_users_v2 collection 
+   */
+  private async createFinalUnifiedCollection(usersDB: any, enrichedSFUsers: any[]): Promise<{
+    totalUsers: number;
+    loyaltyUsers: number;
+    newsletterUsers: number;
+    duplicatesSkipped: number;
+  }> {
+    console.log('🎯 Creating final all_users_v2 collection...');
+    
+    // Drop existing all_users_v2 collection
+    try {
+      await usersDB.collection('all_users_v2').drop();
+    } catch (e) {
+      // Collection doesn't exist, that's fine
+    }
+    
+    // Get newsletter users
+    const newsletterUsers = await this.getEnrichedNewsletterUsersV2();
+    console.log(`📧 Retrieved ${newsletterUsers.length} newsletter users`);
+    
+    // Create email lookup for deduplication
+    const sfEmails = new Set(
+      enrichedSFUsers.map(user => user.profile?.email?.toLowerCase()).filter(Boolean)
+    );
+    
+    // Filter newsletter users to skip duplicates
+    const uniqueNewsletterUsers = newsletterUsers.filter(user => 
+      !sfEmails.has(user.profile?.email?.toLowerCase())
+    );
+    
+    const duplicatesSkipped = newsletterUsers.length - uniqueNewsletterUsers.length;
+    console.log(`🔄 Skipped ${duplicatesSkipped} newsletter users with duplicate emails`);
+    
+    // Combine all users
+    const allUsers = [
+      ...enrichedSFUsers.map(user => ({ ...user, userType: 'loyalty' })),
+      ...uniqueNewsletterUsers.map((user, index) => ({ 
+        ...user, 
+        _id: `newsletter_${user._id}_${index}`,
+        userType: 'newsletter'
+      }))
+    ];
+    
+    // Insert in batches
+    if (allUsers.length > 0) {
+      const batchSize = 1000;
+      for (let i = 0; i < allUsers.length; i += batchSize) {
+        const batch = allUsers.slice(i, i + batchSize);
+        await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
+        console.log(`📝 Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(allUsers.length/batchSize)}`);
+      }
+    }
+    
+    // Create indexes for performance
+    await usersDB.collection('all_users_v2').createIndex({ 'profile.email': 1 });
+    await usersDB.collection('all_users_v2').createIndex({ 'userType': 1 });
+    await usersDB.collection('all_users_v2').createIndex({ 'security.createdAt': -1 });
+    
+    return {
+      totalUsers: allUsers.length,
+      loyaltyUsers: enrichedSFUsers.length,
+      newsletterUsers: uniqueNewsletterUsers.length,
+      duplicatesSkipped
+    };
+  }
+  
+  /**
+   * Get newsletter users in enhanced v2 format
+   */
+  private async getEnrichedNewsletterUsersV2(): Promise<any[]> {
+    const newsletterUsers = await newsletterUserService.getAllNewsletterUsers();
+    
+    return newsletterUsers.map(user => ({
+      _id: user._id,
+      source: 'newsletter',
+      userType: 'newsletter',
+      originalId: user._id,
+      
+      // Profile
+      profile: {
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phone: user.phone,
+        country: user.customFields?.country,
+        username: user.email?.split('@')[0]
+      },
+      
+      // Security
+      security: {
+        accountStatus: user.status === 'active' ? 'active' : 'inactive',
+        createdAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date(),
+        updatedAt: user.updatedAt ? new Date(user.updatedAt) : new Date()
+      },
+      
+      // Preferences
+      preferences: {
+        newsletter: user.status === 'active',
+        marketing: user.doubleOptIn || false,
+        channels: {
+          email: user.status === 'active',
+          sms: user.customFields?.sms_consent === 1
+        }
+      },
+      
+      // Consents
+      consents: [
+        {
+          type: 'newsletter',
+          status: user.status === 'active',
+          source: 'newsletter_signup',
+          collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
+        },
+        {
+          type: 'sms_marketing',
+          status: user.customFields?.sms_consent === 1,
+          source: 'newsletter_signup', 
+          collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
+        }
+      ],
+      
+      // Activity
+      activity: {
+        lastSeenAt: user.updatedAt ? new Date(user.updatedAt) : new Date(),
+        eventsCount: 0,
+        purchasesCount: 0
+      },
+      
+      // Metadata
+      metadata: {
+        syncedAt: new Date(),
+        dataCompleteness: {
+          hasProfile: false, // Newsletter users don't have rich profiles
+          hasName: !!(user.firstName || user.lastName),
+          hasPhone: !!user.phone
+        },
+        source: 'newsletter',
+        newsletterSource: user.source,
+        newsletterTags: user.tags
+      },
+      
+      // Raw data
+      raw: {
+        sfUser: undefined,
+        sfSitefinityProfile: undefined,
+        newsletterData: user.customFields
+      }
+    }));
+  }
+  
+  /**
+   * Create unified all_users collection from SF users and newsletter users (Legacy method)
    */
   async createUnifiedAllUsersCollection(): Promise<{ success: boolean; totalUsers: number; sfUsers: number; newsletterUsers: number; duplicatesSkipped: number }> {
     const client = new MongoClient(process.env.MONGODB_URI!);
@@ -70,7 +491,7 @@ export class EnhancedUserAggregationService {
       
       // Step 5: Combine all users with unique IDs
       const allUsers = [
-        ...sfUsers.map(user => ({ ...user, userType: 'user' as const })),
+        ...sfUsers.map(user => ({ ...user, userType: 'loyalty' as const })),
         ...uniqueNewsletterUsers.map((user, index) => ({ 
           ...user, 
           _id: `newsletter_${user._id}_${index}`, // Ensure unique ID
@@ -164,12 +585,13 @@ export class EnhancedUserAggregationService {
       const transformedUsers: AggregatedUser[] = sfUsers.map((user: any) => ({
         _id: `sf_${user._airbyte_data.id}`,
         email: user._airbyte_data.email,
-        firstName: user._airbyte_data.first_name || null,
-        lastName: user._airbyte_data.last_name || null,
-        phone: null,
+        firstName: user._airbyte_data.first_name || undefined,
+        lastName: user._airbyte_data.last_name || undefined,
+        phone: undefined,
         username: user._airbyte_data.user_name || user._airbyte_data.email,
-        country: null, // Will add enrichment later
+        country: undefined, // Will add enrichment later
         source: 'SF',
+        userType: 'loyalty' as const,
         createdAt: user._airbyte_data.creation_date ? new Date(user._airbyte_data.creation_date) : new Date(),
         updatedAt: user._airbyte_data.last_modified ? new Date(user._airbyte_data.last_modified) : new Date(),
         address: {
@@ -185,7 +607,9 @@ export class EnhancedUserAggregationService {
           source: 'SF'
         },
         rawSFData: {
-          sfUser: user._airbyte_data
+          sfUser: user._airbyte_data,
+          sitefinityProfile: undefined,
+          userProfile: undefined
         }
       }));
       
@@ -249,7 +673,7 @@ export class EnhancedUserAggregationService {
           }
         },
         {
-          $project: {
+          $replaceWith: {
             _id: { $toString: '$_id' },
             email: '$_airbyte_data.email',
             firstName: '$_airbyte_data.first_name',
@@ -287,7 +711,7 @@ export class EnhancedUserAggregationService {
       const users = await usersDB.collection('airbyte_raw_sf_users')
         .aggregate(pipeline)
         .maxTimeMS(30000) // 30 second timeout
-        .toArray();
+        .toArray() as AggregatedUser[];
       console.log(`📊 SF aggregation pipeline returned ${users.length} users`);
       
       if (users.length === 0) {
@@ -329,8 +753,9 @@ export class EnhancedUserAggregationService {
       username: undefined, // Newsletter users don't have usernames
       country: user.customFields?.country || null, // Map language to country for segmentation
       source: 'newsletter',
-      createdAt: new Date(user.subscriptionDate),
-      updatedAt: new Date(user.updatedAt),
+      userType: 'newsletter' as const,
+      createdAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date(),
+      updatedAt: user.updatedAt ? new Date(user.updatedAt) : new Date(),
       address: {
         country: user.customFields?.country || null // Keep for consistency
       },
@@ -353,7 +778,9 @@ export class EnhancedUserAggregationService {
       },
       interests: user.tags || [],
       rawSFData: {
-        newsletterData: user.customFields
+        sfUser: undefined,
+        sitefinityProfile: undefined,
+        userProfile: user.customFields
       }
     }));
   }
@@ -410,7 +837,7 @@ export class EnhancedUserAggregationService {
       pipeline.push({ $skip: page * limit });
       pipeline.push({ $limit: limit });
       
-      const users = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      const users = await usersDB.collection('all_users').aggregate(pipeline).toArray() as AggregatedUser[];
       
       return {
         users: users,
@@ -445,7 +872,7 @@ export class EnhancedUserAggregationService {
     // Combine and sort users based on userType filter
     let combinedUsers: AggregatedUser[] = [];
     
-    if (filters.userType === 'user') {
+    if (filters.userType === 'loyalty') {
       combinedUsers = sfUsers;
     } else if (filters.userType === 'newsletter') {
       combinedUsers = newsletterUsers;
@@ -485,7 +912,7 @@ export class EnhancedUserAggregationService {
   ): Promise<AggregatedUser[]> {
     
     // Skip SF users if specifically filtering for Newsletter users only
-    if (filters.userType === 'Newsletter') {
+    if (filters.userType === 'newsletter') {
       return [];
     }
     
@@ -561,7 +988,7 @@ export class EnhancedUserAggregationService {
         metadata: {
           source: 'SF'
         },
-        userType: 'SF' as const,
+        userType: 'loyalty' as const,
         isNewsletter: false
       }));
       
@@ -582,7 +1009,7 @@ export class EnhancedUserAggregationService {
   ): Promise<AggregatedUser[]> {
     
     // Skip Newsletter users if specifically filtering for SF users only
-    if (filters.userType === 'SF') {
+    if (filters.userType === 'loyalty') {
       return [];
     }
     
@@ -605,7 +1032,7 @@ export class EnhancedUserAggregationService {
           newsletterSource: user.source,
           newsletterTags: user.tags
         },
-        userType: 'Newsletter' as const,
+        userType: 'newsletter' as const,
         isNewsletter: true,
         preferences: {
           newsletter: user.status === 'active',
@@ -630,7 +1057,7 @@ export class EnhancedUserAggregationService {
         emailMap.set(email, user);
       } else {
         // Priority: SF users over Newsletter users
-        if (existing.userType === 'Newsletter' && user.userType === 'SF') {
+        if (existing.userType === 'newsletter' && user.userType === 'loyalty') {
           // Mark SF user as also having newsletter subscription
           emailMap.set(email, {
             ...user,
