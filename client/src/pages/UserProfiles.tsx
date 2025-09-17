@@ -174,9 +174,11 @@ export default function UserProfiles() {
     }
   }, [jobStatusData, isGenerating, queryClient, toast]);
 
-  // Unified collection generation mutation
+  // Unified collection generation mutation (updated to use memory-efficient enhanced endpoint)
   const generateUnifiedMutation = useMutation({
-    mutationFn: () => apiRequest("/api/aggregation/create-unified", "POST"),
+    mutationFn: () => apiRequest("/api/aggregation/create-enhanced", "POST", {}, {
+      'X-API-Key': 'default_key' // Required for enhanced endpoint
+    }),
     onMutate: () => {
       setIsGenerating(true);
       setJobProgress(null);

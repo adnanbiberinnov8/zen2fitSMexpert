@@ -48,7 +48,9 @@ export default function UnifiedUsers() {
   const stats: UnifiedStats = (statsResponse as any)?.data || {};
 
   const createUnifiedCollectionMutation = useMutation({
-    mutationFn: () => apiRequest("/api/aggregation/create-unified", "POST"),
+    mutationFn: () => apiRequest("/api/aggregation/create-enhanced", "POST", {}, {
+      'X-API-Key': 'default_key' // Required for enhanced endpoint
+    }),
     onMutate: () => {
       setIsCreating(true);
     },
