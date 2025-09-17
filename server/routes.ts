@@ -1013,19 +1013,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create enhanced unified all_users collection with complete profile data
   app.post('/api/aggregation/create-enhanced', requireApiKey, async (req, res) => {
     try {
-      console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
-      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
+      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
+      console.log('🚀 Starting enhanced 3-stage aggregation pipeline job...');
+      const result = await unifiedCollectionJobManager.startEnhancedUnifiedCollectionJob();
       
       res.json({
         success: true,
         data: result,
-        message: `Enhanced aggregation completed! ${result.totalUsers} total users (${result.loyaltyUsers} loyalty with rich profiles, ${result.newsletterUsers} newsletter). ${result.profilesEnriched} SF users enriched with complete profile data from sf_sitefinity_profile.`
+        message: result.message
       });
     } catch (error: any) {
-      console.error('❌ Enhanced aggregation failed:', error);
+      console.error('❌ Enhanced aggregation job failed to start:', error);
       res.status(500).json({
         success: false,
-        error: error.message || 'Failed to create enhanced unified collection'
+        error: error.message || 'Failed to start enhanced unified collection job'
       });
     }
   });

@@ -55,6 +55,99 @@ class UnifiedCollectionJobManager {
     };
   }
 
+  async startEnhancedUnifiedCollectionJob(): Promise<{ jobId: string; message: string }> {
+    // Check if a job is already running
+    if (this.currentJobId && this.jobs.get(this.currentJobId)?.status === 'running') {
+      return {
+        jobId: this.currentJobId,
+        message: 'Job already running'
+      };
+    }
+
+    const jobId = `enhanced_${Date.now()}`;
+    this.currentJobId = jobId;
+
+    const job: JobProgress = {
+      id: jobId,
+      status: 'running',
+      progress: 0,
+      message: 'Starting enhanced 3-stage aggregation pipeline...',
+      startTime: new Date()
+    };
+
+    this.jobs.set(jobId, job);
+
+    // Run enhanced job in background
+    this.executeEnhancedJob(jobId).catch(error => {
+      console.error('Enhanced job execution failed:', error);
+      this.updateJob(jobId, {
+        status: 'failed',
+        progress: 0,
+        message: 'Enhanced aggregation job failed',
+        error: error.message,
+        endTime: new Date()
+      });
+    });
+
+    return {
+      jobId,
+      message: 'Enhanced 3-stage aggregation pipeline job started'
+    };
+  }
+
+  private async executeEnhancedJob(jobId: string): Promise<void> {
+    try {
+      this.updateJob(jobId, {
+        progress: 10,
+        message: 'Stage A: Creating profile map for enrichment...'
+      });
+
+      this.updateJob(jobId, {
+        progress: 30,
+        message: 'Stage B: Creating enriched SF users with complete profiles...'
+      });
+
+      this.updateJob(jobId, {
+        progress: 50,
+        message: 'Stage C: Processing newsletter users in memory-efficient chunks...'
+      });
+
+      this.updateJob(jobId, {
+        progress: 70,
+        message: 'Merging SF users and newsletter users...'
+      });
+
+      this.updateJob(jobId, {
+        progress: 90,
+        message: 'Finalizing enhanced unified collection...'
+      });
+
+      // Run the memory-efficient enhanced aggregation
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
+
+      this.updateJob(jobId, {
+        status: 'completed',
+        progress: 100,
+        message: `Enhanced aggregation completed! ${result.totalUsers} total users (${result.loyaltyUsers} loyalty with rich profiles, ${result.newsletterUsers} newsletter). ${result.profilesEnriched} SF users enriched.`,
+        result,
+        endTime: new Date()
+      });
+
+      this.currentJobId = null;
+
+    } catch (error) {
+      this.updateJob(jobId, {
+        status: 'failed',
+        progress: 0,
+        message: 'Enhanced aggregation failed',
+        error: error instanceof Error ? error.message : String(error),
+        endTime: new Date()
+      });
+      this.currentJobId = null;
+      throw error;
+    }
+  }
+
   private async executeJob(jobId: string): Promise<void> {
     try {
       this.updateJob(jobId, {
