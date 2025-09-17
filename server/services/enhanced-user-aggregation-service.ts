@@ -191,6 +191,16 @@ export class EnhancedUserAggregationService {
       }
     ];
     
+    // Create performance indexes on source collection first
+    try {
+      await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
+        .createIndex({ '_airbyte_data.email': 1 });
+      await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
+        .createIndex({ '_airbyte_data.id': 1 });
+    } catch (e) {
+      console.log('⚠️  Source collection indexes already exist or failed to create');
+    }
+    
     await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 120000 })
       .toArray();
@@ -343,6 +353,15 @@ export class EnhancedUserAggregationService {
     await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 180000 })
       .toArray();
+    
+    // Create performance indexes on sf_users_enriched
+    try {
+      await usersDB.collection('sf_users_enriched').createIndex({ 'profile.email': 1 });
+      await usersDB.collection('sf_users_enriched').createIndex({ 'userType': 1 });
+      await usersDB.collection('sf_users_enriched').createIndex({ 'metadata.originalSFId': 1 });
+    } catch (e) {
+      console.log('⚠️  SF enriched collection indexes already exist or failed to create');
+    }
     
     // Get the enriched users and count profiles enriched
     const enrichedUsers = await usersDB.collection('sf_users_enriched').find({}).toArray();
