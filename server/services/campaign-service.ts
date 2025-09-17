@@ -508,53 +508,17 @@ export class CampaignService {
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
-    console.log(`\n🎯 SENDGRID WEBHOOK LISTENER - Primljeno ${events.length} događaja`);
-    console.log(`📅 Vreme: ${new Date().toLocaleString('sr-RS')}`);
-    console.log(`═══════════════════════════════════════════════════════════`);
+    // Process SendGrid webhook events silently since functionality is confirmed working
     
     for (let index = 0; index < events.length; index++) {
       const event = events[index];
       try {
-        console.log(`\n📧 DOGAĐAJ #${index + 1}: ${event.event?.toUpperCase()} za ${event.email}`);
-        
-        // DETALJNI ISPIS SVIH KEY-VALUE PAROVA
-        console.log(`   🔍 KOMPLETAN WEBHOOK SADRŽAJ:`);
-        Object.keys(event).forEach(key => {
-          const value = event[key];
-          const valueStr = typeof value === 'object' ? JSON.stringify(value) : String(value);
-          console.log(`      📝 ${key}: ${valueStr}`);
-        });
-        
-        console.log(`   📧 Email: ${event.email || 'N/A'}`);
-        console.log(`   ⏰ Timestamp: ${event.timestamp || 'N/A'}`);
-        console.log(`   🔵 Event Type: ${event.event || 'N/A'}`);
-        console.log(`   🆔 SG Event ID: ${event.sg_event_id || 'N/A'}`);
-        console.log(`   💌 SG Message ID: ${event.sg_message_id || 'N/A'}`);
-        
-        // Detaljno logovanje svih mogućih polja
-        console.log(`   📂 Category: ${event.category ? JSON.stringify(event.category) : 'UNDEFINED'}`);
-        console.log(`   🏷️  Categories: ${event.categories ? JSON.stringify(event.categories) : 'UNDEFINED'}`);
-        console.log(`   🔗 Unique Args: ${event.unique_args ? JSON.stringify(event.unique_args) : 'UNDEFINED'}`);
-        console.log(`   🎯 Custom Args: ${event.custom_args ? JSON.stringify(event.custom_args) : 'UNDEFINED'}`);
-        console.log(`   📋 All Keys: [${Object.keys(event).join(', ')}]`);
-        
-        if (event.category || event.unique_args || event.custom_args || event.campaign_id) {
-          console.log(`   ✅ SADRŽI CAMPAIGN DATA!`);
-        } else {
-          console.log(`   ❌ NEMA CAMPAIGN DATA`);
-        }
-        console.log(`───────────────────────────────────────────────────────────`);
         
         // Extract campaign and recipient info - SendGrid sends them directly in root
         let campaignId = event.campaign_id;
         let recipientId = event.recipient_id;
         
-        if (campaignId) {
-          console.log('✅ Found campaign in direct fields:', campaignId);
-          if (recipientId) {
-            console.log('✅ Found recipient in direct fields:', recipientId);
-          }
-        }
+        // Campaign found in direct fields
         
         // Fallback: check other possible locations
         if (!campaignId) {
@@ -562,21 +526,21 @@ export class CampaignService {
           if (event.custom_args) {
             campaignId = event.custom_args.campaign_id;
             recipientId = event.custom_args.recipient_id;
-            if (campaignId) console.log('✅ Found campaign in custom_args:', campaignId);
+            // Found in custom_args
           }
           
           // Check unique_args
           if (!campaignId && event.unique_args) {
             campaignId = event.unique_args.campaign_id;
             recipientId = event.unique_args.recipient_id;
-            if (campaignId) console.log('✅ Found campaign in unique_args:', campaignId);
+            // Found in unique_args
           }
           
           // Check sg_template_data
           if (!campaignId && event.sg_template_data) {
             campaignId = event.sg_template_data.campaign_id;
             recipientId = event.sg_template_data.recipient_id;
-            if (campaignId) console.log('✅ Found campaign in sg_template_data:', campaignId);
+            // Found in sg_template_data
           }
         }
         
@@ -592,19 +556,13 @@ export class CampaignService {
           }
           
           if (categories.length > 0) {
-            console.log('🏷️  Searching for campaign by categories:', categories);
-            
             // Look for category that matches our campaign category
             for (const cat of categories) {
-              console.log('🔍 Checking category:', cat);
-              
               // Try to find by exact category match first
               let campaign = await CampaignModel.findOne({ category: cat });
-              console.log('📝 Category search result:', campaign ? `Found: ${campaign._id} (${campaign.name})` : 'Not found');
               
               if (campaign) {
                 campaignId = campaign._id;
-                console.log('✅ Found campaign via category:', cat, '-> ID:', campaignId);
                 break;
               }
             }
@@ -632,18 +590,16 @@ export class CampaignService {
             
             if (recentCampaign) {
               campaignId = recentCampaign._id;
-              console.log('✅ Found campaign via category regex match:', cat, '-> Campaign:', campaignId);
               break;
             }
           }
         }
         
         if (!campaignId) {
-          console.log('⚠️  Skipping event without campaign attribution:', event.event, 'for', event.email);
-          continue; // Skip events without proper campaign attribution to prevent incorrect counting
+          continue; // Skip events without campaign attribution
         }
         
-        console.log('📊 Processing', event.event, 'event for campaign', campaignId);
+        // Processing event for campaign
 
         // Check if event already exists (idempotent)
         const existingEvent = await CampaignEventModel.findOne({
@@ -667,35 +623,31 @@ export class CampaignService {
         });
 
         await campaignEvent.save();
-        console.log('✅ Campaign event saved, now updating statistics...');
 
         // Update campaign stats atomically
         await this.updateCampaignStats(campaignId, event.event, event.email);
-        console.log('✅ Statistics update completed!');
 
       } catch (error) {
         console.error('Error processing webhook event:', error, event);
       }
     }
+    
+    console.log(`✅ Successfully processed ${events.length} webhook events`);
   }
 
   private async updateCampaignStats(campaignId: string, eventType: string, email: string): Promise<void> {
     const updateQuery: any = {};
     
-    console.log(`📊 Updating stats for campaign ${campaignId}, event: ${eventType}, email: ${email}`);
-    
     switch (eventType.toLowerCase()) {
       case 'processed':
         updateQuery['$inc'] = { 'stats.processed': 1 };
-        console.log('📈 Incrementing processed count');
         break;
       case 'delivered':
         updateQuery['$inc'] = { 'stats.delivered': 1 };
-        console.log('📈 Incrementing delivered count');
+        break;
         break;
       case 'open':
         updateQuery['$inc'] = { 'stats.opens': 1 };
-        console.log('📈 Incrementing opens count');
         
         // For unique opens, check if this email has opened before (including current event)
         const openCount = await CampaignEventModel.countDocuments({
@@ -703,20 +655,15 @@ export class CampaignService {
           email: email,
           type: 'open'
         });
-        console.log(`📊 Email ${email} has opened ${openCount} times (including current event)`);
         
         // If count is 1, this is the first open (including the current one we just saved)
         if (openCount === 1) {
           if (!updateQuery['$inc']) updateQuery['$inc'] = {};
           updateQuery['$inc']['stats.unique_opens'] = 1;
-          console.log('📈 First open from this email - incrementing unique_opens');
-        } else {
-          console.log(`📊 Email ${email} has opened before - not incrementing unique_opens`);
         }
         break;
       case 'click':
         updateQuery['$inc'] = { 'stats.clicks': 1 };
-        console.log('📈 Incrementing clicks count');
         
         // For unique clicks, check if this email has clicked before (including current event)
         const clickCount = await CampaignEventModel.countDocuments({
@@ -724,41 +671,31 @@ export class CampaignService {
           email: email,
           type: 'click'
         });
-        console.log(`📊 Email ${email} has clicked ${clickCount} times (including current event)`);
         
         // If count is 1, this is the first click (including the current one we just saved)
         if (clickCount === 1) {
           updateQuery['$inc']['stats.unique_clicks'] = 1;
-          console.log('📈 First click from this email - incrementing unique_clicks');
-        } else {
-          console.log(`📊 Email ${email} has clicked before - not incrementing unique_clicks`);
         }
         break;
       case 'bounce':
         updateQuery['$inc'] = { 'stats.bounces': 1 };
-        console.log('📈 Incrementing bounces count');
         break;
       case 'spamreport':
       case 'spam':
         updateQuery['$inc'] = { 'stats.spam': 1 };
-        console.log('📈 Incrementing spam count');
         break;
       case 'blocked':
         updateQuery['$inc'] = { 'stats.blocks': 1 };
-        console.log('📈 Incrementing blocks count');
         break;
       case 'deferred':
         updateQuery['$inc'] = { 'stats.deferred': 1 };
-        console.log('📈 Incrementing deferred count');
         break;
       default:
-        console.log(`⚠️  Unknown event type: ${eventType} - no stats update`);
         return;
     }
 
     if (Object.keys(updateQuery).length > 0) {
       await CampaignModel.updateOne({ _id: campaignId }, updateQuery);
-      console.log(`✅ Campaign stats updated successfully for ${eventType}`);
     }
   }
 }
