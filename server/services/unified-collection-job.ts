@@ -14,6 +14,7 @@ interface JobProgress {
 class UnifiedCollectionJobManager {
   private jobs = new Map<string, JobProgress>();
   private currentJobId: string | null = null;
+  private isLocked = false;
 
   async startUnifiedCollectionJob(): Promise<{ jobId: string; message: string }> {
     // Check if a job is already running
@@ -144,6 +145,7 @@ class UnifiedCollectionJobManager {
         endTime: new Date()
       });
       this.currentJobId = null;
+      this.isLocked = false;
       throw error;
     }
   }
@@ -214,8 +216,17 @@ class UnifiedCollectionJobManager {
   }
 
   getCurrentJob(): JobProgress | null {
-    if (!this.currentJobId) return null;
-    return this.jobs.get(this.currentJobId) || null;
+    // If we have a current job ID, return that job
+    if (this.currentJobId) {
+      return this.jobs.get(this.currentJobId) || null;
+    }
+    
+    // If no current job ID, return the most recent job (for failed/completed jobs)
+    const allJobs = Array.from(this.jobs.values()).sort((a, b) => 
+      new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+    );
+    
+    return allJobs.length > 0 ? allJobs[0] : null;
   }
 
   getAllJobs(): JobProgress[] {
@@ -225,7 +236,7 @@ class UnifiedCollectionJobManager {
   }
 
   clearCompletedJobs(): void {
-    for (const [jobId, job] of this.jobs.entries()) {
+    for (const [jobId, job] of this.jobs) {
       if (job.status === 'completed' || job.status === 'failed') {
         this.jobs.delete(jobId);
       }
