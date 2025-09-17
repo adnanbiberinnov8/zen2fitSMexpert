@@ -690,7 +690,7 @@ export class EnhancedUserAggregationService {
         const batchSize = 1000;
         for (let i = 0; i < allUsers.length; i += batchSize) {
           const batch = allUsers.slice(i, i + batchSize);
-          await usersDB.collection('all_users').insertMany(batch, { ordered: false });
+          await usersDB.collection('all_users').insertMany(batch.map((u: any) => ({ ...u, _id: undefined })), { ordered: false });
           console.log(`📝 Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(allUsers.length/batchSize)} (${batch.length} users)`);
         }
         console.log(`✅ Created all_users collection with ${allUsers.length} total users`);
@@ -781,7 +781,7 @@ export class EnhancedUserAggregationService {
         createdAt: user._airbyte_data.creation_date ? new Date(user._airbyte_data.creation_date) : new Date(),
         updatedAt: user._airbyte_data.last_modified ? new Date(user._airbyte_data.last_modified) : new Date(),
         address: {
-          country: null
+          country: undefined
         },
         preferences: {
           newsletter: user._airbyte_data.is_approved || false,
@@ -1219,7 +1219,6 @@ export class EnhancedUserAggregationService {
           newsletterTags: user.tags
         },
         userType: 'newsletter' as const,
-        isNewsletter: true,
         preferences: {
           newsletter: user.status === 'active',
           marketing: user.doubleOptIn
@@ -1247,10 +1246,9 @@ export class EnhancedUserAggregationService {
           // Mark SF user as also having newsletter subscription
           emailMap.set(email, {
             ...user,
-            isNewsletter: true,
             metadata: {
               ...user.metadata,
-              hasNewsletterSubscription: true
+              source: user.metadata?.source
             }
           });
         }
@@ -1503,7 +1501,14 @@ export class EnhancedUserAggregationService {
       };
       
       await client.close();
-      return stats;
+      return stats as {
+        totalUsers: number;
+        sfUsers: number;
+        newsletterUsers: number;
+        usersWithPhone: number;
+        emailConsentCount: number;
+        smsConsentCount: number;
+      };
       
     } catch (error) {
       await client.close();
