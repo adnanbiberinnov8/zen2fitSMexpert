@@ -201,7 +201,7 @@ export class EnhancedUserAggregationService {
       console.log('⚠️  Source collection indexes already exist or failed to create');
     }
     
-    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
+    await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 120000 })
       .toArray();
     
@@ -350,7 +350,7 @@ export class EnhancedUserAggregationService {
       }
     ];
     
-    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
+    await usersDB.collection('airbyte_raw_sf_users')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 180000 })
       .toArray();
     
