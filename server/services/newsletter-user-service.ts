@@ -174,8 +174,9 @@ export class NewsletterUserService {
   }
 
   /**
-   * Process newsletter users in chunks to avoid memory issues
+   * Process newsletter users in chunks using cursor-based pagination for performance
    * This method yields batches of users instead of loading all into memory
+   * Uses cursor-based approach to avoid O(N^2) performance issues with large skip values
    */
   async *getAllNewsletterUsersInChunks(chunkSize: number = 5000): AsyncGenerator<NewsletterUser[], void, unknown> {
     await connectToMongoDB();
@@ -184,13 +185,19 @@ export class NewsletterUserService {
       throw new Error('Unable to connect to MongoDB collection');
     }
 
-    let skip = 0;
+    let lastSeenId = null;
     let hasMore = true;
+    let processedCount = 0;
+    
+    console.log('🔄 Using cursor-based pagination for efficient newsletter processing...');
 
     while (hasMore) {
+      // Cursor-based query: get records with _id > lastSeenId
+      const query = lastSeenId ? { _id: { $gt: lastSeenId } } : {};
+      
       const rawUsers = await collection
-        .find({})
-        .skip(skip)
+        .find(query)
+        .sort({ _id: 1 })  // Sort by _id ascending for consistent cursor
         .limit(chunkSize)
         .toArray();
 
@@ -199,12 +206,21 @@ export class NewsletterUserService {
         break;
       }
 
+      // Update cursor for next iteration
+      lastSeenId = rawUsers[rawUsers.length - 1]._id;
+      processedCount += rawUsers.length;
+      
       const transformedUsers = rawUsers.map(raw => this.transformRawToNewsletterUser(raw));
+      
+      // Log progress for monitoring
+      console.log(`📊 Newsletter chunk: processed ${processedCount} users, current batch: ${rawUsers.length}`);
+      
       yield transformedUsers;
 
-      skip += chunkSize;
       hasMore = rawUsers.length === chunkSize;
     }
+    
+    console.log(`✅ Newsletter processing completed: ${processedCount} total users processed`);
   }
 
   async getActiveEmailsForSegmentation(): Promise<string[]> {

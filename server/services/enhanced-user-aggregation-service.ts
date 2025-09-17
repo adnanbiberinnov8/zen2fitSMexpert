@@ -233,7 +233,7 @@ export class EnhancedUserAggregationService {
       {
         $match: {
           '_airbyte_data': { $exists: true, $ne: null },
-          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+          '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
         }
       },
       {
@@ -390,11 +390,14 @@ export class EnhancedUserAggregationService {
   }> {
     console.log('🎯 Creating final all_users_v2 collection...');
     
-    // Drop existing all_users_v2 collection
+    // Clear existing data using non-blocking delete instead of DDL drop
+    console.log('🗑️  Clearing all_users_v2 data with non-blocking approach...');
+    const startTime = Date.now();
     try {
-      await usersDB.collection('all_users_v2').drop();
+      const deleteResult = await usersDB.collection('all_users_v2').deleteMany({});
+      console.log(`✅ Cleared ${deleteResult.deletedCount} existing documents in ${Date.now() - startTime}ms`);
     } catch (e) {
-      // Collection doesn't exist, that's fine
+      console.log('⚠️  Collection clear failed (may not exist):', e.message);
     }
     
     // Step 1: Insert SF users first (they're already in memory and manageable)
@@ -540,22 +543,63 @@ export class EnhancedUserAggregationService {
     
     console.log(`🔄 Total duplicates skipped: ${duplicatesSkipped} newsletter users with duplicate emails`);
     
-    // Create indexes for performance
-    console.log('📊 Creating performance indexes for all_users_v2 collection');
-    try {
-      await usersDB.collection('all_users_v2').createIndex({ 'profile.email': 1 });
-      await usersDB.collection('all_users_v2').createIndex({ 'userType': 1 });
-      await usersDB.collection('all_users_v2').createIndex({ 'security.createdAt': -1 });
-    } catch (e) {
-      console.log('⚠️  Indexes already exist or failed to create:', e);
-    }
+    console.log('✅ Stage C data ingestion completed - marking job as successful');
+    console.log(`📊 Final stats: ${totalInserted} total users (${enrichedSFUsers.length} loyalty, ${newsletterUsersInserted} newsletter)`);
     
-    return {
+    // Mark job complete before index creation to avoid timeout
+    const result = {
       totalUsers: totalInserted,
       loyaltyUsers: enrichedSFUsers.length,
       newsletterUsers: newsletterUsersInserted,
       duplicatesSkipped
     };
+    
+    // Build indexes asynchronously after job completion to avoid blocking
+    console.log('🔄 Starting asynchronous index creation (non-blocking)');
+    this.createIndexesAsync(usersDB).catch(error => {
+      console.log('⚠️  Async index creation failed:', error);
+    });
+    
+    return result;
+  }
+  
+  /**
+   * Create indexes asynchronously to avoid blocking job completion
+   */
+  private async createIndexesAsync(usersDB: any): Promise<void> {
+    console.log('📊 Creating performance indexes for all_users_v2 collection (async)');
+    
+    try {
+      console.log('🔧 Creating email index (partial to avoid duplicates)...');
+      await usersDB.collection('all_users_v2').createIndex(
+        { 'profile.email': 1 }, 
+        { 
+          partialFilterExpression: { 
+            'profile.email': { $type: 'string', $ne: '' } 
+          },
+          background: true 
+        }
+      );
+      console.log('✅ Email index created successfully');
+      
+      console.log('🔧 Creating userType index...');
+      await usersDB.collection('all_users_v2').createIndex(
+        { 'userType': 1 }, 
+        { background: true }
+      );
+      console.log('✅ UserType index created successfully');
+      
+      console.log('🔧 Creating createdAt index...');
+      await usersDB.collection('all_users_v2').createIndex(
+        { 'security.createdAt': -1 }, 
+        { background: true }
+      );
+      console.log('✅ CreatedAt index created successfully');
+      
+      console.log('🎉 All async indexes created successfully!');
+    } catch (error) {
+      console.log('⚠️  Some indexes failed to create (may already exist):', error);
+    }
   }
   
   /**
@@ -766,7 +810,7 @@ export class EnhancedUserAggregationService {
       // We'll add enrichment later once basic integration works
       const sfUsers = await usersDB.collection('airbyte_raw_sf_users')
         .find({
-          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+          '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
         })
         .maxTimeMS(60000) // 60 second timeout for all SF users
         .toArray();
@@ -843,7 +887,7 @@ export class EnhancedUserAggregationService {
         {
           $match: {
             '_airbyte_data': { $exists: true, $ne: null },
-            '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+            '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
           }
         },
         // Limit to prevent timeout issues during development
@@ -910,10 +954,10 @@ export class EnhancedUserAggregationService {
         console.log('⚠️ SF aggregation returned 0 users - checking match criteria');
         // Try different field variations to see what's available
         const emailCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
-          '_airbyte_data.email': { $exists: true, $ne: null, $ne: '' }
+          '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
         });
         const EmailCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
-          '_airbyte_data.Email': { $exists: true, $ne: null, $ne: '' }
+          '_airbyte_data.Email': { $exists: true, $nin: [null, ''] }
         });
         const totalWithData = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
           '_airbyte_data': { $exists: true }
