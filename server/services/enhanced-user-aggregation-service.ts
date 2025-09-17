@@ -157,8 +157,8 @@ export class EnhancedUserAggregationService {
       // Collection doesn't exist, that's fine
     }
     
-    // Create indexes for performance
-    await usersDB.collection('airbyte_raw_sf_sitefinity_profile').createIndex({ '_airbyte_data.id': 1 });
+    // Create indexes for performance  
+    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription').createIndex({ '_airbyte_data.email': 1 });
     
     const pipeline = [
       {
@@ -191,7 +191,7 @@ export class EnhancedUserAggregationService {
       }
     ];
     
-    await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
+    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 120000 })
       .toArray();
     
@@ -245,14 +245,7 @@ export class EnhancedUserAggregationService {
           as: 'profileData'
         }
       },
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_user_profile',
-          localField: '_airbyte_data.id',
-          foreignField: '_airbyte_data.id',
-          as: 'userProfile'
-        }
-      },
+      // Remove lookup to non-existent airbyte_raw_sf_user_profile
       {
         $replaceWith: {
           // Identity
@@ -338,8 +331,7 @@ export class EnhancedUserAggregationService {
           // Raw data
           raw: {
             sfUser: '$_airbyte_data',
-            sfSitefinityProfile: { $arrayElemAt: ['$profileData.rawProfile', 0] },
-            sfUserProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] }
+            sfSitefinityProfile: { $arrayElemAt: ['$profileData.rawProfile', 0] }
           }
         }
       },
@@ -348,7 +340,7 @@ export class EnhancedUserAggregationService {
       }
     ];
     
-    await usersDB.collection('airbyte_raw_sf_users')
+    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
       .aggregate(pipeline, { allowDiskUse: true, maxTimeMS: 180000 })
       .toArray();
     
