@@ -342,9 +342,148 @@ export class EnhancedUserAggregationService {
     const baseCount = await usersDB.collection('sf_users_enriched').countDocuments();
     console.log(`✅ Pass 1 completed: Created ${baseCount} base SF users`);
     
-    // Pass 2: Skip complex profile enrichment to avoid timeout - focus on basic functionality first
-    console.log('✅ Pass 2: Skipping complex profile enrichment to avoid timeout (basic functionality focus)');
-    console.log('ℹ️  Profile enrichment can be added later once core aggregation is stable');
+    // Pass 2: Batch-based profile enrichment to avoid timeout issues
+    console.log('📝 Pass 2: Batch-based profile enrichment (memory-efficient approach)...');
+    
+    // Get profile data in batches and enrich SF users incrementally
+    const enrichmentBatchSize = 500; // Small batches to avoid memory issues
+    const enrichmentThrottleMs = 1000; // 1 second between batches
+    let enrichedCount = 0;
+    
+    console.log('🔄 Processing profile enrichment in batches to avoid timeout...');
+    
+    // Use cursor to stream profile data in small batches
+    const profileCursor = usersDB.collection('profile_map')
+      .find({ normalizedEmail: { $exists: true, $ne: '' } })
+      .batchSize(enrichmentBatchSize);
+    
+    let profileBatch = [];
+    let batchNumber = 0;
+    
+    for await (const profile of profileCursor) {
+      profileBatch.push(profile);
+      
+      if (profileBatch.length >= enrichmentBatchSize) {
+        batchNumber++;
+        const batchStart = Date.now();
+        
+        // Process this batch of profiles
+        const bulkOps = profileBatch.map(profile => ({
+          updateMany: {
+            filter: { normalizedEmail: profile.normalizedEmail },
+            update: {
+              $set: {
+                'profile.phone': profile.phone || null,
+                'profile.birthday': profile.birthday || null,
+                'profile.country': profile.country || '$profile.country',
+                'preferences.channels.sms': profile.consentSms || false,
+                'metadata.dataCompleteness.hasProfile': true,
+                'metadata.dataCompleteness.hasPhone': !!profile.phone,
+                'raw.sfSitefinityProfile': profile.rawProfile || null
+              },
+              $push: {
+                consents: {
+                  $each: [
+                    {
+                      type: 'email_marketing',
+                      status: profile.consentEmail || false,
+                      source: 'sitefinity_profile',
+                      collectedAt: new Date()
+                    },
+                    {
+                      type: 'sms_marketing', 
+                      status: profile.consentSms || false,
+                      source: 'sitefinity_profile',
+                      collectedAt: new Date()
+                    },
+                    {
+                      type: 'general_consent',
+                      status: profile.consent || false,
+                      source: 'sitefinity_profile',
+                      collectedAt: new Date()
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }));
+        
+        try {
+          const result = await usersDB.collection('sf_users_enriched').bulkWrite(bulkOps, { ordered: false });
+          enrichedCount += result.modifiedCount;
+          const batchTime = Date.now() - batchStart;
+          
+          console.log(`✅ Enrichment batch ${batchNumber}: ${result.modifiedCount} users enriched in ${batchTime}ms`);
+          
+          // Throttle between batches
+          if (enrichmentThrottleMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, enrichmentThrottleMs));
+          }
+        } catch (err) {
+          console.error(`❌ Enrichment batch ${batchNumber} failed:`, err);
+        }
+        
+        profileBatch = []; // Clear batch
+      }
+    }
+    
+    // Process remaining profiles in final batch
+    if (profileBatch.length > 0) {
+      batchNumber++;
+      const batchStart = Date.now();
+      
+      const bulkOps = profileBatch.map(profile => ({
+        updateMany: {
+          filter: { normalizedEmail: profile.normalizedEmail },
+          update: {
+            $set: {
+              'profile.phone': profile.phone || null,
+              'profile.birthday': profile.birthday || null,
+              'preferences.channels.sms': profile.consentSms || false,
+              'metadata.dataCompleteness.hasProfile': true,
+              'metadata.dataCompleteness.hasPhone': !!profile.phone,
+              'raw.sfSitefinityProfile': profile.rawProfile || null
+            },
+            $push: {
+              consents: {
+                $each: [
+                  {
+                    type: 'email_marketing',
+                    status: profile.consentEmail || false,
+                    source: 'sitefinity_profile',
+                    collectedAt: new Date()
+                  },
+                  {
+                    type: 'sms_marketing', 
+                    status: profile.consentSms || false,
+                    source: 'sitefinity_profile',
+                    collectedAt: new Date()
+                  },
+                  {
+                    type: 'general_consent',
+                    status: profile.consent || false,
+                    source: 'sitefinity_profile',
+                    collectedAt: new Date()
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }));
+      
+      try {
+        const result = await usersDB.collection('sf_users_enriched').bulkWrite(bulkOps, { ordered: false });
+        enrichedCount += result.modifiedCount;
+        const batchTime = Date.now() - batchStart;
+        console.log(`✅ Final enrichment batch ${batchNumber}: ${result.modifiedCount} users enriched in ${batchTime}ms`);
+      } catch (err) {
+        console.error(`❌ Final enrichment batch failed:`, err);
+      }
+    }
+    
+    console.log(`✅ Pass 2 completed: ${enrichedCount} SF users enriched with profile data`);
     
     // Create performance indexes on sf_users_enriched
     try {
@@ -359,8 +498,10 @@ export class EnhancedUserAggregationService {
     
     // Count results without loading into memory
     const totalEnrichedUsers = await usersDB.collection('sf_users_enriched').countDocuments();
-    // Count profiles enriched (will be 0 for now since we skipped Pass 2)
-    const profilesEnriched = 0; // Will be implemented after core stability is achieved
+    // Count profiles enriched after Pass 2
+    const profilesEnriched = await usersDB.collection('sf_users_enriched').countDocuments({
+      'metadata.dataCompleteness.hasProfile': true
+    });
     
     console.log(`✅ Created ${totalEnrichedUsers} enriched SF users, ${profilesEnriched} with complete profiles`);
     return { totalEnrichedUsers, profilesEnriched };
