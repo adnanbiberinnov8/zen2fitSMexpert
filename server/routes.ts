@@ -999,7 +999,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Debug collections endpoint
   app.get('/api/debug/collections', requireApiKey, async (req, res) => {
     try {
+      console.log('🧪 Hitting debug/collections endpoint (main routes)');
       const result = await enhancedUserAggregationService.debugCollections();
+      console.log('🧪 debug result keys:', Object.keys(result));
+      console.log('🧪 collections found:', result.allCollections?.length || 'none');
       res.json({ success: true, data: result });
     } catch (error: any) {
       console.error('❌ Debug collections failed:', error);
