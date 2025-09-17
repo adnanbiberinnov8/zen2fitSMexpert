@@ -67,6 +67,7 @@ class UnifiedCollectionJobManager {
 
     const jobId = `enhanced_${Date.now()}`;
     this.currentJobId = jobId;
+    this.isLocked = true; // Acquire lock
 
     const job: JobProgress = {
       id: jobId,
@@ -135,6 +136,7 @@ class UnifiedCollectionJobManager {
       });
 
       this.currentJobId = null;
+      this.isLocked = false; // Release lock
 
     } catch (error) {
       this.updateJob(jobId, {
