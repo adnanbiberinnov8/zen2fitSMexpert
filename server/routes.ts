@@ -996,6 +996,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
 
+  // Debug collections endpoint
+  app.get('/api/debug/collections', requireApiKey, async (req, res) => {
+    try {
+      const result = await enhancedUserAggregationService.debugCollections();
+      res.json({ success: true, data: result });
+    } catch (error: any) {
+      console.error('❌ Debug collections failed:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   // Create enhanced unified all_users collection with complete profile data
   app.post('/api/aggregation/create-enhanced', requireApiKey, async (req, res) => {
     try {

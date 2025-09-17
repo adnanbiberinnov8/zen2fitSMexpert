@@ -81,6 +81,52 @@ export class EnhancedUserAggregationService {
   }
   
   /**
+   * Debug method to inspect database collections and structure
+   */
+  public async debugCollections(): Promise<any> {
+    const client = new MongoClient(process.env.MONGODB_URI as string);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      // List all collections
+      const collections = await usersDB.listCollections().toArray();
+      console.log('📋 Available collections:', collections.map(c => c.name));
+      
+      // Check for SF-related collections
+      const sfCollections = collections.filter(c => c.name.includes('sf') || c.name.includes('airbyte'));
+      console.log('🔍 SF-related collections:', sfCollections.map(c => c.name));
+      
+      const results: any = {
+        allCollections: collections.map(c => c.name),
+        sfCollections: sfCollections.map(c => c.name),
+        sampleDocs: {}
+      };
+      
+      // Sample documents from key collections
+      for (const collection of sfCollections.slice(0, 3)) { // Limit to first 3
+        try {
+          const sampleDoc = await usersDB.collection(collection.name).findOne();
+          if (sampleDoc) {
+            results.sampleDocs[collection.name] = {
+              fields: Object.keys(sampleDoc),
+              sampleData: sampleDoc,
+              count: await usersDB.collection(collection.name).countDocuments()
+            };
+          }
+        } catch (e) {
+          console.log(`❌ Error sampling ${collection.name}:`, e);
+        }
+      }
+      
+      return results;
+      
+    } finally {
+      await client.close();
+    }
+  }
+
+  /**
    * Stage A: Create profile_map collection from sf_sitefinity_profile
    */
   private async createProfileMap(usersDB: any): Promise<void> {
