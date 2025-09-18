@@ -96,7 +96,6 @@ interface EnhancedUserV2 {
 }
 
 interface SFProfile {
-  _id: string;
   emailLower: string;
   sfUserId?: string;
   profileData: Record<string, any>;
@@ -112,7 +111,7 @@ interface JobProgress {
 }
 
 export class UnifiedBuilderService {
-  private db: Db;
+  private db!: Db;
   private client: MongoClient;
   private heartbeatInterval?: NodeJS.Timeout;
   private lastHeartbeat = Date.now();
@@ -156,7 +155,7 @@ export class UnifiedBuilderService {
       this.lastHeartbeat = Date.now();
       try {
         await this.db.collection('jobs').updateOne(
-          { _id: jobId },
+          { _id: jobId as any },
           { 
             $set: { 
               lastHeartbeat: new Date(),
@@ -175,7 +174,7 @@ export class UnifiedBuilderService {
   private async updateProgress(jobId: string, progress: JobProgress): Promise<void> {
     try {
       await this.db.collection('jobs').updateOne(
-        { _id: jobId },
+        { _id: jobId as any },
         { 
           $set: { 
             progress: progress,
@@ -201,7 +200,7 @@ export class UnifiedBuilderService {
     
     // Stream sf_sitefinity_profile collection
     const sfProfilesCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile')
-      .find({}, { sort: { _id: 1 } });
+      .find({});
     
     let profiles: SFProfile[] = [];
     let totalProfiles = 0;
@@ -212,17 +211,16 @@ export class UnifiedBuilderService {
       const email = data.Email || data.email;
       
       if (email) {
-        const profile: SFProfile = {
-          _id: nanoid(),
+        const profile = {
           emailLower: this.normalizeEmail(email),
           sfUserId: data.UserId || data.userId,
           profileData: data
         };
         
-        profiles.push(profile);
+        profiles.push(profile as any);
         
         if (profiles.length >= batchSize) {
-          await sfProfilesCol.insertMany(profiles, { ordered: false });
+          await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
           totalProfiles += profiles.length;
           profiles = [];
           console.log(`📝 Profile map: ${totalProfiles} profiles processed`);
@@ -232,7 +230,7 @@ export class UnifiedBuilderService {
     
     // Insert remaining profiles
     if (profiles.length > 0) {
-      await sfProfilesCol.insertMany(profiles, { ordered: false });
+      await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
       totalProfiles += profiles.length;
     }
     
@@ -451,7 +449,7 @@ export class UnifiedBuilderService {
       console.log(`📋 Loaded ${profileMapMem.size} profiles into memory for fast lookup`);
       
       const sfUsersCursor = this.db.collection('airbyte_raw_sf_users')
-        .find({}, { sort: { _id: 1 } });
+        .find({});
       
       let sfUsers: EnhancedUserV2[] = [];
       const batchSize = 1000;
@@ -509,7 +507,7 @@ export class UnifiedBuilderService {
       progress.stage = 'newsletter_users';
       
       const newsletterCursor = this.db.collection('manual_raw_contacts')
-        .find({}, { sort: { _id: 1 } });
+        .find({});
       
       let newsletterUsers: EnhancedUserV2[] = [];
       

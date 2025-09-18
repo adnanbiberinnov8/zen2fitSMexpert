@@ -1,4 +1,4 @@
-import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
+import { UnifiedBuilderService } from './unified-builder-service';
 
 interface JobProgress {
   id: string;
@@ -73,7 +73,7 @@ class UnifiedCollectionJobManager {
       id: jobId,
       status: 'running',
       progress: 0,
-      message: 'Starting enhanced 3-stage aggregation pipeline...',
+      message: 'Starting unified collection build with cursor streaming...',
       startTime: new Date()
     };
 
@@ -85,7 +85,7 @@ class UnifiedCollectionJobManager {
       this.updateJob(jobId, {
         status: 'failed',
         progress: 0,
-        message: 'Enhanced aggregation job failed',
+        message: 'Unified collection build failed',
         error: error.message,
         endTime: new Date()
       });
@@ -93,63 +93,48 @@ class UnifiedCollectionJobManager {
 
     return {
       jobId,
-      message: 'Enhanced 3-stage aggregation pipeline job started'
+      message: 'Unified collection build job started'
     };
   }
 
   private async executeEnhancedJob(jobId: string): Promise<void> {
+    let builderService: UnifiedBuilderService | null = null;
+    
     try {
       // Initial connection phase
       this.updateJob(jobId, {
         progress: 5,
-        message: 'Connecting to MongoDB and initializing aggregation...'
+        message: 'Connecting to MongoDB with optimized settings...'
       });
 
-      // Set up watchdog timer (5 minutes)
-      const watchdog = setTimeout(() => {
-        this.updateJob(jobId, {
-          status: 'failed',
-          progress: 0,
-          message: 'Job timed out - no progress for 5 minutes',
-          error: 'Watchdog timeout - job appears to be stalled',
-          endTime: new Date()
-        });
-        this.currentJobId = null;
-        this.isLocked = false;
-      }, 5 * 60 * 1000); // 5 minutes
+      // Create and connect the new builder service
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) {
+        throw new Error('MONGODB_URI environment variable is not set');
+      }
 
-      // Progress callback for service to update status
-      const onProgress = (message: string, progress: number) => {
-        clearTimeout(watchdog); // Reset watchdog on any progress
-        this.updateJob(jobId, { progress, message });
-        
-        // Reset watchdog with fresh 5 minutes
-        setTimeout(() => {
-          const currentJob = this.jobs.get(jobId);
-          if (currentJob && currentJob.status === 'running') {
-            this.updateJob(jobId, {
-              status: 'failed',
-              progress: 0,
-              message: 'Job timed out - no progress for 5 minutes',
-              error: 'Watchdog timeout - job appears to be stalled',
-              endTime: new Date()
-            });
-            this.currentJobId = null;
-            this.isLocked = false;
-          }
-        }, 5 * 60 * 1000);
-      };
-
-      // Run the memory-efficient enhanced aggregation with progress callback
-      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
 
       this.updateJob(jobId, {
-        status: 'completed',
-        progress: 100,
-        message: `Enhanced aggregation completed! ${result.totalUsers} total users (${result.loyaltyUsers} loyalty with rich profiles, ${result.newsletterUsers} newsletter). ${result.profilesEnriched} SF users enriched.`,
-        result,
-        endTime: new Date()
+        progress: 10,
+        message: 'Starting unified collection build with cursor streaming...'
       });
+
+      // Run the new unified builder service
+      const result = await builderService.buildUnifiedCollection(jobId);
+
+      if (result.success) {
+        this.updateJob(jobId, {
+          status: 'completed',
+          progress: 100,
+          message: `Unified collection build completed! ${result.stats.totalProcessed} users processed, ${result.stats.sfUsersEnriched} SF users enriched, ${result.stats.duplicatesSkipped} duplicates skipped.`,
+          result: result.stats,
+          endTime: new Date()
+        });
+      } else {
+        throw new Error('Unified collection build failed');
+      }
 
       this.currentJobId = null;
       this.isLocked = false; // Release lock
@@ -158,17 +143,24 @@ class UnifiedCollectionJobManager {
       this.updateJob(jobId, {
         status: 'failed',
         progress: 0,
-        message: 'Enhanced aggregation failed',
+        message: 'Unified collection build failed',
         error: error instanceof Error ? error.message : String(error),
         endTime: new Date()
       });
       this.currentJobId = null;
       this.isLocked = false;
       throw error;
+    } finally {
+      // Always disconnect the service
+      if (builderService) {
+        await builderService.disconnect();
+      }
     }
   }
 
   private async executeJob(jobId: string): Promise<void> {
+    let builderService: UnifiedBuilderService | null = null;
+    
     try {
       this.updateJob(jobId, {
         progress: 10,
@@ -195,8 +187,20 @@ class UnifiedCollectionJobManager {
         message: 'Creating unified collection...'
       });
 
-      // Remove artificial timeout - let MongoDB handle its own timeouts
-      const result = await enhancedUserAggregationService.createUnifiedAllUsersCollection();
+      // Use the new unified builder service for legacy job too
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) {
+        throw new Error('MONGODB_URI environment variable is not set');
+      }
+
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
+      
+      const buildResult = await builderService.buildUnifiedCollection(jobId);
+      const result = {
+        totalUsers: buildResult.stats.totalProcessed,
+        ...buildResult.stats
+      };
 
       this.updateJob(jobId, {
         status: 'completed',
@@ -218,6 +222,11 @@ class UnifiedCollectionJobManager {
       });
       this.currentJobId = null;
       throw error;
+    } finally {
+      // Always disconnect the service
+      if (builderService) {
+        await builderService.disconnect();
+      }
     }
   }
 
