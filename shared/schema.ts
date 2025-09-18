@@ -21,12 +21,14 @@ export const userSchema = z.object({
     country: z.string().optional(),
   }).optional(),
   preferences: z.object({
-    categories: z.array(z.string()).optional(),
-    newsletter: z.boolean().optional(),
-    marketing: z.boolean().optional(),
-    sms: z.boolean().optional(),
+    interests: z.string().optional(),
   }).optional(),
-  interests: z.array(z.string()).optional(),
+  consents: z.object({
+    consent_sms: z.boolean().optional(),
+    consent_email: z.boolean().optional(),
+    consent: z.boolean().optional(),
+    request_delete: z.boolean().optional(),
+  }).optional(),
   profile: z.object({
     company: z.string().optional(),
     jobTitle: z.string().optional(),

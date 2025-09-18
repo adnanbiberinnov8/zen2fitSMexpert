@@ -248,20 +248,32 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                               </div>
                               
                               <div className="p-3 bg-gray-50 rounded-lg">
-                                <p className="text-sm text-gray-600">Interest</p>
+                                <p className="text-sm text-gray-600">Interests</p>
                                 <div className="space-y-1">
-                                  {user?.interests && user.interests.length > 0 ? (
+                                  {/* Handle both Enhanced V2 (string) and legacy (array) interests */}
+                                  {(user as any)?.preferences?.interests ? (
                                     <div className="flex flex-wrap gap-1">
-                                      {user.interests.map((interest: string, index: number) => (
-                                        <Badge key={index} variant="secondary" className="bg-purple-100 text-purple-800 text-xs">
-                                          {interest === 'ttWomanInterest' ? "Women's Interest" : 
-                                           interest === 'ttManInterest' ? "Men's Interest" : interest}
-                                        </Badge>
-                                      ))}
+                                      {(() => {
+                                        const interests = (user as any).preferences.interests;
+                                        const interestList = typeof interests === 'string' 
+                                          ? interests.split(',').map((i: string) => i.trim())
+                                          : Array.isArray(interests) ? interests : [];
+                                        
+                                        return interestList.map((interest: string, index: number) => (
+                                          <Badge key={index} variant="secondary" className="bg-purple-100 text-purple-800 text-xs">
+                                            {interest === 'ManInterest' ? "Men's Interest" : 
+                                             interest === 'WomanInterest' ? "Women's Interest" : 
+                                             interest === 'ttWomanInterest' ? "Women's Interest" : 
+                                             interest === 'ttManInterest' ? "Men's Interest" : interest}
+                                          </Badge>
+                                        ));
+                                      })()
+                                      }
                                     </div>
                                   ) : (
                                     <p className="font-medium text-gray-500 italic">
-                                      {(user as any)?.rawSFData?.sitefinityProfile?.interest || 'Not provided'}
+                                      {(user as any)?.rawSFData?.sitefinityProfile?.interest || 
+                                       (user as any)?.metadata?.rawSFData?.sitefinityProfile?.interest || 'Not provided'}
                                     </p>
                                   )}
                                 </div>
@@ -270,100 +282,102 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                           </div>
                         </div>
 
-                        {/* Consent Information */}
+                        {/* Enhanced V2 Consent Information */}
                         <div className="space-y-4">
-                          <h5 className="font-medium text-gray-800">Consent & Preferences</h5>
+                          <h5 className="font-medium text-gray-800">Enhanced V2 Consents</h5>
                           
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {/* General Consent */}
-                            <div className="p-3 bg-gray-50 rounded-lg">
-                              <p className="text-sm text-gray-600 mb-2">General Consent</p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Enhanced V2 Consents */}
+                            <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                              <p className="text-sm text-gray-600 mb-2 font-semibold">Enhanced V2 Schema</p>
                               <div className="space-y-2">
                                 <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent ? (
+                                  {(user as any)?.consents?.consent ? (
                                     <CheckCircle className="h-4 w-4 text-green-500" />
                                   ) : (
                                     <XCircle className="h-4 w-4 text-red-500" />
                                   )}
-                                  <span className="text-sm">General</span>
+                                  <span className="text-sm font-medium">General Consent</span>
+                                  <Badge variant="outline" className="text-xs">
+                                    {(user as any)?.consents?.consent !== undefined ? String((user as any)?.consents?.consent) : 'null'}
+                                  </Badge>
                                 </div>
                                 <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_email ? (
+                                  {(user as any)?.consents?.consent_email ? (
                                     <CheckCircle className="h-4 w-4 text-green-500" />
                                   ) : (
                                     <XCircle className="h-4 w-4 text-red-500" />
                                   )}
-                                  <span className="text-sm">Email</span>
+                                  <span className="text-sm font-medium">Email Consent</span>
+                                  <Badge variant="outline" className="text-xs">
+                                    {(user as any)?.consents?.consent_email !== undefined ? String((user as any)?.consents?.consent_email) : 'null'}
+                                  </Badge>
                                 </div>
                                 <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_sms ? (
+                                  {(user as any)?.consents?.consent_sms ? (
                                     <CheckCircle className="h-4 w-4 text-green-500" />
                                   ) : (
                                     <XCircle className="h-4 w-4 text-red-500" />
                                   )}
-                                  <span className="text-sm">SMS</span>
+                                  <span className="text-sm font-medium">SMS Consent</span>
+                                  <Badge variant="outline" className="text-xs">
+                                    {(user as any)?.consents?.consent_sms !== undefined ? String((user as any)?.consents?.consent_sms) : 'null'}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  {!(user as any)?.consents?.request_delete ? (
+                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 text-orange-500" />
+                                  )}
+                                  <span className="text-sm font-medium">Data Retention</span>
+                                  <Badge variant="outline" className="text-xs">
+                                    {(user as any)?.consents?.request_delete !== undefined ? (!(user as any)?.consents?.request_delete ? 'OK' : 'DELETE REQUESTED') : 'null'}
+                                  </Badge>
                                 </div>
                               </div>
                             </div>
 
-                            {/* Promocija Consent */}
+                            {/* Raw SF Data (Legacy) */}
                             <div className="p-3 bg-gray-50 rounded-lg">
-                              <p className="text-sm text-gray-600 mb-2">Promocija Consent</p>
-                              <div className="space-y-2">
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">General</span>
+                              <p className="text-sm text-gray-600 mb-2 font-semibold">Raw SF Data (Legacy)</p>
+                              <div className="space-y-2 text-xs">
+                                <div className="bg-white p-2 rounded border">
+                                  <p className="font-mono text-xs text-gray-500 mb-1">General Consents:</p>
+                                  <div className="space-y-1">
+                                    <div className="flex items-center space-x-2">
+                                      {(user as any)?.rawSFData?.sitefinityProfile?.consent ? (
+                                        <CheckCircle className="h-3 w-3 text-green-500" />
+                                      ) : (
+                                        <XCircle className="h-3 w-3 text-red-500" />
+                                      )}
+                                      <span className="text-xs">consent: {String((user as any)?.rawSFData?.sitefinityProfile?.consent)}</span>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                      {(user as any)?.rawSFData?.sitefinityProfile?.consent_email ? (
+                                        <CheckCircle className="h-3 w-3 text-green-500" />
+                                      ) : (
+                                        <XCircle className="h-3 w-3 text-red-500" />
+                                      )}
+                                      <span className="text-xs">consent_email: {String((user as any)?.rawSFData?.sitefinityProfile?.consent_email)}</span>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                      {(user as any)?.rawSFData?.sitefinityProfile?.consent_sms ? (
+                                        <CheckCircle className="h-3 w-3 text-green-500" />
+                                      ) : (
+                                        <XCircle className="h-3 w-3 text-red-500" />
+                                      )}
+                                      <span className="text-xs">consent_sms: {String((user as any)?.rawSFData?.sitefinityProfile?.consent_sms)}</span>
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija_email ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">Email</span>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_promocija_s_m_s ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">SMS</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Ponuda Consent */}
-                            <div className="p-3 bg-gray-50 rounded-lg">
-                              <p className="text-sm text-gray-600 mb-2">Ponuda Consent</p>
-                              <div className="space-y-2">
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">General</span>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda_email ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">Email</span>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                  {(user as any).rawSFData.sitefinityProfile.consent_ponuda_s_m_s ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-red-500" />
-                                  )}
-                                  <span className="text-sm">SMS</span>
+                                <div className="bg-white p-2 rounded border">
+                                  <p className="font-mono text-xs text-gray-500 mb-1">Additional Fields:</p>
+                                  <div className="space-y-1">
+                                    <span className="text-xs">interest: {(user as any)?.rawSFData?.sitefinityProfile?.interest || (user as any)?.metadata?.rawSFData?.sitefinityProfile?.interest || 'null'}</span><br/>
+                                    <span className="text-xs">gender: {(user as any)?.rawSFData?.sitefinityProfile?.gender || (user as any)?.metadata?.rawSFData?.sitefinityProfile?.gender || 'null'}</span><br/>
+                                    <span className="text-xs">country: {(user as any)?.rawSFData?.sitefinityProfile?.country || (user as any)?.metadata?.rawSFData?.sitefinityProfile?.country || 'null'}</span>
+                                  </div>
                                 </div>
                               </div>
                             </div>

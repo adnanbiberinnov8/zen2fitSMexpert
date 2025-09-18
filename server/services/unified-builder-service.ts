@@ -61,15 +61,12 @@ interface EnhancedUserV2 {
     interests?: string;
   };
   
-  // Consents - all consent related fields
+  // Consents - consent related fields only
   consents: {
     consent_sms?: boolean;
     consent_email?: boolean;
     consent?: boolean;
-    country?: string;
     request_delete?: boolean;
-    interest?: string;
-    gender?: string;
   };
   
   // Activity and engagement
@@ -452,10 +449,7 @@ export class UnifiedBuilderService {
         consent_sms: profileData.consent_sms,
         consent_email: profileData.consent_email,
         consent: profileData.consent,
-        country: profileData.country || data.Country,
-        request_delete: profileData.request_delete,
-        interest: profileData.interest || profileData.interests || profileData.Interest || profileData.Interests,
-        gender: profileData.gender || data.Gender
+        request_delete: profileData.request_delete
       },
       
       activity: {
@@ -477,8 +471,14 @@ export class UnifiedBuilderService {
         version: '2.0',
         tags: [],
         customFields: profileData,
-        rawSFData: data,
+        rawSFData: { sfUser: data, sitefinityProfile: profile },
         enrichmentStatus: profile ? 'complete' : 'partial'
+      },
+      
+      // Keep rawSFData at top level for UI backward compatibility
+      rawSFData: {
+        sfUser: data,
+        sitefinityProfile: profile
       }
     };
   }
@@ -531,10 +531,7 @@ export class UnifiedBuilderService {
         consent_sms: Boolean(data.sms_consent),
         consent_email: data.status !== 'unsubscribed',
         consent: data.status !== 'unsubscribed',
-        country: data.country,
-        request_delete: Boolean(data.request_delete),
-        interest: data.interests || data.interest,
-        gender: data.gender
+        request_delete: Boolean(data.request_delete)
       },
       
       activity: {
