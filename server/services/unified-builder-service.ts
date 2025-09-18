@@ -189,9 +189,29 @@ export class UnifiedBuilderService {
     }
   }
 
+  // Debug: List all collections and their sizes
+  async debugCollections(): Promise<void> {
+    console.log('🔍 DEBUG: Checking all collections...');
+    const collections = await this.db.listCollections().toArray();
+    
+    for (const col of collections) {
+      const count = await this.db.collection(col.name).countDocuments();
+      console.log(`📊 Collection: ${col.name} - Count: ${count}`);
+      
+      // Show sample document for SF-related collections
+      if (col.name.includes('sf_') || col.name.includes('airbyte') || col.name.includes('newsletter') || col.name.includes('manual_raw')) {
+        const sample = await this.db.collection(col.name).findOne();
+        console.log(`📄 Sample from ${col.name}:`, JSON.stringify(sample, null, 2));
+      }
+    }
+  }
+
   // Build SF profile map for efficient lookups
   async buildSFProfileMap(): Promise<number> {
     console.log('🗂️ Building SF profile map for efficient lookups...');
+    
+    // Debug collections first
+    await this.debugCollections();
     
     const sfProfilesCol = this.db.collection('sf_profiles_map');
     
