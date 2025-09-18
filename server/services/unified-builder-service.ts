@@ -1,0 +1,617 @@
+import { MongoClient, Collection, Db } from 'mongodb';
+import { nanoid } from 'nanoid';
+
+// Enhanced User v2 Schema Interface
+interface EnhancedUserV2 {
+  _id: string;
+  userId: string;
+  email: string;
+  emailLower: string; // Normalized key for deduplication
+  userType: 'loyalty' | 'newsletter';
+  
+  // Profile section (rich for SF users, basic for newsletter)
+  profile: {
+    firstName: string;
+    lastName: string;
+    displayName: string;
+    dateOfBirth?: string;
+    gender?: string;
+    title?: string;
+    preferredLanguage?: string;
+    avatar?: {
+      url?: string;
+      uploadedAt?: string;
+    };
+  };
+  
+  // Contact information
+  contact: {
+    phone?: string;
+    phoneNormalized?: string;
+    alternativeEmail?: string;
+    socialProfiles?: {
+      platform: string;
+      profileId: string;
+      url?: string;
+    }[];
+  };
+  
+  // Address information
+  address: {
+    street?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postalCode?: string;
+    region?: string;
+  };
+  
+  // Security and authentication
+  security: {
+    emailVerified: boolean;
+    phoneVerified: boolean;
+    twoFactorEnabled: boolean;
+    lastLoginAt?: string;
+    registrationDate?: string;
+    accountStatus: 'active' | 'inactive' | 'suspended';
+  };
+  
+  // Preferences and consents
+  preferences: {
+    newsletter: boolean;
+    smsConsent: boolean;
+    marketingEmails: boolean;
+    productUpdates: boolean;
+    language?: string;
+    timezone?: string;
+    currency?: string;
+    communicationFrequency?: 'daily' | 'weekly' | 'monthly' | 'never';
+  };
+  
+  // Activity and engagement
+  activity: {
+    totalPurchases: number;
+    lastPurchaseDate?: string;
+    totalSpent: number;
+    averageOrderValue: number;
+    loyaltyPoints?: number;
+    engagementScore: number;
+    lastActivityDate?: string;
+    eventsCount: number;
+    favoriteCategories: string[];
+  };
+  
+  // Metadata and system fields
+  metadata: {
+    source: 'sf' | 'newsletter' | 'manual';
+    createdAt: string;
+    updatedAt: string;
+    version: string;
+    tags: string[];
+    notes?: string;
+    customFields: Record<string, any>;
+    rawSFData?: Record<string, any>; // Preserve original SF data
+    enrichmentStatus: 'pending' | 'complete' | 'partial' | 'failed';
+  };
+}
+
+interface SFProfile {
+  _id: string;
+  emailLower: string;
+  sfUserId?: string;
+  profileData: Record<string, any>;
+}
+
+interface JobProgress {
+  processed: number;
+  total: number;
+  stage: string;
+  enriched: number;
+  duplicatesSkipped: number;
+  errors: number;
+}
+
+export class UnifiedBuilderService {
+  private db: Db;
+  private client: MongoClient;
+  private heartbeatInterval?: NodeJS.Timeout;
+  private lastHeartbeat = Date.now();
+  
+  constructor(mongoUri: string) {
+    this.client = new MongoClient(mongoUri, {
+      serverSelectionTimeoutMS: 30000,
+      socketTimeoutMS: 0, // No socket timeout
+      maxPoolSize: 10
+    });
+  }
+
+  async connect(): Promise<void> {
+    await this.client.connect();
+    this.db = this.client.db();
+    console.log('✅ UnifiedBuilderService connected to MongoDB');
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+    }
+    await this.client.close();
+  }
+
+  // Normalize email for consistent deduplication
+  private normalizeEmail(email: string): string {
+    if (!email) return '';
+    return email.toLowerCase().trim();
+  }
+
+  // Normalize phone number (basic implementation)
+  private normalizePhone(phone: string): string {
+    if (!phone) return '';
+    return phone.replace(/\D/g, ''); // Remove non-digits
+  }
+
+  // Start heartbeat to prevent watchdog timeouts
+  private startHeartbeat(jobId: string): void {
+    this.heartbeatInterval = setInterval(async () => {
+      this.lastHeartbeat = Date.now();
+      try {
+        await this.db.collection('jobs').updateOne(
+          { _id: jobId },
+          { 
+            $set: { 
+              lastHeartbeat: new Date(),
+              status: 'running'
+            } 
+          },
+          { upsert: true }
+        );
+      } catch (error) {
+        console.warn('⚠️ Heartbeat update failed:', error);
+      }
+    }, 30000); // Every 30 seconds
+  }
+
+  // Update progress in database
+  private async updateProgress(jobId: string, progress: JobProgress): Promise<void> {
+    try {
+      await this.db.collection('jobs').updateOne(
+        { _id: jobId },
+        { 
+          $set: { 
+            progress: progress,
+            lastHeartbeat: new Date(),
+            status: 'running'
+          } 
+        },
+        { upsert: true }
+      );
+    } catch (error) {
+      console.warn('⚠️ Progress update failed:', error);
+    }
+  }
+
+  // Build SF profile map for efficient lookups
+  async buildSFProfileMap(): Promise<number> {
+    console.log('🗂️ Building SF profile map for efficient lookups...');
+    
+    const sfProfilesCol = this.db.collection('sf_profiles_map');
+    
+    // Clear existing map
+    await sfProfilesCol.deleteMany({});
+    
+    // Stream sf_sitefinity_profile collection
+    const sfProfilesCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile')
+      .find({}, { sort: { _id: 1 } });
+    
+    let profiles: SFProfile[] = [];
+    let totalProfiles = 0;
+    const batchSize = 1000;
+    
+    for await (const rawProfile of sfProfilesCursor) {
+      const data = rawProfile._airbyte_data || rawProfile;
+      const email = data.Email || data.email;
+      
+      if (email) {
+        const profile: SFProfile = {
+          _id: nanoid(),
+          emailLower: this.normalizeEmail(email),
+          sfUserId: data.UserId || data.userId,
+          profileData: data
+        };
+        
+        profiles.push(profile);
+        
+        if (profiles.length >= batchSize) {
+          await sfProfilesCol.insertMany(profiles, { ordered: false });
+          totalProfiles += profiles.length;
+          profiles = [];
+          console.log(`📝 Profile map: ${totalProfiles} profiles processed`);
+        }
+      }
+    }
+    
+    // Insert remaining profiles
+    if (profiles.length > 0) {
+      await sfProfilesCol.insertMany(profiles, { ordered: false });
+      totalProfiles += profiles.length;
+    }
+    
+    // Create indexes
+    await sfProfilesCol.createIndex({ emailLower: 1 }, { unique: true });
+    await sfProfilesCol.createIndex({ sfUserId: 1 });
+    
+    console.log(`✅ SF profile map built: ${totalProfiles} profiles`);
+    return totalProfiles;
+  }
+
+  // Transform SF user to enhanced v2 format with profile enrichment
+  private async transformSFUserToV2(rawSF: any, profileMap: Map<string, any>): Promise<EnhancedUserV2> {
+    const data = rawSF._airbyte_data || rawSF;
+    const email = data.Email || data.email || '';
+    const emailLower = this.normalizeEmail(email);
+    
+    // Look up profile data
+    const profile = profileMap.get(emailLower) || profileMap.get(data.UserId);
+    const profileData = profile?.profileData || {};
+    
+    return {
+      _id: nanoid(),
+      userId: data.UserId || data.Id || nanoid(),
+      email,
+      emailLower,
+      userType: 'loyalty',
+      
+      profile: {
+        firstName: data.FirstName || profileData.FirstName || '',
+        lastName: data.LastName || profileData.LastName || '',
+        displayName: data.DisplayName || profileData.DisplayName || `${data.FirstName || ''} ${data.LastName || ''}`.trim(),
+        dateOfBirth: profileData.DateOfBirth || profileData.BirthDate,
+        gender: profileData.Gender,
+        title: profileData.Title,
+        preferredLanguage: data.Language || profileData.PreferredLanguage || 'en',
+        avatar: {
+          url: profileData.AvatarUrl || profileData.ProfileImageUrl,
+          uploadedAt: profileData.AvatarUploadedAt
+        }
+      },
+      
+      contact: {
+        phone: data.Phone || profileData.Phone,
+        phoneNormalized: this.normalizePhone(data.Phone || profileData.Phone || ''),
+        alternativeEmail: profileData.AlternativeEmail || profileData.SecondaryEmail,
+        socialProfiles: []
+      },
+      
+      address: {
+        street: data.Address || profileData.Address,
+        city: data.City || profileData.City,
+        state: data.State || profileData.State,
+        country: data.Country || profileData.Country,
+        postalCode: data.PostalCode || data.ZipCode || profileData.PostalCode,
+        region: data.Region || profileData.Region
+      },
+      
+      security: {
+        emailVerified: Boolean(data.EmailVerified || profileData.IsEmailVerified),
+        phoneVerified: Boolean(data.PhoneVerified || profileData.IsPhoneVerified),
+        twoFactorEnabled: Boolean(profileData.TwoFactorEnabled),
+        lastLoginAt: data.LastLoginDate || profileData.LastLoginAt,
+        registrationDate: data.RegistrationDate || data.CreatedDate || profileData.CreatedAt,
+        accountStatus: data.IsActive === false ? 'inactive' : 'active'
+      },
+      
+      preferences: {
+        newsletter: Boolean(data.NewsletterOptIn || profileData.NewsletterSubscribed),
+        smsConsent: Boolean(data.SmsConsent || profileData.SmsOptIn),
+        marketingEmails: Boolean(data.MarketingEmails || profileData.MarketingConsent),
+        productUpdates: Boolean(data.ProductUpdates || profileData.ProductNotifications),
+        language: data.Language || profileData.PreferredLanguage || 'en',
+        timezone: profileData.Timezone,
+        currency: profileData.Currency || data.Currency,
+        communicationFrequency: profileData.CommunicationFrequency || 'weekly'
+      },
+      
+      activity: {
+        totalPurchases: parseInt(data.TotalOrders || profileData.OrderCount || '0'),
+        lastPurchaseDate: data.LastOrderDate || profileData.LastPurchaseDate,
+        totalSpent: parseFloat(data.TotalSpent || profileData.TotalRevenue || '0'),
+        averageOrderValue: parseFloat(data.AverageOrderValue || '0'),
+        loyaltyPoints: parseInt(data.LoyaltyPoints || profileData.Points || '0'),
+        engagementScore: parseFloat(profileData.EngagementScore || '0'),
+        lastActivityDate: data.LastActivityDate || profileData.LastSeenAt,
+        eventsCount: parseInt(profileData.EventCount || '0'),
+        favoriteCategories: []
+      },
+      
+      metadata: {
+        source: 'sf',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        version: '2.0',
+        tags: [],
+        customFields: profileData,
+        rawSFData: data,
+        enrichmentStatus: profile ? 'complete' : 'partial'
+      }
+    };
+  }
+
+  // Transform newsletter user to enhanced v2 format
+  private transformNewsletterUserToV2(rawNewsletter: any): EnhancedUserV2 {
+    const data = rawNewsletter._airbyte_data || rawNewsletter;
+    const email = data.email || data.Email || '';
+    const emailLower = this.normalizeEmail(email);
+    
+    return {
+      _id: nanoid(),
+      userId: nanoid(),
+      email,
+      emailLower,
+      userType: 'newsletter',
+      
+      profile: {
+        firstName: data.first_name || data.firstName || '',
+        lastName: data.last_name || data.lastName || '',
+        displayName: `${data.first_name || ''} ${data.last_name || ''}`.trim() || email.split('@')[0],
+        preferredLanguage: 'en'
+      },
+      
+      contact: {
+        phone: data.phone,
+        phoneNormalized: this.normalizePhone(data.phone || ''),
+        socialProfiles: []
+      },
+      
+      address: {
+        country: data.country,
+        city: data.city,
+        region: data.region
+      },
+      
+      security: {
+        emailVerified: Boolean(data.email_verified || data.confirmed),
+        phoneVerified: false,
+        twoFactorEnabled: false,
+        registrationDate: data.created_at || data.subscribed_at,
+        accountStatus: data.status === 'unsubscribed' ? 'inactive' : 'active'
+      },
+      
+      preferences: {
+        newsletter: data.status !== 'unsubscribed',
+        smsConsent: Boolean(data.sms_consent),
+        marketingEmails: data.status !== 'unsubscribed',
+        productUpdates: true,
+        language: 'en',
+        communicationFrequency: 'weekly'
+      },
+      
+      activity: {
+        totalPurchases: 0,
+        totalSpent: 0,
+        averageOrderValue: 0,
+        engagementScore: 0,
+        eventsCount: 0,
+        favoriteCategories: []
+      },
+      
+      metadata: {
+        source: 'newsletter',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        version: '2.0',
+        tags: data.tags ? data.tags.split(',').map((t: string) => t.trim()) : [],
+        customFields: data,
+        enrichmentStatus: 'complete'
+      }
+    };
+  }
+
+  // Main build method - creates unified collection
+  async buildUnifiedCollection(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting unified collection build for job ${jobId}`);
+    
+    this.startHeartbeat(jobId);
+    
+    try {
+      // Step 1: Build SF profile map
+      const profileCount = await this.buildSFProfileMap();
+      
+      // Step 2: Create temporary collection
+      const tempCollectionName = `unified_v2_tmp_${Date.now()}`;
+      const tempCol = this.db.collection(tempCollectionName);
+      
+      // Create indexes on temp collection
+      await tempCol.createIndex({ emailLower: 1 }, { unique: true });
+      await tempCol.createIndex({ userType: 1 });
+      await tempCol.createIndex({ 'preferences.newsletter': 1 });
+      await tempCol.createIndex({ 'metadata.source': 1 });
+      await tempCol.createIndex({ 'address.country': 1 });
+      
+      let progress: JobProgress = {
+        processed: 0,
+        total: 0,
+        stage: 'sf_users',
+        enriched: 0,
+        duplicatesSkipped: 0,
+        errors: 0
+      };
+      
+      // Step 3: Process SF users first (Pass A)
+      console.log('📝 Pass A: Processing SF users with profile enrichment...');
+      
+      // Load profile map into memory for fast lookups
+      const profileMapMem = new Map<string, any>();
+      const profilesCursor = this.db.collection('sf_profiles_map').find({});
+      for await (const profile of profilesCursor) {
+        profileMapMem.set(profile.emailLower, profile);
+        if (profile.sfUserId) {
+          profileMapMem.set(profile.sfUserId, profile);
+        }
+      }
+      console.log(`📋 Loaded ${profileMapMem.size} profiles into memory for fast lookup`);
+      
+      const sfUsersCursor = this.db.collection('airbyte_raw_sf_users')
+        .find({}, { sort: { _id: 1 } });
+      
+      let sfUsers: EnhancedUserV2[] = [];
+      const batchSize = 1000;
+      
+      for await (const rawSF of sfUsersCursor) {
+        try {
+          const enhancedUser = await this.transformSFUserToV2(rawSF, profileMapMem);
+          sfUsers.push(enhancedUser);
+          
+          if (enhancedUser.metadata.enrichmentStatus === 'complete') {
+            progress.enriched++;
+          }
+          
+          if (sfUsers.length >= batchSize) {
+            // Bulk upsert SF users
+            const operations = sfUsers.map(user => ({
+              replaceOne: {
+                filter: { emailLower: user.emailLower },
+                replacement: user,
+                upsert: true
+              }
+            }));
+            
+            await tempCol.bulkWrite(operations, { ordered: false });
+            progress.processed += sfUsers.length;
+            sfUsers = [];
+            
+            console.log(`📝 SF batch completed: ${progress.processed} users processed, ${progress.enriched} enriched`);
+            await this.updateProgress(jobId, progress);
+          }
+        } catch (error) {
+          progress.errors++;
+          console.warn('⚠️ Error processing SF user:', error);
+        }
+      }
+      
+      // Process remaining SF users
+      if (sfUsers.length > 0) {
+        const operations = sfUsers.map(user => ({
+          replaceOne: {
+            filter: { emailLower: user.emailLower },
+            replacement: user,
+            upsert: true
+          }
+        }));
+        
+        await tempCol.bulkWrite(operations, { ordered: false });
+        progress.processed += sfUsers.length;
+      }
+      
+      console.log(`✅ SF users completed: ${progress.processed} processed, ${progress.enriched} enriched`);
+      
+      // Step 4: Process newsletter users (Pass B)
+      console.log('📝 Pass B: Processing newsletter users...');
+      progress.stage = 'newsletter_users';
+      
+      const newsletterCursor = this.db.collection('manual_raw_contacts')
+        .find({}, { sort: { _id: 1 } });
+      
+      let newsletterUsers: EnhancedUserV2[] = [];
+      
+      for await (const rawNewsletter of newsletterCursor) {
+        try {
+          const enhancedUser = this.transformNewsletterUserToV2(rawNewsletter);
+          newsletterUsers.push(enhancedUser);
+          
+          if (newsletterUsers.length >= batchSize) {
+            // Bulk upsert newsletter users (skip if SF user exists with same email)
+            const operations = newsletterUsers.map(user => ({
+              updateOne: {
+                filter: { 
+                  emailLower: user.emailLower,
+                  userType: { $ne: 'loyalty' }
+                },
+                update: { $setOnInsert: user },
+                upsert: true
+              }
+            }));
+            
+            const result = await tempCol.bulkWrite(operations, { ordered: false });
+            progress.processed += newsletterUsers.length;
+            progress.duplicatesSkipped += (newsletterUsers.length - result.upsertedCount);
+            newsletterUsers = [];
+            
+            console.log(`📝 Newsletter batch completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
+            await this.updateProgress(jobId, progress);
+          }
+        } catch (error) {
+          progress.errors++;
+          console.warn('⚠️ Error processing newsletter user:', error);
+        }
+      }
+      
+      // Process remaining newsletter users
+      if (newsletterUsers.length > 0) {
+        const operations = newsletterUsers.map(user => ({
+          updateOne: {
+            filter: { 
+              emailLower: user.emailLower,
+              userType: { $ne: 'loyalty' }
+            },
+            update: { $setOnInsert: user },
+            upsert: true
+          }
+        }));
+        
+        const result = await tempCol.bulkWrite(operations, { ordered: false });
+        progress.processed += newsletterUsers.length;
+        progress.duplicatesSkipped += (newsletterUsers.length - result.upsertedCount);
+      }
+      
+      console.log(`✅ Newsletter users completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
+      
+      // Step 5: Get final stats
+      const finalStats = await tempCol.aggregate([
+        {
+          $group: {
+            _id: '$userType',
+            count: { $sum: 1 },
+            enriched: { 
+              $sum: { 
+                $cond: [{ $eq: ['$metadata.enrichmentStatus', 'complete'] }, 1, 0] 
+              }
+            }
+          }
+        }
+      ]).toArray();
+      
+      // Step 6: Atomic rename to final collection
+      console.log('🔄 Performing atomic collection swap...');
+      await this.db.renameCollection(tempCollectionName, 'all_users_v2', { dropTarget: true });
+      
+      // Clear heartbeat
+      if (this.heartbeatInterval) {
+        clearInterval(this.heartbeatInterval);
+      }
+      
+      const stats = {
+        totalProcessed: progress.processed,
+        sfUsersEnriched: progress.enriched,
+        duplicatesSkipped: progress.duplicatesSkipped,
+        errors: progress.errors,
+        profileMapSize: profileCount,
+        finalDistribution: finalStats
+      };
+      
+      console.log('🎉 Unified collection build completed successfully!');
+      console.log('📊 Final stats:', JSON.stringify(stats, null, 2));
+      
+      return { success: true, stats };
+      
+    } catch (error) {
+      console.error('❌ Unified collection build failed:', error);
+      
+      // Clear heartbeat
+      if (this.heartbeatInterval) {
+        clearInterval(this.heartbeatInterval);
+      }
+      
+      throw error;
+    }
+  }
+}
