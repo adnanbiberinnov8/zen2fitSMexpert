@@ -1793,7 +1793,7 @@ export class EnhancedUserAggregationService {
       
       console.log('📊 UserType distribution in all_users collection:', userTypeSample);
       
-      // Single aggregation query to get all stats at once
+      // Single aggregation query to get all stats at once (Enhanced V2 schema)
       const pipeline = [
         {
           $group: {
@@ -1801,7 +1801,7 @@ export class EnhancedUserAggregationService {
             totalUsers: { $sum: 1 },
             sfUsers: {
               $sum: {
-                $cond: [{ $eq: ["$userType", "user"] }, 1, 0]
+                $cond: [{ $eq: ["$userType", "loyalty"] }, 1, 0]
               }
             },
             newsletterUsers: {
@@ -1823,12 +1823,26 @@ export class EnhancedUserAggregationService {
             },
             emailConsentCount: {
               $sum: {
-                $cond: [{ $eq: ["$preferences.newsletter", true] }, 1, 0]
+                $cond: [
+                  { $or: [
+                    { $eq: ["$consents.consent_email", true] },
+                    { $eq: ["$preferences.newsletter", true] }
+                  ]}, 
+                  1, 
+                  0
+                ]
               }
             },
             smsConsentCount: {
               $sum: {
-                $cond: [{ $eq: ["$preferences.sms", true] }, 1, 0]
+                $cond: [
+                  { $or: [
+                    { $eq: ["$consents.consent_sms", true] },
+                    { $eq: ["$preferences.sms", true] }
+                  ]}, 
+                  1, 
+                  0
+                ]
               }
             }
           }
