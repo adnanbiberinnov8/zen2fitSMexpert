@@ -274,19 +274,19 @@ export class UnifiedBuilderService {
     // Clear existing map and drop old indexes
     await sfProfilesCol.drop().catch(() => {}); // Drop entire collection to remove old indexes
     
-    // Step 1: Load linking table (airbyte_raw_sf_sitefinity_profile) 
-    console.log('📋 Step 1: Loading linking table (SF Sitefinity Profile)...');
+    // Step 1: Load linking table (airbyte_raw_sf_user_profile) - CORRECTED!
+    console.log('📋 Step 1: Loading linking table (SF User Profile)...');
     const linkingMap = new Map<string, string>(); // ProfileId -> UserId
     
-    const linkingCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile').find({});
+    const linkingCursor = this.db.collection('airbyte_raw_sf_user_profile').find({});
     let linkingRecords = 0;
     
     for await (const rawLinking of linkingCursor) {
       linkingRecords++;
       const data = rawLinking._airbyte_data || rawLinking;
       
-      const userId = data.user_id || data.UserId; // user_id is the correct field
-      const profileId = data.id || data.Id;      // id is the profile ID
+      const userId = data.user_id;     // Links to SF Users
+      const profileId = data.id;       // Links to SF Sitefinity Profile
       
       if (userId && profileId) {
         linkingMap.set(this.normalizeGuid(profileId), this.normalizeGuid(userId));
@@ -304,9 +304,9 @@ export class UnifiedBuilderService {
     
     console.log(`📋 Loaded ${linkingMap.size} profile-to-user mappings from ${linkingRecords} linking records`);
     
-    // Step 2: Load actual profile data (airbyte_raw_sf_user_profile)
-    console.log('👤 Step 2: Loading actual profile data (SF User Profile)...');
-    const profilesCursor = this.db.collection('airbyte_raw_sf_user_profile').find({});
+    // Step 2: Load actual profile data (airbyte_raw_sf_sitefinity_profile) - CORRECTED!
+    console.log('👤 Step 2: Loading actual profile data (SF Sitefinity Profile)...');
+    const profilesCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile').find({});
     
     let profiles: SFProfile[] = [];
     let totalProfiles = 0;
@@ -318,7 +318,7 @@ export class UnifiedBuilderService {
       recordsChecked++;
       const data = rawProfile._airbyte_data || rawProfile;
       
-      const profileId = data.Id || data.id;
+      const profileId = data.id;
       const normalizedProfileId = this.normalizeGuid(profileId);
       
       // Find corresponding userId from linking table
@@ -330,8 +330,8 @@ export class UnifiedBuilderService {
           profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
           linkedUserId: linkedUserId ? linkedUserId.substring(0, 8) + '...' : undefined,
           hasLinking: !!linkedUserId,
-          firstName: data.FirstName || data.first_name,
-          lastName: data.LastName || data.last_name,
+          firstName: data.first_name,
+          lastName: data.last_name,
           keys: Object.keys(data).slice(0, 10)
         });
       }
