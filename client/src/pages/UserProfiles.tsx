@@ -968,9 +968,9 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           const getInterestDisplayName = (interest: string) => {
                             switch (interest.toLowerCase()) {
                               case 'ttwomaninterest':
-                                return 'WomanInterest';
+                                return 'Women Clothing Category';
                               case 'ttmaninterest':
-                                return 'ManInterest';
+                                return 'Man Clothing Category';
                               case 'newsletter':
                                 return 'Newsletter';
                               case 'marketing':
