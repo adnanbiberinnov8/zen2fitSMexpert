@@ -143,6 +143,14 @@ export class UnifiedBuilderService {
     return email.toLowerCase().trim();
   }
 
+  // Normalize GUID for consistent matching (remove hyphens, braces, lowercase)
+  private normalizeGuid(guid: string): string {
+    if (!guid) return '';
+    return guid.toLowerCase()
+               .replace(/[{}\-\s]/g, '') // Remove braces, hyphens, spaces
+               .trim();
+  }
+
   // Normalize phone number (basic implementation)
   private normalizePhone(phone: string): string {
     if (!phone) return '';
@@ -237,30 +245,103 @@ export class UnifiedBuilderService {
     console.log(`📊 airbyte_raw_sf_sitefinity_profile count: ${profilesCount}`);
     
     const sfSample = await this.db.collection('airbyte_raw_sf_users').findOne();
-    console.log('🔍 SF Users Sample:', JSON.stringify(sfSample, null, 2));
+    console.log('🔍 SF Users Sample - ALL FIELDS:', Object.keys(sfSample._airbyte_data || sfSample));
+    
+    const profileSample = await this.db.collection('airbyte_raw_sf_sitefinity_profile').findOne();
+    console.log('🔍 SF Profile Sample - ALL FIELDS:', Object.keys(profileSample._airbyte_data || profileSample));
+    
+    // Look for potential linking fields
+    const sfUserData = sfSample._airbyte_data || sfSample;
+    const profileData = profileSample._airbyte_data || profileSample;
+    
+    console.log('🔗 Potential SF User linking fields:', {
+      id: sfUserData.id,
+      userId: sfUserData.user_id,
+      managerInfo: sfUserData.manager_info,
+      profileId: sfUserData.profile_id,
+      userIdGuid: sfUserData.user_id_guid
+    });
+    
+    console.log('🔗 Potential SF Profile linking fields:', {
+      id: profileData.id,
+      userId: profileData.user_id,
+      ownerUserId: profileData.owner_user_id,
+      userIdGuid: profileData.user_id_guid
+    });
     
     const sfProfilesCol = this.db.collection('sf_profiles_map');
     
-    // Clear existing map
-    await sfProfilesCol.deleteMany({});
+    // Clear existing map and drop old indexes
+    await sfProfilesCol.drop().catch(() => {}); // Drop entire collection to remove old indexes
     
-    // Stream sf_sitefinity_profile collection
-    const sfProfilesCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile')
-      .find({});
+    // Step 1: Load linking table (airbyte_raw_sf_sitefinity_profile) 
+    console.log('📋 Step 1: Loading linking table (SF Sitefinity Profile)...');
+    const linkingMap = new Map<string, string>(); // ProfileId -> UserId
+    
+    const linkingCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile').find({});
+    let linkingRecords = 0;
+    
+    for await (const rawLinking of linkingCursor) {
+      linkingRecords++;
+      const data = rawLinking._airbyte_data || rawLinking;
+      
+      const userId = data.user_id || data.UserId; // user_id is the correct field
+      const profileId = data.id || data.Id;      // id is the profile ID
+      
+      if (userId && profileId) {
+        linkingMap.set(this.normalizeGuid(profileId), this.normalizeGuid(userId));
+      }
+      
+      // Diagnostic logging for first few linking records
+      if (linkingRecords <= 5) {
+        console.log(`🔗 Linking record ${linkingRecords}:`, {
+          userId: userId ? userId.substring(0, 8) + '...' : undefined,
+          profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
+          keys: Object.keys(data).slice(0, 10)
+        });
+      }
+    }
+    
+    console.log(`📋 Loaded ${linkingMap.size} profile-to-user mappings from ${linkingRecords} linking records`);
+    
+    // Step 2: Load actual profile data (airbyte_raw_sf_user_profile)
+    console.log('👤 Step 2: Loading actual profile data (SF User Profile)...');
+    const profilesCursor = this.db.collection('airbyte_raw_sf_user_profile').find({});
     
     let profiles: SFProfile[] = [];
     let totalProfiles = 0;
+    let enrichedProfiles = 0;
+    let recordsChecked = 0;
     const batchSize = 1000;
     
-    for await (const rawProfile of sfProfilesCursor) {
+    for await (const rawProfile of profilesCursor) {
+      recordsChecked++;
       const data = rawProfile._airbyte_data || rawProfile;
-      const email = data.Email || data.email;
       
-      if (email) {
+      const profileId = data.Id || data.id;
+      const normalizedProfileId = this.normalizeGuid(profileId);
+      
+      // Find corresponding userId from linking table
+      const linkedUserId = linkingMap.get(normalizedProfileId);
+      
+      // Diagnostic logging for first few profiles
+      if (recordsChecked <= 5) {
+        console.log(`👤 Profile record ${recordsChecked}:`, {
+          profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
+          linkedUserId: linkedUserId ? linkedUserId.substring(0, 8) + '...' : undefined,
+          hasLinking: !!linkedUserId,
+          firstName: data.FirstName || data.first_name,
+          lastName: data.LastName || data.last_name,
+          keys: Object.keys(data).slice(0, 10)
+        });
+      }
+      
+      if (profileId && linkedUserId) {
+        enrichedProfiles++;
         const profile = {
-          emailLower: this.normalizeEmail(email),
-          sfUserId: data.UserId || data.userId,
-          profileData: data
+          profileId: normalizedProfileId,
+          userId: linkedUserId,  // From linking table
+          profileData: data      // Actual profile data
         };
         
         profiles.push(profile as any);
@@ -269,10 +350,12 @@ export class UnifiedBuilderService {
           await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
           totalProfiles += profiles.length;
           profiles = [];
-          console.log(`📝 Profile map: ${totalProfiles} profiles processed`);
+          console.log(`📝 Profile map: ${totalProfiles} profiles processed, ${enrichedProfiles}/${recordsChecked} successfully linked`);
         }
       }
     }
+    
+    console.log(`📊 Profile processing complete: ${enrichedProfiles}/${recordsChecked} profiles successfully linked via 3-table join`);
     
     // Insert remaining profiles
     if (profiles.length > 0) {
@@ -280,23 +363,36 @@ export class UnifiedBuilderService {
       totalProfiles += profiles.length;
     }
     
-    // Create indexes
-    await sfProfilesCol.createIndex({ emailLower: 1 }, { unique: true });
-    await sfProfilesCol.createIndex({ sfUserId: 1 });
+    // Create indexes for efficient lookups
+    await sfProfilesCol.createIndex({ profileId: 1 }, { unique: true });
+    await sfProfilesCol.createIndex({ userId: 1 });  // Link to SF Users
     
-    console.log(`✅ SF profile map built: ${totalProfiles} profiles`);
+    console.log(`✅ SF profile map built: ${totalProfiles} profiles total, ${enrichedProfiles} successfully linked via 3-table join`);
     return totalProfiles;
   }
 
   // Transform SF user to enhanced v2 format with profile enrichment
   private async transformSFUserToV2(rawSF: any, profileMap: Map<string, any>): Promise<EnhancedUserV2> {
     const data = rawSF._airbyte_data || rawSF;
-    const email = data.Email || data.email || '';
+    const email = data.email || data.Email || data.user_name || '';
     const emailLower = this.normalizeEmail(email);
     
-    // Look up profile data
-    const profile = profileMap.get(emailLower) || profileMap.get(data.UserId);
+    // 3-table join profile lookup using normalized User ID 
+    const normalizedUserId = this.normalizeGuid(data.id); // SF User's primary key
+    const profile = profileMap.get(normalizedUserId);
     const profileData = profile?.profileData || {};
+    
+    // Enhanced diagnostic logging for enrichment coverage analysis
+    const userId = data.id || data.user_id;
+    if (Math.random() < 0.02) { // Log 2% of users for better coverage analysis
+      console.log(`🔍 SF User enrichment attempt:`, {
+        userId: userId?.substring(0, 8) + '...',
+        hasProfile: !!profile,
+        matchedBy: profile ? '3-table-join' : 'none',
+        profileKeys: profile ? Object.keys(profileData).slice(0, 5) : [],
+        enrichmentStatus: profile ? 'complete' : 'partial'
+      });
+    }
     
     return {
       _id: nanoid(),
@@ -483,16 +579,23 @@ export class UnifiedBuilderService {
       // Step 3: Process SF users first (Pass A)
       console.log('📝 Pass A: Processing SF users with profile enrichment...');
       
-      // Load profile map into memory for fast lookups
+      // Load profile map into memory using 3-table join results
       const profileMapMem = new Map<string, any>();
       const profilesCursor = this.db.collection('sf_profiles_map').find({});
+      let profilesWithUserId = 0;
+      let totalProfilesLoaded = 0;
+      
       for await (const profile of profilesCursor) {
-        profileMapMem.set(profile.emailLower, profile);
-        if (profile.sfUserId) {
-          profileMapMem.set(profile.sfUserId, profile);
+        totalProfilesLoaded++;
+        
+        // Set profile by userId (from 3-table join)
+        if (profile.userId) {
+          profileMapMem.set(profile.userId, profile);
+          profilesWithUserId++;
         }
       }
-      console.log(`📋 Loaded ${profileMapMem.size} profiles into memory for fast lookup`);
+      
+      console.log(`📋 Loaded ${totalProfilesLoaded} profiles: ${profilesWithUserId} have userId links from 3-table join`);
       
       const sfUsersCursor = this.db.collection('airbyte_raw_sf_users')
         .find({});
