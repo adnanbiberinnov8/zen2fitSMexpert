@@ -1235,6 +1235,44 @@ export class EnhancedUserAggregationService {
   }
   
   /**
+   * Transform old format user data to Enhanced V2 schema format
+   */
+  private transformToEnhancedV2Format(user: any): AggregatedUser {
+    // Handle preferences: move newsletter/marketing flags to interests
+    const interests: string[] = [];
+    if (user.preferences?.newsletter) interests.push('newsletter');
+    if (user.preferences?.marketing) interests.push('marketing');
+    if (user.interests && Array.isArray(user.interests)) {
+      interests.push(...user.interests);
+    }
+    
+    // Handle consents: extract from old structure and create Enhanced V2 consents object
+    const consents = {
+      consent_sms: user.preferences?.smsConsent || user.smsConsent || false,
+      consent_email: user.preferences?.emailConsent || user.emailConsent || user.preferences?.newsletter || false,
+      consent: user.preferences?.marketing || user.generalConsent || false,
+      request_delete: user.requestDelete || false
+    };
+    
+    // Enhanced V2 format with proper structure
+    const enhancedUser: AggregatedUser = {
+      ...user,
+      preferences: {
+        interests: [...new Set(interests)] // Remove duplicates
+      },
+      consents: consents,
+      // Ensure metadata includes Enhanced V2 flag
+      metadata: {
+        ...user.metadata,
+        schemaVersion: 'Enhanced V2',
+        transformedAt: new Date().toISOString()
+      }
+    };
+    
+    return enhancedUser;
+  }
+
+  /**
    * Get aggregated users from unified all_users collection
    */
   private async getAggregatedUsersFromUnified(
@@ -1286,10 +1324,15 @@ export class EnhancedUserAggregationService {
       pipeline.push({ $skip: page * limit });
       pipeline.push({ $limit: limit });
       
-      const users = await usersDB.collection('all_users').aggregate(pipeline).toArray() as AggregatedUser[];
+      const rawUsers = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      
+      // Transform old format to Enhanced V2 format
+      const enhancedUsers = rawUsers.map(user => this.transformToEnhancedV2Format(user));
+      
+      console.log(`🔄 Transformed ${enhancedUsers.length} users to Enhanced V2 format`);
       
       return {
-        users: users,
+        users: enhancedUsers,
         pagination: {
           page,
           limit,
