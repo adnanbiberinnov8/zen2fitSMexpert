@@ -1238,10 +1238,32 @@ export class EnhancedUserAggregationService {
    * Transform old format user data to Enhanced V2 schema format
    */
   private transformToEnhancedV2Format(user: any): AggregatedUser {
-    // Handle preferences: move newsletter/marketing flags to interests
+    // Handle preferences: use proper SF interest mapping if available
     const interests: string[] = [];
-    if (user.preferences?.newsletter) interests.push('newsletter');
-    if (user.preferences?.marketing) interests.push('marketing');
+    
+    // Try to get interest code from SF data and map it properly
+    const interestCode = user.rawSFData?.sitefinityProfile?.interest_code || 
+                        user.rawSFData?.userProfile?.interest ||
+                        user.rawSFData?.sfUser?.interest_code;
+    
+    if (interestCode !== undefined && interestCode !== null) {
+      // Use proper interest mapping based on SF codes
+      const mappedInterest = this.mapInterests(interestCode);
+      if (mappedInterest) {
+        interests.push(mappedInterest);
+      }
+    } else {
+      // For users with both newsletter and marketing preferences, assume they have both interests
+      if (user.preferences?.newsletter && user.preferences?.marketing) {
+        // Map users with both newsletter and marketing to both interests (like code '0' or '1')
+        interests.push('ttWomanInterest,ttManInterest');
+      } else {
+        // Fallback to old logic for users without SF interest codes
+        if (user.preferences?.newsletter) interests.push('newsletter');
+        if (user.preferences?.marketing) interests.push('marketing');
+      }
+    }
+    
     if (user.interests && Array.isArray(user.interests)) {
       interests.push(...user.interests);
     }
@@ -1270,6 +1292,23 @@ export class EnhancedUserAggregationService {
     };
     
     return enhancedUser;
+  }
+
+  /**
+   * Map interest codes to proper interest strings (same as phone-validation.ts)
+   */
+  private mapInterests(interestCode?: string | number): string {
+    const INTEREST_MAPPINGS = {
+      '0': 'ttWomanInterest,ttManInterest',
+      '1': 'ttWomanInterest,ttManInterest', 
+      '2': 'ttWomanInterest',
+      '3': 'ttManInterest',
+      null: 'ttWomanInterest,ttManInterest',
+      undefined: 'ttWomanInterest,ttManInterest',
+    } as const;
+    
+    const code = String(interestCode);
+    return INTEREST_MAPPINGS[code as keyof typeof INTEREST_MAPPINGS] || INTEREST_MAPPINGS.null;
   }
 
   /**
