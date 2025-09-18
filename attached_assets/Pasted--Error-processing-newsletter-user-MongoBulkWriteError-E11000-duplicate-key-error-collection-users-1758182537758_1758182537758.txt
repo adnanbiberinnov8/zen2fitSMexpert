@@ -1,0 +1,18 @@
+ Error processing newsletter user: MongoBulkWriteError: E11000 duplicate key error collection: users.unified_v2_tmp_1758182308990 index: emailLower_1 dup key: { emailLower: "0101ante@gmail.com" }
+    at UnorderedBulkOperation.handleWriteError (/home/runner/workspace/node_modules/mongodb/src/bulk/common.ts:1229:13)
+    at UnorderedBulkOperation.handleWriteError (/home/runner/workspace/node_modules/mongodb/src/bulk/unordered.ts:27:18)
+    at executeCommands (/home/runner/workspace/node_modules/mongodb/src/bulk/common.ts:598:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async BulkWriteShimOperation.execute (/home/runner/workspace/node_modules/mongodb/src/bulk/common.ts:887:12)
+    at async tryOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:283:14)
+    at async executeOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:115:12)
+    at async UnorderedBulkOperation.execute (/home/runner/workspace/node_modules/mongodb/src/bulk/common.ts:1216:12)
+    at async BulkWriteOperation.execute (/home/runner/workspace/node_modules/mongodb/src/operations/bulk_write.ts:60:12)
+    at async tryOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:283:14)
+    at async executeOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:115:12)
+    at async Collection.bulkWrite (/home/runner/workspace/node_modules/mongodb/src/collection.ts:345:12)
+    at async UnifiedBuilderService.buildUnifiedCollection (/home/runner/workspace/server/services/unified-builder-service.ts:578:28)
+    at async UnifiedCollectionJobManager.executeEnhancedJob (/home/runner/workspace/server/services/unified-collection-job.ts:125:22) {
+  errorLabelSet: Set(0) {},
+  errorResponse: {
+    message: 'E11000 duplicate key error collection: users.unified_v2_tmp_1758182308990 index: emailLower_1 dup key: { emailLower: "0101ante@gmail.com" }',

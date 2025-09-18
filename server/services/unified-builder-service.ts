@@ -464,8 +464,8 @@ export class UnifiedBuilderService {
       const tempCollectionName = `unified_v2_tmp_${Date.now()}`;
       const tempCol = this.db.collection(tempCollectionName);
       
-      // Create indexes on temp collection
-      await tempCol.createIndex({ emailLower: 1 }, { unique: true });
+      // Create performance indexes (no unique constraints to allow upsert logic)
+      await tempCol.createIndex({ emailLower: 1 });  // Non-unique for dedup filtering
       await tempCol.createIndex({ userType: 1 });
       await tempCol.createIndex({ 'preferences.newsletter': 1 });
       await tempCol.createIndex({ 'metadata.source': 1 });
