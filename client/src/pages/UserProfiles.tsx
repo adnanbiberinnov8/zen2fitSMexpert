@@ -891,6 +891,14 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
+                      <label className="text-sm font-medium text-gray-600">First Name</label>
+                      <div className="font-medium">{((userDetails as any)?.rawSFData?.sfUser?.first_name || user.firstName) || "Not provided"}</div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Last Name</label>
+                      <div className="font-medium">{((userDetails as any)?.rawSFData?.sfUser?.last_name || user.lastName) || "Not provided"}</div>
+                    </div>
+                    <div>
                       <label className="text-sm font-medium text-gray-600">Email</label>
                       <div className="font-medium">{user.email}</div>
                     </div>
@@ -942,6 +950,93 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                 </CardContent>
               </Card>
 
+              {/* Interests & Preferences */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <UserIcon className="h-5 w-5" />
+                    <span>Interests & Preferences</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div>
+                    <label className="text-sm font-medium text-gray-600 mb-2 block">User Interests</label>
+                    <div className="flex flex-wrap gap-2">
+                      {((userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests || []).length > 0 ? (
+                        ((userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests || []).map((interest: string, index: number) => (
+                          <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                            {interest}
+                          </Badge>
+                        ))
+                      ) : (
+                        <span className="text-gray-500 italic">No interests specified</span>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Account Details */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Database className="h-5 w-5" />
+                    <span>Account Details</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Account Status</label>
+                      <div className="flex items-center space-x-2">
+                        <Badge variant={((userDetails as any)?.rawSFData?.sfUser?.is_approved ?? true) ? "default" : "destructive"}>
+                          {((userDetails as any)?.rawSFData?.sfUser?.is_approved ?? true) ? "✓ Approved" : "✗ Pending"}
+                        </Badge>
+                        {((userDetails as any)?.rawSFData?.sfUser?.is_logged_in) && (
+                          <Badge variant="secondary" className="bg-green-50 text-green-700">Currently Logged In</Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Source</label>
+                      <Badge variant="outline" className="font-medium">{(userDetails as any)?.source || 'SF'}</Badge>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">User Type</label>
+                      <Badge variant="secondary">{(userDetails as any)?.userType || 'Standard'}</Badge>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600">Original SF ID</label>
+                      <div className="font-mono text-xs text-gray-600">{((userDetails as any)?.metadata?.originalSFId || '').substring(0, 8)}...</div>
+                    </div>
+                    {((userDetails as any)?.rawSFData?.sfUser?.last_login_ip) && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600">Last Login IP</label>
+                        <div className="font-mono text-sm">{(userDetails as any)?.rawSFData?.sfUser?.last_login_ip}</div>
+                      </div>
+                    )}
+                    {((userDetails as any)?.rawSFData?.sfUser?.last_login_date) && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600">Last Login Date</label>
+                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.last_login_date)}</div>
+                      </div>
+                    )}
+                    {((userDetails as any)?.rawSFData?.sfUser?.creation_date) && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600">Account Created</label>
+                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.creation_date)}</div>
+                      </div>
+                    )}
+                    {((userDetails as any)?.rawSFData?.sfUser?.last_password_changed_date) && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600">Password Last Changed</label>
+                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.last_password_changed_date)}</div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
               {/* Consent Information */}
               <Card>
                 <CardHeader>
@@ -958,8 +1053,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Mail className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">Email Marketing</span>
                         </div>
-                        <Badge variant={user.consent_email ? "default" : "secondary"}>
-                          {user.consent_email ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent_email ?? user.consent_email ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent_email ?? user.consent_email ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between p-3 bg-gray-50 rounded">
@@ -967,8 +1062,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Phone className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">SMS Marketing</span>
                         </div>
-                        <Badge variant={user.consent_sms ? "default" : "secondary"}>
-                          {user.consent_sms ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent_sms ?? user.consent_sms ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent_sms ?? user.consent_sms ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between p-3 bg-gray-50 rounded">
@@ -976,8 +1071,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Mail className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">Promotional Emails</span>
                         </div>
-                        <Badge variant={user.consent_promocija_email ? "default" : "secondary"}>
-                          {user.consent_promocija_email ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent ?? user.consent_promocija_email ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent ?? user.consent_promocija_email ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                     </div>
@@ -987,8 +1082,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Phone className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">Promotional SMS</span>
                         </div>
-                        <Badge variant={user.consent_promocija_sms ? "default" : "secondary"}>
-                          {user.consent_promocija_sms ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent_sms ?? user.consent_promocija_sms ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent_sms ?? user.consent_promocija_sms ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between p-3 bg-gray-50 rounded">
@@ -996,8 +1091,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Mail className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">Offer Emails</span>
                         </div>
-                        <Badge variant={user.consent_ponuda_email ? "default" : "secondary"}>
-                          {user.consent_ponuda_email ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent_email ?? user.consent_ponuda_email ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent_email ?? user.consent_ponuda_email ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                       <div className="flex items-center justify-between p-3 bg-gray-50 rounded">
@@ -1005,8 +1100,8 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <Phone className="h-4 w-4 text-gray-500" />
                           <span className="text-sm font-medium">Offer SMS</span>
                         </div>
-                        <Badge variant={user.consent_ponuda_sms ? "default" : "secondary"}>
-                          {user.consent_ponuda_sms ? "✓ Consented" : "✗ Not Consented"}
+                        <Badge variant={((user as any).consents?.consent_sms ?? user.consent_ponuda_sms ?? false) ? "default" : "secondary"}>
+                          {((user as any).consents?.consent_sms ?? user.consent_ponuda_sms ?? false) ? "✓ Consented" : "✗ Not Consented"}
                         </Badge>
                       </div>
                     </div>
