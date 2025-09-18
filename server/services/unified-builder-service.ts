@@ -126,7 +126,7 @@ export class UnifiedBuilderService {
 
   async connect(): Promise<void> {
     await this.client.connect();
-    this.db = this.client.db();
+    this.db = this.client.db('users');  // Connect to 'users' database like other services
     console.log('✅ UnifiedBuilderService connected to MongoDB');
   }
 
@@ -189,20 +189,30 @@ export class UnifiedBuilderService {
     }
   }
 
-  // Debug: List all collections and their sizes
-  async debugCollections(): Promise<void> {
-    console.log('🔍 DEBUG: Checking all collections...');
-    const collections = await this.db.listCollections().toArray();
+  // Check existing processed data in all_users collection
+  async checkExistingData(): Promise<void> {
+    console.log('🔍 Checking existing processed data...');
     
-    for (const col of collections) {
-      const count = await this.db.collection(col.name).countDocuments();
-      console.log(`📊 Collection: ${col.name} - Count: ${count}`);
+    const allUsersCount = await this.db.collection('all_users').countDocuments();
+    console.log(`📊 all_users collection: ${allUsersCount} documents`);
+    
+    if (allUsersCount > 0) {
+      // Check distribution
+      const distribution = await this.db.collection('all_users').aggregate([
+        { $group: { _id: '$userType', count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ]).toArray();
       
-      // Show sample document for SF-related collections
-      if (col.name.includes('sf_') || col.name.includes('airbyte') || col.name.includes('newsletter') || col.name.includes('manual_raw')) {
-        const sample = await this.db.collection(col.name).findOne();
-        console.log(`📄 Sample from ${col.name}:`, JSON.stringify(sample, null, 2));
-      }
+      console.log('📊 Existing data distribution:', distribution);
+      
+      // Sample document
+      const sample = await this.db.collection('all_users').findOne();
+      console.log('📄 Sample document structure:', Object.keys(sample || {}));
+      
+      // Check raw source collections anyway
+      const sfUsersCount = await this.db.collection('airbyte_raw_sf_users').countDocuments();
+      const newsletterCount = await this.db.collection('manual_raw_contacts').countDocuments(); 
+      console.log(`📊 Raw source data - SF: ${sfUsersCount}, Newsletter: ${newsletterCount}`);
     }
   }
 
@@ -210,8 +220,24 @@ export class UnifiedBuilderService {
   async buildSFProfileMap(): Promise<number> {
     console.log('🗂️ Building SF profile map for efficient lookups...');
     
-    // Debug collections first
-    await this.debugCollections();
+    // Check existing data first  
+    await this.checkExistingData();
+    
+    // Force raw processing to get enhanced v2 schema (ignore existing old schema data)
+    console.log('🚀 Processing raw source data to generate enhanced v2 schema...');
+    
+    // Test direct collection access
+    console.log('🧪 Testing direct collection access...');
+    const sfUsersCount = await this.db.collection('airbyte_raw_sf_users').countDocuments();
+    const newsletterCount = await this.db.collection('manual_raw_contacts').countDocuments();
+    const profilesCount = await this.db.collection('airbyte_raw_sf_sitefinity_profile').countDocuments();
+    
+    console.log(`📊 airbyte_raw_sf_users count: ${sfUsersCount}`);
+    console.log(`📊 manual_raw_contacts count: ${newsletterCount}`);
+    console.log(`📊 airbyte_raw_sf_sitefinity_profile count: ${profilesCount}`);
+    
+    const sfSample = await this.db.collection('airbyte_raw_sf_users').findOne();
+    console.log('🔍 SF Users Sample:', JSON.stringify(sfSample, null, 2));
     
     const sfProfilesCol = this.db.collection('sf_profiles_map');
     
