@@ -56,16 +56,20 @@ interface EnhancedUserV2 {
     accountStatus: 'active' | 'inactive' | 'suspended';
   };
   
-  // Preferences and consents
+  // Preferences - interests only
   preferences: {
-    newsletter: boolean;
-    smsConsent: boolean;
-    marketingEmails: boolean;
-    productUpdates: boolean;
-    language?: string;
-    timezone?: string;
-    currency?: string;
-    communicationFrequency?: 'daily' | 'weekly' | 'monthly' | 'never';
+    interests?: string;
+  };
+  
+  // Consents - all consent related fields
+  consents: {
+    consent_sms?: boolean;
+    consent_email?: boolean;
+    consent?: boolean;
+    country?: string;
+    request_delete?: boolean;
+    interest?: string;
+    gender?: string;
   };
   
   // Activity and engagement
@@ -441,14 +445,17 @@ export class UnifiedBuilderService {
       },
       
       preferences: {
-        newsletter: Boolean(data.NewsletterOptIn || profileData.NewsletterSubscribed),
-        smsConsent: Boolean(data.SmsConsent || profileData.SmsOptIn),
-        marketingEmails: Boolean(data.MarketingEmails || profileData.MarketingConsent),
-        productUpdates: Boolean(data.ProductUpdates || profileData.ProductNotifications),
-        language: data.Language || profileData.PreferredLanguage || 'en',
-        timezone: profileData.Timezone,
-        currency: profileData.Currency || data.Currency,
-        communicationFrequency: profileData.CommunicationFrequency || 'weekly'
+        interests: profileData.interest || profileData.interests || profileData.Interest || profileData.Interests
+      },
+      
+      consents: {
+        consent_sms: profileData.consent_sms,
+        consent_email: profileData.consent_email,
+        consent: profileData.consent,
+        country: profileData.country || data.Country,
+        request_delete: profileData.request_delete,
+        interest: profileData.interest || profileData.interests || profileData.Interest || profileData.Interests,
+        gender: profileData.gender || data.Gender
       },
       
       activity: {
@@ -517,12 +524,17 @@ export class UnifiedBuilderService {
       },
       
       preferences: {
-        newsletter: data.status !== 'unsubscribed',
-        smsConsent: Boolean(data.sms_consent),
-        marketingEmails: data.status !== 'unsubscribed',
-        productUpdates: true,
-        language: 'en',
-        communicationFrequency: 'weekly'
+        interests: data.interests || data.interest
+      },
+      
+      consents: {
+        consent_sms: Boolean(data.sms_consent),
+        consent_email: data.status !== 'unsubscribed',
+        consent: data.status !== 'unsubscribed',
+        country: data.country,
+        request_delete: Boolean(data.request_delete),
+        interest: data.interests || data.interest,
+        gender: data.gender
       },
       
       activity: {
