@@ -402,13 +402,13 @@ export class UnifiedBuilderService {
       userType: 'loyalty',
       
       profile: {
-        firstName: data.FirstName || profileData.FirstName || '',
-        lastName: data.LastName || profileData.LastName || '',
-        displayName: data.DisplayName || profileData.DisplayName || `${data.FirstName || ''} ${data.LastName || ''}`.trim(),
-        dateOfBirth: profileData.DateOfBirth || profileData.BirthDate,
-        gender: profileData.Gender,
-        title: profileData.Title,
-        preferredLanguage: data.Language || profileData.PreferredLanguage || 'en',
+        firstName: data.FirstName || profileData.FirstName || profileData.first_name || '',
+        lastName: data.LastName || profileData.LastName || profileData.last_name || '',
+        displayName: data.DisplayName || profileData.DisplayName || `${data.FirstName || profileData.first_name || ''} ${data.LastName || profileData.last_name || ''}`.trim(),
+        dateOfBirth: profileData.DateOfBirth || profileData.BirthDate || profileData.birthday,
+        gender: profileData.Gender || profileData.gender,
+        title: profileData.Title || profileData.title,
+        preferredLanguage: data.Language || profileData.PreferredLanguage || profileData.preferred_language || 'en',
         avatar: {
           url: profileData.AvatarUrl || profileData.ProfileImageUrl,
           uploadedAt: profileData.AvatarUploadedAt
@@ -416,8 +416,8 @@ export class UnifiedBuilderService {
       },
       
       contact: {
-        phone: data.Phone || profileData.Phone,
-        phoneNormalized: this.normalizePhone(data.Phone || profileData.Phone || ''),
+        phone: data.Phone || profileData.Phone || profileData.phone,
+        phoneNormalized: this.normalizePhone(data.Phone || profileData.Phone || profileData.phone || ''),
         alternativeEmail: profileData.AlternativeEmail || profileData.SecondaryEmail,
         socialProfiles: []
       },
@@ -666,12 +666,11 @@ export class UnifiedBuilderService {
           newsletterUsers.push(enhancedUser);
           
           if (newsletterUsers.length >= batchSize) {
-            // Bulk upsert newsletter users (skip if SF user exists with same email)
+            // Bulk upsert newsletter users (skip if any user exists with same email)
             const operations = newsletterUsers.map(user => ({
               updateOne: {
                 filter: { 
-                  emailLower: user.emailLower,
-                  userType: { $ne: 'loyalty' }
+                  emailLower: user.emailLower
                 },
                 update: { $setOnInsert: user },
                 upsert: true
@@ -697,8 +696,7 @@ export class UnifiedBuilderService {
         const operations = newsletterUsers.map(user => ({
           updateOne: {
             filter: { 
-              emailLower: user.emailLower,
-              userType: { $ne: 'loyalty' }
+              emailLower: user.emailLower
             },
             update: { $setOnInsert: user },
             upsert: true
