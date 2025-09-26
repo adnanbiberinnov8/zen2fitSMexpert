@@ -286,156 +286,131 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                         <div className="space-y-4">
                           <h5 className="font-medium text-gray-800">Consent Management</h5>
                           
-                          {/* Check if detailed consents exist */}
-                          {(user as any)?.consents?.detailed && (user as any).consents.detailed.length > 0 ? (
-                            <div className="overflow-x-auto">
-                              <table className="w-full border border-gray-200 rounded-lg text-sm" data-testid="consent-table">
-                                <thead className="bg-gray-50">
-                                  <tr>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Type</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Legal Basis</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Sources / Allowed Values</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">ActiveCampaign</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Old_Sitefinity</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Facebook API</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="bg-white divide-y divide-gray-200">
-                                  {(user as any).consents.detailed.map((consent: any, index: number) => (
-                                    <tr key={index} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"} data-testid={`consent-row-${index}`}>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                        {consent.type}
-                                      </td>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                        {consent.legalBasis}
-                                      </td>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm border-r" data-testid={`consent-status-${index}`}>
-                                        <div className="flex items-center space-x-2">
-                                          {consent.status ? (
-                                            <CheckCircle className="h-4 w-4 text-green-500" />
-                                          ) : (
-                                            <XCircle className="h-4 w-4 text-red-500" />
-                                          )}
-                                          <Badge 
-                                            variant="outline" 
-                                            className={`text-xs ${consent.status ? 'bg-green-100 text-green-800 border-green-200' : 'bg-red-100 text-red-800 border-red-200'}`}
-                                          >
-                                            {consent.status ? 'TRUE' : 'FALSE'}
-                                          </Badge>
-                                        </div>
-                                      </td>
-                                      <td className="px-3 py-2 text-sm text-gray-900 border-r">
-                                        {consent.sources && consent.sources.length > 0 
-                                          ? consent.sources.join(', ') 
-                                          : '-'
-                                        }
-                                      </td>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                        {consent.metadata?.activeCampaign || '-'}
-                                      </td>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                        {consent.metadata?.oldSitefinity || '-'}
-                                      </td>
-                                      <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900">
-                                        {consent.metadata?.facebookAPI || '-'}
-                                      </td>
+                          {/* Always show detailed consent table - generate from legacy data */}
+                          {(() => {
+                            // Generate detailed consent structure from legacy consent data
+                            const legacyConsents = (user as any)?.consents || {};
+                            const detailedConsents = [];
+                            
+                            // Map legacy consent data to detailed structure
+                            if (legacyConsents.consent_email !== undefined) {
+                              detailedConsents.push({
+                                type: "Channel Email",
+                                legalBasis: "acceptance of Terms&Conditions", 
+                                status: Boolean(legacyConsents.consent_email),
+                                sources: ["loyalty_signup_form"],
+                                metadata: {
+                                  activeCampaign: "ActiveCampaign",
+                                  oldSitefinity: "Old_sitefinity"
+                                }
+                              });
+                            }
+                            
+                            if (legacyConsents.consent_sms !== undefined) {
+                              detailedConsents.push({
+                                type: "Channel SMS",
+                                legalBasis: "acceptance of Terms&Conditions",
+                                status: Boolean(legacyConsents.consent_sms), 
+                                sources: ["loyalty_signup_form"],
+                                metadata: {
+                                  activeCampaign: "ActiveCampaign",
+                                  oldSitefinity: "Old_sitefinity",
+                                  facebookAPI: "Facebook API"
+                                }
+                              });
+                            }
+                            
+                            if (legacyConsents.consent !== undefined) {
+                              detailedConsents.push({
+                                type: "Membership Loyalty",
+                                legalBasis: "acceptance of Terms&Conditions",
+                                status: Boolean(legacyConsents.consent),
+                                sources: ["loyalty_signup_form"],
+                                metadata: {
+                                  activeCampaign: "Loyalty Program", 
+                                  oldSitefinity: "Old_sitefinity"
+                                }
+                              });
+                            }
+                            
+                            if (legacyConsents.request_delete !== undefined) {
+                              detailedConsents.push({
+                                type: "Tracking",
+                                legalBasis: legacyConsents.request_delete ? "un-subscribe" : "acceptance of Terms&Conditions",
+                                status: !Boolean(legacyConsents.request_delete),
+                                sources: ["loyalty_signup_form"],
+                                metadata: {
+                                  activeCampaign: "Tracking System"
+                                }
+                              });
+                            }
+                            
+                            return (
+                              <div className="overflow-x-auto">
+                                <table className="w-full border border-gray-200 rounded-lg text-sm" data-testid="consent-table">
+                                  <thead className="bg-gray-50">
+                                    <tr>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Type</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Legal Basis</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Status</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Sources / Allowed Values</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">ActiveCampaign</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Old_Sitefinity</th>
+                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">Facebook API</th>
                                     </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          ) : (
-                            /* Fallback to legacy consent display if detailed consents don't exist */
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              {/* Enhanced V2 Consents (Legacy fallback) */}
-                              <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-                                <p className="text-sm text-gray-600 mb-2 font-semibold">Legacy Consent Structure</p>
-                                <div className="space-y-2">
-                                  <div className="flex items-center space-x-2">
-                                    {(user as any)?.consents?.consent ? (
-                                      <CheckCircle className="h-4 w-4 text-green-500" />
-                                    ) : (
-                                      <XCircle className="h-4 w-4 text-red-500" />
+                                  </thead>
+                                  <tbody className="bg-white divide-y divide-gray-200">
+                                    {detailedConsents.length > 0 ? detailedConsents.map((consent: any, index: number) => (
+                                      <tr key={index} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"} data-testid={`consent-row-${index}`}>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                          {consent.type}
+                                        </td>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                          {consent.legalBasis}
+                                        </td>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm border-r" data-testid={`consent-status-${index}`}>
+                                          <div className="flex items-center space-x-2">
+                                            {consent.status ? (
+                                              <CheckCircle className="h-4 w-4 text-green-500" />
+                                            ) : (
+                                              <XCircle className="h-4 w-4 text-red-500" />
+                                            )}
+                                            <Badge 
+                                              variant="outline" 
+                                              className={`text-xs ${consent.status ? 'bg-green-100 text-green-800 border-green-200' : 'bg-red-100 text-red-800 border-red-200'}`}
+                                            >
+                                              {consent.status ? 'TRUE' : 'FALSE'}
+                                            </Badge>
+                                          </div>
+                                        </td>
+                                        <td className="px-3 py-2 text-sm text-gray-900 border-r">
+                                          {consent.sources && consent.sources.length > 0 
+                                            ? consent.sources.join(', ') 
+                                            : '-'
+                                          }
+                                        </td>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                          {consent.metadata?.activeCampaign || '-'}
+                                        </td>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                          {consent.metadata?.oldSitefinity || '-'}
+                                        </td>
+                                        <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900">
+                                          {consent.metadata?.facebookAPI || '-'}
+                                        </td>
+                                      </tr>
+                                    )) : (
+                                      <tr>
+                                        <td colSpan={7} className="px-3 py-4 text-center text-sm text-gray-500">
+                                          No consent data available
+                                        </td>
+                                      </tr>
                                     )}
-                                    <span className="text-sm font-medium">General Consent</span>
-                                    <Badge variant="outline" className="text-xs">
-                                      {(user as any)?.consents?.consent !== undefined ? String((user as any)?.consents?.consent) : 'null'}
-                                    </Badge>
-                                  </div>
-                                  <div className="flex items-center space-x-2">
-                                    {(user as any)?.consents?.consent_email ? (
-                                      <CheckCircle className="h-4 w-4 text-green-500" />
-                                    ) : (
-                                      <XCircle className="h-4 w-4 text-red-500" />
-                                    )}
-                                    <span className="text-sm font-medium">Email Consent</span>
-                                    <Badge variant="outline" className="text-xs">
-                                      {(user as any)?.consents?.consent_email !== undefined ? String((user as any)?.consents?.consent_email) : 'null'}
-                                    </Badge>
-                                  </div>
-                                  <div className="flex items-center space-x-2">
-                                    {(user as any)?.consents?.consent_sms ? (
-                                      <CheckCircle className="h-4 w-4 text-green-500" />
-                                    ) : (
-                                      <XCircle className="h-4 w-4 text-red-500" />
-                                    )}
-                                    <span className="text-sm font-medium">SMS Consent</span>
-                                    <Badge variant="outline" className="text-xs">
-                                      {(user as any)?.consents?.consent_sms !== undefined ? String((user as any)?.consents?.consent_sms) : 'null'}
-                                    </Badge>
-                                  </div>
-                                  <div className="flex items-center space-x-2">
-                                    {!(user as any)?.consents?.request_delete ? (
-                                      <CheckCircle className="h-4 w-4 text-green-500" />
-                                    ) : (
-                                      <XCircle className="h-4 w-4 text-orange-500" />
-                                    )}
-                                    <span className="text-sm font-medium">Data Retention</span>
-                                    <Badge variant="outline" className="text-xs">
-                                      {(user as any)?.consents?.request_delete !== undefined ? (!(user as any)?.consents?.request_delete ? 'OK' : 'DELETE REQUESTED') : 'null'}
-                                    </Badge>
-                                  </div>
-                                </div>
+                                  </tbody>
+                                </table>
                               </div>
-
-                              {/* Raw SF Data (Legacy) */}
-                              <div className="p-3 bg-gray-50 rounded-lg">
-                                <p className="text-sm text-gray-600 mb-2 font-semibold">Raw SF Data (Legacy)</p>
-                                <div className="space-y-2 text-xs">
-                                  <div className="bg-white p-2 rounded border">
-                                    <p className="font-mono text-xs text-gray-500 mb-1">General Consents:</p>
-                                    <div className="space-y-1">
-                                      <div className="flex items-center space-x-2">
-                                        {(user as any)?.rawSFData?.sitefinityProfile?.consent ? (
-                                          <CheckCircle className="h-3 w-3 text-green-500" />
-                                        ) : (
-                                          <XCircle className="h-3 w-3 text-red-500" />
-                                        )}
-                                        <span className="text-xs">consent: {String((user as any)?.rawSFData?.sitefinityProfile?.consent)}</span>
-                                      </div>
-                                      <div className="flex items-center space-x-2">
-                                        {(user as any)?.rawSFData?.sitefinityProfile?.consent_email ? (
-                                          <CheckCircle className="h-3 w-3 text-green-500" />
-                                        ) : (
-                                          <XCircle className="h-3 w-3 text-red-500" />
-                                        )}
-                                        <span className="text-xs">consent_email: {String((user as any)?.rawSFData?.sitefinityProfile?.consent_email)}</span>
-                                      </div>
-                                      <div className="flex items-center space-x-2">
-                                        {(user as any)?.rawSFData?.sitefinityProfile?.consent_sms ? (
-                                          <CheckCircle className="h-3 w-3 text-green-500" />
-                                        ) : (
-                                          <XCircle className="h-3 w-3 text-red-500" />
-                                        )}
-                                        <span className="text-xs">consent_sms: {String((user as any)?.rawSFData?.sitefinityProfile?.consent_sms)}</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
+                            );
+                          })()}
                         </div>
 
                         {/* Profile Activity */}

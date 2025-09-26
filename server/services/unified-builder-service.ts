@@ -1005,3 +1005,19 @@ export class UnifiedBuilderService {
     }
   }
 }
+
+// Export factory function to avoid connection issues at import time
+let unifiedBuilderInstance: UnifiedBuilderService | null = null;
+
+export const unifiedBuilderService = {
+  getInstance(): UnifiedBuilderService {
+    if (!unifiedBuilderInstance) {
+      unifiedBuilderInstance = new UnifiedBuilderService();
+    }
+    return unifiedBuilderInstance;
+  },
+  
+  async getEnhancedV2Users(page: number = 0, limit: number = 10, search: string = "", filters: any = {}, sortBy: string = "createdAt", sortOrder: "asc" | "desc" = "desc") {
+    return this.getInstance().getEnhancedV2Users(page, limit, search, filters, sortBy, sortOrder);
+  }
+};
