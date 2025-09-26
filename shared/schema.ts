@@ -24,10 +24,37 @@ export const userSchema = z.object({
     interests: z.string().optional(),
   }).optional(),
   consents: z.object({
+    // Legacy flat structure for backward compatibility
     consent_sms: z.boolean().optional(),
     consent_email: z.boolean().optional(),
     consent: z.boolean().optional(),
     request_delete: z.boolean().optional(),
+    
+    // New detailed consent structure
+    detailed: z.array(z.object({
+      type: z.enum([
+        "Membership Newsletter",
+        "Membership Loyalty", 
+        "Channel Email",
+        "Channel SMS",
+        "Tracking"
+      ]),
+      legalBasis: z.enum([
+        "acceptance of Terms&Conditions",
+        "un-subscribe",
+        "legitimate interest",
+        "contract"
+      ]),
+      status: z.boolean(),
+      sources: z.array(z.string()), // e.g., ["newsletter_signup_form", "loyalty_signup_form"]
+      metadata: z.object({
+        activeCampaign: z.string().optional(),
+        oldSitefinity: z.string().optional(),
+        facebookAPI: z.string().optional(),
+        source: z.string().optional(),
+        timestamp: z.date().optional(),
+      }).optional(),
+    })).optional(),
   }).optional(),
   profile: z.object({
     company: z.string().optional(),

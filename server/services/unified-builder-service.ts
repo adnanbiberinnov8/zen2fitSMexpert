@@ -63,10 +63,26 @@ interface EnhancedUserV2 {
   
   // Consents - consent related fields only
   consents: {
+    // Legacy flat structure for backward compatibility
     consent_sms?: boolean;
     consent_email?: boolean;
     consent?: boolean;
     request_delete?: boolean;
+    
+    // New detailed consent structure
+    detailed?: Array<{
+      type: "Membership Newsletter" | "Membership Loyalty" | "Channel Email" | "Channel SMS" | "Tracking";
+      legalBasis: "acceptance of Terms&Conditions" | "un-subscribe" | "legitimate interest" | "contract";
+      status: boolean;
+      sources: string[];
+      metadata?: {
+        activeCampaign?: string;
+        oldSitefinity?: string;
+        facebookAPI?: string;
+        source?: string;
+        timestamp?: Date;
+      };
+    }>;
   };
   
   // Activity and engagement
@@ -446,10 +462,14 @@ export class UnifiedBuilderService {
       },
       
       consents: {
+        // Legacy flat structure for backward compatibility
         consent_sms: profileData.consent_sms,
         consent_email: profileData.consent_email,
         consent: profileData.consent,
-        request_delete: profileData.request_delete
+        request_delete: profileData.request_delete,
+        
+        // New detailed consent structure
+        detailed: this.generateDetailedConsents('loyalty', profileData, data)
       },
       
       activity: {
@@ -481,6 +501,113 @@ export class UnifiedBuilderService {
         sitefinityProfile: profile
       }
     };
+  }
+
+  /**
+   * Generate detailed consent structure based on user type and data
+   */
+  private generateDetailedConsents(userType: 'loyalty' | 'newsletter', profileData: any, sfData?: any): any[] {
+    const consents: any[] = [];
+    const now = new Date();
+    
+    if (userType === 'loyalty') {
+      // Membership Loyalty
+      consents.push({
+        type: "Membership Loyalty",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.consent || sfData?.IsActive !== false),
+        sources: ["loyalty_signup_form"],
+        metadata: {
+          activeCampaign: profileData.activeCampaign || "Loyalty Program",
+          oldSitefinity: "Old_sitefinity",
+          source: "loyalty_signup_form",
+          timestamp: now,
+        }
+      });
+      
+      // Channel Email
+      consents.push({
+        type: "Channel Email",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.consent_email),
+        sources: ["loyalty_signup_form"],
+        metadata: {
+          activeCampaign: "ActiveCampaign",
+          oldSitefinity: "Old_sitefinity", 
+          source: "loyalty_signup_form",
+          timestamp: now,
+        }
+      });
+      
+      // Channel SMS
+      consents.push({
+        type: "Channel SMS",
+        legalBasis: "acceptance of Terms&Conditions", 
+        status: Boolean(profileData.consent_sms),
+        sources: ["loyalty_signup_form"],
+        metadata: {
+          activeCampaign: "ActiveCampaign",
+          oldSitefinity: "Old_sitefinity",
+          facebookAPI: "Facebook API",
+          source: "loyalty_signup_form",
+          timestamp: now,
+        }
+      });
+      
+      // Tracking
+      consents.push({
+        type: "Tracking",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.consent && !profileData.request_delete),
+        sources: ["loyalty_signup_form"],
+        metadata: {
+          source: "loyalty_signup_form",
+          timestamp: now,
+        }
+      });
+      
+    } else if (userType === 'newsletter') {
+      // Membership Newsletter
+      consents.push({
+        type: "Membership Newsletter", 
+        legalBasis: "acceptance of Terms&Conditions",
+        status: profileData.status !== 'unsubscribed',
+        sources: ["newsletter_signup_form"],
+        metadata: {
+          activeCampaign: "ActiveCampaign",
+          source: "newsletter_signup_form", 
+          timestamp: now,
+        }
+      });
+      
+      // Channel Email  
+      consents.push({
+        type: "Channel Email",
+        legalBasis: profileData.status === 'unsubscribed' ? "un-subscribe" : "acceptance of Terms&Conditions",
+        status: profileData.status !== 'unsubscribed',
+        sources: profileData.status === 'unsubscribed' ? ["User_Profile"] : ["newsletter_signup_form"],
+        metadata: {
+          source: profileData.status === 'unsubscribed' ? "User_Profile" : "newsletter_signup_form",
+          timestamp: now,
+        }
+      });
+      
+      // Channel SMS
+      if (profileData.sms_consent !== undefined) {
+        consents.push({
+          type: "Channel SMS",
+          legalBasis: profileData.sms_consent ? "acceptance of Terms&Conditions" : "un-subscribe",
+          status: Boolean(profileData.sms_consent),
+          sources: profileData.sms_consent ? ["newsletter_signup_form"] : ["User_Profile"],
+          metadata: {
+            source: profileData.sms_consent ? "newsletter_signup_form" : "User_Profile",
+            timestamp: now,
+          }
+        });
+      }
+    }
+    
+    return consents;
   }
 
   // Transform newsletter user to enhanced v2 format
@@ -528,10 +655,14 @@ export class UnifiedBuilderService {
       },
       
       consents: {
+        // Legacy flat structure for backward compatibility
         consent_sms: Boolean(data.sms_consent),
         consent_email: data.status !== 'unsubscribed',
         consent: data.status !== 'unsubscribed',
-        request_delete: Boolean(data.request_delete)
+        request_delete: Boolean(data.request_delete),
+        
+        // New detailed consent structure
+        detailed: this.generateDetailedConsents('newsletter', data)
       },
       
       activity: {
