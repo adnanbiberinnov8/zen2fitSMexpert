@@ -23,6 +23,7 @@ import newsletterUsersRouter from "./routes/newsletter-users";
 import { connectToMongoDB } from "./services/mongodb";
 import mongoose from 'mongoose';
 import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
+import { unifiedBuilderService } from "./services/unified-builder-service";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 

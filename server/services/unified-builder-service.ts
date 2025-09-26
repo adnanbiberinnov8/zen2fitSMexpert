@@ -899,4 +899,109 @@ export class UnifiedBuilderService {
       throw error;
     }
   }
+
+  /**
+   * Get paginated users from Enhanced V2 collection with detailed consent structure
+   */
+  async getEnhancedV2Users(
+    page: number = 0, 
+    limit: number = 10, 
+    search: string = "",
+    filters: any = {},
+    sortBy: string = "createdAt",
+    sortOrder: "asc" | "desc" = "desc"
+  ): Promise<{
+    users: EnhancedUserV2[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  }> {
+    console.log(`🔍 Enhanced V2 Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
+    
+    // Build MongoDB query
+    const query: any = {};
+    
+    // Search across multiple fields
+    if (search) {
+      query.$or = [
+        { 'profile.firstName': { $regex: search, $options: 'i' } },
+        { 'profile.lastName': { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+        { 'profile.displayName': { $regex: search, $options: 'i' } }
+      ];
+    }
+    
+    // Apply filters
+    if (filters.hasPhone === true) query['contact.phone'] = { $exists: true, $ne: null, $ne: '' };
+    if (filters.hasPhone === false) query.$or = [
+      { 'contact.phone': { $exists: false } },
+      { 'contact.phone': null },
+      { 'contact.phone': '' }
+    ];
+    
+    if (filters.hasName === true) {
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { 'profile.firstName': { $exists: true, $ne: null, $ne: '' } },
+          { 'profile.lastName': { $exists: true, $ne: null, $ne: '' } }
+        ]
+      });
+    }
+    
+    if (filters.emailConsent === true) query['consents.consent_email'] = true;
+    if (filters.emailConsent === false) query['consents.consent_email'] = { $ne: true };
+    
+    if (filters.smsConsent === true) query['consents.consent_sms'] = true;
+    if (filters.smsConsent === false) query['consents.consent_sms'] = { $ne: true };
+    
+    if (filters.source && filters.source !== "all") {
+      query.userType = filters.source;
+    }
+    
+    if (filters.country && filters.country !== "all") {
+      query['address.country'] = filters.country;
+    }
+    
+    // Build sort criteria
+    const sortCriteria: any = {};
+    if (sortBy === "createdAt") {
+      sortCriteria['metadata.createdAt'] = sortOrder === 'asc' ? 1 : -1;
+    } else if (sortBy === "email") {
+      sortCriteria.email = sortOrder === 'asc' ? 1 : -1;
+    } else if (sortBy === "name") {
+      sortCriteria['profile.displayName'] = sortOrder === 'asc' ? 1 : -1;
+    }
+    
+    try {
+      // Get total count
+      const total = await this.db.collection('all_users_v2').countDocuments(query);
+      
+      // Get paginated results
+      const users = await this.db.collection('all_users_v2')
+        .find(query)
+        .sort(sortCriteria)
+        .skip(page * limit)
+        .limit(limit)
+        .toArray();
+      
+      console.log(`✅ Enhanced V2 Users API result: ${users.length} users, total: ${total}`);
+      
+      return {
+        users: users as EnhancedUserV2[],
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
+      };
+    } catch (error) {
+      console.error('❌ Error fetching Enhanced V2 users:', error);
+      throw new Error(`Failed to fetch Enhanced V2 users: ${error}`);
+    }
+  }
 }
