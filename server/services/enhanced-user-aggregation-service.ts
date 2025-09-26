@@ -1977,6 +1977,34 @@ export class EnhancedUserAggregationService {
       throw error;
     }
   }
+
+  /**
+   * Get a single user by ID from the unified all_users collection
+   */
+  async getUserById(userId: string): Promise<AggregatedUser | null> {
+    console.log('🔍 Looking up user by ID in all_users collection:', userId);
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    
+    try {
+      await client.connect();
+      const usersDB = client.db('users');
+      const allUsersCollection = usersDB.collection('all_users');
+      
+      // Search by _id field (which contains the original user ID)
+      const user = await allUsersCollection.findOne({ _id: userId });
+      
+      if (!user) {
+        console.log('❌ User not found with ID:', userId);
+        return null;
+      }
+      
+      console.log('✅ Found user:', user._id);
+      return user as AggregatedUser;
+      
+    } finally {
+      await client.close();
+    }
+  }
 }
 
 export const enhancedUserAggregationService = new EnhancedUserAggregationService();

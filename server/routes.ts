@@ -349,8 +349,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/users/:id", async (req, res) => {
     try {
       console.log('🔍 Fetching user by ID:', req.params.id);
-      // Use MongoDB as primary database
-      const user = await enhancedMongoUserService.getUser(req.params.id);
+      // Use unified user aggregation service to support both SF and newsletter users
+      const user = await enhancedUserAggregationService.getUserById(req.params.id);
       
       if (!user) {
         console.log('❌ User not found:', req.params.id);
