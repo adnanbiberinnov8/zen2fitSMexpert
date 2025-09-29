@@ -1069,82 +1069,88 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                 </CardHeader>
                 <CardContent>
                   {(() => {
-                    // Generate detailed consent structure from legacy consent data
+                    // Generate detailed consent structure based on your specification
                     const legacyConsents = (user as any)?.consents || {};
                     const rawSFConsents = (user as any)?.rawSFData?.sitefinityProfile || {};
                     const detailedConsents = [];
                     
-                    // Always show basic consent types, even if no data
-                    // Channel Email - check both consents and rawSFData
-                    const emailConsent = legacyConsents.consent_email !== null && legacyConsents.consent_email !== undefined
-                      ? legacyConsents.consent_email 
-                      : rawSFConsents.consent_email !== null && rawSFConsents.consent_email !== undefined
-                        ? rawSFConsents.consent_email
-                        : false;
-                    
+                    // Check consent values from multiple sources
+                    const getConsentValue = (legacyField: string, rawField: string) => {
+                      return legacyConsents[legacyField] !== null && legacyConsents[legacyField] !== undefined
+                        ? legacyConsents[legacyField] 
+                        : rawSFConsents[rawField] !== null && rawSFConsents[rawField] !== undefined
+                          ? rawSFConsents[rawField]
+                          : false;
+                    };
+
+                    // 1. Membership Newsletter
+                    const newsletterConsent = getConsentValue('newsletter_consent', 'newsletter_consent');
                     detailedConsents.push({
-                      type: "Channel Email",
-                      legalBasis: "acceptance of Terms&Conditions", 
-                      status: Boolean(emailConsent),
-                      sources: ["loyalty_signup_form"],
-                      metadata: {
-                        activeCampaign: "ActiveCampaign",
-                        oldSitefinity: "Old_sitefinity"
-                      }
-                    });
-                    
-                    // Channel SMS - check both sources
-                    const smsConsent = legacyConsents.consent_sms !== null && legacyConsents.consent_sms !== undefined
-                      ? legacyConsents.consent_sms 
-                      : rawSFConsents.consent_sms !== null && rawSFConsents.consent_sms !== undefined
-                        ? rawSFConsents.consent_sms
-                        : false;
-                        
-                    detailedConsents.push({
-                      type: "Channel SMS",
+                      type: "Membership Newsletter",
                       legalBasis: "acceptance of Terms&Conditions",
-                      status: Boolean(smsConsent), 
-                      sources: ["loyalty_signup_form"],
-                      metadata: {
-                        activeCampaign: "ActiveCampaign",
-                        oldSitefinity: "Old_sitefinity",
-                        facebookAPI: "Facebook API"
-                      }
+                      status: Boolean(newsletterConsent),
+                      sources: ["newsletter_signup_form"],
+                      destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"]
                     });
-                    
-                    // Membership Loyalty - check both sources
-                    const loyaltyConsent = legacyConsents.consent !== null && legacyConsents.consent !== undefined
-                      ? legacyConsents.consent 
-                      : rawSFConsents.consent !== null && rawSFConsents.consent !== undefined
-                        ? rawSFConsents.consent
-                        : false;
-                        
+
+                    // 2. Membership Loyalty
+                    const loyaltyConsent = getConsentValue('consent', 'consent');
                     detailedConsents.push({
                       type: "Membership Loyalty",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(loyaltyConsent),
                       sources: ["loyalty_signup_form"],
-                      metadata: {
-                        activeCampaign: "Loyalty Program", 
-                        oldSitefinity: "Old_sitefinity"
-                      }
+                      destinations: ["Sitefinity"]
                     });
-                    
-                    // Tracking - check both sources for delete request
-                    const deleteRequest = legacyConsents.request_delete !== null && legacyConsents.request_delete !== undefined
-                      ? legacyConsents.request_delete 
-                      : rawSFConsents.request_delete !== null && rawSFConsents.request_delete !== undefined
-                        ? rawSFConsents.request_delete
-                        : false;
-                        
+
+                    // 3. Channel: Email (consent)
+                    const emailConsent = getConsentValue('consent_email', 'consent_email');
+                    detailedConsents.push({
+                      type: "Channel: Email",
+                      legalBasis: "acceptance of Terms&Conditions",
+                      status: Boolean(emailConsent),
+                      sources: ["newsletter_signup_form", "loyalty_signup_form"],
+                      destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"]
+                    });
+
+                    // 4. Channel: SMS (consent)
+                    const smsConsent = getConsentValue('consent_sms', 'consent_sms');
+                    detailedConsents.push({
+                      type: "Channel: SMS",
+                      legalBasis: "acceptance of Terms&Conditions",
+                      status: Boolean(smsConsent),
+                      sources: ["newsletter_signup_form", "loyalty_signup_form"],
+                      destinations: ["sitefinity", "activecampaign", "meta api"]
+                    });
+
+                    // 5. Channel: Email (un-subscribe)
+                    const emailUnsubscribe = getConsentValue('unsubscribe_email', 'unsubscribe_email');
+                    detailedConsents.push({
+                      type: "Channel: Email",
+                      legalBasis: "un-subscribe",
+                      status: Boolean(!emailUnsubscribe), // Inverted - true means not unsubscribed
+                      sources: ["User_Profile"],
+                      destinations: ["Unsubscribe_form_email"]
+                    });
+
+                    // 6. Channel: SMS (un-subscribe)  
+                    const smsUnsubscribe = getConsentValue('unsubscribe_sms', 'unsubscribe_sms');
+                    detailedConsents.push({
+                      type: "Channel: SMS",
+                      legalBasis: "un-subscribe",
+                      status: Boolean(!smsUnsubscribe), // Inverted - true means not unsubscribed
+                      sources: ["User_Profile"],
+                      destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"]
+                    });
+
+                    // 7. Tracking
+                    const trackingConsent = !getConsentValue('request_delete', 'request_delete'); // Inverted logic
                     detailedConsents.push({
                       type: "Tracking",
-                      legalBasis: deleteRequest ? "un-subscribe" : "acceptance of Terms&Conditions",
-                      status: !Boolean(deleteRequest),
+                      legalBasis: "acceptance of Terms&Conditions",
+                      status: Boolean(trackingConsent),
                       sources: ["loyalty_signup_form"],
-                      metadata: {
-                        activeCampaign: "Tracking System"
-                      }
+                      destinations: ["Analytics", "Tracking System"]
                     });
                     
                     return (
@@ -1152,26 +1158,24 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                         <table className="w-full border border-gray-200 rounded-lg text-sm" data-testid="consent-table">
                           <thead>
                             <tr className="bg-gray-50 border-b border-gray-200">
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Type</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Legal Basis</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Status</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Sources / Allowed Values</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">ActiveCampaign</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Old_Sitefinity</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Facebook API</th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Type</th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Legal Basis</th>
+                              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Status</th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r">Sources</th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Destinations</th>
                             </tr>
                           </thead>
                           <tbody className="bg-white divide-y divide-gray-200">
                             {detailedConsents.map((consent: any, index: number) => (
                               <tr key={index} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"} data-testid={`consent-row-${index}`}>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                <td className="px-4 py-3 text-sm font-medium text-gray-900 border-r">
                                   {consent.type}
                                 </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
+                                <td className="px-4 py-3 text-sm text-gray-900 border-r">
                                   {consent.legalBasis}
                                 </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm border-r" data-testid={`consent-status-${index}`}>
-                                  <div className="flex items-center space-x-2">
+                                <td className="px-4 py-3 text-center border-r" data-testid={`consent-status-${index}`}>
+                                  <div className="flex items-center justify-center space-x-2">
                                     {consent.status ? (
                                       <CheckCircle className="h-4 w-4 text-green-500" />
                                     ) : (
@@ -1179,26 +1183,35 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                                     )}
                                     <Badge 
                                       variant="outline" 
-                                      className={`text-xs ${consent.status ? 'bg-green-100 text-green-800 border-green-200' : 'bg-red-100 text-red-800 border-red-200'}`}
+                                      className={`text-xs font-semibold ${consent.status ? 'bg-green-100 text-green-800 border-green-300' : 'bg-red-100 text-red-800 border-red-300'}`}
                                     >
                                       {consent.status ? 'TRUE' : 'FALSE'}
                                     </Badge>
                                   </div>
                                 </td>
-                                <td className="px-3 py-2 text-sm text-gray-900 border-r">
-                                  {consent.sources && consent.sources.length > 0 
-                                    ? consent.sources.join(', ') 
-                                    : '-'
-                                  }
+                                <td className="px-4 py-3 text-sm text-gray-700 border-r">
+                                  <div className="flex flex-wrap gap-1">
+                                    {consent.sources && consent.sources.length > 0 
+                                      ? consent.sources.map((source: string, idx: number) => (
+                                          <Badge key={idx} variant="secondary" className="text-xs bg-blue-100 text-blue-800">
+                                            {source}
+                                          </Badge>
+                                        ))
+                                      : <span className="text-gray-400">-</span>
+                                    }
+                                  </div>
                                 </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                  {consent.metadata?.activeCampaign || '-'}
-                                </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900 border-r">
-                                  {consent.metadata?.oldSitefinity || '-'}
-                                </td>
-                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-900">
-                                  {consent.metadata?.facebookAPI || '-'}
+                                <td className="px-4 py-3 text-sm text-gray-700">
+                                  <div className="flex flex-wrap gap-1">
+                                    {consent.destinations && consent.destinations.length > 0 
+                                      ? consent.destinations.map((dest: string, idx: number) => (
+                                          <Badge key={idx} variant="outline" className="text-xs bg-purple-100 text-purple-800 border-purple-300">
+                                            {dest}
+                                          </Badge>
+                                        ))
+                                      : <span className="text-gray-400">-</span>
+                                    }
+                                  </div>
                                 </td>
                               </tr>
                             ))}
