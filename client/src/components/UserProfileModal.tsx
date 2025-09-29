@@ -290,60 +290,81 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                           {(() => {
                             // Generate detailed consent structure from legacy consent data
                             const legacyConsents = (user as any)?.consents || {};
+                            const rawSFConsents = (user as any)?.rawSFData?.sitefinityProfile || {};
                             const detailedConsents = [];
                             
-                            // Map legacy consent data to detailed structure
-                            if (legacyConsents.consent_email !== undefined) {
-                              detailedConsents.push({
-                                type: "Channel Email",
-                                legalBasis: "acceptance of Terms&Conditions", 
-                                status: Boolean(legacyConsents.consent_email),
-                                sources: ["loyalty_signup_form"],
-                                metadata: {
-                                  activeCampaign: "ActiveCampaign",
-                                  oldSitefinity: "Old_sitefinity"
-                                }
-                              });
-                            }
+                            // Always show basic consent types, even if no data
+                            // Channel Email - check both consents and rawSFData
+                            const emailConsent = legacyConsents.consent_email !== null && legacyConsents.consent_email !== undefined
+                              ? legacyConsents.consent_email 
+                              : rawSFConsents.consent_email !== null && rawSFConsents.consent_email !== undefined
+                                ? rawSFConsents.consent_email
+                                : false;
                             
-                            if (legacyConsents.consent_sms !== undefined) {
-                              detailedConsents.push({
-                                type: "Channel SMS",
-                                legalBasis: "acceptance of Terms&Conditions",
-                                status: Boolean(legacyConsents.consent_sms), 
-                                sources: ["loyalty_signup_form"],
-                                metadata: {
-                                  activeCampaign: "ActiveCampaign",
-                                  oldSitefinity: "Old_sitefinity",
-                                  facebookAPI: "Facebook API"
-                                }
-                              });
-                            }
+                            detailedConsents.push({
+                              type: "Channel Email",
+                              legalBasis: "acceptance of Terms&Conditions", 
+                              status: Boolean(emailConsent),
+                              sources: ["loyalty_signup_form"],
+                              metadata: {
+                                activeCampaign: "ActiveCampaign",
+                                oldSitefinity: "Old_sitefinity"
+                              }
+                            });
                             
-                            if (legacyConsents.consent !== undefined) {
-                              detailedConsents.push({
-                                type: "Membership Loyalty",
-                                legalBasis: "acceptance of Terms&Conditions",
-                                status: Boolean(legacyConsents.consent),
-                                sources: ["loyalty_signup_form"],
-                                metadata: {
-                                  activeCampaign: "Loyalty Program", 
-                                  oldSitefinity: "Old_sitefinity"
-                                }
-                              });
-                            }
+                            // Channel SMS - check both sources
+                            const smsConsent = legacyConsents.consent_sms !== null && legacyConsents.consent_sms !== undefined
+                              ? legacyConsents.consent_sms 
+                              : rawSFConsents.consent_sms !== null && rawSFConsents.consent_sms !== undefined
+                                ? rawSFConsents.consent_sms
+                                : false;
+                                
+                            detailedConsents.push({
+                              type: "Channel SMS",
+                              legalBasis: "acceptance of Terms&Conditions",
+                              status: Boolean(smsConsent), 
+                              sources: ["loyalty_signup_form"],
+                              metadata: {
+                                activeCampaign: "ActiveCampaign",
+                                oldSitefinity: "Old_sitefinity",
+                                facebookAPI: "Facebook API"
+                              }
+                            });
                             
-                            if (legacyConsents.request_delete !== undefined) {
-                              detailedConsents.push({
-                                type: "Tracking",
-                                legalBasis: legacyConsents.request_delete ? "un-subscribe" : "acceptance of Terms&Conditions",
-                                status: !Boolean(legacyConsents.request_delete),
-                                sources: ["loyalty_signup_form"],
-                                metadata: {
-                                  activeCampaign: "Tracking System"
-                                }
-                              });
-                            }
+                            // Membership Loyalty - check both sources
+                            const loyaltyConsent = legacyConsents.consent !== null && legacyConsents.consent !== undefined
+                              ? legacyConsents.consent 
+                              : rawSFConsents.consent !== null && rawSFConsents.consent !== undefined
+                                ? rawSFConsents.consent
+                                : false;
+                                
+                            detailedConsents.push({
+                              type: "Membership Loyalty",
+                              legalBasis: "acceptance of Terms&Conditions",
+                              status: Boolean(loyaltyConsent),
+                              sources: ["loyalty_signup_form"],
+                              metadata: {
+                                activeCampaign: "Loyalty Program", 
+                                oldSitefinity: "Old_sitefinity"
+                              }
+                            });
+                            
+                            // Tracking - check both sources for delete request
+                            const deleteRequest = legacyConsents.request_delete !== null && legacyConsents.request_delete !== undefined
+                              ? legacyConsents.request_delete 
+                              : rawSFConsents.request_delete !== null && rawSFConsents.request_delete !== undefined
+                                ? rawSFConsents.request_delete
+                                : false;
+                                
+                            detailedConsents.push({
+                              type: "Tracking",
+                              legalBasis: deleteRequest ? "un-subscribe" : "acceptance of Terms&Conditions",
+                              status: !Boolean(deleteRequest),
+                              sources: ["loyalty_signup_form"],
+                              metadata: {
+                                activeCampaign: "Tracking System"
+                              }
+                            });
                             
                             return (
                               <div className="overflow-x-auto">
