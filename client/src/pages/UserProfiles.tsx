@@ -1083,74 +1083,140 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           : false;
                     };
 
+                    // Helper function to check if source data exists
+                    const checkSourceData = (sourceList: string[]) => {
+                      const hasData: any = {};
+                      sourceList.forEach(source => {
+                        // Check different source types
+                        if (source === "newsletter_signup_form") {
+                          hasData[source] = user.source === "newsletter" || Boolean(user.email);
+                        } else if (source === "loyalty_signup_form") {
+                          hasData[source] = user.userType === "loyalty" || Boolean((user as any).rawSFData?.sfUser);
+                        } else if (source === "User_Profile") {
+                          hasData[source] = Boolean((user as any).profile) || Boolean(user.firstName) || Boolean(user.lastName);
+                        }
+                      });
+                      return hasData;
+                    };
+
+                    // Helper function to check if destination data exists
+                    const checkDestinationData = (destList: string[]) => {
+                      const hasData: any = {};
+                      destList.forEach(dest => {
+                        // Check different destination types based on user data
+                        if (dest === "ActiveCampaign" || dest === "activecampaign") {
+                          hasData[dest] = Boolean((user as any).metadata?.activecampaign) || Boolean(legacyConsents.consent_email);
+                        } else if (dest === "Old_Sitefinity" || dest === "Old_sitefinity") {
+                          hasData[dest] = Boolean((user as any).rawSFData?.sitefinityProfile);
+                        } else if (dest === "Sitefinity" || dest === "sitefinity") {
+                          hasData[dest] = Boolean((user as any).rawSFData?.sfUser);
+                        } else if (dest === "Meta API" || dest === "meta api") {
+                          hasData[dest] = Boolean((user as any).metadata?.facebook) || Boolean((user as any).preferences?.facebook);
+                        } else if (dest.includes("Unsubscribe")) {
+                          hasData[dest] = Boolean((user as any).preferences?.unsubscribe);
+                        } else if (dest === "Analytics" || dest === "Tracking System") {
+                          hasData[dest] = Boolean((user as any).events) || Boolean((user as any).analytics);
+                        }
+                      });
+                      return hasData;
+                    };
+
                     // 1. Membership Newsletter
                     const newsletterConsent = getConsentValue('newsletter_consent', 'newsletter_consent');
+                    const sources1 = ["newsletter_signup_form"];
+                    const destinations1 = ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"];
                     detailedConsents.push({
                       type: "Membership Newsletter",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(newsletterConsent),
-                      sources: ["newsletter_signup_form"],
-                      destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"]
+                      sources: sources1,
+                      destinations: destinations1,
+                      hasSourceData: checkSourceData(sources1),
+                      hasDestinationData: checkDestinationData(destinations1)
                     });
 
                     // 2. Membership Loyalty
                     const loyaltyConsent = getConsentValue('consent', 'consent');
+                    const sources2 = ["loyalty_signup_form"];
+                    const destinations2 = ["Sitefinity"];
                     detailedConsents.push({
                       type: "Membership Loyalty",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(loyaltyConsent),
-                      sources: ["loyalty_signup_form"],
-                      destinations: ["Sitefinity"]
+                      sources: sources2,
+                      destinations: destinations2,
+                      hasSourceData: checkSourceData(sources2),
+                      hasDestinationData: checkDestinationData(destinations2)
                     });
 
                     // 3. Channel: Email (consent)
                     const emailConsent = getConsentValue('consent_email', 'consent_email');
+                    const sources3 = ["newsletter_signup_form", "loyalty_signup_form"];
+                    const destinations3 = ["Old_sitefinity", "ActiveCampaign", "Meta API"];
                     detailedConsents.push({
                       type: "Channel: Email",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(emailConsent),
-                      sources: ["newsletter_signup_form", "loyalty_signup_form"],
-                      destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"]
+                      sources: sources3,
+                      destinations: destinations3,
+                      hasSourceData: checkSourceData(sources3),
+                      hasDestinationData: checkDestinationData(destinations3)
                     });
 
                     // 4. Channel: SMS (consent)
                     const smsConsent = getConsentValue('consent_sms', 'consent_sms');
+                    const sources4 = ["newsletter_signup_form", "loyalty_signup_form"];
+                    const destinations4 = ["sitefinity", "activecampaign", "meta api"];
                     detailedConsents.push({
                       type: "Channel: SMS",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(smsConsent),
-                      sources: ["newsletter_signup_form", "loyalty_signup_form"],
-                      destinations: ["sitefinity", "activecampaign", "meta api"]
+                      sources: sources4,
+                      destinations: destinations4,
+                      hasSourceData: checkSourceData(sources4),
+                      hasDestinationData: checkDestinationData(destinations4)
                     });
 
                     // 5. Channel: Email (un-subscribe)
                     const emailUnsubscribe = getConsentValue('unsubscribe_email', 'unsubscribe_email');
+                    const sources5 = ["User_Profile"];
+                    const destinations5 = ["Unsubscribe_form_email"];
                     detailedConsents.push({
                       type: "Channel: Email",
                       legalBasis: "un-subscribe",
                       status: Boolean(!emailUnsubscribe), // Inverted - true means not unsubscribed
-                      sources: ["User_Profile"],
-                      destinations: ["Unsubscribe_form_email"]
+                      sources: sources5,
+                      destinations: destinations5,
+                      hasSourceData: checkSourceData(sources5),
+                      hasDestinationData: checkDestinationData(destinations5)
                     });
 
                     // 6. Channel: SMS (un-subscribe)  
                     const smsUnsubscribe = getConsentValue('unsubscribe_sms', 'unsubscribe_sms');
+                    const sources6 = ["User_Profile"];
+                    const destinations6 = ["Unsubscribe_form_sms", "Infoip Unsubscribe"];
                     detailedConsents.push({
                       type: "Channel: SMS",
                       legalBasis: "un-subscribe",
                       status: Boolean(!smsUnsubscribe), // Inverted - true means not unsubscribed
-                      sources: ["User_Profile"],
-                      destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"]
+                      sources: sources6,
+                      destinations: destinations6,
+                      hasSourceData: checkSourceData(sources6),
+                      hasDestinationData: checkDestinationData(destinations6)
                     });
 
                     // 7. Tracking
                     const trackingConsent = !getConsentValue('request_delete', 'request_delete'); // Inverted logic
+                    const sources7 = ["loyalty_signup_form"];
+                    const destinations7 = ["Analytics", "Tracking System"];
                     detailedConsents.push({
                       type: "Tracking",
                       legalBasis: "acceptance of Terms&Conditions",
                       status: Boolean(trackingConsent),
-                      sources: ["loyalty_signup_form"],
-                      destinations: ["Analytics", "Tracking System"]
+                      sources: sources7,
+                      destinations: destinations7,
+                      hasSourceData: checkSourceData(sources7),
+                      hasDestinationData: checkDestinationData(destinations7)
                     });
                     
                     return (
@@ -1192,11 +1258,19 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                                 <td className="px-4 py-3 text-sm text-gray-700 border-r">
                                   <div className="flex flex-wrap gap-1">
                                     {consent.sources && consent.sources.length > 0 
-                                      ? consent.sources.map((source: string, idx: number) => (
-                                          <Badge key={idx} variant="secondary" className="text-xs bg-blue-100 text-blue-800">
-                                            {source}
-                                          </Badge>
-                                        ))
+                                      ? consent.sources.map((source: string, idx: number) => {
+                                          // Check if source actually exists in user data
+                                          const hasSourceData = consent.hasSourceData && consent.hasSourceData[source];
+                                          return (
+                                            <Badge 
+                                              key={idx} 
+                                              variant="secondary" 
+                                              className={`text-xs ${hasSourceData ? 'bg-blue-100 text-blue-800 border-blue-300' : 'bg-gray-100 text-gray-600 border-gray-300'}`}
+                                            >
+                                              {source}
+                                            </Badge>
+                                          );
+                                        })
                                       : <span className="text-gray-400">-</span>
                                     }
                                   </div>
@@ -1204,11 +1278,19 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                                 <td className="px-4 py-3 text-sm text-gray-700">
                                   <div className="flex flex-wrap gap-1">
                                     {consent.destinations && consent.destinations.length > 0 
-                                      ? consent.destinations.map((dest: string, idx: number) => (
-                                          <Badge key={idx} variant="outline" className="text-xs bg-purple-100 text-purple-800 border-purple-300">
-                                            {dest}
-                                          </Badge>
-                                        ))
+                                      ? consent.destinations.map((dest: string, idx: number) => {
+                                          // Check if destination actually exists in user data
+                                          const hasDestData = consent.hasDestinationData && consent.hasDestinationData[dest];
+                                          return (
+                                            <Badge 
+                                              key={idx} 
+                                              variant="outline" 
+                                              className={`text-xs ${hasDestData ? 'bg-purple-100 text-purple-800 border-purple-300' : 'bg-gray-100 text-gray-600 border-gray-300'}`}
+                                            >
+                                              {dest}
+                                            </Badge>
+                                          );
+                                        })
                                       : <span className="text-gray-400">-</span>
                                     }
                                   </div>

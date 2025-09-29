@@ -118,7 +118,7 @@ export class EnhancedMongoUserService {
       // Filters
       if (filters.hasPhone !== null) {
         if (filters.hasPhone) {
-          matchConditions.phone = { $ne: null, $ne: '' };
+          matchConditions.phone = { $exists: true, $nin: [null, ''] };
         } else {
           matchConditions.$and = (matchConditions.$and || []).concat([{
             $or: [
@@ -133,8 +133,8 @@ export class EnhancedMongoUserService {
       if (filters.hasName !== null) {
         if (filters.hasName) {
           matchConditions.$and = (matchConditions.$and || []).concat([
-            { firstName: { $ne: null, $ne: '' } },
-            { lastName: { $ne: null, $ne: '' } }
+            { firstName: { $exists: true, $nin: [null, ''] } },
+            { lastName: { $exists: true, $nin: [null, ''] } }
           ]);
         } else {
           matchConditions.$and = (matchConditions.$and || []).concat([{
@@ -225,7 +225,7 @@ export class EnhancedMongoUserService {
 
       // Apply filters
       if (filters.hasPhone === true) {
-        matchConditions.phone = { $exists: true, $ne: null, $ne: "" };
+        matchConditions.phone = { $exists: true, $nin: [null, ""] };
       } else if (filters.hasPhone === false) {
         matchConditions.$or = [
           { phone: { $exists: false } },
@@ -236,8 +236,8 @@ export class EnhancedMongoUserService {
 
       if (filters.hasName === true) {
         matchConditions.$and = (matchConditions.$and || []).concat([
-          { firstName: { $exists: true, $ne: null, $ne: "" } },
-          { lastName: { $exists: true, $ne: null, $ne: "" } }
+          { firstName: { $exists: true, $nin: [null, ""] } },
+          { lastName: { $exists: true, $nin: [null, ""] } }
         ]);
       }
 
@@ -385,7 +385,7 @@ export class EnhancedMongoUserService {
           phoneCoverage: [
             {
               $match: {
-                "sitefinityProfile._airbyte_data.phone": { $exists: true, $ne: null, $ne: "" }
+                "sitefinityProfile._airbyte_data.phone": { $exists: true, $nin: [null, ""] }
               }
             },
             { $count: "count" }
@@ -394,8 +394,8 @@ export class EnhancedMongoUserService {
             {
               $match: {
                 $or: [
-                  { "sitefinityProfile._airbyte_data.first_name": { $exists: true, $ne: null, $ne: "" } },
-                  { "sitefinityProfile._airbyte_data.last_name": { $exists: true, $ne: null, $ne: "" } }
+                  { "sitefinityProfile._airbyte_data.first_name": { $exists: true, $nin: [null, ""] } },
+                  { "sitefinityProfile._airbyte_data.last_name": { $exists: true, $nin: [null, ""] } }
                 ]
               }
             },

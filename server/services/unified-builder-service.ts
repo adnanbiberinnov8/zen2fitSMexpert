@@ -511,100 +511,146 @@ export class UnifiedBuilderService {
     const now = new Date();
     
     if (userType === 'loyalty') {
-      // Membership Loyalty
+      // 1. Membership Newsletter (for loyalty users who also have newsletter consent)
+      consents.push({
+        type: "Membership Newsletter",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.newsletter_consent),
+        sources: ["newsletter_signup_form"],
+        destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"],
+        timestamp: now
+      });
+
+      // 2. Membership Loyalty
       consents.push({
         type: "Membership Loyalty",
         legalBasis: "acceptance of Terms&Conditions",
         status: Boolean(profileData.consent || sfData?.IsActive !== false),
         sources: ["loyalty_signup_form"],
-        metadata: {
-          activeCampaign: profileData.activeCampaign || "Loyalty Program",
-          oldSitefinity: "Old_sitefinity",
-          source: "loyalty_signup_form",
-          timestamp: now,
-        }
+        destinations: ["Sitefinity"],
+        timestamp: now
       });
       
-      // Channel Email
+      // 3. Channel: Email (consent)
       consents.push({
-        type: "Channel Email",
+        type: "Channel: Email",
         legalBasis: "acceptance of Terms&Conditions",
         status: Boolean(profileData.consent_email),
-        sources: ["loyalty_signup_form"],
-        metadata: {
-          activeCampaign: "ActiveCampaign",
-          oldSitefinity: "Old_sitefinity", 
-          source: "loyalty_signup_form",
-          timestamp: now,
-        }
+        sources: ["newsletter_signup_form", "loyalty_signup_form"],
+        destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"],
+        timestamp: now
       });
       
-      // Channel SMS
+      // 4. Channel: SMS (consent)
       consents.push({
-        type: "Channel SMS",
+        type: "Channel: SMS",
         legalBasis: "acceptance of Terms&Conditions", 
         status: Boolean(profileData.consent_sms),
-        sources: ["loyalty_signup_form"],
-        metadata: {
-          activeCampaign: "ActiveCampaign",
-          oldSitefinity: "Old_sitefinity",
-          facebookAPI: "Facebook API",
-          source: "loyalty_signup_form",
-          timestamp: now,
-        }
+        sources: ["newsletter_signup_form", "loyalty_signup_form"],
+        destinations: ["sitefinity", "activecampaign", "meta api"],
+        timestamp: now
+      });
+
+      // 5. Channel: Email (un-subscribe)
+      consents.push({
+        type: "Channel: Email",
+        legalBasis: "un-subscribe",
+        status: Boolean(!profileData.unsubscribe_email),
+        sources: ["User_Profile"],
+        destinations: ["Unsubscribe_form_email"],
+        timestamp: now
+      });
+
+      // 6. Channel: SMS (un-subscribe)
+      consents.push({
+        type: "Channel: SMS",
+        legalBasis: "un-subscribe",
+        status: Boolean(!profileData.unsubscribe_sms),
+        sources: ["User_Profile"],
+        destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"],
+        timestamp: now
       });
       
-      // Tracking
+      // 7. Tracking
       consents.push({
         type: "Tracking",
         legalBasis: "acceptance of Terms&Conditions",
         status: Boolean(profileData.consent && !profileData.request_delete),
         sources: ["loyalty_signup_form"],
-        metadata: {
-          source: "loyalty_signup_form",
-          timestamp: now,
-        }
+        destinations: ["Analytics", "Tracking System"],
+        timestamp: now
       });
       
     } else if (userType === 'newsletter') {
-      // Membership Newsletter
+      // 1. Membership Newsletter
       consents.push({
         type: "Membership Newsletter", 
         legalBasis: "acceptance of Terms&Conditions",
         status: profileData.status !== 'unsubscribed',
         sources: ["newsletter_signup_form"],
-        metadata: {
-          activeCampaign: "ActiveCampaign",
-          source: "newsletter_signup_form", 
-          timestamp: now,
-        }
+        destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"],
+        timestamp: now
       });
-      
-      // Channel Email  
+
+      // 2. Membership Loyalty (false for newsletter users)
       consents.push({
-        type: "Channel Email",
-        legalBasis: profileData.status === 'unsubscribed' ? "un-subscribe" : "acceptance of Terms&Conditions",
-        status: profileData.status !== 'unsubscribed',
-        sources: profileData.status === 'unsubscribed' ? ["User_Profile"] : ["newsletter_signup_form"],
-        metadata: {
-          source: profileData.status === 'unsubscribed' ? "User_Profile" : "newsletter_signup_form",
-          timestamp: now,
-        }
+        type: "Membership Loyalty",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: false,
+        sources: ["loyalty_signup_form"],
+        destinations: ["Sitefinity"],
+        timestamp: now
       });
       
-      // Channel SMS
-      if (profileData.sms_consent !== undefined) {
-        consents.push({
-          type: "Channel SMS",
-          legalBasis: profileData.sms_consent ? "acceptance of Terms&Conditions" : "un-subscribe",
-          status: Boolean(profileData.sms_consent),
-          sources: profileData.sms_consent ? ["newsletter_signup_form"] : ["User_Profile"],
-          metadata: {
-            source: profileData.sms_consent ? "newsletter_signup_form" : "User_Profile",
-            timestamp: now,
-          }
-        });
-      }
+      // 3. Channel: Email (consent)
+      consents.push({
+        type: "Channel: Email",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: profileData.status !== 'unsubscribed',
+        sources: ["newsletter_signup_form", "loyalty_signup_form"],
+        destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"],
+        timestamp: now
+      });
+
+      // 4. Channel: SMS (consent)
+      consents.push({
+        type: "Channel: SMS",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.sms_consent),
+        sources: ["newsletter_signup_form", "loyalty_signup_form"],
+        destinations: ["sitefinity", "activecampaign", "meta api"],
+        timestamp: now
+      });
+
+      // 5. Channel: Email (un-subscribe)
+      consents.push({
+        type: "Channel: Email",
+        legalBasis: "un-subscribe",
+        status: Boolean(profileData.status !== 'unsubscribed'),
+        sources: ["User_Profile"],
+        destinations: ["Unsubscribe_form_email"],
+        timestamp: now
+      });
+
+      // 6. Channel: SMS (un-subscribe)
+      consents.push({
+        type: "Channel: SMS",
+        legalBasis: "un-subscribe",
+        status: Boolean(!profileData.sms_unsubscribed),
+        sources: ["User_Profile"],
+        destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"],
+        timestamp: now
+      });
+
+      // 7. Tracking (basic for newsletter users)
+      consents.push({
+        type: "Tracking",
+        legalBasis: "acceptance of Terms&Conditions",
+        status: Boolean(profileData.status === 'subscribed'),
+        sources: ["loyalty_signup_form"],
+        destinations: ["Analytics", "Tracking System"],
+        timestamp: now
+      });
     }
     
     return consents;
@@ -935,7 +981,7 @@ export class UnifiedBuilderService {
     }
     
     // Apply filters
-    if (filters.hasPhone === true) query['contact.phone'] = { $exists: true, $ne: null, $ne: '' };
+    if (filters.hasPhone === true) query['contact.phone'] = { $exists: true, $nin: [null, ''] };
     if (filters.hasPhone === false) query.$or = [
       { 'contact.phone': { $exists: false } },
       { 'contact.phone': null },
@@ -946,8 +992,8 @@ export class UnifiedBuilderService {
       query.$and = query.$and || [];
       query.$and.push({
         $or: [
-          { 'profile.firstName': { $exists: true, $ne: null, $ne: '' } },
-          { 'profile.lastName': { $exists: true, $ne: null, $ne: '' } }
+          { 'profile.firstName': { $exists: true, $nin: [null, ''] } },
+          { 'profile.lastName': { $exists: true, $nin: [null, ''] } }
         ]
       });
     }
