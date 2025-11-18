@@ -270,15 +270,19 @@ export class MongoSegmentationService {
           
         case "registeredAt":
         case "createdAt":
-          // Support both security.registrationDate (all_users_v2) and createdAt (raw data)
-          const dateCondition = this.buildDateCondition("security.registrationDate", operator, value);
+          // Support multiple field paths for registration date:
+          // 1. rawSFData.sfUser.creation_date (all_users_v2 primary location)
+          // 2. security.registrationDate (alternative location)
+          // 3. createdAt (raw data fallback)
+          const primaryCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
+          const securityCondition = this.buildDateCondition("security.registrationDate", operator, value);
           const fallbackCondition = this.buildDateCondition("createdAt", operator, value);
           
-          // Return an $or condition to check both field paths
-          if (dateCondition && fallbackCondition) {
-            return { $or: [dateCondition, fallbackCondition] };
-          }
-          return dateCondition || fallbackCondition;
+          // Return an $or condition to check all field paths
+          const conditions = [primaryCondition, securityCondition, fallbackCondition].filter(c => c !== null);
+          if (conditions.length === 0) return null;
+          if (conditions.length === 1) return conditions[0];
+          return { $or: conditions };
           
         // Enriched profile fields from Sitefinity (flattened in all_users)
         case "enriched_company":
