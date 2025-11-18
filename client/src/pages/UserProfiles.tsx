@@ -878,188 +878,130 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
           ) : (
             <div className="space-y-6 p-1">
               
-              {/* Basic Info */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <UserIcon className="h-5 w-5" />
-                    <span>Profile Information</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">First Name</label>
-                      <div className="font-medium">{((userDetails as any)?.rawSFData?.sfUser?.first_name || user.firstName) || "Not provided"}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Last Name</label>
-                      <div className="font-medium">{((userDetails as any)?.rawSFData?.sfUser?.last_name || user.lastName) || "Not provided"}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Email</label>
-                      <div className="font-medium">{user.email}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Username</label>
-                      <div className="font-medium">{user.username}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Phone</label>
-                      <div className="font-medium">{user.phone || "Not provided"}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Country</label>
-                      <div className="font-medium">{user.country || "Not specified"}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Gender</label>
-                      <div className="font-medium">{user.gender || "Not specified"}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Birthday</label>
-                      <div className="font-medium">{user.birthday ? formatDate(user.birthday) : "Not provided"}</div>
-                    </div>
+              {/* Profile Information */}
+              <div className="border rounded-lg p-6">
+                <h3 className="text-lg font-semibold mb-4 flex items-center">
+                  <UserIcon className="h-5 w-5 mr-2" />
+                  Profile Information
+                </h3>
+                <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+                  <div>
+                    <p className="text-sm text-gray-600">First Name</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.profile?.firstName || user.firstName || 'Not provided'}</p>
                   </div>
-                  
-                  {user.about && (
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">About</label>
-                      <div className="font-medium bg-gray-50 p-3 rounded">{user.about}</div>
-                    </div>
-                  )}
-                  
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Posts</label>
-                      <div className="font-medium">{user.posts_count || 0}</div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Profile</label>
-                      <Badge variant={user.is_profile_public ? "default" : "secondary"}>
-                        {user.is_profile_public ? "Public" : "Private"}
-                      </Badge>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Language</label>
-                      <div className="font-medium">{user.preferred_language || "Not set"}</div>
-                    </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Last Name</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.profile?.lastName || user.lastName || 'Not provided'}</p>
                   </div>
-                </CardContent>
-              </Card>
+                  <div>
+                    <p className="text-sm text-gray-600">Email</p>
+                    <p className="text-sm font-medium break-all">{user.email || 'Not provided'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Username</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.rawSFData?.sfUser?.user_name || user.username || 'Not provided'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Phone</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.contact?.phone || user.phone || 'Not provided'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Country</p>
+                    <p className="text-sm font-medium">{((userDetails as any)?.rawSFData?.sitefinityProfile?.profileData?.country || (userDetails as any)?.address?.country || user.country)?.toUpperCase() || 'Not specified'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Gender</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.profile?.gender || user.gender || 'Not specified'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Birthday</p>
+                    <p className="text-sm font-medium">
+                      {(userDetails as any)?.profile?.dateOfBirth 
+                        ? formatDate((userDetails as any).profile.dateOfBirth)
+                        : user.birthday 
+                          ? formatDate(user.birthday) 
+                          : 'Not provided'
+                      }
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Posts</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.rawSFData?.sitefinityProfile?.profileData?.posts_count || user.posts_count || 0}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Profile</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.rawSFData?.sitefinityProfile?.profileData?.is_profile_public || user.is_profile_public ? 'Public' : 'Private'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Language</p>
+                    <p className="text-sm font-medium">{((userDetails as any)?.profile?.preferredLanguage || user.preferred_language)?.toUpperCase() || 'Not set'}</p>
+                  </div>
+                </div>
+              </div>
 
               {/* Interests & Preferences */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <UserIcon className="h-5 w-5" />
-                    <span>Interests & Preferences</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div>
-                    <label className="text-sm font-medium text-gray-600 mb-2 block">User Interests</label>
-                    <div className="flex flex-wrap gap-2">
-                      {(() => {
-                        // Handle both string and array interests
-                        const interests = (userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests;
-                        const interestList = typeof interests === 'string' 
-                          ? interests.split(',').map((i: string) => i.trim())
-                          : Array.isArray(interests) ? interests : [];
-                        
-                        return interestList.length > 0 ? (
-                          interestList.map((interest: string, index: number) => {
-                            // Convert interest codes to user-friendly names
-                            const getInterestDisplayName = (interest: string) => {
-                              switch (interest.toLowerCase()) {
-                                case 'ttwomaninterest':
-                                  return 'Women Clothing Category';
-                                case 'ttmaninterest':
-                                  return 'Man Clothing Category';
-                                case 'newsletter':
-                                  return 'Newsletter';
-                                case 'marketing':
-                                  return 'Marketing';
-                                default:
-                                  return interest;
-                              }
-                            };
-                            
-                            return (
-                              <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                                {getInterestDisplayName(interest)}
-                              </Badge>
-                            );
-                          })
-                        ) : (
-                          <span className="text-gray-500 italic">No interests specified</span>
-                        );
-                      })()}
-                    </div>
+              <div className="border rounded-lg p-6">
+                <h3 className="text-lg font-semibold mb-4 flex items-center">
+                  <UserIcon className="h-5 w-5 mr-2" />
+                  Interests & Preferences
+                </h3>
+                <div>
+                  <p className="text-sm text-gray-600 mb-2">User Interests</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(() => {
+                      const interests = (userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests;
+                      const interestList = typeof interests === 'string' 
+                        ? interests.split(',').map((i: string) => i.trim())
+                        : Array.isArray(interests) ? interests : [];
+                      
+                      return interestList.length > 0 ? (
+                        interestList.map((interest: string, index: number) => (
+                          <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs">
+                            {interest === 'ttWomanInterest' || interest === 'WomanInterest' ? "Women's Interest" :
+                             interest === 'ttManInterest' || interest === 'ManInterest' ? "Men's Interest" :
+                             interest}
+                          </Badge>
+                        ))
+                      ) : (
+                        <span className="text-sm text-gray-500">No interests specified</span>
+                      );
+                    })()}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
 
               {/* Account Details */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Database className="h-5 w-5" />
-                    <span>Account Details</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Account Status</label>
-                      <div className="flex items-center space-x-2">
-                        <Badge variant={((userDetails as any)?.rawSFData?.sfUser?.is_approved ?? true) ? "default" : "destructive"}>
-                          {((userDetails as any)?.rawSFData?.sfUser?.is_approved ?? true) ? "✓ Approved" : "✗ Pending"}
-                        </Badge>
-                        {((userDetails as any)?.rawSFData?.sfUser?.is_logged_in) && (
-                          <Badge variant="secondary" className="bg-green-50 text-green-700">Currently Logged In</Badge>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Source</label>
-                      <Badge variant="outline" className="font-medium">{(userDetails as any)?.source || 'SF'}</Badge>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">User Type</label>
-                      <Badge variant="secondary">{(userDetails as any)?.userType || 'Standard'}</Badge>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-600">Original SF ID</label>
-                      <div className="font-mono text-xs text-gray-600">{((userDetails as any)?.metadata?.originalSFId || '').substring(0, 8)}...</div>
-                    </div>
-                    {((userDetails as any)?.rawSFData?.sfUser?.last_login_ip) && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-600">Last Login IP</label>
-                        <div className="font-mono text-sm">{(userDetails as any)?.rawSFData?.sfUser?.last_login_ip}</div>
-                      </div>
-                    )}
-                    {((userDetails as any)?.rawSFData?.sfUser?.last_login_date) && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-600">Last Login Date</label>
-                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.last_login_date)}</div>
-                      </div>
-                    )}
-                    {((userDetails as any)?.rawSFData?.sfUser?.creation_date) && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-600">Account Created</label>
-                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.creation_date)}</div>
-                      </div>
-                    )}
-                    {((userDetails as any)?.rawSFData?.sfUser?.last_password_changed_date) && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-600">Password Last Changed</label>
-                        <div className="font-medium">{formatDate((userDetails as any)?.rawSFData?.sfUser?.last_password_changed_date)}</div>
-                      </div>
-                    )}
+              <div className="border rounded-lg p-6">
+                <h3 className="text-lg font-semibold mb-4 flex items-center">
+                  <Database className="h-5 w-5 mr-2" />
+                  Account Details
+                </h3>
+                <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+                  <div>
+                    <p className="text-sm text-gray-600">User Type</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.userType || (user as any).userType || 'loyalty'}</p>
                   </div>
-                </CardContent>
-              </Card>
+                  <div>
+                    <p className="text-sm text-gray-600">Source</p>
+                    <p className="text-sm font-medium">{(userDetails as any)?.source || (user as any).source || 'SF'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Account Created</p>
+                    <p className="text-sm font-medium">
+                      {(userDetails as any)?.rawSFData?.sfUser?.creation_date 
+                        ? formatDate((userDetails as any).rawSFData.sfUser.creation_date)
+                        : (userDetails as any)?.createdAt
+                          ? formatDate((userDetails as any).createdAt)
+                          : 'Unknown'
+                      }
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600">Account Status</p>
+                    <p className="text-sm font-medium">{((userDetails as any)?.security?.accountStatus || (userDetails as any)?.rawSFData?.sfUser?.is_approved) ? 'Active' : 'Pending'}</p>
+                  </div>
+                </div>
+              </div>
 
               {/* Consent Management */}
               <Card>
@@ -1091,9 +1033,9 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                       sourceList.forEach(source => {
                         // Check different source types
                         if (source === "newsletter_signup_form") {
-                          hasData[source] = user.source === "newsletter" || Boolean(user.email);
+                          hasData[source] = (user as any).source === "newsletter" || Boolean(user.email);
                         } else if (source === "loyalty_signup_form") {
-                          hasData[source] = user.userType === "loyalty" || Boolean((user as any).rawSFData?.sfUser);
+                          hasData[source] = (user as any).userType === "loyalty" || Boolean((user as any).rawSFData?.sfUser);
                         } else if (source === "User_Profile") {
                           hasData[source] = Boolean((user as any).profile) || Boolean(user.firstName) || Boolean(user.lastName);
                         }
