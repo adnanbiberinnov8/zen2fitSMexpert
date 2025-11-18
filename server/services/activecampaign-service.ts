@@ -47,25 +47,32 @@ export class ActiveCampaignService {
    */
   private async getOrCreateImportTag(): Promise<string> {
     if (this.importTagId) {
+      console.log('📌 Using cached tag ID:', this.importTagId);
       return this.importTagId;
     }
 
     try {
+      console.log('🔍 Searching for "import" tag in ActiveCampaign...');
+      
       // Search for existing "import" tag
       const response = await this.client.get('/api/3/tags', {
         params: { search: 'import' }
       });
+
+      console.log('📋 Tags search response:', JSON.stringify(response.data, null, 2));
 
       const existingTag = response.data.tags?.find(
         (tag: any) => tag.tag.toLowerCase() === 'import'
       );
 
       if (existingTag) {
+        console.log('✅ Found existing "import" tag with ID:', existingTag.id);
         this.importTagId = existingTag.id;
         return existingTag.id;
       }
 
       // Create "import" tag if it doesn't exist
+      console.log('➕ Tag not found, creating new "import" tag...');
       const createResponse = await this.client.post('/api/3/tags', {
         tag: {
           tag: 'import',
@@ -74,10 +81,14 @@ export class ActiveCampaignService {
         }
       });
 
+      console.log('✅ Tag created successfully:', JSON.stringify(createResponse.data, null, 2));
       this.importTagId = createResponse.data.tag.id;
+      console.log('📌 New tag ID:', this.importTagId);
+      
       return this.importTagId;
     } catch (error: any) {
-      console.error('Error getting/creating import tag:', error.response?.data || error.message);
+      console.error('❌ Error getting/creating import tag:', error.response?.data || error.message);
+      console.error('Full error details:', JSON.stringify(error.response?.data, null, 2));
       throw new Error(`Failed to setup import tag: ${error.message}`);
     }
   }
@@ -92,6 +103,7 @@ export class ActiveCampaignService {
     error?: string;
     dataSent?: any;
     tagApplied?: boolean;
+    tagError?: string | null;
   }> {
     try {
       const contactData = {
@@ -114,19 +126,28 @@ export class ActiveCampaignService {
 
       // Second API call: Add "import" tag to contact
       let tagApplied = false;
+      let tagError = null;
       try {
         const tagId = await this.getOrCreateImportTag();
+        console.log('📌 Tag ID retrieved:', tagId);
+        
         if (tagId) {
-          await this.client.post('/api/3/contactTags', {
+          const tagResponse = await this.client.post('/api/3/contactTags', {
             contactTag: {
               contact: contactId,
               tag: tagId
             }
           });
+          console.log('✅ Tag applied successfully. Response:', tagResponse.data);
           tagApplied = true;
+        } else {
+          tagError = 'Tag ID is null or undefined';
+          console.error('❌ Tag ID is null, cannot apply tag');
         }
-      } catch (tagError: any) {
-        console.error('Error applying tag to contact:', tagError.response?.data || tagError.message);
+      } catch (error: any) {
+        tagError = error.response?.data?.message || error.message;
+        console.error('❌ Error applying tag to contact:', error.response?.data || error.message);
+        console.error('Full error:', JSON.stringify(error.response?.data, null, 2));
         // Don't fail the entire sync if tag fails
       }
 
@@ -134,7 +155,8 @@ export class ActiveCampaignService {
         success: true, 
         contactId,
         dataSent: contactData,
-        tagApplied
+        tagApplied,
+        tagError
       };
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || error.message;
@@ -169,7 +191,9 @@ export class ActiveCampaignService {
         ];
         
         const dataSentStr = ` [Sent: ${dataSentParts.join(', ')}]`;
-        const tagStatus = syncResult.tagApplied ? ' ✓ Tag "import" applied' : ' ⚠️ Tag not applied';
+        const tagStatus = syncResult.tagApplied 
+          ? ' ✓ Tag "import" applied' 
+          : ` ⚠️ Tag not applied${syncResult.tagError ? ` (${syncResult.tagError})` : ''}`;
         
         await this.addJobLog(jobId, {
           timestamp: new Date(),
