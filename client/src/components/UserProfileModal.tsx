@@ -70,12 +70,12 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                 <UserIcon className="h-5 w-5" />
                 <div>
                   <span>
-                    {user?.firstName && user?.lastName 
-                      ? `${user.firstName} ${user.lastName}` 
-                      : user?.email
+                    {(user as any)?.profile?.firstName && (user as any)?.profile?.lastName 
+                      ? `${(user as any).profile.firstName} ${(user as any).profile.lastName}` 
+                      : (user as any)?.profile?.displayName || user?.email
                     }
                   </span>
-                  {user?.firstName && user?.lastName && (
+                  {((user as any)?.profile?.firstName || (user as any)?.profile?.displayName) && (
                     <p className="text-sm text-gray-500 font-normal">{user?.email}</p>
                   )}
                 </div>
@@ -203,35 +203,73 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                           <p className="font-medium text-sm break-all">{user?.email || 'Not provided'}</p>
                         </div>
                         <div className="p-3 bg-gray-50 rounded-lg">
-                          <p className="text-xs text-gray-600 mb-1">Username</p>
-                          <p className="font-medium text-sm">{user?.username || 'Not provided'}</p>
+                          <p className="text-xs text-gray-600 mb-1">User ID</p>
+                          <p className="font-mono text-xs break-all">{(user as any)?._id || (user as any)?.userId || 'Not provided'}</p>
                         </div>
-                        <div className="p-3 bg-gray-50 rounded-lg">
+                        <div className="p-3 bg-blue-50 rounded-lg">
                           <p className="text-xs text-gray-600 mb-1">First Name</p>
-                          <p className="font-medium text-sm">{user?.firstName || 'Not provided'}</p>
+                          <p className="font-medium text-sm">{(user as any)?.profile?.firstName || 'Not provided'}</p>
                         </div>
-                        <div className="p-3 bg-gray-50 rounded-lg">
+                        <div className="p-3 bg-blue-50 rounded-lg">
                           <p className="text-xs text-gray-600 mb-1">Last Name</p>
-                          <p className="font-medium text-sm">{user?.lastName || 'Not provided'}</p>
+                          <p className="font-medium text-sm">{(user as any)?.profile?.lastName || 'Not provided'}</p>
                         </div>
-                        <div className="p-3 bg-gray-50 rounded-lg">
+                        <div className="p-3 bg-blue-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Display Name</p>
+                          <p className="font-medium text-sm">{(user as any)?.profile?.displayName || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-blue-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Nickname</p>
+                          <p className="font-medium text-sm">{(user as any)?.profile?.nickname || (user as any)?.rawSFData?.sitefinityProfile?.profileData?.nickname || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-green-50 rounded-lg">
                           <p className="text-xs text-gray-600 mb-1">Phone</p>
-                          <p className="font-medium text-sm">{user?.phone || 'Not provided'}</p>
+                          <p className="font-medium text-sm">{(user as any)?.contact?.phone || (user as any)?.phone || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-green-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Phone (Normalized)</p>
+                          <p className="font-medium text-sm">{(user as any)?.contact?.phoneNormalized || 'Not provided'}</p>
                         </div>
                         <div className="p-3 bg-gray-50 rounded-lg">
                           <p className="text-xs text-gray-600 mb-1">Date of Birth</p>
                           <p className="font-medium text-sm">
-                            {user?.dateOfBirth 
-                              ? new Date(user.dateOfBirth).toLocaleDateString()
+                            {(user as any)?.profile?.dateOfBirth 
+                              ? new Date((user as any).profile.dateOfBirth).toLocaleDateString()
                               : 'Not provided'
                             }
                           </p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Gender</p>
+                          <p className="font-medium text-sm">{(user as any)?.profile?.gender || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Preferred Language</p>
+                          <p className="font-medium text-sm uppercase">{(user as any)?.profile?.preferredLanguage || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Email Verified</p>
+                          <Badge variant={(user as any)?.security?.emailVerified ? "default" : "secondary"}>
+                            {(user as any)?.security?.emailVerified ? 'Yes' : 'No'}
+                          </Badge>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Phone Verified</p>
+                          <Badge variant={(user as any)?.security?.phoneVerified ? "default" : "secondary"}>
+                            {(user as any)?.security?.phoneVerified ? 'Yes' : 'No'}
+                          </Badge>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Account Status</p>
+                          <Badge variant={(user as any)?.security?.accountStatus === 'active' ? "default" : "destructive"}>
+                            {(user as any)?.security?.accountStatus || 'Unknown'}
+                          </Badge>
                         </div>
                       </div>
                     </div>
 
                     {/* Address Information */}
-                    {user?.address && (Object.keys(user.address).length > 0) && (
+                    {(user as any)?.address && (
                       <div className="space-y-4">
                         <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
                           <MapPin className="h-4 w-4 mr-2" />
@@ -240,23 +278,86 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div className="p-3 bg-gray-50 rounded-lg">
                             <p className="text-xs text-gray-600 mb-1">Street</p>
-                            <p className="font-medium text-sm">{user.address.street || 'Not provided'}</p>
+                            <p className="font-medium text-sm">{(user as any).address.street || 'Not provided'}</p>
                           </div>
                           <div className="p-3 bg-gray-50 rounded-lg">
                             <p className="text-xs text-gray-600 mb-1">City</p>
-                            <p className="font-medium text-sm">{user.address.city || 'Not provided'}</p>
+                            <p className="font-medium text-sm">{(user as any).address.city || 'Not provided'}</p>
                           </div>
                           <div className="p-3 bg-gray-50 rounded-lg">
-                            <p className="text-xs text-gray-600 mb-1">State</p>
-                            <p className="font-medium text-sm">{user.address.state || 'Not provided'}</p>
+                            <p className="text-xs text-gray-600 mb-1">State / Region</p>
+                            <p className="font-medium text-sm">{(user as any).address.state || (user as any).address.region || 'Not provided'}</p>
                           </div>
                           <div className="p-3 bg-gray-50 rounded-lg">
-                            <p className="text-xs text-gray-600 mb-1">Zip Code</p>
-                            <p className="font-medium text-sm">{user.address.zipCode || 'Not provided'}</p>
+                            <p className="text-xs text-gray-600 mb-1">Postal Code</p>
+                            <p className="font-medium text-sm">{(user as any).address.postalCode || (user as any).address.zipCode || 'Not provided'}</p>
                           </div>
                           <div className="p-3 bg-gray-50 rounded-lg">
                             <p className="text-xs text-gray-600 mb-1">Country</p>
-                            <p className="font-medium text-sm">{user.address.country || 'Not provided'}</p>
+                            <p className="font-medium text-sm uppercase">{(user as any).address.country || 'Not provided'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Contact & Social */}
+                    {(user as any)?.contact && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <Phone className="h-4 w-4 mr-2" />
+                          Contact & Social
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {(user as any).contact.alternativeEmail && (
+                            <div className="p-3 bg-blue-50 rounded-lg">
+                              <p className="text-xs text-gray-600 mb-1">Alternative Email</p>
+                              <p className="font-medium text-sm break-all">{(user as any).contact.alternativeEmail}</p>
+                            </div>
+                          )}
+                          {(user as any).contact.socialProfiles && (user as any).contact.socialProfiles.length > 0 && (
+                            <div className="p-3 bg-blue-50 rounded-lg md:col-span-2">
+                              <p className="text-xs text-gray-600 mb-2">Social Profiles</p>
+                              <div className="flex flex-wrap gap-2">
+                                {(user as any).contact.socialProfiles.map((profile: any, idx: number) => (
+                                  <Badge key={idx} variant="outline" className="bg-blue-100">
+                                    {profile.platform}: {profile.handle}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Activity & Engagement */}
+                    {(user as any)?.activity && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <Calendar className="h-4 w-4 mr-2" />
+                          Activity & Engagement
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-3 bg-purple-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Last Active</p>
+                            <p className="font-medium text-sm">
+                              {(user as any).activity.lastActiveAt 
+                                ? new Date((user as any).activity.lastActiveAt).toLocaleString()
+                                : 'Never'
+                              }
+                            </p>
+                          </div>
+                          <div className="p-3 bg-purple-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Session Count</p>
+                            <p className="font-medium text-sm">{(user as any).activity.sessionCount || 0}</p>
+                          </div>
+                          <div className="p-3 bg-purple-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Page Views</p>
+                            <p className="font-medium text-sm">{(user as any).activity.pageViews || 0}</p>
+                          </div>
+                          <div className="p-3 bg-purple-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Engagement Score</p>
+                            <p className="font-medium text-sm">{(user as any).activity.engagementScore || 0}</p>
                           </div>
                         </div>
                       </div>
