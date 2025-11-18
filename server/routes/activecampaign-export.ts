@@ -221,7 +221,7 @@ export function setupActiveCampaignExportRoutes(app: Express) {
 
       res.json({
         success: true,
-        data: logs
+        data: { logs }
       });
 
     } catch (error: any) {
@@ -295,14 +295,46 @@ export function setupActiveCampaignExportRoutes(app: Express) {
         });
       }
 
-      // Start retry job - uses stored failed contact details
+      // Update job status to processing BEFORE starting retry
+      // This ensures client sees state change immediately
+      const updatedJob = await ExportJob.findByIdAndUpdate(
+        jobId,
+        {
+          status: 'processing',
+          logs: [
+            ...job.logs,
+            {
+              timestamp: new Date(),
+              level: 'info',
+              message: `Retrying ${job.failedContacts} failed contacts...`
+            }
+          ]
+        },
+        { new: true } // Return updated document
+      );
+
+      // Start retry job in background - uses stored failed contact details
       const retryJobId = await activeCampaignService.retryFailedContacts(jobId);
 
       res.json({
         success: true,
         data: {
           retryJobId,
-          failedContacts: job.failedContacts
+          job: updatedJob ? {
+            _id: (updatedJob as any)._id.toString(),
+            segmentId: updatedJob.segmentId,
+            segmentName: updatedJob.segmentName,
+            status: updatedJob.status,
+            totalContacts: updatedJob.totalContacts,
+            processedContacts: updatedJob.processedContacts,
+            successfulContacts: updatedJob.successfulContacts,
+            failedContacts: updatedJob.failedContacts,
+            progress: updatedJob.progress,
+            startedAt: updatedJob.startedAt,
+            completedAt: updatedJob.completedAt,
+            createdAt: updatedJob.createdAt,
+            updatedAt: updatedJob.updatedAt
+          } : null
         },
         message: 'Retry job started successfully'
       });
