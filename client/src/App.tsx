@@ -11,6 +11,7 @@ import RuleEngine from "@/pages/RuleEngine";
 import Segments from "@/pages/Segments";
 import SendGrid from "@/pages/SendGrid";
 import Exports from "@/pages/Exports";
+import ExportJobs from "@/pages/ExportJobs";
 import Settings from "@/pages/Settings";
 import SheetsEnrichment from "@/pages/SheetsEnrichment";
 import Campaigns from "@/pages/Campaigns";
@@ -41,6 +42,7 @@ function Router() {
           <Route path="/campaigns/:id" component={CampaignDetails} />
           <Route path="/sendgrid" component={SendGrid} />
           <Route path="/exports" component={Exports} />
+          <Route path="/export-jobs" component={ExportJobs} />
           <Route path="/sheets" component={SheetsEnrichment} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />

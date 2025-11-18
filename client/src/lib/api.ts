@@ -165,7 +165,7 @@ export async function exportSegment(id: string, format = 'json') {
 
 export async function startActiveCampaignExport(segmentId: string) {
   try {
-    const response = await apiRequest(`/api/activecampaign/export/${segmentId}`, "POST");
+    const response = await apiRequest(`/api/export/activecampaign/${segmentId}`, "POST");
     return response.json();
   } catch (error) {
     console.error('ActiveCampaign export error:', error);
@@ -178,7 +178,7 @@ export async function startActiveCampaignExport(segmentId: string) {
 
 export async function getActiveCampaignExportStatus(jobId: string) {
   try {
-    const response = await apiRequest(`/api/activecampaign/export/${jobId}/status`, "GET");
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}`, "GET");
     return response.json();
   } catch (error) {
     console.error('Get export status error:', error);
@@ -191,7 +191,7 @@ export async function getActiveCampaignExportStatus(jobId: string) {
 
 export async function getActiveCampaignExportLogs(jobId: string) {
   try {
-    const response = await apiRequest(`/api/activecampaign/export/${jobId}/logs`, "GET");
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}/logs`, "GET");
     return response.json();
   } catch (error) {
     console.error('Get export logs error:', error);
@@ -204,13 +204,29 @@ export async function getActiveCampaignExportLogs(jobId: string) {
 
 export async function retryFailedActiveCampaignContacts(jobId: string) {
   try {
-    const response = await apiRequest(`/api/activecampaign/export/${jobId}/retry`, "POST");
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}/retry`, "POST");
     return response.json();
   } catch (error) {
     console.error('Retry failed contacts error:', error);
     return { 
       success: false, 
       error: error instanceof Error ? error.message : 'Failed to retry contacts' 
+    };
+  }
+}
+
+export async function getAllActiveCampaignJobs(limit = 50, skip = 0, status?: string) {
+  try {
+    let url = `/api/export/activecampaign/jobs?limit=${limit}&skip=${skip}`;
+    if (status) url += `&status=${status}`;
+    
+    const response = await apiRequest(url, "GET");
+    return response.json();
+  } catch (error) {
+    console.error('Get all export jobs error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to get export jobs' 
     };
   }
 }

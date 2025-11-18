@@ -78,9 +78,21 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       res.json({
         success: true,
         data: {
-          jobId: (job as any)._id.toString(),
-          status: job.status,
-          segmentName: segment.name
+          job: {
+            _id: (job as any)._id.toString(),
+            segmentId: job.segmentId,
+            segmentName: job.segmentName,
+            status: job.status,
+            totalContacts: job.totalContacts,
+            processedContacts: job.processedContacts,
+            successfulContacts: job.successfulContacts,
+            failedContacts: job.failedContacts,
+            progress: job.progress,
+            startedAt: job.startedAt,
+            completedAt: job.completedAt,
+            createdAt: job.createdAt,
+            updatedAt: job.updatedAt
+          }
         },
         message: 'Export job started successfully'
       });
@@ -90,6 +102,45 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       res.status(500).json({
         success: false,
         error: error.message || 'Failed to start export'
+      });
+    }
+  });
+
+  /**
+   * Get all export jobs
+   * GET /api/export/activecampaign/jobs
+   */
+  app.get("/api/export/activecampaign/jobs", async (req, res) => {
+    try {
+      const { limit = 50, skip = 0, status, segmentId } = req.query;
+
+      // Build filter
+      const filter: any = {};
+      if (status) filter.status = status;
+      if (segmentId) filter.segmentId = segmentId;
+
+      const jobs = await ExportJob.find(filter)
+        .sort({ createdAt: -1 })
+        .limit(Number(limit))
+        .skip(Number(skip))
+        .lean();
+
+      const total = await ExportJob.countDocuments(filter);
+
+      res.json({
+        success: true,
+        data: {
+          jobs,
+          total,
+          limit: Number(limit),
+          skip: Number(skip)
+        }
+      });
+    } catch (error: any) {
+      console.error('Error fetching export jobs:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to fetch export jobs'
       });
     }
   });
@@ -113,19 +164,21 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       res.json({
         success: true,
         data: {
-          _id: (job as any)._id.toString(),
-          segmentId: job.segmentId,
-          segmentName: job.segmentName,
-          status: job.status,
-          totalContacts: job.totalContacts,
-          processedContacts: job.processedContacts,
-          successfulContacts: job.successfulContacts,
-          failedContacts: job.failedContacts,
-          progress: job.progress,
-          startedAt: job.startedAt,
-          completedAt: job.completedAt,
-          createdAt: job.createdAt,
-          updatedAt: job.updatedAt
+          job: {
+            _id: (job as any)._id.toString(),
+            segmentId: job.segmentId,
+            segmentName: job.segmentName,
+            status: job.status,
+            totalContacts: job.totalContacts,
+            processedContacts: job.processedContacts,
+            successfulContacts: job.successfulContacts,
+            failedContacts: job.failedContacts,
+            progress: job.progress,
+            startedAt: job.startedAt,
+            completedAt: job.completedAt,
+            createdAt: job.createdAt,
+            updatedAt: job.updatedAt
+          }
         }
       });
 

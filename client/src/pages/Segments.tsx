@@ -119,7 +119,10 @@ export default function Segments() {
 
   const handleActiveCampaignExport = async (segment: Segment) => {
     try {
+      console.log('Starting ActiveCampaign export for segment:', segment._id);
       const response = await startActiveCampaignExport(segment._id!);
+      console.log('Export response:', response);
+      
       if (response.success) {
         setCurrentExportJob(response.data.job);
         setExportDialogOpen(true);
@@ -128,6 +131,7 @@ export default function Segments() {
           description: `Exporting ${segment.name} to ActiveCampaign`,
         });
       } else {
+        console.error('Export failed:', response.error);
         toast({
           title: "Export Failed",
           description: response.error || "Failed to start export",
@@ -135,9 +139,10 @@ export default function Segments() {
         });
       }
     } catch (error) {
+      console.error('Export error:', error);
       toast({
         title: "Export Failed",
-        description: "An error occurred while starting export",
+        description: error instanceof Error ? error.message : "An error occurred while starting export",
         variant: "destructive",
       });
     }
