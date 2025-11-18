@@ -27,8 +27,8 @@ export class MongoSegmentationService {
       await client.connect();
       const usersDB = client.db('users');
       
-      // Try to use all_users collection first, fallback to 3-table join if needed
-      let collectionName = 'all_users';
+      // Try to use all_users_v2 collection first, fallback to 3-table join if needed
+      let collectionName = 'all_users_v2';
       let useAggregatedData = true;
       
       try {
@@ -36,12 +36,12 @@ export class MongoSegmentationService {
         if (allUsersCount === 0) {
           useAggregatedData = false;
           collectionName = 'airbyte_raw_sf_users';
-          console.log('ℹ️ all_users collection empty, using raw SF data with joins for segment calculation');
+          console.log('ℹ️ all_users_v2 collection empty, using raw SF data with joins for segment calculation');
         }
       } catch (error) {
         useAggregatedData = false;
         collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users collection not available, using raw SF data with joins for segment calculation');
+        console.log('ℹ️ all_users_v2 collection not available, using raw SF data with joins for segment calculation');
       }
       
       // Build MongoDB aggregation pipeline
@@ -270,19 +270,9 @@ export class MongoSegmentationService {
           
         case "registeredAt":
         case "createdAt":
-          // Support multiple field paths for registration date:
-          // 1. rawSFData.sfUser.creation_date (all_users_v2 primary location)
-          // 2. security.registrationDate (alternative location)
-          // 3. createdAt (raw data fallback)
-          const primaryCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
-          const securityCondition = this.buildDateCondition("security.registrationDate", operator, value);
-          const fallbackCondition = this.buildDateCondition("createdAt", operator, value);
-          
-          // Return an $or condition to check all field paths
-          const conditions = [primaryCondition, securityCondition, fallbackCondition].filter(c => c !== null);
-          if (conditions.length === 0) return null;
-          if (conditions.length === 1) return conditions[0];
-          return { $or: conditions };
+          // Use the actual registration date field: rawSFData.sfUser.creation_date
+          // This field is stored as an ISO string in the all_users_v2 collection
+          return this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
           
         // Enriched profile fields from Sitefinity (flattened in all_users)
         case "enriched_company":

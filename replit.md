@@ -59,9 +59,9 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **API Endpoints**: Implemented comprehensive REST API for export job management (list, status, logs, retry)
 - ✅ **Real-Time Polling**: Added automatic job status updates with 5-second refresh for job list and 2-second refresh for job details
 - ✅ **Retry Mechanism**: Implemented intelligent retry functionality that updates job status to "processing" before starting retry, ensuring proper polling restart
-- ✅ **Date Range Filtering**: Implemented "between" operator for registration date filtering with triple field path support (rawSFData.sfUser.creation_date, security.registrationDate, and createdAt)
+- ✅ **Date Range Filtering**: Implemented "between" operator for registration date filtering using rawSFData.sfUser.creation_date field (verified by querying actual user documents in all_users_v2 collection)
 - ✅ **React Object Rendering Fix**: Fixed "Objects are not valid as a React child" error by properly formatting date range objects in RuleEngine and Segments components
-- ✅ **String-based Date Comparison**: Added special handling for rawSFData.sfUser.creation_date field to use string comparison instead of Date objects for accurate filtering
+- ✅ **String-based Date Comparison**: Implemented string comparison for rawSFData.sfUser.creation_date field (stored as ISO string "2025-11-12T19:56:03.647000") to ensure accurate date range filtering
 
 ## External Dependencies
 
