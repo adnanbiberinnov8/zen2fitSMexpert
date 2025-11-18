@@ -962,37 +962,41 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                   <div>
                     <label className="text-sm font-medium text-gray-600 mb-2 block">User Interests</label>
                     <div className="flex flex-wrap gap-2">
-                      {((userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests || []).length > 0 ? (
-                        ((userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests || []).map((interest: string, index: number) => {
-                          // Convert interest codes to user-friendly names
-                          const getInterestDisplayName = (interest: string) => {
-                            switch (interest.toLowerCase()) {
-                              case 'ttwomaninterest':
-                                return 'Women Clothing Category';
-                              case 'ttmaninterest':
-                                return 'Man Clothing Category';
-                              case 'newsletter':
-                                return 'Newsletter';
-                              case 'marketing':
-                                return 'Marketing';
-                              default:
-                                // Handle comma-separated interests like "ttWomanInterest,ttManInterest"
-                                if (interest.includes(',')) {
-                                  return interest.split(',').map(i => getInterestDisplayName(i.trim())).join(', ');
-                                }
-                                return interest;
-                            }
-                          };
-                          
-                          return (
-                            <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                              {getInterestDisplayName(interest)}
-                            </Badge>
-                          );
-                        })
-                      ) : (
-                        <span className="text-gray-500 italic">No interests specified</span>
-                      )}
+                      {(() => {
+                        // Handle both string and array interests
+                        const interests = (userDetails as any)?.preferences?.interests || (user as any)?.preferences?.interests;
+                        const interestList = typeof interests === 'string' 
+                          ? interests.split(',').map((i: string) => i.trim())
+                          : Array.isArray(interests) ? interests : [];
+                        
+                        return interestList.length > 0 ? (
+                          interestList.map((interest: string, index: number) => {
+                            // Convert interest codes to user-friendly names
+                            const getInterestDisplayName = (interest: string) => {
+                              switch (interest.toLowerCase()) {
+                                case 'ttwomaninterest':
+                                  return 'Women Clothing Category';
+                                case 'ttmaninterest':
+                                  return 'Man Clothing Category';
+                                case 'newsletter':
+                                  return 'Newsletter';
+                                case 'marketing':
+                                  return 'Marketing';
+                                default:
+                                  return interest;
+                              }
+                            };
+                            
+                            return (
+                              <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                                {getInterestDisplayName(interest)}
+                              </Badge>
+                            );
+                          })
+                        ) : (
+                          <span className="text-gray-500 italic">No interests specified</span>
+                        );
+                      })()}
                     </div>
                   </div>
                 </CardContent>
