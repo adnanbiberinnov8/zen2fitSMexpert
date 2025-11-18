@@ -269,7 +269,16 @@ export class MongoSegmentationService {
           return this.buildDateCondition("financialData.lastPurchaseDate", operator, value);
           
         case "registeredAt":
-          return this.buildDateCondition("createdAt", operator, value);
+        case "createdAt":
+          // Support both security.registrationDate (all_users_v2) and createdAt (raw data)
+          const dateCondition = this.buildDateCondition("security.registrationDate", operator, value);
+          const fallbackCondition = this.buildDateCondition("createdAt", operator, value);
+          
+          // Return an $or condition to check both field paths
+          if (dateCondition && fallbackCondition) {
+            return { $or: [dateCondition, fallbackCondition] };
+          }
+          return dateCondition || fallbackCondition;
           
         // Enriched profile fields from Sitefinity (flattened in all_users)
         case "enriched_company":
@@ -353,24 +362,71 @@ export class MongoSegmentationService {
   }
 
   private buildDateCondition(fieldPath: string, operator: string, value: any): any {
+    // Handle "between" operator for date ranges
+    if (operator === 'between') {
+      // Validate that value is an object with from/to fields
+      if (typeof value !== 'object' || !value.from || !value.to) {
+        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, value);
+        return null;
+      }
+      
+      const fromDate = new Date(value.from);
+      const toDate = new Date(value.to);
+      
+      // Validate dates are valid
+      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        return null;
+      }
+      
+      // Set time to start of day for fromDate and end of day for toDate
+      fromDate.setHours(0, 0, 0, 0);
+      toDate.setHours(23, 59, 59, 999);
+      
+      return {
+        [fieldPath]: {
+          $gte: fromDate,
+          $lte: toDate
+        }
+      };
+    }
+
+    // For non-between operators, value should be a string or Date
+    // If value is an object (e.g. leftover from "between"), reject it
+    if (typeof value === 'object' && !(value instanceof Date)) {
+      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, value);
+      return null;
+    }
+
     let dateValue: Date;
     if (typeof value === 'string') {
       dateValue = new Date(value);
+      // Validate date is valid
+      if (isNaN(dateValue.getTime())) {
+        console.warn(`Invalid date string: ${value}`);
+        return null;
+      }
     } else if (value instanceof Date) {
       dateValue = value;
     } else {
+      console.warn(`Invalid value type for date condition:`, value);
       return null;
     }
 
     switch (operator) {
+      case "=":
       case "equals":
         return { [fieldPath]: dateValue };
+      case ">":
       case "after":
         return { [fieldPath]: { $gt: dateValue } };
+      case "<":
       case "before":
         return { [fieldPath]: { $lt: dateValue } };
+      case ">=":
       case "on_or_after":
         return { [fieldPath]: { $gte: dateValue } };
+      case "<=":
       case "on_or_before":
         return { [fieldPath]: { $lte: dateValue } };
       default:

@@ -15,19 +15,20 @@ interface RuleBuilderProps {
 }
 
 const FIELDS = [
-  { value: "totalSpent", label: "Total Spent" },
-  { value: "purchaseCount", label: "Purchase Count" },
-  { value: "lastPurchaseDate", label: "Last Purchase Date" },
-  { value: "lifetimeValue", label: "Lifetime Value" },
-  { value: "averageOrderValue", label: "Average Order Value" },
-  { value: "firstName", label: "First Name" },
-  { value: "lastName", label: "Last Name" },
-  { value: "email", label: "Email" },
-  { value: "city", label: "City" },
-  { value: "state", label: "State" },
-  { value: "country", label: "Country" },
-  { value: "newsletter", label: "Newsletter Subscription" },
-  { value: "marketing", label: "Marketing Subscription" },
+  { value: "totalSpent", label: "Total Spent", type: "number" },
+  { value: "purchaseCount", label: "Purchase Count", type: "number" },
+  { value: "lastPurchaseDate", label: "Last Purchase Date", type: "date" },
+  { value: "lifetimeValue", label: "Lifetime Value", type: "number" },
+  { value: "averageOrderValue", label: "Average Order Value", type: "number" },
+  { value: "firstName", label: "First Name", type: "text" },
+  { value: "lastName", label: "Last Name", type: "text" },
+  { value: "email", label: "Email", type: "text" },
+  { value: "city", label: "City", type: "text" },
+  { value: "state", label: "State", type: "text" },
+  { value: "country", label: "Country", type: "text" },
+  { value: "newsletter", label: "Newsletter Subscription", type: "boolean" },
+  { value: "marketing", label: "Marketing Subscription", type: "boolean" },
+  { value: "createdAt", label: "Registration Date", type: "date" },
 ];
 
 const OPERATORS = [
@@ -39,6 +40,7 @@ const OPERATORS = [
   { value: "<=", label: "Less Than or Equal" },
   { value: "contains", label: "Contains" },
   { value: "not_contains", label: "Does Not Contain" },
+  { value: "between", label: "Between (Date Range)" },
 ];
 
 export default function RuleBuilder({ rules, onChange, onPreview, previewCount, isLoading }: RuleBuilderProps) {
@@ -53,15 +55,52 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
   };
 
   const updateRule = (index: number, updates: Partial<SegmentRule>) => {
-    const updatedRules = rules.map((rule, i) => 
-      i === index ? { ...rule, ...updates } : rule
-    );
+    const updatedRules = rules.map((rule, i) => {
+      if (i !== index) return rule;
+      
+      const updatedRule = { ...rule, ...updates };
+      
+      // Reset value when switching operator types
+      if (updates.operator && updates.operator !== rule.operator) {
+        // If switching to "between", initialize with empty range
+        if (updates.operator === 'between') {
+          updatedRule.value = { from: '', to: '' };
+        }
+        // If switching from "between" to another operator, reset to empty string
+        else if (rule.operator === 'between') {
+          updatedRule.value = '';
+        }
+      }
+      
+      return updatedRule;
+    });
     onChange(updatedRules);
   };
 
   const removeRule = (index: number) => {
     const updatedRules = rules.filter((_, i) => i !== index);
     onChange(updatedRules);
+  };
+
+  const getFieldType = (fieldValue: string) => {
+    const field = FIELDS.find(f => f.value === fieldValue);
+    return field?.type || 'text';
+  };
+
+  const getAvailableOperators = (fieldType: string) => {
+    if (fieldType === 'date') {
+      return OPERATORS.filter(op => 
+        ['=', '!=', '>', '>=', '<', '<=', 'between'].includes(op.value)
+      );
+    }
+    if (fieldType === 'number') {
+      return OPERATORS.filter(op => 
+        ['=', '!=', '>', '>=', '<', '<='].includes(op.value)
+      );
+    }
+    return OPERATORS.filter(op => 
+      !['between'].includes(op.value)
+    );
   };
 
   return (
@@ -105,11 +144,11 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                 value={rule.operator} 
                 onValueChange={(value) => updateRule(index, { operator: value as any })}
               >
-                <SelectTrigger className="w-32">
+                <SelectTrigger className="w-40">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {OPERATORS.map((operator) => (
+                  {getAvailableOperators(getFieldType(rule.field)).map((operator) => (
                     <SelectItem key={operator.value} value={operator.value}>
                       {operator.label}
                     </SelectItem>
@@ -117,12 +156,48 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                 </SelectContent>
               </Select>
 
-              <Input
-                placeholder="Value"
-                value={rule.value as string}
-                onChange={(e) => updateRule(index, { value: e.target.value })}
-                className="w-32"
-              />
+              {rule.operator === 'between' ? (
+                <div className="flex items-center space-x-2">
+                  <Input
+                    type="date"
+                    placeholder="From"
+                    value={(rule.value as any)?.from || ''}
+                    onChange={(e) => updateRule(index, { 
+                      value: { ...(rule.value as any || {}), from: e.target.value } 
+                    })}
+                    className="w-40"
+                    data-testid={`input-date-from-${index}`}
+                  />
+                  <span className="text-gray-500">to</span>
+                  <Input
+                    type="date"
+                    placeholder="To"
+                    value={(rule.value as any)?.to || ''}
+                    onChange={(e) => updateRule(index, { 
+                      value: { ...(rule.value as any || {}), to: e.target.value } 
+                    })}
+                    className="w-40"
+                    data-testid={`input-date-to-${index}`}
+                  />
+                </div>
+              ) : getFieldType(rule.field) === 'date' ? (
+                <Input
+                  type="date"
+                  placeholder="Date"
+                  value={rule.value as string}
+                  onChange={(e) => updateRule(index, { value: e.target.value })}
+                  className="w-40"
+                  data-testid={`input-date-${index}`}
+                />
+              ) : (
+                <Input
+                  placeholder="Value"
+                  value={rule.value as string}
+                  onChange={(e) => updateRule(index, { value: e.target.value })}
+                  className="w-32"
+                  data-testid={`input-value-${index}`}
+                />
+              )}
 
               <Button
                 variant="outline"

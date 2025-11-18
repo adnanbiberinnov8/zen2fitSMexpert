@@ -333,7 +333,11 @@ export default function RuleEngine() {
                         <div className="bg-gray-50 p-2 rounded">
                           <span className="font-medium">{rule.field}</span>
                           <span className="mx-2">{rule.operator}</span>
-                          <span className="text-gray-700">{rule.value}</span>
+                          <span className="text-gray-700">
+                            {typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
+                              ? `${rule.value.from} to ${rule.value.to}`
+                              : String(rule.value)}
+                          </span>
                         </div>
                       </div>
                     ))}

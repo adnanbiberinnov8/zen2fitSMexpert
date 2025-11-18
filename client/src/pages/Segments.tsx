@@ -316,7 +316,11 @@ export default function Segments() {
                             )}
                             <span className="font-medium">{rule.field}</span>
                             <span className="mx-1 text-gray-500">{rule.operator}</span>
-                            <span className="text-gray-600">{rule.value}</span>
+                            <span className="text-gray-600">
+                              {typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
+                                ? `${rule.value.from} to ${rule.value.to}`
+                                : String(rule.value)}
+                            </span>
                           </div>
                         ))}
                         {segment.rules.length > 2 && (
