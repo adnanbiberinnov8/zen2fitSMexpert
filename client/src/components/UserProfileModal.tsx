@@ -93,6 +93,43 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
+            {/* User Type & Source Banner */}
+            {!userLoading && user && (
+              <div className="bg-gradient-to-r from-blue-50 to-purple-50 p-4 rounded-lg border border-blue-200">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">User Type</p>
+                    <Badge variant="outline" className="bg-blue-100 text-blue-800 font-semibold">
+                      {(user as any)?.userType === 'newsletter' ? 'Newsletter' : 'Loyalty'}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Source</p>
+                    <Badge variant="outline" className="bg-purple-100 text-purple-800 font-semibold">
+                      {(user as any)?.source || (user as any)?.metadata?.source || 'Unknown'}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">Registration Date</p>
+                    <p className="text-sm font-semibold text-gray-900">
+                      {(user as any)?.rawSFData?.sfUser?.creation_date 
+                        ? new Date((user as any).rawSFData.sfUser.creation_date).toLocaleDateString()
+                        : (user as any)?.createdAt
+                          ? new Date((user as any).createdAt).toLocaleDateString()
+                          : 'Unknown'
+                      }
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-600 mb-1">User ID</p>
+                    <p className="text-xs font-mono text-gray-700 truncate" title={(user as any)?._id}>
+                      {(user as any)?._id}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {financialLoading ? (
                 <>
@@ -149,10 +186,183 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
             ) : (
               <Card>
                 <CardHeader>
-                  <CardTitle>User Information</CardTitle>
+                  <CardTitle>Complete User Data from all_users_v2</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6">
+
+                    {/* Basic User Information */}
+                    <div className="space-y-4">
+                      <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                        <UserIcon className="h-4 w-4 mr-2" />
+                        Basic Information
+                      </h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Email</p>
+                          <p className="font-medium text-sm break-all">{user?.email || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Username</p>
+                          <p className="font-medium text-sm">{user?.username || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">First Name</p>
+                          <p className="font-medium text-sm">{user?.firstName || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Last Name</p>
+                          <p className="font-medium text-sm">{user?.lastName || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Phone</p>
+                          <p className="font-medium text-sm">{user?.phone || 'Not provided'}</p>
+                        </div>
+                        <div className="p-3 bg-gray-50 rounded-lg">
+                          <p className="text-xs text-gray-600 mb-1">Date of Birth</p>
+                          <p className="font-medium text-sm">
+                            {user?.dateOfBirth 
+                              ? new Date(user.dateOfBirth).toLocaleDateString()
+                              : 'Not provided'
+                            }
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Address Information */}
+                    {user?.address && (Object.keys(user.address).length > 0) && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <MapPin className="h-4 w-4 mr-2" />
+                          Address Information
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Street</p>
+                            <p className="font-medium text-sm">{user.address.street || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">City</p>
+                            <p className="font-medium text-sm">{user.address.city || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">State</p>
+                            <p className="font-medium text-sm">{user.address.state || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Zip Code</p>
+                            <p className="font-medium text-sm">{user.address.zipCode || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Country</p>
+                            <p className="font-medium text-sm">{user.address.country || 'Not provided'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Profile Information */}
+                    {user?.profile && (Object.keys(user.profile).length > 0) && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <Building className="h-4 w-4 mr-2" />
+                          Professional Profile
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Company</p>
+                            <p className="font-medium text-sm">{user.profile.company || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Job Title</p>
+                            <p className="font-medium text-sm">{user.profile.jobTitle || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Industry</p>
+                            <p className="font-medium text-sm">{user.profile.industry || 'Not provided'}</p>
+                          </div>
+                          <div className="p-3 bg-gray-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Language</p>
+                            <p className="font-medium text-sm">{user.profile.language || 'Not provided'}</p>
+                          </div>
+                          {user.profile.bio && (
+                            <div className="p-3 bg-gray-50 rounded-lg md:col-span-2">
+                              <p className="text-xs text-gray-600 mb-1">Bio</p>
+                              <p className="font-medium text-sm">{user.profile.bio}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* SF User Data */}
+                    {(user as any)?.rawSFData?.sfUser && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <Database className="h-4 w-4 mr-2" />
+                          SF User Data
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">SF User ID</p>
+                            <p className="font-mono text-xs">{(user as any).rawSFData.sfUser.id || 'N/A'}</p>
+                          </div>
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Username</p>
+                            <p className="font-medium text-sm">{(user as any).rawSFData.sfUser.username || 'N/A'}</p>
+                          </div>
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Email</p>
+                            <p className="font-medium text-sm break-all">{(user as any).rawSFData.sfUser.email || 'N/A'}</p>
+                          </div>
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Creation Date</p>
+                            <p className="font-medium text-sm">
+                              {(user as any).rawSFData.sfUser.creation_date 
+                                ? new Date((user as any).rawSFData.sfUser.creation_date).toLocaleString()
+                                : 'N/A'
+                              }
+                            </p>
+                          </div>
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Last Modified</p>
+                            <p className="font-medium text-sm">
+                              {(user as any).rawSFData.sfUser.last_modified 
+                                ? new Date((user as any).rawSFData.sfUser.last_modified).toLocaleString()
+                                : 'N/A'
+                              }
+                            </p>
+                          </div>
+                          <div className="p-3 bg-blue-50 rounded-lg">
+                            <p className="text-xs text-gray-600 mb-1">Is Logged In</p>
+                            <Badge variant={user.rawSFData.sfUser.is_logged_in ? "default" : "secondary"}>
+                              {(user as any).rawSFData.sfUser.is_logged_in ? 'Yes' : 'No'}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* SF User Profile Data */}
+                    {(user as any)?.rawSFData?.userProfile && (
+                      <div className="space-y-4">
+                        <h4 className="font-semibold text-gray-900 flex items-center border-b pb-2">
+                          <Database className="h-4 w-4 mr-2" />
+                          SF User Profile Data
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {Object.entries((user as any).rawSFData.userProfile).map(([key, value]) => (
+                            <div key={key} className="p-3 bg-green-50 rounded-lg">
+                              <p className="text-xs text-gray-600 mb-1">{key}</p>
+                              <p className="font-medium text-sm break-all">
+                                {value !== null && value !== undefined ? String(value) : 'N/A'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
 
                     {/* SF Sitefinity Profile Data */}
