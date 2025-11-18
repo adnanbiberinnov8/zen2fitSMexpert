@@ -853,22 +853,20 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
       </DialogTrigger>
       <DialogContent className="max-w-4xl max-h-[90vh]">
         <DialogHeader>
-          <DialogTitle className="flex items-center space-x-4">
+          <div className="flex items-start space-x-4">
             <Avatar className="h-16 w-16">
               <AvatarFallback className="bg-blue-100 text-blue-600 font-semibold text-lg">
                 {getUserInitials(user)}
               </AvatarFallback>
             </Avatar>
-            <div>
-              <div className="text-2xl font-bold text-gray-900">
+            <div className="flex-1">
+              <DialogTitle className="text-2xl font-semibold mb-1">
                 {getUserDisplayName(user)}
-              </div>
-              <div className="text-lg text-gray-500">{user.email}</div>
+              </DialogTitle>
+              <p className="text-sm text-gray-600">{user.email}</p>
+              <p className="text-xs text-gray-500 mt-1">Complete user profile information, consents, and activity history</p>
             </div>
-          </DialogTitle>
-          <DialogDescription>
-            Complete user profile information, consents, and activity history
-          </DialogDescription>
+          </div>
         </DialogHeader>
 
         <ScrollArea className="max-h-[70vh]">
