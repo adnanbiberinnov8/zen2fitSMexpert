@@ -218,12 +218,12 @@ export class UnifiedBuilderService {
   async checkExistingData(): Promise<void> {
     console.log('🔍 Checking existing processed data...');
     
-    const allUsersCount = await this.db.collection('all_users').countDocuments();
+    const allUsersCount = await this.db.collection('all_users_v2').countDocuments();
     console.log(`📊 all_users collection: ${allUsersCount} documents`);
     
     if (allUsersCount > 0) {
       // Check distribution
-      const distribution = await this.db.collection('all_users').aggregate([
+      const distribution = await this.db.collection('all_users_v2').aggregate([
         { $group: { _id: '$userType', count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]).toArray();
@@ -231,7 +231,7 @@ export class UnifiedBuilderService {
       console.log('📊 Existing data distribution:', distribution);
       
       // Sample document
-      const sample = await this.db.collection('all_users').findOne();
+      const sample = await this.db.collection('all_users_v2').findOne();
       console.log('📄 Sample document structure:', Object.keys(sample || {}));
       
       // Check raw source collections anyway

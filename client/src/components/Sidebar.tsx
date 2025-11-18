@@ -56,16 +56,14 @@ export default function Sidebar() {
             
             return (
               <li key={item.name}>
-                <Link href={item.href}>
-                  <a className={cn(
-                    "flex items-center px-4 py-3 rounded-lg border transition-colors",
-                    isActive 
-                      ? "bg-blue-600 bg-opacity-10 text-blue-600 border-blue-200" 
-                      : "text-gray-700 hover:bg-gray-100 border-transparent hover:border-gray-200"
-                  )}>
-                    <Icon className="w-5 h-5 mr-3" />
-                    {item.name}
-                  </a>
+                <Link href={item.href} className={cn(
+                  "flex items-center px-4 py-3 rounded-lg border transition-colors",
+                  isActive 
+                    ? "bg-blue-600 bg-opacity-10 text-blue-600 border-blue-200" 
+                    : "text-gray-700 hover:bg-gray-100 border-transparent hover:border-gray-200"
+                )}>
+                  <Icon className="w-5 h-5 mr-3" />
+                  {item.name}
                 </Link>
               </li>
             );

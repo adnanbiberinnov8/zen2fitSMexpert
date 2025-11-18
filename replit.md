@@ -48,6 +48,10 @@ Preferred communication style: Simple, everyday language.
 User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection containing 505,768 total users (55,591 SF users + 450,177 newsletter users). The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. SF users aggregation uses simplified approach without complex 3-table joins to avoid MongoDB timeout issues. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
 
 ## Recent Changes (November 18, 2025)
+- ✅ **Collection Name Standardization**: Unified all services to use `all_users_v2` collection consistently, fixing dashboard stats display
+- ✅ **User Count Accuracy**: Dashboard now correctly shows 525,485 total users (84,068 loyalty + 441,417 newsletter)
+- ✅ **React Warnings Fixed**: Resolved "Invalid hook call" and nested `<a>` tag warnings in Sidebar component
+- ✅ **ActiveCampaign Tag Verification**: Added comprehensive logging to confirm "import" tag is successfully applied to all exported contacts
 - ✅ **ActiveCampaign Export Integration**: Implemented complete export functionality for segments with batch processing and 1 req/sec rate limiting
 - ✅ **Export Jobs Dashboard**: Created dedicated monitoring page (/export-jobs) with real-time progress tracking, status filtering, and retry capabilities
 - ✅ **Enhanced User Filtering**: Added userIds filtering support in enhanced-user-aggregation-service for segment-based data retrieval
@@ -55,7 +59,6 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **API Endpoints**: Implemented comprehensive REST API for export job management (list, status, logs, retry)
 - ✅ **Real-Time Polling**: Added automatic job status updates with 5-second refresh for job list and 2-second refresh for job details
 - ✅ **Retry Mechanism**: Implemented intelligent retry functionality that updates job status to "processing" before starting retry, ensuring proper polling restart
-- ✅ **Architect Approved**: All export dashboard functionality reviewed and approved with PASS verdict
 
 ## External Dependencies
 

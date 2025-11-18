@@ -913,7 +913,7 @@ export class EnhancedUserAggregationService {
       
       // Drop existing all_users collection
       try {
-        await usersDB.collection('all_users').drop();
+        await usersDB.collection('all_users_v2').drop();
         console.log('🗑️ Dropped existing all_users collection');
       } catch (e) {
         // Collection doesn't exist, that's fine
@@ -954,7 +954,7 @@ export class EnhancedUserAggregationService {
         const batchSize = 1000;
         for (let i = 0; i < allUsers.length; i += batchSize) {
           const batch = allUsers.slice(i, i + batchSize);
-          await usersDB.collection('all_users').insertMany(batch.map((u: any) => ({ ...u, _id: undefined })), { ordered: false });
+          await usersDB.collection('all_users_v2').insertMany(batch.map((u: any) => ({ ...u, _id: undefined })), { ordered: false });
           console.log(`📝 Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(allUsers.length/batchSize)} (${batch.length} users)`);
         }
         console.log(`✅ Created all_users collection with ${allUsers.length} total users`);
@@ -990,7 +990,7 @@ export class EnhancedUserAggregationService {
       // Check if all_users collection exists
       let useUnifiedCollection = false;
       try {
-        const count = await usersDB.collection('all_users').countDocuments({}, { limit: 1 });
+        const count = await usersDB.collection('all_users_v2').countDocuments({}, { limit: 1 });
         if (count > 0) {
           useUnifiedCollection = true;
         }
@@ -1363,14 +1363,14 @@ export class EnhancedUserAggregationService {
       
       // Get total count
       const countPipeline = [...pipeline, { $count: 'total' }];
-      const countResult = await usersDB.collection('all_users').aggregate(countPipeline).toArray();
+      const countResult = await usersDB.collection('all_users_v2').aggregate(countPipeline).toArray();
       const total = countResult[0]?.total || 0;
       
       // Add pagination
       pipeline.push({ $skip: page * limit });
       pipeline.push({ $limit: limit });
       
-      const rawUsers = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      const rawUsers = await usersDB.collection('all_users_v2').aggregate(pipeline).toArray();
       
       // Transform old format to Enhanced V2 format
       const enhancedUsers = rawUsers.map(user => this.transformToEnhancedV2Format(user));
@@ -1463,7 +1463,7 @@ export class EnhancedUserAggregationService {
       
       // Check if all_users collection exists and has data
       try {
-        const count = await usersDB.collection('all_users').countDocuments({}, { limit: 1 });
+        const count = await usersDB.collection('all_users_v2').countDocuments({}, { limit: 1 });
         if (count === 0) {
           throw new Error('all_users collection is empty');
         }
@@ -1646,7 +1646,7 @@ export class EnhancedUserAggregationService {
     
     try {
       // Try to get count from unified all_users collection first
-      const count = await usersDB.collection('all_users').countDocuments();
+      const count = await usersDB.collection('all_users_v2').countDocuments();
       await client.close();
       return count;
     } catch (error) {
@@ -1671,7 +1671,7 @@ export class EnhancedUserAggregationService {
     
     let sfUsers = 0;
     try {
-      sfUsers = await usersDB.collection('all_users').countDocuments();
+      sfUsers = await usersDB.collection('all_users_v2').countDocuments();
     } catch (error) {
       try {
         sfUsers = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
@@ -1706,7 +1706,7 @@ export class EnhancedUserAggregationService {
       // Get SF emails
       const sfEmails = new Set<string>();
       try {
-        const sfUsers = await usersDB.collection('all_users').find({}, { projection: { email: 1 } }).toArray();
+        const sfUsers = await usersDB.collection('all_users_v2').find({}, { projection: { email: 1 } }).toArray();
         sfUsers.forEach(user => {
           if (user.email) sfEmails.add(user.email.toLowerCase());
         });
@@ -1747,21 +1747,21 @@ export class EnhancedUserAggregationService {
       console.log('📊 Creating performance indexes for all_users collection');
       
       // Create compound indexes for common queries
-      await usersDB.collection('all_users').createIndex({ userType: 1 });
-      await usersDB.collection('all_users').createIndex({ email: 1 }, { unique: false }); // Not unique due to potential duplicates
-      await usersDB.collection('all_users').createIndex({ firstName: 1, lastName: 1 });
-      await usersDB.collection('all_users').createIndex({ country: 1 });
-      await usersDB.collection('all_users').createIndex({ createdAt: 1 });
-      await usersDB.collection('all_users').createIndex({ source: 1 });
+      await usersDB.collection('all_users_v2').createIndex({ userType: 1 });
+      await usersDB.collection('all_users_v2').createIndex({ email: 1 }, { unique: false }); // Not unique due to potential duplicates
+      await usersDB.collection('all_users_v2').createIndex({ firstName: 1, lastName: 1 });
+      await usersDB.collection('all_users_v2').createIndex({ country: 1 });
+      await usersDB.collection('all_users_v2').createIndex({ createdAt: 1 });
+      await usersDB.collection('all_users_v2').createIndex({ source: 1 });
       
       // Compound index for common search patterns
-      await usersDB.collection('all_users').createIndex({ 
+      await usersDB.collection('all_users_v2').createIndex({ 
         userType: 1, 
         email: 1 
       });
       
       // Text index for search functionality
-      await usersDB.collection('all_users').createIndex({
+      await usersDB.collection('all_users_v2').createIndex({
         email: "text",
         firstName: "text", 
         lastName: "text"
@@ -1793,12 +1793,12 @@ export class EnhancedUserAggregationService {
     
     try {
       // First, let's check what userTypes actually exist in the collection
-      const userTypeSample = await usersDB.collection('all_users').aggregate([
+      const userTypeSample = await usersDB.collection('all_users_v2').aggregate([
         { $group: { _id: "$userType", count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]).toArray();
       
-      console.log('📊 UserType distribution in all_users collection:', userTypeSample);
+      console.log('📊 UserType distribution in all_users_v2 collection:', userTypeSample);
       
       // Single aggregation query to get all stats at once (Enhanced V2 schema)
       const pipeline = [
@@ -1856,7 +1856,7 @@ export class EnhancedUserAggregationService {
         }
       ];
       
-      const result = await usersDB.collection('all_users').aggregate(pipeline).toArray();
+      const result = await usersDB.collection('all_users_v2').aggregate(pipeline).toArray();
       const stats = result[0] || {
         totalUsers: 0,
         sfUsers: 0,
@@ -1995,7 +1995,7 @@ export class EnhancedUserAggregationService {
     try {
       await client.connect();
       const usersDB = client.db('users');
-      const allUsersCollection = usersDB.collection('all_users');
+      const allUsersCollection = usersDB.collection('all_users_v2');
       
       // Search by _id field (which contains the original user ID)
       const user = await allUsersCollection.findOne({ _id: userId });

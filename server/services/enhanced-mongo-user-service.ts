@@ -45,7 +45,7 @@ export class EnhancedMongoUserService {
     
     try {
       // Try to get count from all_users collection first (optimized)
-      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
       if (allUsersCount > 0) {
         await client.close();
         return allUsersCount;
@@ -79,7 +79,7 @@ export class EnhancedMongoUserService {
 
     // Check if all_users collection exists and has data
     try {
-      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
       if (allUsersCount > 0) {
         console.log(`✅ Using all_users collection with ${allUsersCount} users`);
         // Keep using all_users collection
@@ -468,7 +468,7 @@ export class EnhancedMongoUserService {
   private async ensureIndexes(usersDB: any): Promise<void> {
     try {
       // Index for all_users collection if it exists
-      const allUsersCollection = usersDB.collection('all_users');
+      const allUsersCollection = usersDB.collection('all_users_v2');
       await allUsersCollection.createIndex({ "email": 1 });
       await allUsersCollection.createIndex({ "firstName": 1 });
       await allUsersCollection.createIndex({ "lastName": 1 });
@@ -530,7 +530,7 @@ export class EnhancedMongoUserService {
     let collectionName = 'all_users';
     
     try {
-      const allUsersCount = await usersDB.collection('all_users').countDocuments();
+      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
       if (allUsersCount === 0) {
         useAggregatedData = false;
         collectionName = 'airbyte_raw_sf_users';
@@ -546,7 +546,7 @@ export class EnhancedMongoUserService {
       console.log('✅ Using optimized all_users collection for getUser');
       
       // Simple lookup in flattened collection
-      const user = await usersDB.collection('all_users').findOne({ "_id": objectId });
+      const user = await usersDB.collection('all_users_v2').findOne({ "_id": objectId });
       
       if (!user) {
         await client.close();
@@ -667,7 +667,7 @@ export class EnhancedMongoUserService {
     try {
       // Drop existing all_users collection if it exists
       try {
-        await usersDB.collection('all_users').drop();
+        await usersDB.collection('all_users_v2').drop();
         console.log('🗑️ Dropped existing all_users collection');
       } catch (error) {
         console.log('ℹ️ No existing all_users collection to drop');
@@ -774,12 +774,12 @@ export class EnhancedMongoUserService {
       await usersDB.collection('airbyte_raw_sf_users').aggregate(aggregationPipeline).toArray();
 
       // Get count of processed users
-      const processedUsers = await usersDB.collection('all_users').countDocuments();
+      const processedUsers = await usersDB.collection('all_users_v2').countDocuments();
       
       console.log(`✅ Successfully created all_users collection with ${processedUsers} users`);
       
       // Create indexes for better query performance
-      await usersDB.collection('all_users').createIndexes([
+      await usersDB.collection('all_users_v2').createIndexes([
         { key: { email: 1 }, name: 'email_index' },
         { key: { firstName: 1 }, name: 'firstName_index' },
         { key: { lastName: 1 }, name: 'lastName_index' },
@@ -907,7 +907,7 @@ export class EnhancedMongoUserService {
       };
 
       try {
-        const allUsersCount = await usersDB.collection('all_users').countDocuments();
+        const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
         if (allUsersCount > 0) {
           allUsersCollection = {
             exists: true,
@@ -1024,7 +1024,7 @@ export class EnhancedMongoUserService {
       
       // Insert batch into all_users collection (create if doesn't exist)
       if (batchResults.length > 0) {
-        await usersDB.collection('all_users').insertMany(batchResults);
+        await usersDB.collection('all_users_v2').insertMany(batchResults);
       }
 
       const processedUsers = startFrom + batchSize;

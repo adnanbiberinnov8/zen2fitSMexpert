@@ -32,7 +32,7 @@ export class MongoSegmentationService {
       let useAggregatedData = true;
       
       try {
-        const allUsersCount = await usersDB.collection('all_users').countDocuments();
+        const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
         if (allUsersCount === 0) {
           useAggregatedData = false;
           collectionName = 'airbyte_raw_sf_users';
