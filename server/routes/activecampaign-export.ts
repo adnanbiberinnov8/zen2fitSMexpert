@@ -46,14 +46,19 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       (async () => {
         try {
           // Get contacts from segment
+          // Ensure limit is always positive
+          const segmentCount = segment.userCount || (segment.userIds || []).length;
+          const limitToUse = Math.max(1, Math.min(segmentCount || 10000, 100000)); // Ensure positive, cap at 100k
+          
           const users = await enhancedUserAggregationService.getAggregatedUsers(
-            1000000, // limit - Get all users in segment
-            0, // skip
+            0, // page (first page)
+            limitToUse, // limit (number of users)
             '', // searchTerm
-            {}, // filters
+            {
+              userIds: segment.userIds || [] // Filter by segment user IDs
+            }, // filters
             'createdAt', // sortBy
-            'desc', // sortOrder
-            segment.userIds || [] // userIds
+            'desc' // sortOrder
           );
 
           const contacts = users.users.map(user => ({

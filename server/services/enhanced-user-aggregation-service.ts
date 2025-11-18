@@ -25,6 +25,7 @@ export interface FilterState {
   source?: string;
   userType?: 'all' | 'loyalty' | 'newsletter';
   dateRange?: string;
+  userIds?: string[]; // Filter by specific user IDs (for segments)
 }
 
 export class EnhancedUserAggregationService {
@@ -1343,6 +1344,11 @@ export class EnhancedUserAggregationService {
       
       if (filters.userType && filters.userType !== 'all') {
         matchConditions.userType = filters.userType;
+      }
+      
+      // Filter by specific user IDs (for segments)
+      if (filters.userIds && filters.userIds.length > 0) {
+        matchConditions.userId = { $in: filters.userIds };
       }
       
       if (Object.keys(matchConditions).length > 0) {
