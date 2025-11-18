@@ -366,12 +366,25 @@ export class MongoSegmentationService {
   }
 
   private buildDateCondition(fieldPath: string, operator: string, value: any): any {
+    // Special handling for rawSFData.sfUser.creation_date which is stored as ISO string
+    const isRawSFData = fieldPath.includes('rawSFData.sfUser.creation_date');
+    
     // Handle "between" operator for date ranges
     if (operator === 'between') {
       // Validate that value is an object with from/to fields
       if (typeof value !== 'object' || !value.from || !value.to) {
         console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, value);
         return null;
+      }
+      
+      if (isRawSFData) {
+        // For rawSFData, use string comparison (ISO date strings compare correctly)
+        return {
+          [fieldPath]: {
+            $gte: value.from,
+            $lte: value.to
+          }
+        };
       }
       
       const fromDate = new Date(value.from);
