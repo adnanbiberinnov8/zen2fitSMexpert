@@ -1347,8 +1347,9 @@ export class EnhancedUserAggregationService {
       }
       
       // Filter by specific user IDs (for segments)
+      // Note: all_users collection uses _id field, not userId
       if (filters.userIds && filters.userIds.length > 0) {
-        matchConditions.userId = { $in: filters.userIds };
+        matchConditions._id = { $in: filters.userIds };
       }
       
       if (Object.keys(matchConditions).length > 0) {

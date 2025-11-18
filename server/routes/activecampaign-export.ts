@@ -50,6 +50,9 @@ export function setupActiveCampaignExportRoutes(app: Express) {
           const segmentCount = segment.userCount || (segment.userIds || []).length;
           const limitToUse = Math.max(1, Math.min(segmentCount || 10000, 100000)); // Ensure positive, cap at 100k
           
+          console.log('🔍 Fetching users for export with userIds filter:', segment.userIds);
+          console.log('📊 Segment userCount:', segmentCount, 'limit:', limitToUse);
+          
           const users = await enhancedUserAggregationService.getAggregatedUsers(
             0, // page (first page)
             limitToUse, // limit (number of users)
@@ -60,6 +63,9 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             'createdAt', // sortBy
             'desc' // sortOrder
           );
+
+          console.log('✅ Fetched users:', users.users.length);
+          console.log('👤 First user sample:', users.users[0]);
 
           const contacts = users.users.map(user => ({
             userId: user.userId || user._id || user.email, // Use userId for retry tracking
