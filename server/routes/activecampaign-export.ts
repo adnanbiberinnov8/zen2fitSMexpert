@@ -1,0 +1,265 @@
+import type { Express } from "express";
+import { ExportJob } from "../models/ExportJob";
+import { Segment } from "../models/Segment";
+import { activeCampaignService } from "../services/activecampaign-service";
+import { enhancedUserAggregationService } from "../services/enhanced-user-aggregation-service";
+
+export function setupActiveCampaignExportRoutes(app: Express) {
+  /**
+   * Start export job for a segment
+   * POST /api/export/activecampaign/:segmentId
+   */
+  app.post("/api/export/activecampaign/:segmentId", async (req, res) => {
+    try {
+      const { segmentId } = req.params;
+
+      // Get segment
+      const segment = await Segment.findById(segmentId);
+      if (!segment) {
+        return res.status(404).json({
+          success: false,
+          error: "Segment not found"
+        });
+      }
+
+      // Create export job
+      const job = new ExportJob({
+        segmentId: (segment as any)._id.toString(),
+        segmentName: segment.name,
+        status: 'pending',
+        totalContacts: 0,
+        processedContacts: 0,
+        successfulContacts: 0,
+        failedContacts: 0,
+        progress: 0,
+        logs: [{
+          timestamp: new Date(),
+          level: 'info',
+          message: 'Export job created, fetching segment contacts...'
+        }],
+        failedContactDetails: []
+      });
+
+      await job.save();
+
+      // Start export in background
+      (async () => {
+        try {
+          // Get contacts from segment
+          const users = await enhancedUserAggregationService.getAggregatedUsers(
+            1000000, // limit - Get all users in segment
+            0, // skip
+            '', // searchTerm
+            {}, // filters
+            'createdAt', // sortBy
+            'desc', // sortOrder
+            segment.userIds || [] // userIds
+          );
+
+          const contacts = users.users.map(user => ({
+            userId: user.userId || user._id || user.email, // Use userId for retry tracking
+            email: user.email,
+            firstName: user.firstName || '',
+            lastName: user.lastName || '',
+            phone: user.phone || ''
+          })).filter(c => c.email); // Only contacts with email
+
+          // Start ActiveCampaign export
+          await activeCampaignService.exportSegmentContacts((job as any)._id.toString(), contacts);
+        } catch (error: any) {
+          console.error('Background export error:', error);
+          await ExportJob.findByIdAndUpdate((job as any)._id, {
+            status: 'failed',
+            completedAt: new Date()
+          });
+        }
+      })();
+
+      res.json({
+        success: true,
+        data: {
+          jobId: (job as any)._id.toString(),
+          status: job.status,
+          segmentName: segment.name
+        },
+        message: 'Export job started successfully'
+      });
+
+    } catch (error: any) {
+      console.error('Error starting export:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to start export'
+      });
+    }
+  });
+
+  /**
+   * Get export job status
+   * GET /api/export/activecampaign/jobs/:jobId
+   */
+  app.get("/api/export/activecampaign/jobs/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      res.json({
+        success: true,
+        data: {
+          _id: (job as any)._id.toString(),
+          segmentId: job.segmentId,
+          segmentName: job.segmentName,
+          status: job.status,
+          totalContacts: job.totalContacts,
+          processedContacts: job.processedContacts,
+          successfulContacts: job.successfulContacts,
+          failedContacts: job.failedContacts,
+          progress: job.progress,
+          startedAt: job.startedAt,
+          completedAt: job.completedAt,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt
+        }
+      });
+
+    } catch (error: any) {
+      console.error('Error getting export job:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to get export job'
+      });
+    }
+  });
+
+  /**
+   * Get export job logs
+   * GET /api/export/activecampaign/jobs/:jobId/logs
+   */
+  app.get("/api/export/activecampaign/jobs/:jobId/logs", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const { level, limit = 100 } = req.query;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      let logs = job.logs;
+
+      // Filter by level if provided
+      if (level && typeof level === 'string') {
+        logs = logs.filter(log => log.level === level);
+      }
+
+      // Limit results
+      const limitNum = parseInt(limit as string, 10);
+      logs = logs.slice(-limitNum);
+
+      res.json({
+        success: true,
+        data: logs
+      });
+
+    } catch (error: any) {
+      console.error('Error getting export job logs:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to get export job logs'
+      });
+    }
+  });
+
+  /**
+   * List all export jobs for a segment
+   * GET /api/export/activecampaign/segment/:segmentId/jobs
+   */
+  app.get("/api/export/activecampaign/segment/:segmentId/jobs", async (req, res) => {
+    try {
+      const { segmentId } = req.params;
+
+      const jobs = await ExportJob.find({ segmentId })
+        .sort({ createdAt: -1 })
+        .limit(20);
+
+      res.json({
+        success: true,
+        data: jobs.map(job => ({
+          _id: (job as any)._id.toString(),
+          segmentId: job.segmentId,
+          segmentName: job.segmentName,
+          status: job.status,
+          totalContacts: job.totalContacts,
+          processedContacts: job.processedContacts,
+          successfulContacts: job.successfulContacts,
+          failedContacts: job.failedContacts,
+          progress: job.progress,
+          startedAt: job.startedAt,
+          completedAt: job.completedAt,
+          createdAt: job.createdAt
+        }))
+      });
+
+    } catch (error: any) {
+      console.error('Error getting export jobs:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to get export jobs'
+      });
+    }
+  });
+
+  /**
+   * Retry failed contacts from a job
+   * POST /api/export/activecampaign/jobs/:jobId/retry
+   */
+  app.post("/api/export/activecampaign/jobs/:jobId/retry", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      if (job.failedContacts === 0) {
+        return res.status(400).json({
+          success: false,
+          error: "No failed contacts to retry"
+        });
+      }
+
+      // Start retry job - uses stored failed contact details
+      const retryJobId = await activeCampaignService.retryFailedContacts(jobId);
+
+      res.json({
+        success: true,
+        data: {
+          retryJobId,
+          failedContacts: job.failedContacts
+        },
+        message: 'Retry job started successfully'
+      });
+
+    } catch (error: any) {
+      console.error('Error retrying export:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || 'Failed to retry export'
+      });
+    }
+  });
+}

@@ -24,6 +24,7 @@ import { connectToMongoDB } from "./services/mongodb";
 import mongoose from 'mongoose';
 import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
 import { unifiedBuilderService } from "./services/unified-builder-service";
+import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -993,6 +994,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register campaign routes
   registerCampaignRoutes(app);
+
+  // Register ActiveCampaign export routes
+  setupActiveCampaignExportRoutes(app);
 
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);

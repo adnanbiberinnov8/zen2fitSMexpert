@@ -277,6 +277,47 @@ export const insertUserInteractionSchema = userInteractionSchema.omit({ _id: tru
 export type UserInteraction = z.infer<typeof userInteractionSchema>;
 export type InsertUserInteraction = z.infer<typeof insertUserInteractionSchema>;
 
+// ActiveCampaign Export Job schema and types
+export const exportJobLogSchema = z.object({
+  timestamp: z.date(),
+  level: z.enum(["info", "success", "warning", "error"]),
+  message: z.string(),
+  contactEmail: z.string().optional(),
+  contactId: z.string().optional(),
+  error: z.string().optional(),
+});
+
+export const failedContactSchema = z.object({
+  userId: z.string(),
+  email: z.string(),
+  error: z.string(),
+});
+
+export const exportJobSchema = z.object({
+  _id: z.string().optional(),
+  segmentId: z.string(),
+  segmentName: z.string(),
+  status: z.enum(["pending", "processing", "completed", "failed", "partial"]),
+  totalContacts: z.number().default(0),
+  processedContacts: z.number().default(0),
+  successfulContacts: z.number().default(0),
+  failedContacts: z.number().default(0),
+  progress: z.number().default(0), // 0-100
+  logs: z.array(exportJobLogSchema).default([]),
+  failedContactDetails: z.array(failedContactSchema).default([]), // Store full contact details for retry
+  startedAt: z.date().optional(),
+  completedAt: z.date().optional(),
+  createdAt: z.date().optional(),
+  updatedAt: z.date().optional(),
+});
+
+export const insertExportJobSchema = exportJobSchema.omit({ _id: true, createdAt: true, updatedAt: true });
+
+export type ExportJob = z.infer<typeof exportJobSchema>;
+export type InsertExportJob = z.infer<typeof insertExportJobSchema>;
+export type ExportJobLog = z.infer<typeof exportJobLogSchema>;
+export type FailedContact = z.infer<typeof failedContactSchema>;
+
 // PostgreSQL Tables for caching MongoDB data
 export const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),
