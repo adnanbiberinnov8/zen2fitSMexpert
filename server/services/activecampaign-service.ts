@@ -86,17 +86,25 @@ export class ActiveCampaignService {
    * Sync a single contact to ActiveCampaign
    * IMPORTANT: This method makes 2 API calls with rate limiting between them
    */
-  private async syncContact(contact: ActiveCampaignContact): Promise<{ success: boolean; contactId?: string; error?: string }> {
+  private async syncContact(contact: ActiveCampaignContact): Promise<{ 
+    success: boolean; 
+    contactId?: string; 
+    error?: string;
+    dataSent?: any;
+    tagApplied?: boolean;
+  }> {
     try {
+      const contactData = {
+        email: contact.email,
+        firstName: contact.firstName || '',
+        lastName: contact.lastName || '',
+        phone: contact.phone || '',
+        fieldValues: contact.fieldValues || []
+      };
+
       // First API call: Create or update contact
       const response = await this.client.post('/api/3/contact/sync', {
-        contact: {
-          email: contact.email,
-          firstName: contact.firstName || '',
-          lastName: contact.lastName || '',
-          phone: contact.phone || '',
-          fieldValues: contact.fieldValues || []
-        }
+        contact: contactData
       });
 
       const contactId = response.data.contact.id;
@@ -105,17 +113,29 @@ export class ActiveCampaignService {
       await new Promise(resolve => setTimeout(resolve, 1000));
 
       // Second API call: Add "import" tag to contact
-      const tagId = await this.getOrCreateImportTag();
-      if (tagId) {
-        await this.client.post('/api/3/contactTags', {
-          contactTag: {
-            contact: contactId,
-            tag: tagId
-          }
-        });
+      let tagApplied = false;
+      try {
+        const tagId = await this.getOrCreateImportTag();
+        if (tagId) {
+          await this.client.post('/api/3/contactTags', {
+            contactTag: {
+              contact: contactId,
+              tag: tagId
+            }
+          });
+          tagApplied = true;
+        }
+      } catch (tagError: any) {
+        console.error('Error applying tag to contact:', tagError.response?.data || tagError.message);
+        // Don't fail the entire sync if tag fails
       }
 
-      return { success: true, contactId };
+      return { 
+        success: true, 
+        contactId,
+        dataSent: contactData,
+        tagApplied
+      };
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || error.message;
       return { success: false, error: errorMessage };
@@ -140,10 +160,21 @@ export class ActiveCampaignService {
 
       if (syncResult.success) {
         result.successful++;
+        
+        // Create detailed log message showing all data sent to ActiveCampaign
+        const dataSentParts = [
+          `firstName: "${syncResult.dataSent?.firstName || '(empty)'}"`,
+          `lastName: "${syncResult.dataSent?.lastName || '(empty)'}"`,
+          `phone: "${syncResult.dataSent?.phone || '(empty)'}"`
+        ];
+        
+        const dataSentStr = ` [Sent: ${dataSentParts.join(', ')}]`;
+        const tagStatus = syncResult.tagApplied ? ' ✓ Tag "import" applied' : ' ⚠️ Tag not applied';
+        
         await this.addJobLog(jobId, {
           timestamp: new Date(),
           level: 'success',
-          message: `Contact synced successfully`,
+          message: `Contact synced: ${contact.email}${dataSentStr}${tagStatus}`,
           contactEmail: contact.email,
           contactId: syncResult.contactId
         });
