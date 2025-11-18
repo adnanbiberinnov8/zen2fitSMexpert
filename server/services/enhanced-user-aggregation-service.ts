@@ -1,4 +1,4 @@
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 import { newsletterUserService } from './newsletter-user-service';
 import { User } from '../../shared/schema';
 

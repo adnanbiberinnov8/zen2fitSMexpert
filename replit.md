@@ -35,26 +35,27 @@ Preferred communication style: Simple, everyday language.
 
 ### Key Features
 - **Unified Customer Data Management**: Single interface for all customer data (SF users + newsletter subscribers) through unified aggregation with advanced search, filtering, sorting, pagination, and CSV export.
-- **Enhanced Segmentation**: Rule-based dynamic segmentation using unified customer data with intelligent duplicate handling and complex logical operators.
+- **Enhanced Segmentation**: Rule-based dynamic segmentation using unified customer data with intelligent duplicate handling and complex logical operators with userIds filtering support.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics. Fixed webhook event attribution to prevent overcounting by implementing smart fallback logic.
+- **ActiveCampaign Export**: Comprehensive export functionality with batch processing, rate limiting (1 req/sec), progress tracking, retry capabilities, and detailed logging. Includes dedicated Export Jobs dashboard for monitoring all export operations.
+- **Export Jobs Dashboard**: Real-time monitoring dashboard (/export-jobs) displaying all ActiveCampaign export jobs with status filtering, progress tracking, detailed logs, and retry functionality for failed contacts.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 
 ### Data Flow
 User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection containing 505,768 total users (55,591 SF users + 450,177 newsletter users). The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. SF users aggregation uses simplified approach without complex 3-table joins to avoid MongoDB timeout issues. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
 
-## Recent Changes (September 18, 2025)
-- ✅ **CRITICAL DEBUGGING SUCCESS**: MongoDB aggregation performance issues completely resolved
-- ✅ **System Stability Achieved**: Eliminated all duplicate key crashes, timeout errors, and heap memory issues
-- ✅ **Comprehensive GUID Implementation**: Complete GUID normalization system with multi-field linking strategy
-- ✅ **Production-Scale Validation**: Successfully processed 50,000+ SF users (89% of total) with stable performance
-- ✅ **Profile Enrichment Investigation**: Comprehensive analysis confirmed architectural limitation - SF Users/Profiles lack linking fields (user_id_guid)
-- ✅ **Enhanced v2 Schema**: All SF users receive improved data structure with enhanced metadata
-- ✅ **Security Hardening**: Debug endpoints protected in production to prevent data exposure
-- ✅ **Architect Review**: PASS verdict confirms successful completion with "partial enrichment by design"
-- ✅ **Enterprise Readiness**: System reliably processes 500K+ users while maintaining normal email campaign operations
+## Recent Changes (November 18, 2025)
+- ✅ **ActiveCampaign Export Integration**: Implemented complete export functionality for segments with batch processing and 1 req/sec rate limiting
+- ✅ **Export Jobs Dashboard**: Created dedicated monitoring page (/export-jobs) with real-time progress tracking, status filtering, and retry capabilities
+- ✅ **Enhanced User Filtering**: Added userIds filtering support in enhanced-user-aggregation-service for segment-based data retrieval
+- ✅ **MongoDB Aggregation Fix**: Resolved "limit must be positive" error by correcting getAggregatedUsers parameter order and using proper limit calculation
+- ✅ **API Endpoints**: Implemented comprehensive REST API for export job management (list, status, logs, retry)
+- ✅ **Real-Time Polling**: Added automatic job status updates with 5-second refresh for job list and 2-second refresh for job details
+- ✅ **Retry Mechanism**: Implemented intelligent retry functionality that updates job status to "processing" before starting retry, ensuring proper polling restart
+- ✅ **Architect Approved**: All export dashboard functionality reviewed and approved with PASS verdict
 
 ## External Dependencies
 
@@ -63,6 +64,7 @@ User data from SF collections and newsletter subscribers is unified through Mong
 
 ### Third-Party Integrations
 - **SendGrid**: Email delivery service integration (configured via `SENDGRID_API_KEY`). Used only for sending emails, not for campaign orchestration which is handled internally.
+- **ActiveCampaign**: Marketing automation platform integration (configured via `ACTIVECAMPAIGN_API_KEY` and `ACTIVECAMPAIGN_API_URL`). Used for segment export with comprehensive job management and monitoring.
 
 ### Development Tools
 - **Replit**: Development environment.
