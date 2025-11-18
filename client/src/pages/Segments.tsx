@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play } from "lucide-react";
+import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { Link } from "wouter";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,12 +8,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { deleteSegment, recalculateSegments, exportSegment } from "@/lib/api";
-import type { Segment } from "@shared/schema";
+import { deleteSegment, recalculateSegments, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
+import type { Segment, ExportJob } from "@shared/schema";
 
 export default function Segments() {
   const [deletingSegment, setDeletingSegment] = useState<string | null>(null);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [currentExportJob, setCurrentExportJob] = useState<ExportJob | null>(null);
+  const [exportLogs, setExportLogs] = useState<any[]>([]);
+  const [retryTrigger, setRetryTrigger] = useState(0);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: segmentsResponse, isLoading } = useQuery({
@@ -109,6 +116,94 @@ export default function Segments() {
       });
     }
   };
+
+  const handleActiveCampaignExport = async (segment: Segment) => {
+    try {
+      const response = await startActiveCampaignExport(segment._id!);
+      if (response.success) {
+        setCurrentExportJob(response.data.job);
+        setExportDialogOpen(true);
+        toast({
+          title: "Export Started",
+          description: `Exporting ${segment.name} to ActiveCampaign`,
+        });
+      } else {
+        toast({
+          title: "Export Failed",
+          description: response.error || "Failed to start export",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: "An error occurred while starting export",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleRetryFailed = async () => {
+    if (!currentExportJob?._id) return;
+    
+    try {
+      const response = await retryFailedActiveCampaignContacts(currentExportJob._id);
+      if (response.success) {
+        setCurrentExportJob(response.data.job);
+        setExportLogs([]);
+        setRetryTrigger(prev => prev + 1);
+        toast({
+          title: "Retry Started",
+          description: "Retrying failed contacts",
+        });
+      } else {
+        toast({
+          title: "Retry Failed",
+          description: response.error || "Failed to retry contacts",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Retry Failed",
+        description: "An error occurred while retrying",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Poll for export status and logs
+  useEffect(() => {
+    if (!currentExportJob?._id || !exportDialogOpen) return;
+
+    const pollInterval = setInterval(async () => {
+      try {
+        const [statusResponse, logsResponse] = await Promise.all([
+          getActiveCampaignExportStatus(currentExportJob._id!),
+          getActiveCampaignExportLogs(currentExportJob._id!)
+        ]);
+
+        if (statusResponse.success) {
+          setCurrentExportJob(statusResponse.data.job);
+        }
+
+        if (logsResponse.success) {
+          setExportLogs(logsResponse.data.logs);
+        }
+
+        // Stop polling if job is completed or failed
+        if (statusResponse.data?.job?.status === 'completed' || 
+            statusResponse.data?.job?.status === 'failed' ||
+            statusResponse.data?.job?.status === 'partial') {
+          clearInterval(pollInterval);
+        }
+      } catch (error) {
+        console.error('Error polling export status:', error);
+      }
+    }, 2000);
+
+    return () => clearInterval(pollInterval);
+  }, [currentExportJob?._id, exportDialogOpen, retryTrigger]);
 
   const segments: Segment[] = (segmentsResponse as any)?.data || [];
 
@@ -234,6 +329,7 @@ export default function Segments() {
                         size="sm" 
                         className="flex-1 border-purple-500 text-purple-600 hover:bg-purple-50"
                         onClick={() => handleEditSegment(segment)}
+                        data-testid={`button-edit-segment-${segment._id}`}
                       >
                         <Edit className="h-3 w-3 mr-1" />
                         Edit
@@ -243,12 +339,28 @@ export default function Segments() {
                         size="sm"
                         onClick={() => handleExport(segment, 'csv')}
                         className="border-blue-500 text-blue-600 hover:bg-blue-50"
+                        data-testid={`button-export-csv-${segment._id}`}
                       >
                         <Download className="h-3 w-3" />
                       </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => handleActiveCampaignExport(segment)}
+                        className="border-green-500 text-green-600 hover:bg-green-50"
+                        title="Export to ActiveCampaign"
+                        data-testid={`button-export-activecampaign-${segment._id}`}
+                      >
+                        <Send className="h-3 w-3" />
+                      </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="outline" size="sm" className="border-red-500 text-red-600 hover:bg-red-50">
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="border-red-500 text-red-600 hover:bg-red-50"
+                            data-testid={`button-delete-segment-${segment._id}`}
+                          >
                             <Trash2 className="h-3 w-3" />
                           </Button>
                         </AlertDialogTrigger>
@@ -277,6 +389,143 @@ export default function Segments() {
             ))}
           </div>
         )}
+
+        {/* ActiveCampaign Export Dialog */}
+        <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Export to ActiveCampaign</DialogTitle>
+              <DialogDescription>
+                {currentExportJob?.segmentName} - {currentExportJob?.status}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-6">
+              {/* Progress Bar */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">Progress</span>
+                  <span className="text-gray-500">{currentExportJob?.progress || 0}%</span>
+                </div>
+                <Progress value={currentExportJob?.progress || 0} className="h-2" />
+              </div>
+
+              {/* Stats */}
+              <div className="grid grid-cols-4 gap-4">
+                <div className="text-center p-3 bg-gray-50 rounded-lg">
+                  <p className="text-2xl font-bold text-gray-900">{currentExportJob?.totalContacts || 0}</p>
+                  <p className="text-xs text-gray-600">Total</p>
+                </div>
+                <div className="text-center p-3 bg-blue-50 rounded-lg">
+                  <p className="text-2xl font-bold text-blue-600">{currentExportJob?.processedContacts || 0}</p>
+                  <p className="text-xs text-gray-600">Processed</p>
+                </div>
+                <div className="text-center p-3 bg-green-50 rounded-lg">
+                  <p className="text-2xl font-bold text-green-600">{currentExportJob?.successfulContacts || 0}</p>
+                  <p className="text-xs text-gray-600">Success</p>
+                </div>
+                <div className="text-center p-3 bg-red-50 rounded-lg">
+                  <p className="text-2xl font-bold text-red-600">{currentExportJob?.failedContacts || 0}</p>
+                  <p className="text-xs text-gray-600">Failed</p>
+                </div>
+              </div>
+
+              {/* Status Badge */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  {currentExportJob?.status === 'processing' && (
+                    <>
+                      <RefreshCw className="h-4 w-4 text-blue-600 animate-spin" />
+                      <Badge className="bg-blue-500">Processing</Badge>
+                    </>
+                  )}
+                  {currentExportJob?.status === 'completed' && (
+                    <>
+                      <CheckCircle className="h-4 w-4 text-green-600" />
+                      <Badge className="bg-green-500">Completed</Badge>
+                    </>
+                  )}
+                  {currentExportJob?.status === 'failed' && (
+                    <>
+                      <XCircle className="h-4 w-4 text-red-600" />
+                      <Badge className="bg-red-500">Failed</Badge>
+                    </>
+                  )}
+                  {currentExportJob?.status === 'partial' && (
+                    <>
+                      <AlertCircle className="h-4 w-4 text-yellow-600" />
+                      <Badge className="bg-yellow-500">Partial Success</Badge>
+                    </>
+                  )}
+                  {currentExportJob?.status === 'pending' && (
+                    <Badge className="bg-gray-500">Pending</Badge>
+                  )}
+                </div>
+
+                {/* Retry Button */}
+                {(currentExportJob?.status === 'failed' || currentExportJob?.status === 'partial') && 
+                 currentExportJob?.failedContacts > 0 && (
+                  <Button
+                    size="sm"
+                    onClick={handleRetryFailed}
+                    className="bg-orange-500 hover:bg-orange-600"
+                    data-testid="button-retry-failed"
+                  >
+                    <RefreshCw className="h-3 w-3 mr-1" />
+                    Retry Failed ({currentExportJob.failedContacts})
+                  </Button>
+                )}
+              </div>
+
+              {/* Logs */}
+              <div className="space-y-2">
+                <h4 className="font-medium text-sm">Export Logs</h4>
+                <ScrollArea className="h-64 border rounded-lg bg-gray-50 p-4">
+                  <div className="space-y-1">
+                    {exportLogs.length === 0 ? (
+                      <p className="text-sm text-gray-500">No logs yet...</p>
+                    ) : (
+                      exportLogs.map((log, index) => (
+                        <div 
+                          key={index} 
+                          className={`text-xs p-2 rounded ${
+                            log.level === 'error' ? 'bg-red-50 text-red-700' :
+                            log.level === 'warning' ? 'bg-yellow-50 text-yellow-700' :
+                            log.level === 'success' ? 'bg-green-50 text-green-700' :
+                            'bg-white text-gray-700'
+                          }`}
+                          data-testid={`log-entry-${index}`}
+                        >
+                          <span className="font-mono text-gray-500">
+                            {new Date(log.timestamp).toLocaleTimeString()}
+                          </span>
+                          {' - '}
+                          <span>{log.message}</span>
+                          {log.contactEmail && (
+                            <span className="ml-2 text-gray-600">({log.contactEmail})</span>
+                          )}
+                          {log.error && (
+                            <div className="mt-1 text-xs text-red-600">{log.error}</div>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </ScrollArea>
+              </div>
+
+              {/* Close Button */}
+              <div className="flex justify-end">
+                <Button 
+                  onClick={() => setExportDialogOpen(false)}
+                  data-testid="button-close-export-dialog"
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

@@ -162,3 +162,55 @@ export async function exportSegment(id: string, format = 'json') {
     };
   }
 }
+
+export async function startActiveCampaignExport(segmentId: string) {
+  try {
+    const response = await apiRequest(`/api/activecampaign/export/${segmentId}`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('ActiveCampaign export error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to start export' 
+    };
+  }
+}
+
+export async function getActiveCampaignExportStatus(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/activecampaign/export/${jobId}/status`, "GET");
+    return response.json();
+  } catch (error) {
+    console.error('Get export status error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to get export status' 
+    };
+  }
+}
+
+export async function getActiveCampaignExportLogs(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/activecampaign/export/${jobId}/logs`, "GET");
+    return response.json();
+  } catch (error) {
+    console.error('Get export logs error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to get export logs' 
+    };
+  }
+}
+
+export async function retryFailedActiveCampaignContacts(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/activecampaign/export/${jobId}/retry`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Retry failed contacts error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to retry contacts' 
+    };
+  }
+}
