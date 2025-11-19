@@ -73,12 +73,12 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             const contact = (user as any).contact || {};
             const rawSFData = (user as any).rawSFData || {};
             const sitefinityProfile = rawSFData.sitefinityProfile || {};
-            const profileData = sitefinityProfile.profileData || {};
+            // NOTE: sitefinityProfile fields are directly on the object, not nested under profileData
             
             // Map Interest field (1 = both, 2 = woman, 3 = man)
             // Note: Interests field is stored as string, not number
             let interestValue = '';
-            const interestsField = profileData.Interests;
+            const interestsField = sitefinityProfile.Interests || sitefinityProfile.interests;
             if (interestsField === '1' || interestsField === 1) {
               interestValue = 'ttWomanInterest,ttManInterest';
             } else if (interestsField === '2' || interestsField === 2) {
@@ -90,24 +90,25 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             // Build custom fields array for ActiveCampaign
             const fieldValues = [];
             
-            // Language = Country in CDP
-            if (profileData.country) {
+            // Language = Country in CDP (try profile.country first, then sitefinityProfile.country)
+            const country = profile.country || sitefinityProfile.country;
+            if (country) {
               fieldValues.push({
                 field: 'Language',
-                value: profileData.country.toUpperCase()
+                value: country.toUpperCase()
               });
             }
             
-            // GDPR Consent
-            if (profileData.consent !== undefined) {
+            // GDPR Consent (check sitefinityProfile.consent)
+            if (sitefinityProfile.consent !== undefined) {
               fieldValues.push({
                 field: 'GDPR Consent',
-                value: profileData.consent ? '1' : '0'
+                value: sitefinityProfile.consent ? '1' : '0'
               });
             }
             
             // SMS Consent (check multiple possible sources)
-            const smsConsent = (user as any).consents?.consent_sms || profileData.consent_sms || false;
+            const smsConsent = (user as any).consents?.consent_sms || sitefinityProfile.consent_sms || false;
             fieldValues.push({
               field: 'SMS Consent',
               value: smsConsent ? '1' : '0'

@@ -67,7 +67,8 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **Enhanced V2 Data Export**: Updated export to use full Enhanced V2 schema including profile.firstName, profile.lastName, contact.phone, and all consent fields
 - ✅ **Export Logging Enhancement**: Added custom fields display in export job logs to show all data being sent to ActiveCampaign
 - ✅ **Segment Schema Fix**: Added "between" operator to Mongoose Segment schema to fix validation error during segment creation with date range filters
-- ✅ **Segment UserID Fix**: Fixed critical bug where segments were storing raw MongoDB ObjectIDs instead of canonical `sf_<GUID>` format, causing exports to return 0 users. Updated mongo-segmentation-service to construct proper user IDs matching all_users_v2 collection format
+- ✅ **Segment UserID Fix**: Fixed critical bug where segments were storing raw MongoDB ObjectIDs instead of canonical `sf_<GUID>` format, causing exports to return 0 users. Updated mongo-segmentation-service to properly handle both all_users_v2 (pre-formatted IDs) and raw data (constructed IDs) paths
+- ✅ **ActiveCampaign Custom Fields Path Fix**: Fixed bug where export code was accessing non-existent `rawSFData.sitefinityProfile.profileData.*` fields. Updated to use correct paths: `sitefinityProfile.country`, `sitefinityProfile.consent`, `sitefinityProfile.consent_sms`, and `sitefinityProfile.Interests` directly without the profileData nesting
 
 ## External Dependencies
 
