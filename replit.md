@@ -40,7 +40,7 @@ Preferred communication style: Simple, everyday language.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics. Fixed webhook event attribution to prevent overcounting by implementing smart fallback logic.
 - **ActiveCampaign Export**: Comprehensive export functionality with batch processing, rate limiting (1 req/sec), progress tracking, retry capabilities, and detailed logging. Includes dedicated Export Jobs dashboard for monitoring all export operations. Custom fields mapped: Language (Country), GDPR Consent, SMS Consent, and Interest (with ttWomanInterest/ttManInterest mapping based on Interests field values 1/2/3).
-- **Export Jobs Dashboard**: Real-time monitoring dashboard (/export-jobs) displaying all ActiveCampaign export jobs with status filtering, progress tracking, detailed logs, and retry functionality for failed contacts.
+- **Export Jobs Dashboard**: Real-time monitoring dashboard (/export-jobs) displaying all ActiveCampaign export jobs with status filtering, progress tracking, detailed logs, retry functionality for failed contacts, and job cancellation for pending/processing jobs.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 

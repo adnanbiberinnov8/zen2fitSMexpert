@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye } from "lucide-react";
+import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, StopCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { getAllActiveCampaignJobs, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
+import { getAllActiveCampaignJobs, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, cancelActiveCampaignJob } from "@/lib/api";
 import type { ExportJob } from "@shared/schema";
 
 export default function ExportJobs() {
@@ -83,6 +83,36 @@ export default function ExportJobs() {
     }
   };
 
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      const response = await cancelActiveCampaignJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Cancelled",
+          description: "Export job has been cancelled",
+        });
+        refetch();
+        
+        // If viewing this job in dialog, update it
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Cancel Failed",
+          description: response.error || "Failed to cancel job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Cancel Failed",
+        description: "An error occurred while cancelling",
+        variant: "destructive",
+      });
+    }
+  };
+
   // Poll for selected job status and logs
   useEffect(() => {
     if (!selectedJob?._id || !dialogOpen) return;
@@ -102,10 +132,11 @@ export default function ExportJobs() {
           setExportLogs(logsResponse.data.logs);
         }
 
-        // Stop polling if job is completed or failed
+        // Stop polling if job is completed, failed, partial, or cancelled
         if (statusResponse.data?.job?.status === 'completed' || 
             statusResponse.data?.job?.status === 'failed' ||
-            statusResponse.data?.job?.status === 'partial') {
+            statusResponse.data?.job?.status === 'partial' ||
+            statusResponse.data?.job?.status === 'cancelled') {
           clearInterval(pollInterval);
         }
       } catch (error) {
@@ -130,6 +161,8 @@ export default function ExportJobs() {
         return <Badge className="bg-yellow-500"><AlertCircle className="h-3 w-3 mr-1" />Partial</Badge>;
       case 'pending':
         return <Badge className="bg-gray-500"><Clock className="h-3 w-3 mr-1" />Pending</Badge>;
+      case 'cancelled':
+        return <Badge className="bg-orange-500"><StopCircle className="h-3 w-3 mr-1" />Cancelled</Badge>;
       default:
         return <Badge className="bg-gray-400">{status}</Badge>;
     }
@@ -159,6 +192,7 @@ export default function ExportJobs() {
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="failed">Failed</SelectItem>
                 <SelectItem value="partial">Partial</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -232,7 +266,19 @@ export default function ExportJobs() {
                     </div>
                   </div>
 
-                  <div className="ml-6">
+                  <div className="ml-6 flex items-center space-x-2">
+                    {(job.status === 'pending' || job.status === 'processing') && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCancelJob(job._id!)}
+                        className="border-orange-500 text-orange-600 hover:bg-orange-50"
+                        data-testid={`button-cancel-job-${job._id}`}
+                      >
+                        <StopCircle className="h-4 w-4 mr-2" />
+                        Stop
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -290,24 +336,39 @@ export default function ExportJobs() {
                 </div>
               </div>
 
-              {/* Status Badge and Retry */}
+              {/* Status Badge and Actions */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   {selectedJob && getStatusBadge(selectedJob.status)}
                 </div>
 
-                {(selectedJob?.status === 'failed' || selectedJob?.status === 'partial') && 
-                 selectedJob?.failedContacts > 0 && (
-                  <Button
-                    size="sm"
-                    onClick={handleRetryFailed}
-                    className="bg-orange-500 hover:bg-orange-600"
-                    data-testid="button-retry-failed-details"
-                  >
-                    <RefreshCw className="h-3 w-3 mr-1" />
-                    Retry Failed ({selectedJob.failedContacts})
-                  </Button>
-                )}
+                <div className="flex items-center space-x-2">
+                  {(selectedJob?.status === 'pending' || selectedJob?.status === 'processing') && (
+                    <Button
+                      size="sm"
+                      onClick={() => selectedJob._id && handleCancelJob(selectedJob._id)}
+                      variant="outline"
+                      className="border-orange-500 text-orange-600 hover:bg-orange-50"
+                      data-testid="button-cancel-job-details"
+                    >
+                      <StopCircle className="h-3 w-3 mr-1" />
+                      Stop Job
+                    </Button>
+                  )}
+                  
+                  {(selectedJob?.status === 'failed' || selectedJob?.status === 'partial') && 
+                   selectedJob?.failedContacts > 0 && (
+                    <Button
+                      size="sm"
+                      onClick={handleRetryFailed}
+                      className="bg-orange-500 hover:bg-orange-600"
+                      data-testid="button-retry-failed-details"
+                    >
+                      <RefreshCw className="h-3 w-3 mr-1" />
+                      Retry Failed ({selectedJob.failedContacts})
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Logs */}

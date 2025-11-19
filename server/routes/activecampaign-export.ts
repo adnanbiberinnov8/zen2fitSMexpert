@@ -362,6 +362,63 @@ export function setupActiveCampaignExportRoutes(app: Express) {
   });
 
   /**
+   * Cancel/stop an export job
+   * POST /api/export/activecampaign/jobs/:jobId/cancel
+   */
+  app.post("/api/export/activecampaign/jobs/:jobId/cancel", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      // Only allow cancelling jobs that are pending or processing
+      if (job.status !== 'pending' && job.status !== 'processing') {
+        return res.status(400).json({
+          success: false,
+          error: `Cannot cancel job with status: ${job.status}`
+        });
+      }
+
+      // Update job status to cancelled
+      const updatedJob = await ExportJob.findByIdAndUpdate(
+        jobId,
+        {
+          status: 'cancelled',
+          completedAt: new Date(),
+          $push: {
+            logs: {
+              timestamp: new Date(),
+              level: 'warning',
+              message: '⚠️ Export job cancelled by user'
+            }
+          }
+        },
+        { new: true }
+      );
+
+      res.json({
+        success: true,
+        data: {
+          job: updatedJob
+        },
+        message: "Export job cancelled successfully"
+      });
+    } catch (error: any) {
+      console.error('Error cancelling export job:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to cancel export job"
+      });
+    }
+  });
+
+  /**
    * Retry failed contacts from a job
    * POST /api/export/activecampaign/jobs/:jobId/retry
    */

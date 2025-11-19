@@ -215,6 +215,19 @@ export async function retryFailedActiveCampaignContacts(jobId: string) {
   }
 }
 
+export async function cancelActiveCampaignJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}/cancel`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Cancel export job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to cancel export job' 
+    };
+  }
+}
+
 export async function getAllActiveCampaignJobs(limit = 50, skip = 0, status?: string) {
   try {
     let url = `/api/export/activecampaign/jobs?limit=${limit}&skip=${skip}`;
