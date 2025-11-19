@@ -67,13 +67,69 @@ export function setupActiveCampaignExportRoutes(app: Express) {
           console.log('✅ Fetched users:', users.users.length);
           console.log('👤 First user sample:', users.users[0]);
 
-          const contacts = users.users.map(user => ({
-            userId: user.userId || user._id || user.email, // Use userId for retry tracking
-            email: user.email,
-            firstName: user.firstName || '',
-            lastName: user.lastName || '',
-            phone: user.phone || ''
-          })).filter(c => c.email); // Only contacts with email
+          const contacts = users.users.map(user => {
+            // Extract Enhanced V2 schema data
+            const profile = (user as any).profile || {};
+            const contact = (user as any).contact || {};
+            const rawSFData = (user as any).rawSFData || {};
+            const sitefinityProfile = rawSFData.sitefinityProfile || {};
+            const profileData = sitefinityProfile.profileData || {};
+            
+            // Map Interest field (1 = both, 2 = woman, 3 = man)
+            // Note: Interests field is stored as string, not number
+            let interestValue = '';
+            const interestsField = profileData.Interests;
+            if (interestsField === '1' || interestsField === 1) {
+              interestValue = 'ttWomanInterest,ttManInterest';
+            } else if (interestsField === '2' || interestsField === 2) {
+              interestValue = 'ttWomanInterest';
+            } else if (interestsField === '3' || interestsField === 3) {
+              interestValue = 'ttManInterest';
+            }
+            
+            // Build custom fields array for ActiveCampaign
+            const fieldValues = [];
+            
+            // Language = Country in CDP
+            if (profileData.country) {
+              fieldValues.push({
+                field: 'Language',
+                value: profileData.country.toUpperCase()
+              });
+            }
+            
+            // GDPR Consent
+            if (profileData.consent !== undefined) {
+              fieldValues.push({
+                field: 'GDPR Consent',
+                value: profileData.consent ? '1' : '0'
+              });
+            }
+            
+            // SMS Consent (check multiple possible sources)
+            const smsConsent = (user as any).consents?.consent_sms || profileData.consent_sms || false;
+            fieldValues.push({
+              field: 'SMS Consent',
+              value: smsConsent ? '1' : '0'
+            });
+            
+            // Interest
+            if (interestValue) {
+              fieldValues.push({
+                field: 'Interest',
+                value: interestValue
+              });
+            }
+            
+            return {
+              userId: (user as any).userId || user._id || user.email,
+              email: user.email,
+              firstName: profile.firstName || user.firstName || '',
+              lastName: profile.lastName || user.lastName || '',
+              phone: contact.phone || user.phone || '',
+              fieldValues
+            };
+          }).filter(c => c.email); // Only contacts with email
 
           // Start ActiveCampaign export
           await activeCampaignService.exportSegmentContacts((job as any)._id.toString(), contacts);

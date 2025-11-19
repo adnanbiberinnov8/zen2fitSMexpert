@@ -39,7 +39,7 @@ Preferred communication style: Simple, everyday language.
 - **Event Tracking**: Real-time event collection, session-based grouping, and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration and SendGrid only for email delivery. Features include campaign creation, scheduling, recipient materialization, status tracking, cloning, and comprehensive analytics. Fixed webhook event attribution to prevent overcounting by implementing smart fallback logic.
-- **ActiveCampaign Export**: Comprehensive export functionality with batch processing, rate limiting (1 req/sec), progress tracking, retry capabilities, and detailed logging. Includes dedicated Export Jobs dashboard for monitoring all export operations.
+- **ActiveCampaign Export**: Comprehensive export functionality with batch processing, rate limiting (1 req/sec), progress tracking, retry capabilities, and detailed logging. Includes dedicated Export Jobs dashboard for monitoring all export operations. Custom fields mapped: Language (Country), GDPR Consent, SMS Consent, and Interest (with ttWomanInterest/ttManInterest mapping based on Interests field values 1/2/3).
 - **Export Jobs Dashboard**: Real-time monitoring dashboard (/export-jobs) displaying all ActiveCampaign export jobs with status filtering, progress tracking, detailed logs, and retry functionality for failed contacts.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
@@ -47,7 +47,7 @@ Preferred communication style: Simple, everyday language.
 ### Data Flow
 User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection containing 505,768 total users (55,591 SF users + 450,177 newsletter users). The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. SF users aggregation uses simplified approach without complex 3-table joins to avoid MongoDB timeout issues. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
 
-## Recent Changes (November 18, 2025)
+## Recent Changes (November 19, 2025)
 - ✅ **Collection Name Standardization**: Unified all services to use `all_users_v2` collection consistently, fixing dashboard stats display
 - ✅ **User Count Accuracy**: Dashboard now correctly shows 525,485 total users (84,068 loyalty + 441,417 newsletter)
 - ✅ **React Warnings Fixed**: Resolved "Invalid hook call" and nested `<a>` tag warnings in Sidebar component
@@ -62,6 +62,11 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **Date Range Filtering**: Implemented "between" operator for registration date filtering using rawSFData.sfUser.creation_date field (verified by querying actual user documents in all_users_v2 collection)
 - ✅ **React Object Rendering Fix**: Fixed "Objects are not valid as a React child" error by properly formatting date range objects in RuleEngine and Segments components
 - ✅ **String-based Date Comparison**: Implemented string comparison for rawSFData.sfUser.creation_date field (stored as ISO string "2025-11-12T19:56:03.647000") to ensure accurate date range filtering
+- ✅ **ActiveCampaign Custom Fields Mapping**: Implemented comprehensive field mapping for exports including Language (from country), GDPR Consent, SMS Consent, and Interest fields with proper value transformations
+- ✅ **Interest Field Mapping**: Added logic to map Interests field values (1=both genders, 2=woman, 3=man) to ActiveCampaign format (ttWomanInterest, ttManInterest)
+- ✅ **Enhanced V2 Data Export**: Updated export to use full Enhanced V2 schema including profile.firstName, profile.lastName, contact.phone, and all consent fields
+- ✅ **Export Logging Enhancement**: Added custom fields display in export job logs to show all data being sent to ActiveCampaign
+- ✅ **Segment Schema Fix**: Added "between" operator to Mongoose Segment schema to fix validation error during segment creation with date range filters
 
 ## External Dependencies
 

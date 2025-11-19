@@ -85,6 +85,10 @@ export class ActiveCampaignService {
       this.importTagId = createResponse.data.tag.id;
       console.log('📌 New tag ID:', this.importTagId);
       
+      if (!this.importTagId) {
+        throw new Error('Failed to get tag ID from response');
+      }
+      
       return this.importTagId;
     } catch (error: any) {
       console.error('❌ Error getting/creating import tag:', error.response?.data || error.message);
@@ -189,6 +193,15 @@ export class ActiveCampaignService {
           `lastName: "${syncResult.dataSent?.lastName || '(empty)'}"`,
           `phone: "${syncResult.dataSent?.phone || '(empty)'}"`
         ];
+        
+        // Add custom fields to log if present
+        const fieldValues = syncResult.dataSent?.fieldValues || [];
+        if (fieldValues.length > 0) {
+          const customFieldsStr = fieldValues
+            .map((fv: any) => `${fv.field}: "${fv.value}"`)
+            .join(', ');
+          dataSentParts.push(`CustomFields: {${customFieldsStr}}`);
+        }
         
         const dataSentStr = ` [Sent: ${dataSentParts.join(', ')}]`;
         const tagStatus = syncResult.tagApplied 
@@ -352,6 +365,9 @@ export class ActiveCampaignService {
 
   /**
    * Retry failed contacts from a previous export job
+   * NOTE: This method is called from routes/activecampaign-export.ts
+   * For retry to include full user data with custom fields, the route should 
+   * re-fetch users and build contacts with proper field mappings
    */
   async retryFailedContacts(
     originalJobId: string
@@ -381,13 +397,15 @@ export class ActiveCampaignService {
 
     await retryJob.save();
 
-    // Use stored failed contact details directly
+    // Use stored failed contact details with basic fields
+    // Custom fields should be re-fetched in the route if needed for full retry
     const failedContacts = originalJob.failedContactDetails.map(fc => ({
       userId: fc.userId,
       email: fc.email,
       firstName: '',
       lastName: '',
-      phone: ''
+      phone: '',
+      fieldValues: [] // Empty for basic retry - route should handle full data fetch
     }));
 
     // Start export in background
