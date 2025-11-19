@@ -24,6 +24,7 @@ import { connectToMongoDB } from "./services/mongodb";
 import mongoose from 'mongoose';
 import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
 import { unifiedBuilderService } from "./services/unified-builder-service";
+import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
@@ -920,7 +921,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const email = user.email || '';
           const firstName = profile.firstName || user.firstName || '';
           const lastName = profile.lastName || user.lastName || '';
-          const phone = (user as any).contact?.phone || user.phone || '';
+          
+          // Validate and format phone number (handle empty string fallback correctly)
+          const userCountry = sitefinityProfile.country || profile.country || profileData.country;
+          const contactPhone = (user as any).contact?.phone;
+          const userPhone = user.phone;
+          const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
+          const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
+          const phone = phoneValidation?.valid ? phoneValidation.formatted : '';
+          
           const language = (sitefinityProfile.country || profileData.country || '').toLowerCase();
           
           // GDPR Consent - normalize to proper boolean check (handle string '0' vs '1')

@@ -3,6 +3,7 @@ import { ExportJob } from "../models/ExportJob";
 import { Segment } from "../models/Segment";
 import { activeCampaignService } from "../services/activecampaign-service";
 import { enhancedUserAggregationService } from "../services/enhanced-user-aggregation-service";
+import { validateAndFormatPhone } from "../services/phone-validator";
 
 export function setupActiveCampaignExportRoutes(app: Express) {
   /**
@@ -67,6 +68,15 @@ export function setupActiveCampaignExportRoutes(app: Express) {
           console.log('✅ Fetched users:', users.users.length);
           console.log('👤 First user sample:', users.users[0]);
 
+          // Track phone validation statistics
+          let phoneStats = {
+            total: 0,
+            valid: 0,
+            invalid: 0,
+            typosFixed: 0,
+            countryCodesAdded: 0
+          };
+
           const contacts = users.users.map(user => {
             // Extract Enhanced V2 schema data
             const profile = (user as any).profile || {};
@@ -74,6 +84,28 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             const rawSFData = (user as any).rawSFData || {};
             const sitefinityProfile = rawSFData.sitefinityProfile || {};
             const profileData = sitefinityProfile.profileData || {};
+            
+            // Get user's country for phone validation
+            const userCountry = sitefinityProfile.country || profile.country || profileData.country;
+            
+            // Validate and format phone number (handle empty string fallback correctly)
+            const contactPhone = contact.phone;
+            const userPhone = user.phone;
+            const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
+            const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
+            const validatedPhone = phoneValidation?.valid ? phoneValidation.formatted : '';
+            
+            // Track phone validation statistics
+            if (rawPhone) {
+              phoneStats.total++;
+              if (phoneValidation?.valid) {
+                phoneStats.valid++;
+                if (phoneValidation.typoFixed) phoneStats.typosFixed++;
+                if (phoneValidation.countryCodeAdded) phoneStats.countryCodesAdded++;
+              } else {
+                phoneStats.invalid++;
+              }
+            }
             
             // DEBUG: Log user structure to understand data format
             console.log('🔍 DEBUG - User structure for custom fields:', {
@@ -106,27 +138,29 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             // Build custom fields array for ActiveCampaign
             const fieldValues = [];
             
-            // Language = Country in CDP
-            if (profileData.country) {
+            // Language = Country in CDP (lowercase format)
+            if (sitefinityProfile.country) {
               fieldValues.push({
                 field: 'Language',
-                value: profileData.country
+                value: sitefinityProfile.country.toLowerCase()
               });
             }
             
             // GDPR Consent
-            if (profileData.consent !== undefined) {
+            if (sitefinityProfile.consent !== undefined) {
+              const gdprValue = sitefinityProfile.consent === '1' || sitefinityProfile.consent === 1 || sitefinityProfile.consent === true;
               fieldValues.push({
                 field: 'GDPR Consent',
-                value: profileData.consent ? '1' : '0'
+                value: gdprValue ? '1' : '0'
               });
             }
             
             // SMS Consent (check multiple possible sources)
-            const smsConsent = (user as any).consents?.consent_sms || profileData.consent_sms || false;
+            const smsRaw = sitefinityProfile.consent_sms;
+            const smsValue = smsRaw === '1' || smsRaw === 1 || smsRaw === true;
             fieldValues.push({
               field: 'SMS Consent',
-              value: smsConsent ? '1' : '0'
+              value: smsValue ? '1' : '0'
             });
             
             // Interest
@@ -144,10 +178,21 @@ export function setupActiveCampaignExportRoutes(app: Express) {
               email: user.email,
               firstName: profile.firstName || user.firstName || '',
               lastName: profile.lastName || user.lastName || '',
-              phone: contact.phone || user.phone || '',
+              phone: validatedPhone,
               fieldValues
             };
           }).filter(c => c.email); // Only contacts with email
+
+          // Log phone validation statistics
+          await ExportJob.findByIdAndUpdate((job as any)._id, {
+            $push: {
+              logs: {
+                timestamp: new Date(),
+                level: 'info',
+                message: `📞 Phone Validation: ${phoneStats.total} processed, ${phoneStats.valid} valid, ${phoneStats.invalid} invalid${phoneStats.typosFixed > 0 ? `, ${phoneStats.typosFixed} typos fixed` : ''}${phoneStats.countryCodesAdded > 0 ? `, ${phoneStats.countryCodesAdded} country codes added` : ''}`
+              }
+            }
+          });
 
           // Start ActiveCampaign export with segment name for tagging
           await activeCampaignService.exportSegmentContacts(
