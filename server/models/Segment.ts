@@ -10,7 +10,7 @@ const SegmentSchema: Schema = new Schema({
     field: { type: String, required: true },
     operator: { 
       type: String, 
-      enum: ['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains'],
+      enum: ['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains', 'between'],
       required: true 
     },
     value: { type: Schema.Types.Mixed, required: true },
