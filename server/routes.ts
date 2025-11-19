@@ -867,51 +867,91 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
-      // Calculate segment users using segmentation service
-      const { segmentationService } = await import('./services/segmentation');
-      const segmentResult = await segmentationService.calculateSegment(segment.rules);
+      // Recalculate segment dynamically using MongoDB segmentation service
+      console.log(`🔍 Recalculating segment "${segment.name}" for export`);
+      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
       
       if (segmentResult.userIds.length === 0) {
         return res.status(404).json({ success: false, error: "No users found in segment" });
       }
       
-      // Fetch users for export (limit to 5000 for performance)
-      const exportLimit = Math.min(segmentResult.userIds.length, 5000);
+      // Fetch enriched users from MongoDB (limit to 10000 for performance)
+      const exportLimit = Math.min(segmentResult.userIds.length, 10000);
       const userIdsToExport = segmentResult.userIds.slice(0, exportLimit);
       
-      const users = [];
-      for (const userId of userIdsToExport) {
-        const user = await storage.getUser(userId);
-        if (user) {
-          users.push(user);
-        }
-      }
+      // Get enriched user data
+      const enrichedUsers = await enhancedUserAggregationService.getUsersByIds(userIdsToExport);
+      
+      console.log(`📊 Exporting ${enrichedUsers.length} users with enriched data`);
       
       if (format === 'csv') {
-        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone', 'country'];
-        const csvHeaders = fields.join(',');
-        const csvData = users.map(user => 
-          fields.map(field => {
-            let value = (user as any)[field] || '';
-            // Handle nested address fields
-            if (field === 'country' && user.address?.country) {
-              value = user.address.country;
+        // Include all fields sent to ActiveCampaign
+        const csvHeaders = 'Email,First Name,Last Name,Phone,Language (Country),GDPR Consent,SMS Consent,Interest';
+        
+        const csvData = enrichedUsers.map(user => {
+          // Extract data from enriched structure (rawSFData.sitefinityProfile.profileData.*)
+          const profile = (user as any).profile || {};
+          const rawSFData = (user as any).rawSFData || {};
+          const sitefinityProfile = rawSFData.sitefinityProfile || {};
+          const profileData = sitefinityProfile.profileData || {};
+          
+          // Map Interest field (1 = both, 2 = woman, 3 = man)
+          // Check multiple sources: sitefinityProfile, profileData, and profile
+          let interestValue = '';
+          const interestsField = sitefinityProfile.Interests || profileData.Interests || profile.Interests;
+          if (interestsField === '1' || interestsField === 1) {
+            interestValue = 'Both (Women & Men)';
+          } else if (interestsField === '2' || interestsField === 2) {
+            interestValue = 'Women';
+          } else if (interestsField === '3' || interestsField === 3) {
+            interestValue = 'Men';
+          }
+          
+          // Extract fields
+          const email = user.email || '';
+          const firstName = profile.firstName || user.firstName || '';
+          const lastName = profile.lastName || user.lastName || '';
+          const phone = (user as any).contact?.phone || user.phone || '';
+          const language = (sitefinityProfile.country || profileData.country || '').toLowerCase();
+          
+          // GDPR Consent - normalize to proper boolean check (handle string '0' vs '1')
+          const gdprConsentValue = sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent;
+          const gdprConsent = (gdprConsentValue === '1' || gdprConsentValue === 1 || gdprConsentValue === true) ? 'Yes' : 'No';
+          
+          // SMS Consent - check multiple sources with proper boolean normalization
+          const smsConsentValue = (user as any).consents?.consent_sms || sitefinityProfile.consent_sms || profileData.consent_sms;
+          const smsConsent = (smsConsentValue === '1' || smsConsentValue === 1 || smsConsentValue === true) ? 'Yes' : 'No';
+          
+          // Build CSV row
+          const escapeCSV = (value: any) => {
+            const str = String(value || '');
+            if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+              return `"${str.replace(/"/g, '""')}"`;
             }
-            // Escape CSV special characters
-            if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
-              value = `"${value.replace(/"/g, '""')}"`;
-            }
-            return value;
-          }).join(',')
-        );
+            return str;
+          };
+          
+          return [
+            escapeCSV(email),
+            escapeCSV(firstName),
+            escapeCSV(lastName),
+            escapeCSV(phone),
+            escapeCSV(language),
+            escapeCSV(gdprConsent),
+            escapeCSV(smsConsent),
+            escapeCSV(interestValue)
+          ].join(',');
+        });
+        
         const csv = [csvHeaders, ...csvData].join('\n');
         
-        res.setHeader('Content-Type', 'text/csv');
-        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_users.csv`);
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_export.csv`);
         res.send(csv);
       } else {
+        // JSON export with full enriched data
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_users.json`);
+        res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_export.json`);
         res.json({ 
           success: true, 
           data: {
@@ -920,9 +960,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
               name: segment.name,
               description: segment.description,
               totalUsers: segmentResult.userCount,
-              exportedUsers: users.length
+              exportedUsers: enrichedUsers.length
             },
-            users: users
+            users: enrichedUsers
           }
         });
       }
