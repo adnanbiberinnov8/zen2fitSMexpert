@@ -119,6 +119,13 @@ export class MongoSegmentationService {
       await client.close();
       
       console.log(`✅ Found ${sfMatchingUsers.length} SF users matching segment criteria`);
+      if (sfMatchingUsers.length > 0) {
+        console.log('🔍 DEBUG - First SF user structure:', {
+          _id: sfMatchingUsers[0]._id,
+          canonicalId: sfMatchingUsers[0].canonicalId,
+          email: sfMatchingUsers[0].email
+        });
+      }
       
       // Get matching newsletter users
       const newsletterMatchingUsers = await this.getMatchingNewsletterUsers(rules);
@@ -129,7 +136,9 @@ export class MongoSegmentationService {
         ...sfMatchingUsers.map(user => ({
           ...user,
           // Use canonical ID (sf_<GUID>) instead of raw ObjectId for all_users_v2 compatibility
-          _id: user.canonicalId || (user._id?.toString() || user._id),
+          // When using all_users_v2, _id is already in sf_<GUID> format
+          // When using raw data, canonicalId contains the sf_<GUID> format
+          _id: user.canonicalId || (typeof user._id === 'string' ? user._id : user._id?.toString()),
           userType: 'SF' as const
         })),
         ...newsletterMatchingUsers.map(user => ({
@@ -144,11 +153,13 @@ export class MongoSegmentationService {
       console.log(`✅ Total unique users after combining SF + Newsletter: ${uniqueUsers.length}`);
       if (uniqueUsers.length > 0) {
         console.log('Sample matched users:', uniqueUsers.slice(0, 3).map(u => ({ 
+          _id: u._id,
           email: u.email, 
           firstName: u.firstName, 
           lastName: u.lastName,
           userType: u.userType 
         })));
+        console.log('🔍 DEBUG - First user full _id:', uniqueUsers[0]._id);
       }
       
       return {
