@@ -81,12 +81,14 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             // Extract Enhanced V2 schema data
             const profile = (user as any).profile || {};
             const contact = (user as any).contact || {};
+            const metadata = (user as any).metadata || {};
+            const customFields = metadata.customFields || {};
             const rawSFData = (user as any).rawSFData || {};
             const sitefinityProfile = rawSFData.sitefinityProfile || {};
             const profileData = sitefinityProfile.profileData || {};
             
-            // Get user's country for phone validation
-            const userCountry = sitefinityProfile.country || profile.country || profileData.country;
+            // Get user's country for phone validation (check customFields first, then sitefinityProfile)
+            const userCountry = customFields.country || sitefinityProfile.country || profile.country || profileData.country;
             
             // Validate and format phone number (handle empty string fallback correctly)
             const contactPhone = contact.phone;
@@ -107,31 +109,20 @@ export function setupActiveCampaignExportRoutes(app: Express) {
               }
             }
             
-            // DEBUG: Log user structure to understand data format
-            console.log('🔍 DEBUG - User structure for custom fields:', {
-              email: user.email,
-              'profile.country': profile.country,
-              'sitefinityProfile exists': !!sitefinityProfile,
-              'profileData exists': !!profileData,
-              'profileData.country': profileData.country,
-              'profileData.consent': profileData.consent,
-              'profileData.consent_sms': profileData.consent_sms,
-              'profileData.Interests': profileData.Interests,
-              'sitefinityProfile.country': sitefinityProfile.country,
-              'sitefinityProfile.consent': sitefinityProfile.consent,
-              'sitefinityProfile.consent_sms': sitefinityProfile.consent_sms,
-              'sitefinityProfile.Interests': sitefinityProfile.Interests
-            });
+            // Get data from either customFields (new structure) or sitefinityProfile (old structure)
+            const country = customFields.country || sitefinityProfile.country;
+            const consent = customFields.consent !== undefined ? customFields.consent : sitefinityProfile.consent;
+            const consentSms = customFields.consent_sms !== undefined ? customFields.consent_sms : sitefinityProfile.consent_sms;
+            const interests = customFields.Interests || profileData.Interests;
             
             // Map Interest field (0 & 1 = both, 2 = woman, 3 = man)
             // Note: Interests field is stored as string, not number
             let interestValue = '';
-            const interestsField = profileData.Interests;
-            if (interestsField === '0' || interestsField === 0 || interestsField === '1' || interestsField === 1) {
+            if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
               interestValue = 'ttWomanInterest,ttManInterest';
-            } else if (interestsField === '2' || interestsField === 2) {
+            } else if (interests === '2' || interests === 2) {
               interestValue = 'ttWomanInterest';
-            } else if (interestsField === '3' || interestsField === 3) {
+            } else if (interests === '3' || interests === 3) {
               interestValue = 'ttManInterest';
             }
             
@@ -139,16 +130,16 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             const fieldValues = [];
             
             // Language = Country in CDP (lowercase format)
-            if (sitefinityProfile.country) {
+            if (country) {
               fieldValues.push({
                 field: 'Language',
-                value: sitefinityProfile.country.toLowerCase()
+                value: country.toLowerCase()
               });
             }
             
             // GDPR Consent
-            if (sitefinityProfile.consent !== undefined) {
-              const gdprValue = sitefinityProfile.consent === '1' || sitefinityProfile.consent === 1 || sitefinityProfile.consent === true;
+            if (consent !== undefined) {
+              const gdprValue = consent === '1' || consent === 1 || consent === true;
               fieldValues.push({
                 field: 'GDPR Consent',
                 value: gdprValue ? '1' : '0'
@@ -156,8 +147,7 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             }
             
             // SMS Consent (check multiple possible sources)
-            const smsRaw = sitefinityProfile.consent_sms;
-            const smsValue = smsRaw === '1' || smsRaw === 1 || smsRaw === true;
+            const smsValue = consentSms === '1' || consentSms === 1 || consentSms === true;
             fieldValues.push({
               field: 'SMS Consent',
               value: smsValue ? '1' : '0'

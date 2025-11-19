@@ -899,21 +899,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const csvHeaders = 'Email,First Name,Last Name,Phone,Language (Country),GDPR Consent,SMS Consent,Interest';
         
         const csvData = enrichedUsers.map(user => {
-          // Extract data from enriched structure (rawSFData.sitefinityProfile.profileData.*)
+          // Extract data from enriched structure (metadata.customFields.* or rawSFData.sitefinityProfile.*)
           const profile = (user as any).profile || {};
+          const metadata = (user as any).metadata || {};
+          const customFields = metadata.customFields || {};
           const rawSFData = (user as any).rawSFData || {};
           const sitefinityProfile = rawSFData.sitefinityProfile || {};
           const profileData = sitefinityProfile.profileData || {};
           
+          // Get data from either customFields (new structure) or sitefinityProfile (old structure)
+          const country = customFields.country || sitefinityProfile.country || profileData.country;
+          const consent = customFields.consent !== undefined ? customFields.consent : (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent);
+          const consentSms = customFields.consent_sms !== undefined ? customFields.consent_sms : (sitefinityProfile.consent_sms || profileData.consent_sms);
+          const interests = customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests;
+          
           // Map Interest field (0 & 1 = both, 2 = women, 3 = men)
-          // Check multiple sources: sitefinityProfile, profileData, and profile
           let interestValue = '';
-          const interestsField = sitefinityProfile.Interests || profileData.Interests || profile.Interests;
-          if (interestsField === '0' || interestsField === 0 || interestsField === '1' || interestsField === 1) {
+          if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
             interestValue = 'Both (Women & Men)';
-          } else if (interestsField === '2' || interestsField === 2) {
+          } else if (interests === '2' || interests === 2) {
             interestValue = 'Women';
-          } else if (interestsField === '3' || interestsField === 3) {
+          } else if (interests === '3' || interests === 3) {
             interestValue = 'Men';
           }
           
@@ -923,22 +929,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const lastName = profile.lastName || user.lastName || '';
           
           // Validate and format phone number (handle empty string fallback correctly)
-          const userCountry = sitefinityProfile.country || profile.country || profileData.country;
+          const userCountry = country || profile.country;
           const contactPhone = (user as any).contact?.phone;
           const userPhone = user.phone;
           const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
           const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
           const phone = phoneValidation?.valid ? phoneValidation.formatted : '';
           
-          const language = (sitefinityProfile.country || profileData.country || '').toLowerCase();
+          const language = (country || '').toLowerCase();
           
           // GDPR Consent - normalize to proper boolean check (handle string '0' vs '1')
-          const gdprConsentValue = sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent;
-          const gdprConsent = (gdprConsentValue === '1' || gdprConsentValue === 1 || gdprConsentValue === true) ? 'Yes' : 'No';
+          const gdprConsent = (consent === '1' || consent === 1 || consent === true) ? 'Yes' : 'No';
           
           // SMS Consent - check multiple sources with proper boolean normalization
-          const smsConsentValue = (user as any).consents?.consent_sms || sitefinityProfile.consent_sms || profileData.consent_sms;
-          const smsConsent = (smsConsentValue === '1' || smsConsentValue === 1 || smsConsentValue === true) ? 'Yes' : 'No';
+          const smsConsent = (consentSms === '1' || consentSms === 1 || consentSms === true) ? 'Yes' : 'No';
           
           // Build CSV row
           const escapeCSV = (value: any) => {
