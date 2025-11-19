@@ -877,11 +877,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Fetch enriched users from MongoDB (limit to 10000 for performance)
       const exportLimit = Math.min(segmentResult.userIds.length, 10000);
-      const userIdsToExport = segmentResult.userIds.slice(0, exportLimit);
       
-      // Get enriched user data
-      const enrichedUsers = await enhancedUserAggregationService.getUsersByIds(userIdsToExport);
+      // Get enriched user data using same method as ActiveCampaign export
+      const users = await enhancedUserAggregationService.getAggregatedUsers(
+        0, // page (first page)
+        exportLimit, // limit
+        '', // searchTerm
+        {
+          userIds: segmentResult.userIds.slice(0, exportLimit) // Filter by segment user IDs
+        },
+        'email', // sortBy
+        'asc' // sortOrder
+      );
       
+      const enrichedUsers = users.users;
       console.log(`📊 Exporting ${enrichedUsers.length} users with enriched data`);
       
       if (format === 'csv') {
