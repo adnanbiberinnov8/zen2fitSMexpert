@@ -91,11 +91,11 @@ export function setupActiveCampaignExportRoutes(app: Express) {
               'sitefinityProfile.Interests': sitefinityProfile.Interests
             });
             
-            // Map Interest field (1 = both, 2 = woman, 3 = man)
+            // Map Interest field (0 & 1 = both, 2 = woman, 3 = man)
             // Note: Interests field is stored as string, not number
             let interestValue = '';
             const interestsField = profileData.Interests;
-            if (interestsField === '1' || interestsField === 1) {
+            if (interestsField === '0' || interestsField === 0 || interestsField === '1' || interestsField === 1) {
               interestValue = 'ttWomanInterest,ttManInterest';
             } else if (interestsField === '2' || interestsField === 2) {
               interestValue = 'ttWomanInterest';

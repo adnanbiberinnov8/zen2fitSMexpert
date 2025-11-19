@@ -904,11 +904,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const sitefinityProfile = rawSFData.sitefinityProfile || {};
           const profileData = sitefinityProfile.profileData || {};
           
-          // Map Interest field (1 = both, 2 = woman, 3 = man)
+          // Map Interest field (0 & 1 = both, 2 = women, 3 = men)
           // Check multiple sources: sitefinityProfile, profileData, and profile
           let interestValue = '';
           const interestsField = sitefinityProfile.Interests || profileData.Interests || profile.Interests;
-          if (interestsField === '1' || interestsField === 1) {
+          if (interestsField === '0' || interestsField === 0 || interestsField === '1' || interestsField === 1) {
             interestValue = 'Both (Women & Men)';
           } else if (interestsField === '2' || interestsField === 2) {
             interestValue = 'Women';

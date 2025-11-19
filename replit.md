@@ -93,7 +93,7 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **React Object Rendering Fix**: Fixed "Objects are not valid as a React child" error by properly formatting date range objects in RuleEngine and Segments components
 - ✅ **String-based Date Comparison**: Implemented string comparison for rawSFData.sfUser.creation_date field (stored as ISO string "2025-11-12T19:56:03.647000") to ensure accurate date range filtering
 - ✅ **ActiveCampaign Custom Fields Mapping**: Implemented comprehensive field mapping for exports including Language (from country), GDPR Consent, SMS Consent, and Interest fields with proper value transformations
-- ✅ **Interest Field Mapping**: Added logic to map Interests field values (1=both genders, 2=woman, 3=man) to ActiveCampaign format (ttWomanInterest, ttManInterest)
+- ✅ **Interest Field Mapping**: Added logic to map Interests field values (0 & 1=both genders, 2=woman, 3=man) to ActiveCampaign format (ttWomanInterest, ttManInterest)
 - ✅ **Enhanced V2 Data Export**: Updated export to use full Enhanced V2 schema including profile.firstName, profile.lastName, contact.phone, and all consent fields
 - ✅ **Export Logging Enhancement**: Added custom fields display in export job logs to show all data being sent to ActiveCampaign
 - ✅ **Segment Schema Fix**: Added "between" operator to Mongoose Segment schema to fix validation error during segment creation with date range filters
