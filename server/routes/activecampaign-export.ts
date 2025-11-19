@@ -110,7 +110,7 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             if (profileData.country) {
               fieldValues.push({
                 field: 'Language',
-                value: profileData.country.toUpperCase()
+                value: profileData.country
               });
             }
             
