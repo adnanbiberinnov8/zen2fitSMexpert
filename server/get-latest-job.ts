@@ -6,10 +6,10 @@ async function getAllRecentJobs() {
     await mongoose.connect(process.env.MONGODB_URI || '');
     console.log('✅ Connected to MongoDB');
     
-    // Get all recent jobs (last 10)
+    // Get all recent jobs (last 20), especially looking for retry jobs
     const jobs = await ExportJob.find()
       .sort({ createdAt: -1 })
-      .limit(10);
+      .limit(20);
     
     console.log(`\n📊 Last ${jobs.length} export jobs:\n`);
     

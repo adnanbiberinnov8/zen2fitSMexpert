@@ -160,6 +160,13 @@ export class ActiveCampaignService {
     const tagId = await this.getOrCreateImportTag();
     
     const bulkContacts = contacts.map(contact => {
+      // Basic email validation - warn about obvious typos
+      if (contact.email && !contact.email.includes('@')) {
+        console.warn(`⚠️  Invalid email (no @): ${contact.email}`);
+      } else if (contact.email && contact.email.match(/\.(c0m|c9m|con|comm|cim)$/i)) {
+        console.warn(`⚠️  Suspicious email domain typo: ${contact.email}`);
+      }
+      
       // Convert field names to IDs for bulk API
       const fieldValuesWithIds = contact.fieldValues 
         ? this.convertFieldNamesToIds(contact.fieldValues)
@@ -175,10 +182,19 @@ export class ActiveCampaignService {
       
       // Add custom fields in bulk API format: [{ id: fieldId, value: "value" }]
       if (fieldValuesWithIds.length > 0) {
-        bulkContact.fields = fieldValuesWithIds.map(fv => ({
-          id: parseInt(fv.field), // Bulk API needs numeric ID
-          value: fv.value
-        }));
+        bulkContact.fields = fieldValuesWithIds
+          .filter(fv => {
+            const numericId = parseInt(fv.field);
+            if (isNaN(numericId)) {
+              console.warn(`⚠️  Skipping invalid field ID: "${fv.field}" for ${contact.email}`);
+              return false;
+            }
+            return true;
+          })
+          .map(fv => ({
+            id: parseInt(fv.field), // Bulk API needs numeric ID
+            value: fv.value
+          }));
       }
       
       // Add tags: "import" and segment name
@@ -220,6 +236,19 @@ export class ActiveCampaignService {
         message: `[SUBMIT] Submitting batch ${batchNumber}/${totalBatches} (${payload.contacts.length} contacts) to bulk import API...`
       });
       
+      // Log first contact for debugging
+      if (payload.contacts.length > 0) {
+        const firstContact = payload.contacts[0];
+        console.log('📋 Sample contact payload:', JSON.stringify({
+          email: firstContact.email,
+          first_name: firstContact.first_name,
+          last_name: firstContact.last_name,
+          phone: firstContact.phone,
+          fields: firstContact.fields,
+          tags: firstContact.tags
+        }, null, 2));
+      }
+      
       const response = await this.client.post('/api/3/import/bulk_import', payload);
       
       const batchId = response.data.batchId;
@@ -238,12 +267,21 @@ export class ActiveCampaignService {
       };
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || error.message;
+      const errorDetails = error.response?.data || {};
+      
+      // Enhanced error logging
+      console.error('❌ Bulk import submission error:', {
+        message: errorMessage,
+        details: errorDetails,
+        status: error.response?.status,
+        sampleContact: payload.contacts[0]
+      });
       
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'error',
         message: `❌ Failed to submit batch ${batchNumber}/${totalBatches}`,
-        error: errorMessage
+        error: `${errorMessage}${errorDetails.failureReasons ? ` | Reasons: ${JSON.stringify(errorDetails.failureReasons)}` : ''}`
       });
       
       return { success: false, error: errorMessage };
