@@ -595,8 +595,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const segmentData = insertSegmentSchema.parse(req.body);
       const segment = await storage.createSegment(segmentData);
       
-      // Calculate segment users
-      await segmentationService.updateSegmentUsers(segment._id!);
+      // Calculate segment users using MongoDB with enriched data
+      console.log(`🔍 Calculating users for new segment with ${segmentData.rules?.length || 0} rules`);
+      const result = await mongoSegmentationService.calculateSegment(segmentData.rules || []);
+      await storage.updateSegment(segment._id!, {
+        userIds: result.userIds,
+        userCount: result.userCount,
+        lastCalculated: new Date()
+      });
       
       // Fetch updated segment
       const updatedSegment = await storage.getSegment(segment._id!);
