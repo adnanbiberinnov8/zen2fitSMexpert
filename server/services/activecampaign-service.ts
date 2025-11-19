@@ -355,8 +355,27 @@ export class ActiveCampaignService {
   }
 
   /**
-   * Apply tags to contacts via ActiveCampaign API
-   * Phase 3 of export: Apply tags AFTER custom fields have been persisted
+   * Build bulk import payload with ONLY tags (for Phase 3 tag application)
+   * This creates a lightweight payload to update existing contacts with tags
+   */
+  private buildTagOnlyBulkImportPayload(
+    emails: string[],
+    tagNames: string[]
+  ): any {
+    const bulkContacts = emails.map(email => ({
+      email,
+      tags: tagNames // Only include tags, no other fields
+    }));
+    
+    return {
+      contacts: bulkContacts
+    };
+  }
+
+  /**
+   * Apply tags to contacts using Bulk Import API (Phase 3)
+   * Instead of one-by-one tag application, we use the bulk import API again
+   * to update existing contacts with tags only
    * 
    * @param emails - Array of contact emails to tag
    * @param tags - Array of tag names to apply
@@ -372,193 +391,118 @@ export class ActiveCampaignService {
     let failedCount = 0;
     const failedEmails: string[] = [];
 
-    // Pre-fetch and cache all tag IDs (outside the contact loop)
-    const tagIdMap = new Map<string, string>();
-    const tagFetchErrors: string[] = [];
-    
-    for (const tagName of tags) {
-      try {
-        const tagResponse = await this.client.get('/api/3/tags', {
-          params: { search: tagName }
-        });
-        
-        let tagId = tagResponse.data.tags?.find(
-          (t: any) => t.tag.toLowerCase() === tagName.toLowerCase()
-        )?.id;
-        
-        if (!tagId) {
-          // Create tag if it doesn't exist
-          const createResponse = await this.client.post('/api/3/tags', {
-            tag: { tag: tagName, tagType: 'contact' }
-          });
-          tagId = createResponse.data.tag.id;
-        }
-        
-        if (tagId) {
-          tagIdMap.set(tagName, tagId);
-        } else {
-          tagFetchErrors.push(`Failed to get/create tag "${tagName}": No ID returned`);
-        }
-      } catch (error: any) {
-        const errorMsg = `Error fetching/creating tag "${tagName}": ${error.message}`;
-        console.error(errorMsg);
-        tagFetchErrors.push(errorMsg);
-      }
+    await this.addJobLog(jobId, {
+      timestamp: new Date(),
+      level: 'info',
+      message: `🏷️  Using Bulk Import API to apply tags to ${emails.length} contacts (batches of 250)`
+    });
+
+    // Split emails into batches of 250 (same as Phase 1)
+    const BATCH_SIZE = 250;
+    const batches: string[][] = [];
+    for (let i = 0; i < emails.length; i += BATCH_SIZE) {
+      batches.push(emails.slice(i, i + BATCH_SIZE));
     }
 
-    // Verify all requested tags have IDs
-    if (tagIdMap.size !== tags.length) {
-      const missingTags = tags.filter(t => !tagIdMap.has(t));
+    const submittedBatches: Array<{ batchId: string; emails: string[] }> = [];
+    const submissionErrors: string[] = [];
+
+    // Submit all tag batches with rate limiting (100 req/min)
+    const RATE_LIMIT = 600; // 600ms between requests = 100 req/min
+    
+    for (let i = 0; i < batches.length; i++) {
+      const batchEmails = batches[i];
       
-      for (const error of tagFetchErrors) {
+      // Build tag-only payload
+      const payload = this.buildTagOnlyBulkImportPayload(batchEmails, tags);
+      
+      const result = await this.submitBulkImportBatch(
+        payload,
+        i + 1,
+        batches.length,
+        jobId
+      );
+      
+      if (result.success && result.batchId) {
+        submittedBatches.push({
+          batchId: result.batchId,
+          emails: batchEmails
+        });
+      } else {
+        submissionErrors.push(result.error || 'Unknown error');
+        // Track failed submissions
+        batchEmails.forEach(email => failedEmails.push(email));
+      }
+      
+      // Rate limiting between batch submissions
+      if (i < batches.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, RATE_LIMIT));
+      }
+      
+      // Update progress (Phase 3 submission is 75-80%)
+      const submissionProgress = 75 + Math.round((i + 1) / batches.length * 5);
+      await ExportJob.findByIdAndUpdate(jobId, {
+        progress: submissionProgress
+      });
+    }
+
+    await this.addJobLog(jobId, {
+      timestamp: new Date(),
+      level: 'info',
+      message: `📋 Tag batch submission complete: ${submittedBatches.length} batches submitted, ${submissionErrors.length} failed`
+    });
+
+    // Poll all tag batches
+    await this.addJobLog(jobId, {
+      timestamp: new Date(),
+      level: 'info',
+      message: `⏳ Polling tag batch status...`
+    });
+
+    for (let i = 0; i < submittedBatches.length; i++) {
+      const batch = submittedBatches[i];
+      
+      const pollResult = await this.pollBatchStatus(batch.batchId, jobId);
+      
+      if (pollResult.status === 'completed') {
+        const batchSuccess = batch.emails.length - pollResult.failure.length;
+        successCount += batchSuccess;
+        failedCount += pollResult.failure.length;
+        
+        // Track failed emails
+        pollResult.failure.forEach(email => {
+          if (!failedEmails.includes(email)) {
+            failedEmails.push(email);
+          }
+        });
+        
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'success',
+          message: `✅ Tag batch ${i + 1}/${submittedBatches.length} completed: ${batchSuccess} tagged, ${pollResult.failure.length} failed`
+        });
+      } else {
+        // Batch failed - all emails in this batch failed
+        failedCount += batch.emails.length;
+        batch.emails.forEach(email => {
+          if (!failedEmails.includes(email)) {
+            failedEmails.push(email);
+          }
+        });
+        
         await this.addJobLog(jobId, {
           timestamp: new Date(),
           level: 'error',
-          message: `❌ ${error}`
+          message: `❌ Tag batch ${i + 1}/${submittedBatches.length} ${pollResult.status}: ${pollResult.error || 'Unknown error'}`
         });
       }
       
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'error',
-        message: `❌ Phase 3 failed: Unable to resolve tag IDs for: ${missingTags.join(', ')}`
-      });
-      
-      return { successCount: 0, failedCount: emails.length, failedEmails: emails };
-    }
-
-    await this.addJobLog(jobId, {
-      timestamp: new Date(),
-      level: 'info',
-      message: `🏷️  Cached ${tagIdMap.size} tag IDs: ${Array.from(tagIdMap.keys()).join(', ')}`
-    });
-
-    // Fetch all contacts by email to get their IDs (with rate limiting)
-    const contactIds: Map<string, string> = new Map();
-    const contactLookupRateLimit = 3000; // 20 req/min = 3 seconds between requests
-    const contactLookupErrors: string[] = [];
-    
-    for (let i = 0; i < emails.length; i++) {
-      const email = emails[i];
-      try {
-        const response = await this.client.get('/api/3/contacts', {
-          params: { email, limit: 1 }
-        });
-        
-        const contact = response.data.contacts?.[0];
-        if (contact) {
-          contactIds.set(email, contact.id);
-        } else {
-          // Contact not found in ActiveCampaign - count as failure
-          failedCount++;
-          failedEmails.push(email);
-          contactLookupErrors.push(`Contact not found: ${email}`);
-        }
-        
-        // Rate limiting for contact lookups
-        if (i < emails.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, contactLookupRateLimit));
-        }
-      } catch (error: any) {
-        const errorMsg = `Error fetching contact ${email}: ${error.message}`;
-        console.error(errorMsg);
-        contactLookupErrors.push(errorMsg);
-        failedCount++;
-        failedEmails.push(email);
-      }
-    }
-
-    // Log contact lookup failures
-    if (contactLookupErrors.length > 0) {
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'error',
-        message: `⚠️  ${contactLookupErrors.length} contacts could not be found for tagging`
-      });
-    }
-
-    await this.addJobLog(jobId, {
-      timestamp: new Date(),
-      level: contactIds.size === 0 ? 'error' : 'info',
-      message: `📋 Found ${contactIds.size} contacts to tag (${emails.length - contactIds.size} not found)`
-    });
-
-    // If no contacts were found, abort Phase 3
-    if (contactIds.size === 0) {
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'error',
-        message: `❌ Phase 3 failed: No contacts found in ActiveCampaign`
-      });
-      
-      return { successCount: 0, failedCount, failedEmails };
-    }
-
-    // Apply tags to each contact
-    // Rate limit: 20 req/min for single contact operations (3000ms between requests)
-    const tagRateLimit = 3000; // 3 seconds between requests
-    
-    let processed = 0;
-    let apiCallCount = 0;
-    
-    for (const [email, contactId] of contactIds.entries()) {
-      let contactHadError = false;
-      let contactTagsApplied = 0;
-      
-      // Apply each tag to this contact
-      for (const [tagName, tagId] of tagIdMap.entries()) {
-        try {
-          await this.client.post('/api/3/contactTags', {
-            contactTag: {
-              contact: contactId,
-              tag: tagId
-            }
-          });
-          
-          apiCallCount++;
-          contactTagsApplied++;
-          
-          // Rate limiting BETWEEN every API call
-          await new Promise(resolve => setTimeout(resolve, tagRateLimit));
-          
-        } catch (error: any) {
-          // Check if it's a duplicate tag error (which is OK)
-          if (error.response?.data?.errors?.[0]?.title?.includes('already tagged')) {
-            // Duplicate tag is fine - count as successfully applied
-            contactTagsApplied++;
-          } else {
-            console.error(`Error tagging contact ${email} with tag "${tagName}":`, error.message);
-            contactHadError = true;
-          }
-          
-          // Still rate limit after errors
-          await new Promise(resolve => setTimeout(resolve, tagRateLimit));
-        }
-      }
-      
-      // Count this contact as success ONLY if all tags were applied
-      if (contactTagsApplied === tagIdMap.size) {
-        successCount++;
-      } else {
-        // If any tag failed for this contact, count as failure
-        failedCount++;
-        failedEmails.push(email);
-      }
-      
-      processed++;
-      
-      // Update progress (Phase 3 is 75-100%)
-      const phase3Progress = 75 + Math.round((processed / contactIds.size) * 25);
+      // Update progress (Phase 3 polling is 80-100%)
+      const pollProgress = 80 + Math.round(((i + 1) / submittedBatches.length) * 20);
       await ExportJob.findByIdAndUpdate(jobId, {
-        progress: phase3Progress
+        progress: pollProgress
       });
     }
-
-    await this.addJobLog(jobId, {
-      timestamp: new Date(),
-      level: 'info',
-      message: `📊 Tag application stats: ${apiCallCount} API calls made, rate: ${(apiCallCount * 3000 / 60000).toFixed(1)} req/min`
-    });
 
     return { successCount, failedCount, failedEmails };
   }
