@@ -876,16 +876,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "No users found in segment" });
       }
       
-      // Fetch enriched users from MongoDB (limit to 10000 for performance)
-      const exportLimit = Math.min(segmentResult.userIds.length, 10000);
+      // Fetch all enriched users from MongoDB (no limit - export full segment)
+      const exportLimit = segmentResult.userIds.length;
       
       // Get enriched user data using same method as ActiveCampaign export
       const users = await enhancedUserAggregationService.getAggregatedUsers(
         0, // page (first page)
-        exportLimit, // limit
+        exportLimit, // limit (full segment)
         '', // searchTerm
         {
-          userIds: segmentResult.userIds.slice(0, exportLimit) // Filter by segment user IDs
+          userIds: segmentResult.userIds // Filter by segment user IDs (all)
         },
         'email', // sortBy
         'asc' // sortOrder

@@ -66,6 +66,7 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **Export Integration**: Applied to both ActiveCampaign and CSV exports with proper empty-string fallback handling
 - ✅ **Validation Statistics Logging**: Export jobs now log phone validation stats (total processed, valid, invalid, typos fixed, country codes added)
 - ✅ **Comprehensive Testing**: 27 test cases covering all validation scenarios - ALL TESTS PASSED ✅
+- ✅ **CSV Export Limit Fixed**: Removed hardcoded 10k row limit - now exports full segment regardless of size (tested with 22k+ user segments)
 
 ### ActiveCampaign Bulk Import API Implementation (MAJOR PERFORMANCE UPGRADE)
 - ✅ **Complete Refactor**: Switched from individual contact sync/tag to ActiveCampaign's native Bulk Import API
