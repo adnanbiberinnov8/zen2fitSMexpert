@@ -143,8 +143,42 @@ export class ActiveCampaignService {
   }
 
   /**
+   * Poll contact fieldValues to confirm custom fields are persisted
+   * This is critical because ActiveCampaign automations need fields to be available
+   */
+  private async waitForCustomFieldsPersisted(contactId: string, expectedFieldCount: number, maxRetries = 3): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        console.log(`🔄 Polling contact ${contactId} for custom fields (attempt ${attempt}/${maxRetries})...`);
+        
+        const response = await this.client.get(`/api/3/contacts/${contactId}/fieldValues`);
+        const fieldValues = response.data.fieldValues || [];
+        
+        console.log(`📊 Found ${fieldValues.length} custom fields, expected ${expectedFieldCount}`);
+        
+        if (fieldValues.length >= expectedFieldCount) {
+          console.log(`✅ Custom fields confirmed persisted for contact ${contactId}`);
+          return true;
+        }
+        
+        // Wait before next attempt (2 seconds)
+        if (attempt < maxRetries) {
+          console.log(`⏳ Waiting 2s before retry...`);
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      } catch (error: any) {
+        console.error(`⚠️  Error polling contact ${contactId}:`, error.response?.data || error.message);
+        // Continue to next attempt
+      }
+    }
+    
+    console.warn(`⚠️  Custom fields not confirmed after ${maxRetries} attempts for contact ${contactId}`);
+    return false;
+  }
+
+  /**
    * Sync a single contact to ActiveCampaign
-   * IMPORTANT: This method makes 2 API calls with rate limiting between them
+   * IMPORTANT: This method makes 2+ API calls with polling to ensure custom fields are available
    */
   private async syncContact(contact: ActiveCampaignContact): Promise<{ 
     success: boolean; 
@@ -182,11 +216,21 @@ export class ActiveCampaignService {
       });
 
       const contactId = response.data.contact.id;
+      console.log(`✅ Contact synced: ${contactData.email} (ID: ${contactId})`);
 
-      // Rate limiting: Wait 1 second between sync and tag API calls
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // CRITICAL: Wait for custom fields to be persisted before applying tag
+      // This ensures automations can access the fields when they trigger
+      const expectedFieldCount = fieldValuesWithIds.length;
+      if (expectedFieldCount > 0) {
+        console.log(`⏳ Waiting for ${expectedFieldCount} custom fields to be persisted...`);
+        const fieldsReady = await this.waitForCustomFieldsPersisted(contactId, expectedFieldCount);
+        
+        if (!fieldsReady) {
+          console.warn(`⚠️  Proceeding with tag application despite unconfirmed fields for ${contactData.email}`);
+        }
+      }
 
-      // Second API call: Add "import" tag to contact
+      // Apply "import" tag to contact (this triggers automations)
       let tagApplied = false;
       let tagError = null;
       try {
@@ -200,7 +244,7 @@ export class ActiveCampaignService {
               tag: tagId
             }
           });
-          console.log('✅ Tag applied successfully. Response:', tagResponse.data);
+          console.log('✅ Tag "import" applied successfully to', contactData.email);
           tagApplied = true;
         } else {
           tagError = 'Tag ID is null or undefined';
