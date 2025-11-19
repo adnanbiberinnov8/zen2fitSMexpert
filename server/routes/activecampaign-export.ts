@@ -73,12 +73,28 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             const contact = (user as any).contact || {};
             const rawSFData = (user as any).rawSFData || {};
             const sitefinityProfile = rawSFData.sitefinityProfile || {};
-            // NOTE: sitefinityProfile fields are directly on the object, not nested under profileData
+            const profileData = sitefinityProfile.profileData || {};
+            
+            // DEBUG: Log user structure to understand data format
+            console.log('🔍 DEBUG - User structure for custom fields:', {
+              email: user.email,
+              'profile.country': profile.country,
+              'sitefinityProfile exists': !!sitefinityProfile,
+              'profileData exists': !!profileData,
+              'profileData.country': profileData.country,
+              'profileData.consent': profileData.consent,
+              'profileData.consent_sms': profileData.consent_sms,
+              'profileData.Interests': profileData.Interests,
+              'sitefinityProfile.country': sitefinityProfile.country,
+              'sitefinityProfile.consent': sitefinityProfile.consent,
+              'sitefinityProfile.consent_sms': sitefinityProfile.consent_sms,
+              'sitefinityProfile.Interests': sitefinityProfile.Interests
+            });
             
             // Map Interest field (1 = both, 2 = woman, 3 = man)
             // Note: Interests field is stored as string, not number
             let interestValue = '';
-            const interestsField = sitefinityProfile.Interests || sitefinityProfile.interests;
+            const interestsField = profileData.Interests;
             if (interestsField === '1' || interestsField === 1) {
               interestValue = 'ttWomanInterest,ttManInterest';
             } else if (interestsField === '2' || interestsField === 2) {
@@ -90,25 +106,24 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             // Build custom fields array for ActiveCampaign
             const fieldValues = [];
             
-            // Language = Country in CDP (try profile.country first, then sitefinityProfile.country)
-            const country = profile.country || sitefinityProfile.country;
-            if (country) {
+            // Language = Country in CDP
+            if (profileData.country) {
               fieldValues.push({
                 field: 'Language',
-                value: country.toUpperCase()
+                value: profileData.country.toUpperCase()
               });
             }
             
-            // GDPR Consent (check sitefinityProfile.consent)
-            if (sitefinityProfile.consent !== undefined) {
+            // GDPR Consent
+            if (profileData.consent !== undefined) {
               fieldValues.push({
                 field: 'GDPR Consent',
-                value: sitefinityProfile.consent ? '1' : '0'
+                value: profileData.consent ? '1' : '0'
               });
             }
             
             // SMS Consent (check multiple possible sources)
-            const smsConsent = (user as any).consents?.consent_sms || sitefinityProfile.consent_sms || false;
+            const smsConsent = (user as any).consents?.consent_sms || profileData.consent_sms || false;
             fieldValues.push({
               field: 'SMS Consent',
               value: smsConsent ? '1' : '0'
@@ -121,6 +136,8 @@ export function setupActiveCampaignExportRoutes(app: Express) {
                 value: interestValue
               });
             }
+            
+            console.log('📋 Built fieldValues for', user.email, ':', fieldValues);
             
             return {
               userId: (user as any).userId || user._id || user.email,
