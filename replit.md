@@ -48,6 +48,35 @@ Preferred communication style: Simple, everyday language.
 User data from SF collections and newsletter subscribers is unified through MongoDB aggregation into a single all_users collection containing 505,768 total users (55,591 SF users + 450,177 newsletter users). The main /api/users endpoint serves all customer data through enhanced-user-aggregation-service for consistent access. SF users aggregation uses simplified approach without complex 3-table joins to avoid MongoDB timeout issues. Data ingestion occurs via API endpoints with API key authentication. Data is validated with Zod schemas and stored in MongoDB. Financial metrics are calculated, and users are segmented based on configurable rules. Processed data can be exported or synced to external systems like SendGrid.
 
 ## Recent Changes (November 19, 2025)
+
+### ActiveCampaign Bulk Import API Implementation (MAJOR PERFORMANCE UPGRADE)
+- ✅ **Complete Refactor**: Switched from individual contact sync/tag to ActiveCampaign's native Bulk Import API
+- ✅ **Performance Improvement**: ~98% faster (24k contacts: ~1-2 minutes vs 14 hours)
+- ✅ **Batch Processing**: Submits 250 contacts per batch with 100 req/min rate limiting (600ms between requests)
+- ✅ **Two-Phase Process**: 
+  - Phase 1 (0-25% progress): Submit all batches to `/api/3/import/bulk_import`
+  - Phase 2 (25-100% progress): Poll batch status via `/api/3/import/info?batchId={id}` until completion
+- ✅ **Comprehensive Failure Handling**:
+  - Tracks submission failures with detailed error messages
+  - Stores ALL failed contacts (including users without userId using email fallback)
+  - Persists retry data before throwing errors
+  - Handles poll timeouts/failures by storing batch contacts
+  - Sets job status correctly: completed/partial/failed
+- ✅ **Accurate Metrics**:
+  - `successfulContacts` = sum of (batch.contactCount - failureCount)
+  - `failedContacts` = submission failures + poll failures
+  - `processedContacts` = successfulContacts + failedContacts
+  - `failedContactDetails` populated with email fallback for retry functionality
+- ✅ **Edge Cases Handled**:
+  - All submission failures → persists metrics/failedContactDetails → throws → status='failed'
+  - Some submission failures → status='partial', all contacts counted
+  - Poll completes with failures → accurate batch.contacts lookup
+  - Poll timeout/error → batch.contacts used for attribution
+  - Contacts without userId → tracked with `email:${email}` fallback
+  - Empty segments → graceful handling
+  - Mixed failure scenarios → correct contact attribution
+
+## Previous Changes
 - ✅ **Collection Name Standardization**: Unified all services to use `all_users_v2` collection consistently, fixing dashboard stats display
 - ✅ **User Count Accuracy**: Dashboard now correctly shows 525,485 total users (84,068 loyalty + 441,417 newsletter)
 - ✅ **React Warnings Fixed**: Resolved "Invalid hook call" and nested `<a>` tag warnings in Sidebar component
@@ -69,10 +98,6 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **Segment Schema Fix**: Added "between" operator to Mongoose Segment schema to fix validation error during segment creation with date range filters
 - ✅ **Segment UserID Fix**: Fixed critical bug where segments were storing raw MongoDB ObjectIDs instead of canonical `sf_<GUID>` format, causing exports to return 0 users. Updated mongo-segmentation-service to properly handle both all_users_v2 (pre-formatted IDs) and raw data (constructed IDs) paths
 - ✅ **ActiveCampaign Custom Fields Path Fix**: Fixed bug where export code was accessing non-existent `rawSFData.sitefinityProfile.profileData.*` fields. Updated to use correct paths: `sitefinityProfile.country`, `sitefinityProfile.consent`, `sitefinityProfile.consent_sms`, and `sitefinityProfile.Interests` directly without the profileData nesting
-- ✅ **ActiveCampaign Field ID Mapping**: Implemented automatic field name-to-ID mapping by fetching custom field metadata from ActiveCampaign API. The system now converts field names (Language, GDPR Consent, SMS Consent, Interest) to their numeric field IDs before sending to ActiveCampaign, ensuring custom fields are properly populated
-- ✅ **ActiveCampaign Bulk Import API**: Completely redesigned export to use ActiveCampaign's native Bulk Import API. Submits 250 contacts per batch at 100 req/min, then polls for completion. Reduces export time by ~98% (24k contacts: ~1-2 minutes to submit + background processing vs previous 14 hours)
-- ✅ **Two-Phase Bulk Process**: Phase 1 submits all batches to bulk import API (0-25% progress). Phase 2 polls batch status until ActiveCampaign finishes processing (25-100% progress). Custom fields and tags included in same API call
-- ✅ **Enhanced Progress Tracking**: Added currentPhase field to ExportJob model to track sync/tag/completed phases with visual progress for batch submission and polling
 - ✅ **Language Field Formatting**: Changed language field to lowercase format (e.g., "ro" instead of "RO") for consistency with ActiveCampaign list assignment logic
 
 ## External Dependencies
