@@ -13,15 +13,17 @@ interface ActiveCampaignContact {
   }>;
 }
 
-interface BatchResult {
-  successful: number;
-  failed: number;
-  errors: Array<{ email: string; error: string }>;
+interface BulkImportBatch {
+  batchId: string;
+  contactCount: number;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>;
 }
 
 export class ActiveCampaignService {
   private client: AxiosInstance;
-  private batchSize = 1000; // Process in larger batches
+  private bulkBatchSize = 250; // ActiveCampaign bulk API max
+  private bulkApiRateLimit = 600; // 100 req/min = 600ms between requests
   private importTagId: string | null = null;
   private fieldIdMap: Map<string, string> = new Map(); // Map field names to IDs
   private fieldMappingInitialized = false;
@@ -143,214 +145,163 @@ export class ActiveCampaignService {
   }
 
   /**
-   * Sync a single contact to ActiveCampaign (Phase 1: Sync only, no tagging)
-   * This is now much faster as we don't poll or tag
+   * Build payload for bulk import API
+   * Up to 250 contacts per batch with custom fields and tags
    */
-  private async syncContact(contact: ActiveCampaignContact): Promise<{ 
-    success: boolean; 
-    contactId?: string; 
-    error?: string;
-    dataSent?: any;
-  }> {
-    try {
-      // Initialize field mapping if not already done
-      await this.initializeFieldMapping();
-      
-      // Convert field names to IDs
+  private async buildBulkImportPayload(
+    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>,
+    jobId: string
+  ): Promise<any> {
+    // Initialize field mapping
+    await this.initializeFieldMapping();
+    
+    // Get import tag
+    const tagId = await this.getOrCreateImportTag();
+    
+    const bulkContacts = contacts.map(contact => {
+      // Convert field names to IDs for bulk API
       const fieldValuesWithIds = contact.fieldValues 
         ? this.convertFieldNamesToIds(contact.fieldValues)
         : [];
       
-      const contactData = {
+      // Build bulk contact object following ActiveCampaign bulk API format
+      const bulkContact: any = {
         email: contact.email,
-        firstName: contact.firstName || '',
-        lastName: contact.lastName || '',
+        first_name: contact.firstName || '',
+        last_name: contact.lastName || '',
         phone: contact.phone || '',
-        fieldValues: fieldValuesWithIds
       };
+      
+      // Add custom fields in bulk API format: [{ id: fieldId, value: "value" }]
+      if (fieldValuesWithIds.length > 0) {
+        bulkContact.fields = fieldValuesWithIds.map(fv => ({
+          id: parseInt(fv.field), // Bulk API needs numeric ID
+          value: fv.value
+        }));
+      }
+      
+      // Add import tag
+      if (tagId) {
+        bulkContact.tags = ['import'];
+      }
+      
+      return bulkContact;
+    });
+    
+    return {
+      contacts: bulkContacts
+    };
+  }
 
-      // Create or update contact with custom fields
-      const response = await this.client.post('/api/3/contact/sync', {
-        contact: contactData
+  /**
+   * Submit a batch to ActiveCampaign bulk import API
+   * Returns batchId for status polling
+   */
+  private async submitBulkImportBatch(
+    payload: any,
+    batchNumber: number,
+    totalBatches: number,
+    jobId: string
+  ): Promise<{ success: boolean; batchId?: string; error?: string; queuedContacts?: number }> {
+    try {
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: `[SUBMIT] Submitting batch ${batchNumber}/${totalBatches} (${payload.contacts.length} contacts) to bulk import API...`
       });
-
-      const contactId = response.data.contact.id;
-
+      
+      const response = await this.client.post('/api/3/import/bulk_import', payload);
+      
+      const batchId = response.data.batchId;
+      const queuedContacts = response.data.queued_contacts || 0;
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'success',
+        message: `✅ Batch ${batchNumber}/${totalBatches} submitted - BatchID: ${batchId}, Queued: ${queuedContacts} contacts`
+      });
+      
       return { 
         success: true, 
-        contactId,
-        dataSent: contactData
+        batchId,
+        queuedContacts
       };
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || error.message;
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Failed to submit batch ${batchNumber}/${totalBatches}`,
+        error: errorMessage
+      });
+      
       return { success: false, error: errorMessage };
     }
   }
 
   /**
-   * Apply "import" tag to a contact (Phase 2: Tagging)
+   * Poll batch status until completed or failed
+   * Returns success/failed contact arrays
    */
-  private async applyImportTagToContact(contactId: string, email: string): Promise<{ 
-    success: boolean; 
+  private async pollBatchStatus(
+    batchId: string,
+    jobId: string,
+    maxAttempts = 60,
+    pollInterval = 5000
+  ): Promise<{ 
+    status: string; 
+    success: string[]; 
+    failure: string[];
     error?: string;
   }> {
-    try {
-      const tagId = await this.getOrCreateImportTag();
-      
-      if (!tagId) {
-        return { success: false, error: 'Tag ID is null or undefined' };
-      }
-      
-      await this.client.post('/api/3/contactTags', {
-        contactTag: {
-          contact: contactId,
-          tag: tagId
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await this.client.get(`/api/3/import/info?batchId=${batchId}`);
+        const status = response.data.status;
+        
+        if (status === 'completed' || status === 'failed') {
+          const successIds = response.data.success || [];
+          const failureEmails = response.data.failure || [];
+          
+          return {
+            status,
+            success: successIds,
+            failure: failureEmails
+          };
         }
-      });
-
-      return { success: true };
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.message || error.message;
-      return { success: false, error: errorMessage };
+        
+        // Still processing, wait and retry
+        if (attempt < maxAttempts) {
+          await new Promise(resolve => setTimeout(resolve, pollInterval));
+        }
+        
+      } catch (error: any) {
+        console.error(`Error polling batch ${batchId}:`, error.message);
+        
+        if (attempt === maxAttempts) {
+          return {
+            status: 'error',
+            success: [],
+            failure: [],
+            error: error.message
+          };
+        }
+        
+        // Wait before retry
+        await new Promise(resolve => setTimeout(resolve, pollInterval));
+      }
     }
-  }
-
-  /**
-   * Process a batch of contacts - Phase 1: Sync only
-   */
-  private async processSyncBatch(
-    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string }>,
-    jobId: string
-  ): Promise<{ successful: number; failed: number; contactIds: Array<{ email: string; contactId: string }> }> {
-    const result = {
-      successful: 0,
-      failed: 0,
-      contactIds: [] as Array<{ email: string; contactId: string }>
+    
+    // Timeout
+    return {
+      status: 'timeout',
+      success: [],
+      failure: [],
+      error: `Polling timed out after ${maxAttempts} attempts`
     };
-
-    for (const contact of contacts) {
-      const syncResult = await this.syncContact(contact);
-
-      if (syncResult.success && syncResult.contactId) {
-        result.successful++;
-        result.contactIds.push({ email: contact.email, contactId: syncResult.contactId });
-        
-        // Create detailed log message showing all data sent to ActiveCampaign
-        const dataSentParts = [
-          `firstName: "${syncResult.dataSent?.firstName || '(empty)'}"`,
-          `lastName: "${syncResult.dataSent?.lastName || '(empty)'}"`,
-          `phone: "${syncResult.dataSent?.phone || '(empty)'}"`
-        ];
-        
-        // Add custom fields to log if present
-        const fieldValues = syncResult.dataSent?.fieldValues || [];
-        if (fieldValues.length > 0) {
-          const customFieldsStr = fieldValues
-            .map((fv: any) => `${fv.field}: "${fv.value}"`)
-            .join(', ');
-          dataSentParts.push(`CustomFields: {${customFieldsStr}}`);
-        }
-        
-        const dataSentStr = ` [Sent: ${dataSentParts.join(', ')}]`;
-        
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: 'success',
-          message: `[SYNC] Contact synced: ${contact.email}${dataSentStr}`,
-          contactEmail: contact.email,
-          contactId: syncResult.contactId
-        });
-      } else {
-        result.failed++;
-        
-        // Store failed contact details for retry
-        if (contact.userId) {
-          await ExportJob.findByIdAndUpdate(jobId, {
-            $push: {
-              failedContactDetails: {
-                userId: contact.userId,
-                email: contact.email,
-                error: syncResult.error || 'Unknown error'
-              }
-            }
-          });
-        }
-        
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: 'error',
-          message: `[SYNC] Failed to sync contact`,
-          contactEmail: contact.email,
-          error: syncResult.error
-        });
-      }
-
-      // Rate limiting: 1 second delay between syncs
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-
-    return result;
   }
 
-  /**
-   * Process a batch of contacts - Phase 2: Tag only
-   */
-  private async processTagBatch(
-    contactIds: Array<{ email: string; contactId: string }>,
-    contactsMap: Map<string, { userId?: string; email: string }>,
-    jobId: string
-  ): Promise<{ successful: number; failed: number }> {
-    const result = {
-      successful: 0,
-      failed: 0
-    };
-
-    for (const { email, contactId } of contactIds) {
-      const tagResult = await this.applyImportTagToContact(contactId, email);
-
-      if (tagResult.success) {
-        result.successful++;
-        
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: 'success',
-          message: `[TAG] Tag "import" applied to ${email}`,
-          contactEmail: email,
-          contactId
-        });
-      } else {
-        result.failed++;
-        
-        // Store failed tag details for retry (like we do for sync failures)
-        const contactInfo = contactsMap.get(email);
-        if (contactInfo?.userId) {
-          await ExportJob.findByIdAndUpdate(jobId, {
-            $push: {
-              failedContactDetails: {
-                userId: contactInfo.userId,
-                email: email,
-                error: `Tag failed: ${tagResult.error || 'Unknown error'}`
-              }
-            }
-          });
-        }
-        
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: 'error',
-          message: `[TAG] Failed to apply tag`,
-          contactEmail: email,
-          contactId,
-          error: tagResult.error
-        });
-      }
-
-      // Rate limiting: 1 second delay between tags
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-
-    return result;
-  }
 
   /**
    * Add log entry to export job
@@ -366,21 +317,41 @@ export class ActiveCampaignService {
   }
 
   /**
-   * Export segment contacts to ActiveCampaign using two-phase approach:
-   * Phase 1: Sync all contacts with custom fields (no tagging)
-   * Phase 2: Apply "import" tag to all synced contacts
+   * Export segment contacts to ActiveCampaign using Bulk Import API
+   * - Phase 1: Submit batches (250 contacts each) to bulk import API
+   * - Phase 2: Poll batch status until all batches complete
    * 
-   * This approach is much faster as we don't poll after each contact.
-   * By the time Phase 1 completes, all custom fields are persisted.
+   * This is MUCH faster than individual syncs:
+   * - 24k contacts: ~1-2 minutes to submit + ActiveCampaign processing time
+   * - vs old approach: 14 hours of individual API calls
    */
   async exportSegmentContacts(
     jobId: string,
-    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string }>
+    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>
   ): Promise<void> {
     try {
       const job = await ExportJob.findById(jobId);
       if (!job) {
         throw new Error('Export job not found');
+      }
+
+      // Handle empty segments gracefully
+      if (contacts.length === 0) {
+        await ExportJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          currentPhase: 'completed',
+          startedAt: new Date(),
+          completedAt: new Date(),
+          progress: 100
+        });
+        
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'info',
+          message: 'Empty segment - nothing to export'
+        });
+        
+        return;
       }
 
       // Update job status to processing
@@ -393,89 +364,102 @@ export class ActiveCampaignService {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'info',
-        message: `🚀 Started two-phase export of ${contacts.length} contacts to ActiveCampaign`
+        message: `🚀 Starting BULK export of ${contacts.length} contacts using ActiveCampaign Bulk Import API`
       });
 
-      // Ensure import tag exists and field mapping is initialized
-      await this.getOrCreateImportTag();
-
       // ========================================
-      // PHASE 1: SYNC ALL CONTACTS
+      // PHASE 1: SUBMIT BULK IMPORT BATCHES
       // ========================================
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'info',
-        message: `📥 PHASE 1: Syncing ${contacts.length} contacts with custom fields...`
+        message: `📥 PHASE 1: Submitting bulk import batches (250 contacts each)...`
       });
 
-      // Process contacts in batches of 1000
-      const syncBatches = [];
-      for (let i = 0; i < contacts.length; i += this.batchSize) {
-        syncBatches.push(contacts.slice(i, i + this.batchSize));
+      // Split into batches of 250 (ActiveCampaign bulk API max)
+      const bulkBatches = [];
+      for (let i = 0; i < contacts.length; i += this.bulkBatchSize) {
+        bulkBatches.push(contacts.slice(i, i + this.bulkBatchSize));
       }
 
-      let totalSynced = 0;
-      let totalSyncFailed = 0;
-      const allContactIds: Array<{ email: string; contactId: string }> = [];
+      const submittedBatches: BulkImportBatch[] = [];
+      const submissionErrors: Array<{ batchNumber: number; error: string }> = [];
+      const failedContacts: Array<{ email: string; error: string; userId?: string }> = [];
+      let totalSubmitted = 0;
 
-      for (let i = 0; i < syncBatches.length; i++) {
-        const batch = syncBatches[i];
+      for (let i = 0; i < bulkBatches.length; i++) {
+        const batch = bulkBatches[i];
         
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: 'info',
-          message: `[SYNC] Processing batch ${i + 1}/${syncBatches.length} (${batch.length} contacts)`
-        });
-
-        const batchResult = await this.processSyncBatch(batch, jobId);
-        totalSynced += batchResult.successful;
-        totalSyncFailed += batchResult.failed;
-        allContactIds.push(...batchResult.contactIds);
-
-        // Update job progress (Phase 1 is 50% of total progress)
-        const processedContacts = (i + 1) * this.batchSize;
-        const phase1Progress = Math.min(Math.round((processedContacts / contacts.length) * 50), 50);
+        // Build bulk import payload
+        const payload = await this.buildBulkImportPayload(batch, jobId);
         
+        // Submit batch
+        const submitResult = await this.submitBulkImportBatch(payload, i + 1, bulkBatches.length, jobId);
+        
+        if (submitResult.success && submitResult.batchId) {
+          submittedBatches.push({
+            batchId: submitResult.batchId,
+            contactCount: batch.length,
+            status: 'pending',
+            contacts: batch // Store the actual contacts for later reference
+          });
+          totalSubmitted += submitResult.queuedContacts || batch.length;
+        } else {
+          // Track submission failure
+          submissionErrors.push({
+            batchNumber: i + 1,
+            error: submitResult.error || 'Unknown error'
+          });
+          
+          // Store ALL failed contacts from this batch (regardless of userId)
+          batch.forEach(contact => {
+            failedContacts.push({
+              email: contact.email,
+              userId: contact.userId, // May be undefined
+              error: `Batch submission failed: ${submitResult.error || 'Unknown error'}`
+            });
+          });
+        }
+
+        // Update progress (Phase 1 is 25% of total)
+        const phase1Progress = Math.min(Math.round(((i + 1) / bulkBatches.length) * 25), 25);
         await ExportJob.findByIdAndUpdate(jobId, {
-          processedContacts: Math.min(processedContacts, contacts.length),
-          successfulContacts: totalSynced,
-          failedContacts: totalSyncFailed,
-          progress: phase1Progress,
-          syncedContactIds: allContactIds.map(c => c.contactId)
+          progress: phase1Progress
         });
+
+        // Rate limiting: 600ms between requests (100 req/min)
+        if (i < bulkBatches.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, this.bulkApiRateLimit));
+        }
+      }
+
+      // Check if any batches were successfully submitted
+      if (submittedBatches.length === 0) {
+        // All submissions failed - persist failed contacts before throwing
+        await ExportJob.findByIdAndUpdate(jobId, {
+          processedContacts: contacts.length,
+          successfulContacts: 0,
+          failedContacts: failedContacts.length,
+          failedContactDetails: failedContacts.map(fc => ({
+            userId: fc.userId || `email:${fc.email}`,
+            email: fc.email,
+            error: fc.error
+          }))
+        });
+        
+        // Now throw the error
+        throw new Error(`All batch submissions failed. Errors: ${submissionErrors.map(e => `Batch ${e.batchNumber}: ${e.error}`).join('; ')}`);
       }
 
       await this.addJobLog(jobId, {
         timestamp: new Date(),
-        level: 'success',
-        message: `✅ PHASE 1 COMPLETE: ${totalSynced} contacts synced, ${totalSyncFailed} failed`
+        level: submissionErrors.length > 0 ? 'warning' : 'success',
+        message: `✅ PHASE 1 COMPLETE: Submitted ${submittedBatches.length}/${bulkBatches.length} bulk import batches (${totalSubmitted} contacts queued)${submissionErrors.length > 0 ? `, ${submissionErrors.length} batches failed` : ''}`
       });
 
       // ========================================
-      // PHASE 2: TAG ALL SYNCED CONTACTS
+      // PHASE 2: POLL BATCH STATUS
       // ========================================
-      if (allContactIds.length === 0) {
-        // Empty segment or all syncs failed - complete gracefully
-        const finalStatus = totalSyncFailed === 0 ? 'completed' : 'failed';
-        await ExportJob.findByIdAndUpdate(jobId, {
-          status: finalStatus,
-          currentPhase: 'completed',
-          completedAt: new Date(),
-          processedContacts: contacts.length,
-          successfulContacts: 0,
-          failedContacts: totalSyncFailed,
-          progress: 100
-        });
-
-        await this.addJobLog(jobId, {
-          timestamp: new Date(),
-          level: totalSyncFailed === 0 ? 'info' : 'warning',
-          message: `Export completed with no contacts to tag (${totalSyncFailed} failed to sync)`
-        });
-
-        return;
-      }
-
       await ExportJob.findByIdAndUpdate(jobId, {
         currentPhase: 'tag'
       });
@@ -483,64 +467,114 @@ export class ActiveCampaignService {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'info',
-        message: `🏷️  PHASE 2: Applying "import" tag to ${allContactIds.length} synced contacts...`
+        message: `⏳ PHASE 2: Polling batch status until ActiveCampaign finishes processing...`
       });
 
-      // Create a map of email -> contact info for tag failure tracking
-      const contactsMap = new Map<string, { userId?: string; email: string }>();
-      contacts.forEach(c => {
-        contactsMap.set(c.email, { userId: c.userId, email: c.email });
-      });
+      let totalSuccessful = 0;
+      let totalFailed = 0;
 
-      // Process tags in batches of 1000
-      const tagBatches = [];
-      for (let i = 0; i < allContactIds.length; i += this.batchSize) {
-        tagBatches.push(allContactIds.slice(i, i + this.batchSize));
-      }
-
-      let totalTagged = 0;
-      let totalTagFailed = 0;
-
-      for (let i = 0; i < tagBatches.length; i++) {
-        const batch = tagBatches[i];
+      for (let i = 0; i < submittedBatches.length; i++) {
+        const batch = submittedBatches[i];
         
         await this.addJobLog(jobId, {
           timestamp: new Date(),
           level: 'info',
-          message: `[TAG] Processing batch ${i + 1}/${tagBatches.length} (${batch.length} contacts)`
+          message: `[POLL] Polling batch ${i + 1}/${submittedBatches.length} (BatchID: ${batch.batchId})...`
         });
 
-        const batchResult = await this.processTagBatch(batch, contactsMap, jobId);
-        totalTagged += batchResult.successful;
-        totalTagFailed += batchResult.failed;
-
-        // Update job progress (Phase 2 is the remaining 50% of progress)
-        const processedTags = (i + 1) * this.batchSize;
-        const phase2Progress = 50 + Math.min(Math.round((processedTags / allContactIds.length) * 50), 50);
+        const pollResult = await this.pollBatchStatus(batch.batchId, jobId);
         
+        if (pollResult.status === 'completed') {
+          const failureCount = pollResult.failure.length;
+          // Calculate success count: total contacts in batch minus failures
+          const successCount = batch.contactCount - failureCount;
+          
+          totalSuccessful += successCount;
+          totalFailed += failureCount;
+          
+          // Store ALL failed contacts for retry (regardless of userId)
+          // Use the batch's stored contacts for accurate lookup
+          pollResult.failure.forEach((email: string) => {
+            const contact = batch.contacts.find(c => c.email === email);
+            if (contact) {
+              failedContacts.push({
+                email,
+                userId: contact.userId, // May be undefined
+                error: 'Bulk import failed (see ActiveCampaign logs)'
+              });
+            }
+          });
+          
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'success',
+            message: `✅ Batch ${i + 1}/${submittedBatches.length} completed: ${successCount} successful, ${failureCount} failed`
+          });
+        } else {
+          // Batch failed or timed out - add all contacts from this batch to failed list
+          totalFailed += batch.contactCount;
+          
+          // Use the batch's stored contacts (accurate even when earlier submissions failed)
+          batch.contacts.forEach(contact => {
+            failedContacts.push({
+              email: contact.email,
+              userId: contact.userId, // May be undefined
+              error: `Batch poll ${pollResult.status}: ${pollResult.error || 'Unknown error'}`
+            });
+          });
+          
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'error',
+            message: `❌ Batch ${i + 1}/${submittedBatches.length} ${pollResult.status}: ${pollResult.error || 'Unknown error'}`,
+            error: pollResult.error
+          });
+        }
+
+        // Update progress (Phase 2 is 75% of total, 25-100%)
+        const phase2Progress = 25 + Math.min(Math.round(((i + 1) / submittedBatches.length) * 75), 75);
         await ExportJob.findByIdAndUpdate(jobId, {
           progress: phase2Progress
         });
       }
 
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'success',
-        message: `✅ PHASE 2 COMPLETE: ${totalTagged} contacts tagged, ${totalTagFailed} failed`
-      });
+      // Add submission failures to total failed count
+      const submissionFailedCount = failedContacts.filter(fc => fc.error.includes('Batch submission failed')).length;
+      totalFailed += submissionFailedCount;
+
+      // Store failed contact details for retry (use email as fallback identifier)
+      if (failedContacts.length > 0) {
+        await ExportJob.findByIdAndUpdate(jobId, {
+          failedContactDetails: failedContacts.map(fc => ({
+            userId: fc.userId || `email:${fc.email}`, // Use email as fallback ID
+            email: fc.email,
+            error: fc.error
+          }))
+        });
+      }
 
       // ========================================
       // FINALIZE JOB
       // ========================================
-      const totalFailed = totalSyncFailed + totalTagFailed;
-      const totalSuccessful = totalTagged; // Only count as successful if both synced AND tagged
-      const finalStatus = totalFailed === 0 ? 'completed' : (totalSuccessful > 0 ? 'partial' : 'failed');
+      // Determine final status:
+      // - completed: all contacts exported successfully (totalFailed === 0)
+      // - partial: some succeeded, some failed
+      // - failed: no contacts succeeded
+      const hadSubmissionFailures = submissionErrors.length > 0;
+      const finalStatus = totalFailed === 0 && !hadSubmissionFailures
+        ? 'completed'
+        : totalSuccessful > 0
+          ? 'partial'
+          : 'failed';
+      
+      // Calculate actual processed count (only count contacts from successfully submitted batches)
+      const actualProcessed = totalSuccessful + totalFailed;
       
       await ExportJob.findByIdAndUpdate(jobId, {
         status: finalStatus,
         currentPhase: 'completed',
         completedAt: new Date(),
-        processedContacts: contacts.length,
+        processedContacts: actualProcessed,
         successfulContacts: totalSuccessful,
         failedContacts: totalFailed,
         progress: 100
@@ -549,7 +583,7 @@ export class ActiveCampaignService {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: finalStatus === 'completed' ? 'success' : 'warning',
-        message: `🎉 Export completed: ${totalSuccessful} successful, ${totalFailed} failed (Sync: ${totalSyncFailed}, Tag: ${totalTagFailed})`
+        message: `🎉 Bulk export completed: ${totalSuccessful} successful, ${totalFailed} failed`
       });
 
     } catch (error: any) {
