@@ -69,6 +69,8 @@ export class MongoSegmentationService {
           {
             $addFields: {
               // Flatten the structure to match all_users format
+              // IMPORTANT: Construct canonical _id matching all_users_v2 format (sf_<GUID>)
+              canonicalId: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
               email: '$_airbyte_data.email',
               username: '$_airbyte_data.username',
               firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
@@ -101,6 +103,7 @@ export class MongoSegmentationService {
       pipeline.push({
         $project: {
           _id: 1,
+          canonicalId: 1, // Include the sf_<GUID> ID for all_users_v2 compatibility
           email: 1,
           firstName: 1,
           lastName: 1,
@@ -125,7 +128,8 @@ export class MongoSegmentationService {
       const allMatchingUsers = [
         ...sfMatchingUsers.map(user => ({
           ...user,
-          _id: user._id?.toString() || user._id,
+          // Use canonical ID (sf_<GUID>) instead of raw ObjectId for all_users_v2 compatibility
+          _id: user.canonicalId || (user._id?.toString() || user._id),
           userType: 'SF' as const
         })),
         ...newsletterMatchingUsers.map(user => ({
