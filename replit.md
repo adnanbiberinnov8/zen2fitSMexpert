@@ -49,6 +49,24 @@ User data from SF collections and newsletter subscribers is unified through Mong
 
 ## Recent Changes (November 19, 2025)
 
+### Phone Number Validation & Correction for European Markets
+- ✅ **Comprehensive Phone Validation Service**: Created dedicated phone validation service supporting 8 European markets (Slovenia, Croatia, Serbia, Romania, Bosnia, Hungary, Bulgaria, Macedonia)
+- ✅ **Auto-Fix Common Typos**: Automatically corrects +368→+386 (Slovenia) and +381→+385 (Croatia only)
+- ✅ **Smart Formatting**: Cleans spaces, dashes, slashes, and replaces letter O with digit 0
+- ✅ **Country Code Addition**: Automatically adds missing country codes based on user's country field
+- ✅ **Country-Specific Validation Rules**:
+  - Slovenia (+386): 8-9 digits
+  - Croatia (+385): 9 digits starting with 9
+  - Romania (+40): 9 digits starting with 2 or 7
+  - Serbia (+381): 8-9 digits
+  - Bosnia (+387): 8 digits starting with 3-6
+  - Hungary (+36): 9 digits
+  - Bulgaria (+359): 9 digits starting with 8 or 9
+  - Macedonia (+389): 8 digits starting with 2-7
+- ✅ **Export Integration**: Applied to both ActiveCampaign and CSV exports with proper empty-string fallback handling
+- ✅ **Validation Statistics Logging**: Export jobs now log phone validation stats (total processed, valid, invalid, typos fixed, country codes added)
+- ✅ **Comprehensive Testing**: 27 test cases covering all validation scenarios - ALL TESTS PASSED ✅
+
 ### ActiveCampaign Bulk Import API Implementation (MAJOR PERFORMANCE UPGRADE)
 - ✅ **Complete Refactor**: Switched from individual contact sync/tag to ActiveCampaign's native Bulk Import API
 - ✅ **Performance Improvement**: ~98% faster (24k contacts: ~1-2 minutes vs 14 hours)
