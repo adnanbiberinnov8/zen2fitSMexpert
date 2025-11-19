@@ -23,6 +23,8 @@ export class ActiveCampaignService {
   private client: AxiosInstance;
   private batchSize = 250; // ActiveCampaign best practice
   private importTagId: string | null = null;
+  private fieldIdMap: Map<string, string> = new Map(); // Map field names to IDs
+  private fieldMappingInitialized = false;
 
   constructor() {
     const apiKey = process.env.ACTIVECAMPAIGN_API_KEY;
@@ -40,6 +42,49 @@ export class ActiveCampaignService {
       },
       timeout: 30000,
     });
+  }
+  
+  /**
+   * Fetch all custom fields from ActiveCampaign and create name-to-ID mapping
+   */
+  private async initializeFieldMapping() {
+    if (this.fieldMappingInitialized) {
+      return;
+    }
+    
+    try {
+      console.log('📋 Fetching ActiveCampaign custom fields...');
+      const response = await this.client.get('/api/3/fields', {
+        params: { limit: 100 }
+      });
+      
+      const fields = response.data.fields || [];
+      fields.forEach((field: any) => {
+        this.fieldIdMap.set(field.title, field.id);
+      });
+      
+      console.log('✅ Field mapping initialized:', Array.from(this.fieldIdMap.entries()));
+      this.fieldMappingInitialized = true;
+    } catch (error: any) {
+      console.error('❌ Error fetching custom fields:', error.response?.data || error.message);
+      // Don't fail, just log the error
+    }
+  }
+  
+  /**
+   * Convert field names to field IDs for ActiveCampaign API
+   */
+  private convertFieldNamesToIds(fieldValues: Array<{ field: string; value: string }>): Array<{ field: string; value: string }> {
+    return fieldValues.map(fv => {
+      const fieldId = this.fieldIdMap.get(fv.field);
+      if (fieldId) {
+        console.log(`✅ Mapped field "${fv.field}" to ID ${fieldId}`);
+        return { field: fieldId, value: fv.value };
+      } else {
+        console.warn(`⚠️  No field ID found for "${fv.field}", skipping`);
+        return null;
+      }
+    }).filter(Boolean) as Array<{ field: string; value: string }>;
   }
 
   /**
@@ -110,13 +155,26 @@ export class ActiveCampaignService {
     tagError?: string | null;
   }> {
     try {
+      // Initialize field mapping if not already done
+      await this.initializeFieldMapping();
+      
+      // Convert field names to IDs
+      const fieldValuesWithIds = contact.fieldValues 
+        ? this.convertFieldNamesToIds(contact.fieldValues)
+        : [];
+      
       const contactData = {
         email: contact.email,
         firstName: contact.firstName || '',
         lastName: contact.lastName || '',
         phone: contact.phone || '',
-        fieldValues: contact.fieldValues || []
+        fieldValues: fieldValuesWithIds
       };
+      
+      console.log('📤 Sending to ActiveCampaign:', {
+        email: contactData.email,
+        fieldValues: contactData.fieldValues
+      });
 
       // First API call: Create or update contact
       const response = await this.client.post('/api/3/contact/sync', {
