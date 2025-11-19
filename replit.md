@@ -53,6 +53,7 @@ User data from SF collections and newsletter subscribers is unified through Mong
 - ✅ **Complete Refactor**: Switched from individual contact sync/tag to ActiveCampaign's native Bulk Import API
 - ✅ **Performance Improvement**: ~98% faster (24k contacts: ~1-2 minutes vs 14 hours)
 - ✅ **Batch Processing**: Submits 250 contacts per batch with 100 req/min rate limiting (600ms between requests)
+- ✅ **Segment Name Tagging**: Each contact is now tagged with both "import" and the segment name for easy tracking in ActiveCampaign
 - ✅ **Two-Phase Process**: 
   - Phase 1 (0-25% progress): Submit all batches to `/api/3/import/bulk_import`
   - Phase 2 (25-100% progress): Poll batch status via `/api/3/import/info?batchId={id}` until completion

@@ -150,7 +150,8 @@ export class ActiveCampaignService {
    */
   private async buildBulkImportPayload(
     contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>,
-    jobId: string
+    jobId: string,
+    segmentName?: string
   ): Promise<any> {
     // Initialize field mapping
     await this.initializeFieldMapping();
@@ -180,9 +181,18 @@ export class ActiveCampaignService {
         }));
       }
       
-      // Add import tag
+      // Add tags: "import" and segment name
+      const tags = ['import'];
+      if (segmentName) {
+        tags.push(segmentName);
+      }
       if (tagId) {
-        bulkContact.tags = ['import'];
+        bulkContact.tags = tags;
+      }
+      
+      // Log tags for first contact in batch for verification
+      if (contacts.indexOf(contact) === 0) {
+        console.log(`🏷️  Tags being applied: ${tags.join(', ')}`);
       }
       
       return bulkContact;
@@ -327,7 +337,8 @@ export class ActiveCampaignService {
    */
   async exportSegmentContacts(
     jobId: string,
-    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>
+    contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>,
+    segmentName?: string
   ): Promise<void> {
     try {
       const job = await ExportJob.findById(jobId);
@@ -390,8 +401,8 @@ export class ActiveCampaignService {
       for (let i = 0; i < bulkBatches.length; i++) {
         const batch = bulkBatches[i];
         
-        // Build bulk import payload
-        const payload = await this.buildBulkImportPayload(batch, jobId);
+        // Build bulk import payload with segment name tag
+        const payload = await this.buildBulkImportPayload(batch, jobId, segmentName);
         
         // Submit batch
         const submitResult = await this.submitBulkImportBatch(payload, i + 1, bulkBatches.length, jobId);
@@ -652,7 +663,11 @@ export class ActiveCampaignService {
 
     // Start export in background
     const jobId = (retryJob as any)._id.toString();
-    this.exportSegmentContacts(jobId, failedContacts).catch(err => {
+    // Retry with segment name from original job
+    const job = await ExportJob.findById(originalJobId);
+    const segmentName = job?.segmentName;
+    
+    this.exportSegmentContacts(jobId, failedContacts, segmentName).catch(err => {
       console.error('Error in retry export:', err);
     });
 

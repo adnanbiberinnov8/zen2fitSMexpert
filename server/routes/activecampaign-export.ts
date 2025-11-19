@@ -149,8 +149,12 @@ export function setupActiveCampaignExportRoutes(app: Express) {
             };
           }).filter(c => c.email); // Only contacts with email
 
-          // Start ActiveCampaign export
-          await activeCampaignService.exportSegmentContacts((job as any)._id.toString(), contacts);
+          // Start ActiveCampaign export with segment name for tagging
+          await activeCampaignService.exportSegmentContacts(
+            (job as any)._id.toString(), 
+            contacts,
+            segment.name // Pass segment name to be added as a tag
+          );
         } catch (error: any) {
           console.error('Background export error:', error);
           await ExportJob.findByIdAndUpdate((job as any)._id, {
