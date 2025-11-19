@@ -27,11 +27,17 @@ const ExportJobSchema: Schema = new Schema({
     required: true,
     default: 'pending'
   },
+  currentPhase: {
+    type: String,
+    enum: ['sync', 'tag', 'completed'],
+    default: 'sync'
+  },
   totalContacts: { type: Number, default: 0 },
   processedContacts: { type: Number, default: 0 },
   successfulContacts: { type: Number, default: 0 },
   failedContacts: { type: Number, default: 0 },
   progress: { type: Number, default: 0, min: 0, max: 100 },
+  syncedContactIds: { type: [String], default: [] },
   logs: { type: [ExportJobLogSchema], default: [] },
   failedContactDetails: { type: [FailedContactSchema], default: [] },
   startedAt: { type: Date },
