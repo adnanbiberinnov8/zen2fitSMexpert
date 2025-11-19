@@ -202,13 +202,22 @@ export class ActiveCampaignService {
       if (segmentName) {
         tags.push(segmentName);
       }
-      if (tagId) {
-        bulkContact.tags = tags;
+      
+      // Log tags for first contact in batch for verification (to job logs)
+      if (contacts.indexOf(contact) === 0) {
+        console.log(`🏷️  Tags being applied: ${tags.join(', ')}, tagId: ${tagId}`);
+        // Also log to job
+        this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'info',
+          message: `🏷️ Tags configured: ${tags.join(', ')} (tagId: ${tagId ? 'exists' : 'MISSING'})`
+        });
       }
       
-      // Log tags for first contact in batch for verification
-      if (contacts.indexOf(contact) === 0) {
-        console.log(`🏷️  Tags being applied: ${tags.join(', ')}`);
+      if (tagId) {
+        bulkContact.tags = tags;
+      } else {
+        console.warn(`⚠️  WARNING: tagId is missing, tags will NOT be applied!`);
       }
       
       return bulkContact;
