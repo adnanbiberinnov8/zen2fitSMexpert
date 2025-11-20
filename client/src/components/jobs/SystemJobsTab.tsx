@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +11,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { pauseSystemJob, resumeSystemJob, cancelSystemJob } from "@/lib/api";
 
 interface SystemJob {
   _id: string;
   jobType: string;
-  status: "pending" | "processing" | "completed" | "failed";
+  status: "pending" | "processing" | "completed" | "failed" | "paused" | "cancelled";
   triggeredBy: "scheduled" | "manual";
   startedAt?: string;
   completedAt?: string;
@@ -103,6 +104,93 @@ export default function SystemJobsTab() {
       toast({
         title: "Failed to Trigger Job",
         description: "An error occurred while triggering the job",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePauseJob = async (jobId: string) => {
+    try {
+      const response = await pauseSystemJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Paused",
+          description: "System job has been paused",
+        });
+        refetch();
+        
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Pause Failed",
+          description: response.error || "Failed to pause job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Pause Failed",
+        description: "An error occurred while pausing",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleResumeJob = async (jobId: string) => {
+    try {
+      const response = await resumeSystemJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Resumed",
+          description: "System job has been resumed",
+        });
+        refetch();
+        
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Resume Failed",
+          description: response.error || "Failed to resume job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Resume Failed",
+        description: "An error occurred while resuming",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      const response = await cancelSystemJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Cancelled",
+          description: "System job has been cancelled",
+        });
+        refetch();
+        
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Cancel Failed",
+          description: response.error || "Failed to cancel job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Cancel Failed",
+        description: "An error occurred while cancelling",
         variant: "destructive",
       });
     }
@@ -285,6 +373,39 @@ export default function SystemJobsTab() {
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
+                    
+                    {job.status === "processing" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handlePauseJob(job._id!)}
+                        data-testid={`button-pause-${job._id}`}
+                      >
+                        <Pause className="h-4 w-4" />
+                      </Button>
+                    )}
+                    
+                    {job.status === "paused" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleResumeJob(job._id!)}
+                        data-testid={`button-resume-${job._id}`}
+                      >
+                        <Play className="h-4 w-4" />
+                      </Button>
+                    )}
+                    
+                    {(job.status === "pending" || job.status === "processing" || job.status === "paused") && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => handleCancelJob(job._id!)}
+                        data-testid={`button-cancel-${job._id}`}
+                      >
+                        <StopCircle className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>
