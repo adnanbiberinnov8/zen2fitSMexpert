@@ -528,4 +528,123 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       });
     }
   });
+
+  /**
+   * Pause an export job
+   * POST /api/export/activecampaign/jobs/:jobId/pause
+   */
+  app.post("/api/export/activecampaign/jobs/:jobId/pause", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      // Only allow pausing jobs that are processing
+      if (job.status !== 'processing') {
+        return res.status(400).json({
+          success: false,
+          error: `Cannot pause job with status: ${job.status}. Only processing jobs can be paused.`
+        });
+      }
+
+      // Update job status to paused
+      const updatedJob = await ExportJob.findByIdAndUpdate(
+        jobId,
+        {
+          status: 'paused',
+          pausedAt: new Date(),
+          $push: {
+            logs: {
+              timestamp: new Date(),
+              level: 'warning',
+              message: '⏸️ Export job paused by user'
+            }
+          }
+        },
+        { new: true }
+      );
+
+      res.json({
+        success: true,
+        data: {
+          job: updatedJob
+        },
+        message: "Export job paused successfully"
+      });
+    } catch (error: any) {
+      console.error('Error pausing export job:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to pause export job"
+      });
+    }
+  });
+
+  /**
+   * Resume a paused export job
+   * POST /api/export/activecampaign/jobs/:jobId/resume
+   */
+  app.post("/api/export/activecampaign/jobs/:jobId/resume", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      // Only allow resuming jobs that are paused
+      if (job.status !== 'paused') {
+        return res.status(400).json({
+          success: false,
+          error: `Cannot resume job with status: ${job.status}. Only paused jobs can be resumed.`
+        });
+      }
+
+      // Update job status to processing
+      const updatedJob = await ExportJob.findByIdAndUpdate(
+        jobId,
+        {
+          status: 'processing',
+          pausedAt: undefined,
+          $push: {
+            logs: {
+              timestamp: new Date(),
+              level: 'info',
+              message: '▶️ Export job resumed by user'
+            }
+          }
+        },
+        { new: true }
+      );
+
+      // Resume export job execution from checkpoint
+      activeCampaignService.resumeExportJob(jobId).catch(err => {
+        console.error('Error resuming export job:', err);
+      });
+
+      res.json({
+        success: true,
+        data: {
+          job: updatedJob
+        },
+        message: "Export job resumed successfully"
+      });
+    } catch (error: any) {
+      console.error('Error resuming export job:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to resume export job"
+      });
+    }
+  });
 }

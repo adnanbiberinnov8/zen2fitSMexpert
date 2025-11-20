@@ -203,4 +203,154 @@ router.get('/:id/status', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/jobs/system/:id/pause
+ * Pause a running system job
+ */
+router.post('/:id/pause', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const job = await SystemJob.findById(id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        error: 'Job not found'
+      });
+    }
+
+    if (job.status !== 'processing') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot pause job with status: ${job.status}. Only processing jobs can be paused.`
+      });
+    }
+
+    job.status = 'paused';
+    job.pausedAt = new Date();
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'warning',
+      message: '⏸️ Job paused by user'
+    });
+    await job.save();
+
+    res.json({
+      success: true,
+      message: 'Job paused successfully'
+    });
+  } catch (error: any) {
+    console.error('Error pausing system job:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/jobs/system/:id/resume
+ * Resume a paused system job
+ */
+router.post('/:id/resume', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const job = await SystemJob.findById(id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        error: 'Job not found'
+      });
+    }
+
+    if (job.status !== 'paused') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot resume job with status: ${job.status}. Only paused jobs can be resumed.`
+      });
+    }
+
+    job.status = 'processing';
+    job.pausedAt = undefined;
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'info',
+      message: '▶️ Job resumed by user'
+    });
+    await job.save();
+
+    // Re-trigger the job execution from checkpoint
+    if (job.jobType === 'all_users_v2_generation') {
+      scheduledJobsService.resumeAllUsersV2Generation(id).catch(err => {
+        console.error('Error resuming all_users_v2 generation:', err);
+      });
+    } else if (job.jobType === 'segment_recalculation') {
+      scheduledJobsService.resumeSegmentRecalculation(id).catch(err => {
+        console.error('Error resuming segment recalculation:', err);
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Job resumed successfully'
+    });
+  } catch (error: any) {
+    console.error('Error resuming system job:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/jobs/system/:id/cancel
+ * Cancel a system job
+ */
+router.post('/:id/cancel', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const job = await SystemJob.findById(id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        error: 'Job not found'
+      });
+    }
+
+    if (job.status === 'completed' || job.status === 'cancelled') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot cancel job with status: ${job.status}`
+      });
+    }
+
+    job.status = 'cancelled';
+    job.cancelledAt = new Date();
+    job.completedAt = new Date();
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'warning',
+      message: '🛑 Job cancelled by user'
+    });
+    await job.save();
+
+    res.json({
+      success: true,
+      message: 'Job cancelled successfully'
+    });
+  } catch (error: any) {
+    console.error('Error cancelling system job:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 export default router;

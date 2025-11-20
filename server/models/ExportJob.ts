@@ -23,7 +23,7 @@ const ExportJobSchema: Schema = new Schema({
   segmentName: { type: String, required: true },
   status: { 
     type: String, 
-    enum: ['pending', 'processing', 'completed', 'failed', 'partial'],
+    enum: ['pending', 'processing', 'completed', 'failed', 'partial', 'paused', 'cancelled'],
     required: true,
     default: 'pending'
   },
@@ -42,6 +42,9 @@ const ExportJobSchema: Schema = new Schema({
   failedContactDetails: { type: [FailedContactSchema], default: [] },
   startedAt: { type: Date },
   completedAt: { type: Date },
+  pausedAt: { type: Date },
+  cancelledAt: { type: Date },
+  checkpoint: { type: Schema.Types.Mixed },
 }, {
   timestamps: true,
 });

@@ -17,15 +17,18 @@ export interface ISystemJobResult {
 
 export interface ISystemJob extends Document {
   jobType: 'all_users_v2_generation' | 'segment_recalculation' | 'data_cleanup' | 'analytics_report';
-  status: 'pending' | 'processing' | 'completed' | 'failed';
+  status: 'pending' | 'processing' | 'completed' | 'failed' | 'paused' | 'cancelled';
   scheduledFor?: Date;
   triggeredBy: 'scheduled' | 'manual';
   startedAt?: Date;
   completedAt?: Date;
+  pausedAt?: Date;
+  cancelledAt?: Date;
   progress: number;
   logs: ISystemJobLog[];
   result?: ISystemJobResult;
   error?: string;
+  checkpoint?: Record<string, any>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -52,7 +55,7 @@ const SystemJobSchema: Schema = new Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'processing', 'completed', 'failed'],
+    enum: ['pending', 'processing', 'completed', 'failed', 'paused', 'cancelled'],
     required: true,
     default: 'pending',
   },
@@ -65,10 +68,13 @@ const SystemJobSchema: Schema = new Schema({
   },
   startedAt: { type: Date },
   completedAt: { type: Date },
+  pausedAt: { type: Date },
+  cancelledAt: { type: Date },
   progress: { type: Number, default: 0, min: 0, max: 100 },
   logs: { type: [SystemJobLogSchema], default: [] },
   result: { type: SystemJobResultSchema },
   error: { type: String },
+  checkpoint: { type: Schema.Types.Mixed },
 }, {
   timestamps: true,
 });
