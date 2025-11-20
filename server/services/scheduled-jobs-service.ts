@@ -2,7 +2,7 @@ import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
 import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
 import { mongoSegmentationService } from './mongo-segmentation-service';
-import { Segment } from '../models/Segment';
+import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
 
 class ScheduledJobsService {
@@ -212,8 +212,20 @@ class ScheduledJobsService {
         message: '🚀 Starting segment recalculation...'
       });
 
-      // Get all active segments
-      const segments = await Segment.find({ isActive: true });
+      // Get all active segments via storage layer with pagination
+      const allSegments: any[] = [];
+      const pageSize = 100;
+      let skip = 0;
+      let hasMore = true;
+      
+      while (hasMore) {
+        const page = await storage.getAllSegments(pageSize, skip);
+        allSegments.push(...page);
+        hasMore = page.length === pageSize;
+        skip += pageSize;
+      }
+      
+      const segments = allSegments.filter(s => s.isActive !== false);
       const totalSegments = segments.length;
 
       await this.addJobLog(jobId, {
@@ -238,7 +250,8 @@ class ScheduledJobsService {
             const result = await mongoSegmentationService.calculateSegment(segment.rules);
             const segmentExecutionTime = Date.now() - segmentStartTime;
             
-            await Segment.findByIdAndUpdate(segment._id, {
+            // Update via storage layer to ensure consistency
+            await storage.updateSegment(segment._id, {
               userIds: result.userIds,
               userCount: result.userCount,
               lastCalculated: new Date()
