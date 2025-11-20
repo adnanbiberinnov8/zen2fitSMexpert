@@ -92,6 +92,9 @@ export class EnhancedUserAggregationService {
       console.log(`📊 Results: ${totalUsers} total users (${loyaltyUsers} loyalty, ${newsletterUsers} newsletter)`);
       console.log(`🎨 Profile enrichment: ${profilesEnriched} SF users enriched with complete profiles`);
       
+      await options?.onProgress?.(100, `Complete: ${totalUsers.toLocaleString()} total users`);
+      await options?.onLog?.(`✅ Pipeline complete: ${totalUsers.toLocaleString()} users (${loyaltyUsers.toLocaleString()} loyalty + ${newsletterUsers.toLocaleString()} newsletter), ${profilesEnriched.toLocaleString()} enriched`, 'success');
+      
       return {
         success: true,
         totalUsers,
@@ -546,19 +549,21 @@ export class EnhancedUserAggregationService {
   }> {
     console.log('🎯 Creating final all_users_v2 collection...');
     
-    // Clear existing data using non-blocking delete instead of DDL drop
-    console.log('🗑️  Clearing all_users_v2 data with non-blocking approach...');
+    // Drop entire collection to avoid duplicate _id errors
+    console.log('🗑️  Dropping all_users_v2 collection completely...');
     const startTime = Date.now();
     try {
-      const deleteResult = await usersDB.collection('all_users_v2').deleteMany({});
-      console.log(`✅ Cleared ${deleteResult.deletedCount} existing documents in ${Date.now() - startTime}ms`);
+      await usersDB.collection('all_users_v2').drop();
+      console.log(`✅ Dropped all_users_v2 collection in ${Date.now() - startTime}ms`);
+      await options?.onLog?.('Dropped all_users_v2 collection to avoid duplicate _id errors', 'info');
     } catch (e) {
-      console.log('⚠️  Collection clear failed (may not exist):', (e as Error).message);
+      console.log('⚠️  Collection drop failed (may not exist):', (e as Error).message);
     }
     
     // Step 1: Stream SF users using cursor-based processing (no memory loading)
     let totalInserted = 0;
     let duplicatesSkipped = 0;
+    let loyaltyUsersInserted = 0; // Track actual SF insertions
     let newsletterUsersInserted = 0;
     const batchSize = 1000; // User-requested batch size for reliability
     const throttleDelayMs = 2000; // 2 second delay between batches
@@ -586,11 +591,14 @@ export class EnhancedUserAggregationService {
           const batchStart = Date.now();
           
           try {
-            await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
-            totalInserted += batch.length;
+            const insertResult = await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
+            const insertedCount = insertResult.insertedCount || batch.length;
+            loyaltyUsersInserted += insertedCount;
+            totalInserted += insertedCount;
             const batchTime = Date.now() - batchStart;
             
-            console.log(`📝 ✅ SF batch ${batchNumber}/${totalBatches} completed: ${batch.length} users in ${batchTime}ms`);
+            console.log(`📝 ✅ SF batch ${batchNumber}/${totalBatches} completed: ${insertedCount} users in ${batchTime}ms`);
+            await options?.onLog?.(`SF batch ${batchNumber}/${totalBatches}: ${insertedCount} loyalty users inserted`, 'info');
             
             // Throttle between batches for system stability
             if (batchNumber < totalBatches) {
@@ -598,7 +606,10 @@ export class EnhancedUserAggregationService {
               await new Promise(resolve => setTimeout(resolve, throttleDelayMs));
             }
           } catch (err) {
-            console.error(`❌ SF batch ${batchNumber} insertion failed:`, err);
+            const errorMessage = `❌ SF batch ${batchNumber} insertion failed: ${err}`;
+            console.error(errorMessage);
+            await options?.onLog?.(errorMessage, 'error');
+            throw new Error(`Failed to insert SF users batch ${batchNumber}: ${err}`);
           }
           
           batch = []; // Clear batch
@@ -611,17 +622,33 @@ export class EnhancedUserAggregationService {
         const batchStart = Date.now();
         
         try {
-          await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
-          totalInserted += batch.length;
+          const insertResult = await usersDB.collection('all_users_v2').insertMany(batch, { ordered: false });
+          const insertedCount = insertResult.insertedCount || batch.length;
+          loyaltyUsersInserted += insertedCount;
+          totalInserted += insertedCount;
           const batchTime = Date.now() - batchStart;
-          console.log(`📝 ✅ SF final batch ${batchNumber}/${totalBatches} completed: ${batch.length} users in ${batchTime}ms`);
+          console.log(`📝 ✅ SF final batch ${batchNumber}/${totalBatches} completed: ${insertedCount} users in ${batchTime}ms`);
+          await options?.onLog?.(`SF final batch: ${insertedCount} loyalty users inserted`, 'info');
         } catch (err) {
-          console.error(`❌ SF final batch insertion failed:`, err);
+          const errorMessage = `❌ SF final batch insertion failed: ${err}`;
+          console.error(errorMessage);
+          await options?.onLog?.(errorMessage, 'error');
+          throw new Error(`Failed to insert SF users final batch: ${err}`);
         }
       }
       
-      console.log(`✅ SF user streaming completed: ${totalInserted} users processed in ${batchNumber} batches`);
-      await options?.onProgress?.(50, `SF users processed: ${totalInserted} users`);
+      console.log(`✅ SF user streaming completed: ${loyaltyUsersInserted} users processed in ${batchNumber} batches`);
+      await options?.onProgress?.(50, `SF users processed: ${loyaltyUsersInserted} loyalty users`);
+      await options?.onLog?.(`✅ SF users completed: ${loyaltyUsersInserted} loyalty users inserted`, 'success');
+      
+      // Validate that SF users were actually inserted
+      if (loyaltyUsersInserted === 0 && sfUsersCount > 0) {
+        throw new Error(`CRITICAL: Expected ${sfUsersCount} SF users but inserted 0. Check for duplicate _id errors.`);
+      }
+      if (loyaltyUsersInserted < sfUsersCount * 0.9) {
+        console.warn(`⚠️  WARNING: Only inserted ${loyaltyUsersInserted} of ${sfUsersCount} SF users (${Math.round(loyaltyUsersInserted/sfUsersCount*100)}%)`);
+        await options?.onLog?.(`⚠️  Warning: Only ${loyaltyUsersInserted} of ${sfUsersCount} SF users inserted`, 'warning');
+      }
     }
     
     // Step 2: Create email lookup for deduplication using aggregation (no memory loading)
@@ -783,12 +810,14 @@ export class EnhancedUserAggregationService {
     console.log(`🔄 Total duplicates skipped: ${duplicatesSkipped} newsletter users with duplicate emails`);
     
     console.log('✅ Stage C data ingestion completed - marking job as successful');
-    console.log(`📊 Final stats: ${totalInserted} total users (${sfUsersCount} loyalty, ${newsletterUsersInserted} newsletter)`);
+    console.log(`📊 Final stats: ${totalInserted} total users (${loyaltyUsersInserted} loyalty, ${newsletterUsersInserted} newsletter)`);
+    await options?.onProgress?.(95, `Aggregation complete: ${totalInserted.toLocaleString()} total users`);
+    await options?.onLog?.(`✅ Final: ${totalInserted.toLocaleString()} total (${loyaltyUsersInserted.toLocaleString()} loyalty + ${newsletterUsersInserted.toLocaleString()} newsletter)`, 'success');
     
     // Mark job complete before index creation to avoid timeout
     const result = {
       totalUsers: totalInserted,
-      loyaltyUsers: sfUsersCount,
+      loyaltyUsers: loyaltyUsersInserted, // Use actual inserted count, not Stage B count
       newsletterUsers: newsletterUsersInserted,
       duplicatesSkipped
     };

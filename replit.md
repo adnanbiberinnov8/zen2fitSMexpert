@@ -3,6 +3,12 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
+## Recent Critical Fixes (Nov 20, 2025)
+- **Fixed duplicate _id bug in all_users_v2 generation**: SF/loyalty users were failing to insert due to duplicate _id errors on re-runs. Collection now drops completely before regeneration to avoid conflicts.
+- **Added real-time progress reporting**: all_users_v2 generation now reports detailed progress (25% → 100%) and logs each stage to the SystemJob database.
+- **Improved error handling**: Job now fails immediately if SF users don't insert, preventing silent failures and data loss.
+- **Actual count tracking**: Loyalty user count now reflects actual insertions, not just Stage B enrichment count.
+
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 
