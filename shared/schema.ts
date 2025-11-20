@@ -302,7 +302,7 @@ export const exportJobSchema = z.object({
   _id: z.string().optional(),
   segmentId: z.string(),
   segmentName: z.string(),
-  status: z.enum(["pending", "processing", "completed", "failed", "partial"]),
+  status: z.enum(["pending", "processing", "completed", "failed", "partial", "paused", "cancelled"]),
   currentPhase: z.enum(["sync", "tag", "completed"]).default("sync"),
   totalContacts: z.number().default(0),
   processedContacts: z.number().default(0),
@@ -314,6 +314,9 @@ export const exportJobSchema = z.object({
   failedContactDetails: z.array(failedContactSchema).default([]), // Store full contact details for retry
   startedAt: z.date().optional(),
   completedAt: z.date().optional(),
+  pausedAt: z.date().optional(),
+  cancelledAt: z.date().optional(),
+  checkpoint: z.record(z.any()).optional(),
   createdAt: z.date().optional(),
   updatedAt: z.date().optional(),
 });

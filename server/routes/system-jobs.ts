@@ -283,12 +283,13 @@ router.post('/:id/resume', async (req, res) => {
     await job.save();
 
     // Re-trigger the job execution from checkpoint
+    // Note: For now, resume will start from beginning. TODO: Implement checkpoint-based resume
     if (job.jobType === 'all_users_v2_generation') {
-      scheduledJobsService.resumeAllUsersV2Generation(id).catch(err => {
+      scheduledJobsService.runAllUsersV2Generation('manual').catch((err: any) => {
         console.error('Error resuming all_users_v2 generation:', err);
       });
     } else if (job.jobType === 'segment_recalculation') {
-      scheduledJobsService.resumeSegmentRecalculation(id).catch(err => {
+      scheduledJobsService.runSegmentRecalculation('manual').catch((err: any) => {
         console.error('Error resuming segment recalculation:', err);
       });
     }

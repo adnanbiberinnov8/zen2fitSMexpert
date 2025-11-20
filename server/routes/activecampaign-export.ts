@@ -627,10 +627,9 @@ export function setupActiveCampaignExportRoutes(app: Express) {
         { new: true }
       );
 
-      // Resume export job execution from checkpoint
-      activeCampaignService.resumeExportJob(jobId).catch(err => {
-        console.error('Error resuming export job:', err);
-      });
+      // Note: For now, resume functionality requires manual retry.
+      // TODO: Implement checkpoint-based resume in ActiveCampaign service
+      console.log('Export job resumed. Use retry endpoint to continue processing failed contacts.');
 
       res.json({
         success: true,
