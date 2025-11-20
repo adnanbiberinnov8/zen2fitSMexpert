@@ -1,0 +1,400 @@
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+
+interface SystemJob {
+  _id: string;
+  jobType: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  triggeredBy: "scheduled" | "manual";
+  startedAt?: string;
+  completedAt?: string;
+  progress: number;
+  result?: {
+    totalUsers?: number;
+    sfUsers?: number;
+    newsletterUsers?: number;
+    executionTimeMs?: number;
+    profilesEnriched?: number;
+    duplicatesSkipped?: number;
+  };
+  error?: string;
+  createdAt: string;
+  logs?: Array<{
+    timestamp: string;
+    level: "info" | "success" | "warning" | "error";
+    message: string;
+    metadata?: Record<string, any>;
+  }>;
+}
+
+export default function SystemJobsTab() {
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [selectedJob, setSelectedJob] = useState<SystemJob | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const { toast } = useToast();
+
+  const { data: jobsResponse, isLoading, refetch } = useQuery({
+    queryKey: ["/api/jobs/system", statusFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (statusFilter !== "all") {
+        params.append("status", statusFilter);
+      }
+      const response = await fetch(`/api/jobs/system?${params}`);
+      return response.json();
+    },
+    refetchInterval: 5000,
+  });
+
+  const handleViewJob = async (job: SystemJob) => {
+    setSelectedJob(job);
+    setDialogOpen(true);
+    
+    try {
+      const response = await fetch(`/api/jobs/system/${job._id}`);
+      const data = await response.json();
+      if (data.success) {
+        setSelectedJob(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching job details:', error);
+    }
+  };
+
+  const handleTriggerJob = async () => {
+    try {
+      const response: any = await apiRequest("POST", "/api/jobs/system/trigger", {
+        jobType: "all_users_v2_generation"
+      });
+      
+      if (response.success) {
+        toast({
+          title: "Job Triggered",
+          description: "all_users_v2 generation job has been started",
+        });
+        refetch();
+      } else {
+        toast({
+          title: "Failed to Trigger Job",
+          description: response.error || "An error occurred",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Failed to Trigger Job",
+        description: "An error occurred while triggering the job",
+        variant: "destructive",
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedJob?._id || !dialogOpen) return;
+
+    const pollInterval = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/jobs/system/${selectedJob._id}`);
+        const data = await response.json();
+        if (data.success) {
+          setSelectedJob(data.data);
+        }
+      } catch (error) {
+        console.error('Error polling job status:', error);
+      }
+    }, 2000);
+
+    return () => clearInterval(pollInterval);
+  }, [selectedJob?._id, dialogOpen]);
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "completed":
+        return <CheckCircle className="h-5 w-5 text-green-600" />;
+      case "failed":
+        return <XCircle className="h-5 w-5 text-red-600" />;
+      case "processing":
+        return <RefreshCw className="h-5 w-5 text-blue-600 animate-spin" />;
+      default:
+        return <Clock className="h-5 w-5 text-gray-600" />;
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
+    const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
+      pending: "secondary",
+      processing: "default",
+      completed: "outline",
+      failed: "destructive",
+    };
+    return <Badge variant={variants[status] || "secondary"}>{status}</Badge>;
+  };
+
+  const getJobTypeLabel = (jobType: string) => {
+    switch (jobType) {
+      case "all_users_v2_generation":
+        return "All Users V2 Generation";
+      default:
+        return jobType;
+    }
+  };
+
+  const formatDuration = (ms: number) => {
+    const seconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    
+    if (hours > 0) {
+      return `${hours}h ${minutes % 60}m`;
+    } else if (minutes > 0) {
+      return `${minutes}m ${seconds % 60}s`;
+    } else {
+      return `${seconds}s`;
+    }
+  };
+
+  const jobs = jobsResponse?.data?.jobs || [];
+  const filteredJobs = statusFilter === "all" 
+    ? jobs 
+    : jobs.filter((job: SystemJob) => job.status === statusFilter);
+
+  return (
+    <>
+      <Card className="p-6">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-semibold">System Jobs</h2>
+          <div className="flex gap-2">
+            <Button onClick={handleTriggerJob} variant="default" size="sm" data-testid="button-trigger-job">
+              <Play className="h-4 w-4 mr-2" />
+              Generate all_users_v2
+            </Button>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-40" data-testid="select-status-filter">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="processing">Processing</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button onClick={() => refetch()} variant="outline" size="sm" data-testid="button-refresh">
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-24 w-full" />
+            ))}
+          </div>
+        ) : filteredJobs.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">
+            <Cog className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>No system jobs found</p>
+            <p className="text-sm mt-2">Trigger a job to get started</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredJobs.map((job: SystemJob) => (
+              <Card key={job._id} className="p-4 hover:shadow-md transition-shadow" data-testid={`job-card-${job._id}`}>
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3 mb-2">
+                      {getStatusIcon(job.status)}
+                      <h3 className="font-semibold">{getJobTypeLabel(job.jobType)}</h3>
+                      {getStatusBadge(job.status)}
+                      <Badge variant="outline" className="capitalize">{job.triggeredBy}</Badge>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-muted-foreground mb-2">
+                      {job.result?.totalUsers !== undefined && (
+                        <div>
+                          <div className="font-medium text-foreground">{job.result.totalUsers.toLocaleString()}</div>
+                          <div>Total Users</div>
+                        </div>
+                      )}
+                      {job.result?.sfUsers !== undefined && (
+                        <div>
+                          <div className="font-medium text-blue-600">{job.result.sfUsers.toLocaleString()}</div>
+                          <div>SF Users</div>
+                        </div>
+                      )}
+                      {job.result?.newsletterUsers !== undefined && (
+                        <div>
+                          <div className="font-medium text-purple-600">{job.result.newsletterUsers.toLocaleString()}</div>
+                          <div>Newsletter Users</div>
+                        </div>
+                      )}
+                      {job.result?.executionTimeMs !== undefined && (
+                        <div>
+                          <div className="font-medium text-foreground">{formatDuration(job.result.executionTimeMs)}</div>
+                          <div>Execution Time</div>
+                        </div>
+                      )}
+                      {!job.result && (
+                        <div>
+                          <div className="font-medium text-foreground">
+                            {job.startedAt ? new Date(job.startedAt).toLocaleString() : "Not started"}
+                          </div>
+                          <div>Started At</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {job.status === "processing" && (
+                      <Progress value={job.progress || 0} className="mt-2" />
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 ml-4">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleViewJob(job)}
+                      data-testid={`button-view-${job._id}`}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>System Job Details</DialogTitle>
+            <DialogDescription>
+              {selectedJob && getJobTypeLabel(selectedJob.jobType)} - {selectedJob?.status}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedJob && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Card className="p-4">
+                  <div className="text-sm text-muted-foreground">Status</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    {getStatusIcon(selectedJob.status)}
+                    {getStatusBadge(selectedJob.status)}
+                  </div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-sm text-muted-foreground">Progress</div>
+                  <div className="text-2xl font-bold mt-1">{selectedJob.progress || 0}%</div>
+                  <Progress value={selectedJob.progress || 0} className="mt-2" />
+                </Card>
+                {selectedJob.result?.totalUsers !== undefined && (
+                  <>
+                    <Card className="p-4">
+                      <div className="text-sm text-muted-foreground">Total Users</div>
+                      <div className="text-2xl font-bold mt-1">{selectedJob.result.totalUsers.toLocaleString()}</div>
+                    </Card>
+                    <Card className="p-4">
+                      <div className="text-sm text-muted-foreground">SF Users</div>
+                      <div className="text-2xl font-bold text-blue-600 mt-1">
+                        {selectedJob.result.sfUsers?.toLocaleString() || 0}
+                      </div>
+                    </Card>
+                    <Card className="p-4">
+                      <div className="text-sm text-muted-foreground">Newsletter Users</div>
+                      <div className="text-2xl font-bold text-purple-600 mt-1">
+                        {selectedJob.result.newsletterUsers?.toLocaleString() || 0}
+                      </div>
+                    </Card>
+                    {selectedJob.result.executionTimeMs !== undefined && (
+                      <Card className="p-4">
+                        <div className="text-sm text-muted-foreground">Execution Time</div>
+                        <div className="text-2xl font-bold mt-1">
+                          {formatDuration(selectedJob.result.executionTimeMs)}
+                        </div>
+                      </Card>
+                    )}
+                    {selectedJob.result.profilesEnriched !== undefined && (
+                      <Card className="p-4">
+                        <div className="text-sm text-muted-foreground">Profiles Enriched</div>
+                        <div className="text-2xl font-bold mt-1">
+                          {selectedJob.result.profilesEnriched.toLocaleString()}
+                        </div>
+                      </Card>
+                    )}
+                    {selectedJob.result.duplicatesSkipped !== undefined && (
+                      <Card className="p-4">
+                        <div className="text-sm text-muted-foreground">Duplicates Skipped</div>
+                        <div className="text-2xl font-bold mt-1">
+                          {selectedJob.result.duplicatesSkipped.toLocaleString()}
+                        </div>
+                      </Card>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {selectedJob.error && (
+                <Card className="p-4 bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900">
+                  <div className="text-sm font-medium text-red-900 dark:text-red-100">Error</div>
+                  <div className="text-sm text-red-700 dark:text-red-300 mt-1">{selectedJob.error}</div>
+                </Card>
+              )}
+
+              <div>
+                <h3 className="font-semibold mb-2">Job Logs</h3>
+                <ScrollArea className="h-64 border rounded-md p-4">
+                  {(!selectedJob.logs || selectedJob.logs.length === 0) ? (
+                    <div className="text-center text-muted-foreground py-8">No logs available</div>
+                  ) : (
+                    <div className="space-y-2 font-mono text-xs">
+                      {selectedJob.logs.map((log, index) => (
+                        <div
+                          key={index}
+                          className={`${
+                            log.level === "error"
+                              ? "text-red-600"
+                              : log.level === "warning"
+                              ? "text-yellow-600"
+                              : log.level === "success"
+                              ? "text-green-600"
+                              : "text-foreground"
+                          }`}
+                        >
+                          <span className="text-muted-foreground">
+                            [{new Date(log.timestamp).toLocaleTimeString()}]
+                          </span>{" "}
+                          {log.message}
+                          {log.metadata && (
+                            <div className="ml-4 mt-1 text-muted-foreground">
+                              {JSON.stringify(log.metadata, null, 2)}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </ScrollArea>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

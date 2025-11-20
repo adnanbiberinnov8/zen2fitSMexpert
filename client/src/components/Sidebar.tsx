@@ -10,7 +10,7 @@ import {
   Database,
   LogOut,
   FileSpreadsheet,
-  Upload
+  Briefcase
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -28,9 +28,9 @@ export default function Sidebar() {
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },
+    { name: "Jobs", href: "/jobs", icon: Briefcase },
     { name: "SendGrid", href: "/sendgrid", icon: Mail },
     { name: "Exports", href: "/exports", icon: Download },
-    { name: "Export Jobs", href: "/export-jobs", icon: Upload },
     { name: "Sheets Enrichment", href: "/sheets", icon: FileSpreadsheet },
     { name: "Settings", href: "/settings", icon: Settings },
   ];

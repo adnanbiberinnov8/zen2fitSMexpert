@@ -26,6 +26,7 @@ import { enhancedUserAggregationService } from "./services/enhanced-user-aggrega
 import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
+import systemJobsRouter from "./routes/system-jobs";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1065,6 +1066,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register ActiveCampaign export routes
   setupActiveCampaignExportRoutes(app);
+  
+  // System jobs routes
+  app.use('/api/jobs/system', systemJobsRouter);
 
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
