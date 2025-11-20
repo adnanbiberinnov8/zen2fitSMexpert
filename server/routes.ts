@@ -701,6 +701,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Recalculate single segment endpoint
+  app.post("/api/segments/:id/recalculate", async (req, res) => {
+    try {
+      const { id } = req.params;
+      console.log(`🔄 Recalculating segment ${id} with enriched MongoDB data`);
+      
+      const segment = await storage.getSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Segment not found" 
+        });
+      }
+      
+      if (!segment.rules || segment.rules.length === 0) {
+        return res.status(400).json({ 
+          success: false, 
+          error: "Segment has no rules to calculate" 
+        });
+      }
+      
+      const startTime = Date.now();
+      const result = await mongoSegmentationService.calculateSegment(segment.rules);
+      const executionTime = Date.now() - startTime;
+      
+      await storage.updateSegment(id, {
+        userIds: result.userIds,
+        userCount: result.userCount,
+        lastCalculated: new Date()
+      });
+      
+      console.log(`✅ Recalculated segment "${segment.name}" - ${result.userCount} users in ${executionTime}ms`);
+      
+      res.json({ 
+        success: true, 
+        message: `Recalculated segment "${segment.name}"`,
+        data: {
+          segmentId: id,
+          segmentName: segment.name,
+          userCount: result.userCount,
+          executionTime,
+          lastCalculated: new Date()
+        }
+      });
+    } catch (error) {
+      console.error("Segment recalculation error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to recalculate segment",
+        details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   // Recalculate all segments endpoint - now uses MongoDB with enriched data  
   app.post("/api/segments/recalculate", async (req, res) => {
     try {
