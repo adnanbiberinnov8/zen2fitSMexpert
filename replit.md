@@ -4,7 +4,7 @@
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
 ## Recent Critical Fixes (Nov 20, 2025)
-- **Reverted all_users_v2 schema to flat structure**: Fixed segment calculation failures by reverting to flat field structure (`email`, `firstName`, `lastName`, `phone`, `country` at top level instead of nested under `profile`). This matches what the segment service expects.
+- **Restored complete enriched all_users_v2 schema**: Fully restored the 3-table join aggregation with all enriched fields from sitefinityProfile including phone, birthday, gender, interests, and all 7 consent fields (consent_email, consent_sms, consent, consent_promocija_email, consent_promocija_sms, consent_ponuda_email, consent_ponuda_sms). Uses flat field structure at top level for segment compatibility while preserving complete raw sitefinityProfile data in rawSFData.sfSitefinityProfile for compliance and debugging.
 - **Fixed duplicate _id bug in all_users_v2 generation**: SF/loyalty users were failing to insert due to duplicate _id errors on re-runs. Collection now drops completely before regeneration to avoid conflicts.
 - **Added real-time progress reporting**: all_users_v2 generation now reports detailed progress (25% → 100%) and logs each stage to the SystemJob database.
 - **Improved error handling**: Job now fails immediately if SF users don't insert, preventing silent failures and data loss.

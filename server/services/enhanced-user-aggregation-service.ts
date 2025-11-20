@@ -206,10 +206,19 @@ export class EnhancedUserAggregationService {
           lastName: '$_airbyte_data.last_name', 
           phone: '$_airbyte_data.phone',
           birthday: '$_airbyte_data.birthday',
+          gender: '$_airbyte_data.gender',
+          interests: '$_airbyte_data.interests',
           country: '$_airbyte_data.country',
+          
+          // All consent fields from sitefinityProfile
           consent: '$_airbyte_data.consent',
           consentSms: '$_airbyte_data.consent_sms',
           consentEmail: '$_airbyte_data.consent_email',
+          consentPromocijaEmail: '$_airbyte_data.consent_promocija_email',
+          consentPromocijaSms: '$_airbyte_data.consent_promocija_sms',
+          consentPonudaEmail: '$_airbyte_data.consent_ponuda_email',
+          consentPonudaSms: '$_airbyte_data.consent_ponuda_sms',
+          
           normalizedEmail: { $toLower: { $ifNull: ['$_airbyte_data.email', ''] } },
           rawProfile: '$_airbyte_data',
           syncedAt: '$_airbyte_emitted_at'
@@ -277,27 +286,38 @@ export class EnhancedUserAggregationService {
           userType: { $literal: 'loyalty' },
           normalizedEmail: { $toLower: '$_airbyte_data.email' },
           
-          // FLAT fields for segment compatibility
+          // FLAT fields for segment compatibility - base from SF users
           email: '$_airbyte_data.email',
           firstName: '$_airbyte_data.first_name',
           lastName: '$_airbyte_data.last_name',
-          phone: null, // Will be enriched in pass 2
-          country: '$_airbyte_data.country',
           username: { $ifNull: ['$_airbyte_data.user_name', '$_airbyte_data.email'] },
-          consent_email: null, // Will be enriched in pass 2
-          consent_sms: null, // Will be enriched in pass 2
-          consent: null, // Will be enriched in pass 2
+          country: '$_airbyte_data.country',
+          
+          // Fields that will be enriched from sitefinityProfile in Pass 2
+          phone: null,
+          birthday: null,
+          gender: null,
+          interests: null,
+          consent_email: null,
+          consent_sms: null,
+          consent: null,
+          consent_promocija_email: null,
+          consent_promocija_sms: null,
+          consent_ponuda_email: null,
+          consent_ponuda_sms: null,
           
           // Metadata
           metadata: {
             syncedAt: '$_airbyte_emitted_at',
             source: 'SF',
-            originalSFId: '$_airbyte_data.id'
+            originalSFId: '$_airbyte_data.id',
+            enriched: false // Will be set to true in Pass 2
           },
           
-          // Raw SF data
+          // Raw SF data (will be enriched with sitefinityProfile in Pass 2)
           rawSFData: {
-            sfUser: '$_airbyte_data'
+            sfUser: '$_airbyte_data',
+            sfSitefinityProfile: null
           }
         }
       },
@@ -357,17 +377,32 @@ export class EnhancedUserAggregationService {
         batchNumber++;
         const batchStart = Date.now();
         
-        // Process this batch of profiles - update FLAT fields
+        // Process this batch of profiles - update ALL FLAT fields from sitefinityProfile
         const bulkOps = profileBatch.map(profile => ({
           updateMany: {
             filter: { normalizedEmail: profile.normalizedEmail },
             update: {
               $set: {
+                // Core profile fields
                 phone: profile.phone || null,
+                birthday: profile.birthday || null,
+                gender: profile.gender || null,
+                interests: profile.interests || null,
+                
+                // All consent fields from sitefinityProfile
                 consent_email: profile.consentEmail || false,
                 consent_sms: profile.consentSms || false,
                 consent: profile.consent || false,
-                'rawSFData.sfSitefinityProfile': profile.rawProfile || null
+                consent_promocija_email: profile.consentPromocijaEmail || false,
+                consent_promocija_sms: profile.consentPromocijaSms || false,
+                consent_ponuda_email: profile.consentPonudaEmail || false,
+                consent_ponuda_sms: profile.consentPonudaSms || false,
+                
+                // Preserve raw sitefinityProfile data
+                'rawSFData.sfSitefinityProfile': profile.rawProfile || null,
+                
+                // Mark as enriched
+                'metadata.enriched': true
               }
             }
           }
@@ -402,11 +437,26 @@ export class EnhancedUserAggregationService {
           filter: { normalizedEmail: profile.normalizedEmail },
           update: {
             $set: {
+              // Core profile fields
               phone: profile.phone || null,
+              birthday: profile.birthday || null,
+              gender: profile.gender || null,
+              interests: profile.interests || null,
+              
+              // All consent fields from sitefinityProfile
               consent_email: profile.consentEmail || false,
               consent_sms: profile.consentSms || false,
               consent: profile.consent || false,
-              'rawSFData.sfSitefinityProfile': profile.rawProfile || null
+              consent_promocija_email: profile.consentPromocijaEmail || false,
+              consent_promocija_sms: profile.consentPromocijaSms || false,
+              consent_ponuda_email: profile.consentPonudaEmail || false,
+              consent_ponuda_sms: profile.consentPonudaSms || false,
+              
+              // Preserve raw sitefinityProfile data
+              'rawSFData.sfSitefinityProfile': profile.rawProfile || null,
+              
+              // Mark as enriched
+              'metadata.enriched': true
             }
           }
         }
@@ -587,29 +637,46 @@ export class EnhancedUserAggregationService {
       chunkIndex++;
       console.log(`📦 Processing newsletter chunk ${chunkIndex} with ${newsletterChunk.length} users`);
       
-      // Transform to flat format that matches segment service expectations
+      // Transform to flat format that matches segment service expectations and SF user structure
       const enrichedChunk = newsletterChunk.map(user => ({
         _id: user._id,
         source: 'newsletter',
         userType: 'newsletter',
         
-        // Flat fields for segment compatibility
+        // Flat fields for segment compatibility (match SF user structure)
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
         phone: user.phone,
         country: user.customFields?.country,
         username: user.email?.split('@')[0],
+        birthday: null,
+        gender: null,
+        interests: null,
         
-        // Nested metadata
+        // All consent fields (match SF user structure)
+        consent_email: user.status === 'active',
+        consent_sms: user.customFields?.sms_consent === 1,
+        consent: user.doubleOptIn || false,
+        consent_promocija_email: null,
+        consent_promocija_sms: null,
+        consent_ponuda_email: null,
+        consent_ponuda_sms: null,
+        
+        // Metadata
         metadata: {
           syncedAt: new Date(),
           source: 'newsletter',
           newsletterSource: user.source,
-          newsletterTags: user.tags
+          newsletterTags: user.tags,
+          enriched: false // Newsletter users don't get sitefinityProfile enrichment
         },
         
         // Raw newsletter data
+        rawSFData: {
+          sfUser: null,
+          sfSitefinityProfile: null
+        },
         rawNewsletterData: user
       }));
       
