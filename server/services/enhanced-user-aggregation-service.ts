@@ -36,7 +36,10 @@ export class EnhancedUserAggregationService {
    * Stage B: Create sf_users_enriched with complete profiles
    * Stage C: Create all_users_v2 with enhanced structure
    */
-  async createEnhancedUnifiedCollection(): Promise<{ 
+  async createEnhancedUnifiedCollection(options?: {
+    onProgress?: (progress: number, message: string) => Promise<void>;
+    onLog?: (message: string, level?: 'info' | 'success' | 'warning' | 'error') => Promise<void>;
+  }): Promise<{ 
     success: boolean; 
     totalUsers: number; 
     loyaltyUsers: number; 
@@ -66,18 +69,24 @@ export class EnhancedUserAggregationService {
     
     try {
       console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
+      await options?.onProgress?.(25, 'Starting enhanced 3-stage aggregation pipeline');
       
       // Stage A: Create profile_map collection with indexes
       console.log('📋 Stage A: Creating profile_map from sf_sitefinity_profile...');
+      await options?.onLog?.('Stage A: Creating profile_map from sf_sitefinity_profile', 'info');
       await this.createProfileMap(usersDB);
+      await options?.onProgress?.(30, 'Profile map created');
       
       // Stage B: Create sf_users_enriched with complete profile data  
       console.log('🔗 Stage B: Creating sf_users_enriched with profile joins...');
+      await options?.onLog?.('Stage B: Creating sf_users_enriched with profile joins', 'info');
       const { totalEnrichedUsers, profilesEnriched } = await this.createEnrichedSFUsers(usersDB);
+      await options?.onProgress?.(40, `SF users enriched: ${totalEnrichedUsers} users, ${profilesEnriched} profiles enriched`);
       
       // Stage C: Create all_users_v2 with enhanced structure
       console.log('🎯 Stage C: Creating all_users_v2 with enhanced structure...');
-      const { totalUsers, loyaltyUsers, newsletterUsers, duplicatesSkipped } = await this.createFinalUnifiedCollection(usersDB, totalEnrichedUsers);
+      await options?.onLog?.('Stage C: Creating all_users_v2 with enhanced structure', 'info');
+      const { totalUsers, loyaltyUsers, newsletterUsers, duplicatesSkipped } = await this.createFinalUnifiedCollection(usersDB, totalEnrichedUsers, options);
       
       console.log('✅ Enhanced aggregation pipeline completed successfully!');
       console.log(`📊 Results: ${totalUsers} total users (${loyaltyUsers} loyalty, ${newsletterUsers} newsletter)`);
@@ -522,7 +531,14 @@ export class EnhancedUserAggregationService {
   /**
    * Stage C: Create final all_users_v2 collection using cursor-based streaming
    */
-  private async createFinalUnifiedCollection(usersDB: any, sfUsersCount: number): Promise<{
+  private async createFinalUnifiedCollection(
+    usersDB: any, 
+    sfUsersCount: number,
+    options?: {
+      onProgress?: (progress: number, message: string) => Promise<void>;
+      onLog?: (message: string, level?: 'info' | 'success' | 'warning' | 'error') => Promise<void>;
+    }
+  ): Promise<{
     totalUsers: number;
     loyaltyUsers: number;
     newsletterUsers: number;
@@ -605,6 +621,7 @@ export class EnhancedUserAggregationService {
       }
       
       console.log(`✅ SF user streaming completed: ${totalInserted} users processed in ${batchNumber} batches`);
+      await options?.onProgress?.(50, `SF users processed: ${totalInserted} users`);
     }
     
     // Step 2: Create email lookup for deduplication using aggregation (no memory loading)
@@ -620,6 +637,7 @@ export class EnhancedUserAggregationService {
     
     // Step 3: Process newsletter users in chunks to avoid memory issues
     console.log('📧 Processing newsletter users in memory-efficient chunks...');
+    await options?.onLog?.('Processing newsletter users in chunks...', 'info');
     let chunkIndex = 0;
     let newsletterUserIndex = 0;
     
@@ -737,8 +755,14 @@ export class EnhancedUserAggregationService {
           await usersDB.collection('all_users_v2').insertMany(insertBatch, { ordered: false });
           const insertTime = Date.now() - insertStart;
           
+          const currentNewsletterProgress = newsletterUsersInserted + i + insertBatch.length;
           console.log(`📝 ✅ Newsletter batch ${insertBatchNumber}/${totalInsertBatches} (chunk ${chunkIndex}) completed in ${insertTime}ms`);
-          console.log(`📊 Progress: ${newsletterUsersInserted + i + insertBatch.length} / ~450k newsletter users processed`);
+          console.log(`📊 Progress: ${currentNewsletterProgress} / ~450k newsletter users processed`);
+          
+          // Calculate progress (50-90% range for newsletter processing, assuming ~450k users)
+          const newsletterProgressPercent = Math.min((currentNewsletterProgress / 450000) * 40, 40); // 40% of total job
+          const totalProgress = 50 + newsletterProgressPercent; // Start at 50% (after SF processing)
+          await options?.onProgress?.(Math.floor(totalProgress), `Processing newsletter users: ${currentNewsletterProgress.toLocaleString()} / ~450k`);
           
           // Throttle between newsletter batches (except last batch in chunk)
           if (insertBatchNumber < totalInsertBatches) {
@@ -750,6 +774,7 @@ export class EnhancedUserAggregationService {
         newsletterUsersInserted += uniqueChunkWithIds.length;
         totalInserted += uniqueChunkWithIds.length;
         console.log(`✅ Newsletter chunk ${chunkIndex} insertion completed: ${uniqueChunkWithIds.length} users`);
+        await options?.onLog?.(`Newsletter chunk ${chunkIndex} completed: ${uniqueChunkWithIds.length} users inserted`, 'info');
       }
       
       console.log(`✅ Chunk ${chunkIndex}: processed ${newsletterChunk.length}, kept ${uniqueChunkWithIds.length}, skipped ${newsletterChunk.length - uniqueChunkWithIds.length} duplicates`);

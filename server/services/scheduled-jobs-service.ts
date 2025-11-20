@@ -85,12 +85,24 @@ class ScheduledJobsService {
         message: '🚀 Starting all_users_v2 collection generation...'
       });
 
-      // Run the aggregation
-      await SystemJob.findByIdAndUpdate(jobId, { progress: 20 });
-      
-      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection();
-      
-      await SystemJob.findByIdAndUpdate(jobId, { progress: 90 });
+      // Run the aggregation with progress callbacks
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
+        onProgress: async (progress: number, message: string) => {
+          await SystemJob.findByIdAndUpdate(jobId, { progress });
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'info',
+            message: `📊 ${message}`
+          });
+        },
+        onLog: async (message: string, level: 'info' | 'success' | 'warning' | 'error' = 'info') => {
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level,
+            message
+          });
+        }
+      });
 
       const executionTimeMs = Date.now() - startTime;
       const executionTimeSec = Math.round(executionTimeMs / 1000);
