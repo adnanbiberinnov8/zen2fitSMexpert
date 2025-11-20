@@ -275,63 +275,29 @@ export class EnhancedUserAggregationService {
           _id: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
           source: { $literal: 'SF' },
           userType: { $literal: 'loyalty' },
-          originalId: '$_airbyte_data.id',
           normalizedEmail: { $toLower: '$_airbyte_data.email' },
           
-          // Profile (base data from SF users)
-          profile: {
-            firstName: '$_airbyte_data.first_name',
-            lastName: '$_airbyte_data.last_name',
-            email: '$_airbyte_data.email',
-            phone: null, // Will be enriched in pass 2
-            birthday: null, // Will be enriched in pass 2  
-            country: '$_airbyte_data.country',
-            username: { $ifNull: ['$_airbyte_data.user_name', '$_airbyte_data.email'] }
-          },
-          
-          // Security
-          security: {
-            accountStatus: { $cond: [{ $ifNull: ['$_airbyte_data.is_approved', false] }, 'active', 'pending'] },
-            createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
-            updatedAt: { $dateFromString: { dateString: '$_airbyte_data.last_modified', onError: new Date() } }
-          },
-          
-          // Preferences (base)
-          preferences: {
-            newsletter: { $ifNull: ['$_airbyte_data.is_approved', false] },
-            marketing: { $ifNull: ['$_airbyte_data.is_approved', false] },
-            channels: {
-              email: true,
-              smsConsent: false // Will be enriched in pass 2 (renamed to avoid conflict)
-            }
-          },
-          
-          // Base consents (will be enriched in pass 2)
-          consents: [],
-          
-          // Activity
-          activity: {
-            lastSeenAt: '$_airbyte_emitted_at',
-            eventsCount: { $literal: 0 },
-            purchasesCount: { $literal: 0 }
-          },
+          // FLAT fields for segment compatibility
+          email: '$_airbyte_data.email',
+          firstName: '$_airbyte_data.first_name',
+          lastName: '$_airbyte_data.last_name',
+          phone: null, // Will be enriched in pass 2
+          country: '$_airbyte_data.country',
+          username: { $ifNull: ['$_airbyte_data.user_name', '$_airbyte_data.email'] },
+          consent_email: null, // Will be enriched in pass 2
+          consent_sms: null, // Will be enriched in pass 2
+          consent: null, // Will be enriched in pass 2
           
           // Metadata
           metadata: {
             syncedAt: '$_airbyte_emitted_at',
-            dataCompleteness: {
-              hasProfile: false, // Will be updated in pass 2
-              hasName: { $ne: ['$_airbyte_data.first_name', null] },
-              hasPhone: false // Will be updated in pass 2
-            },
             source: 'SF',
             originalSFId: '$_airbyte_data.id'
           },
           
-          // Raw data
-          raw: {
-            sfUser: '$_airbyte_data',
-            sfSitefinityProfile: null // Will be enriched in pass 2
+          // Raw SF data
+          rawSFData: {
+            sfUser: '$_airbyte_data'
           }
         }
       },
@@ -391,43 +357,17 @@ export class EnhancedUserAggregationService {
         batchNumber++;
         const batchStart = Date.now();
         
-        // Process this batch of profiles
+        // Process this batch of profiles - update FLAT fields
         const bulkOps = profileBatch.map(profile => ({
           updateMany: {
             filter: { normalizedEmail: profile.normalizedEmail },
             update: {
               $set: {
-                'profile.phone': profile.phone || null,
-                'profile.birthday': profile.birthday || null,
-                'profile.country': profile.country || '$profile.country',
-                'preferences.channels.smsConsent': profile.consentSms || false,
-                'metadata.dataCompleteness.hasProfile': true,
-                'metadata.dataCompleteness.hasPhone': !!profile.phone,
-                'raw.sfSitefinityProfile': profile.rawProfile || null
-              },
-              $push: {
-                consents: {
-                  $each: [
-                    {
-                      type: 'email_marketing',
-                      status: profile.consentEmail || false,
-                      source: 'sitefinity_profile',
-                      collectedAt: new Date()
-                    },
-                    {
-                      type: 'sms_marketing', 
-                      status: profile.consentSms || false,
-                      source: 'sitefinity_profile',
-                      collectedAt: new Date()
-                    },
-                    {
-                      type: 'general_consent',
-                      status: profile.consent || false,
-                      source: 'sitefinity_profile',
-                      collectedAt: new Date()
-                    }
-                  ]
-                }
+                phone: profile.phone || null,
+                consent_email: profile.consentEmail || false,
+                consent_sms: profile.consentSms || false,
+                consent: profile.consent || false,
+                'rawSFData.sfSitefinityProfile': profile.rawProfile || null
               }
             }
           }
@@ -462,36 +402,11 @@ export class EnhancedUserAggregationService {
           filter: { normalizedEmail: profile.normalizedEmail },
           update: {
             $set: {
-              'profile.phone': profile.phone || null,
-              'profile.birthday': profile.birthday || null,
-              'preferences.channels.smsConsent': profile.consentSms || false,
-              'metadata.dataCompleteness.hasProfile': true,
-              'metadata.dataCompleteness.hasPhone': !!profile.phone,
-              'raw.sfSitefinityProfile': profile.rawProfile || null
-            },
-            $push: {
-              consents: {
-                $each: [
-                  {
-                    type: 'email_marketing',
-                    status: profile.consentEmail || false,
-                    source: 'sitefinity_profile',
-                    collectedAt: new Date()
-                  },
-                  {
-                    type: 'sms_marketing', 
-                    status: profile.consentSms || false,
-                    source: 'sitefinity_profile',
-                    collectedAt: new Date()
-                  },
-                  {
-                    type: 'general_consent',
-                    status: profile.consent || false,
-                    source: 'sitefinity_profile',
-                    collectedAt: new Date()
-                  }
-                ]
-              }
+              phone: profile.phone || null,
+              consent_email: profile.consentEmail || false,
+              consent_sms: profile.consentSms || false,
+              consent: profile.consent || false,
+              'rawSFData.sfSitefinityProfile': profile.rawProfile || null
             }
           }
         }
@@ -522,9 +437,9 @@ export class EnhancedUserAggregationService {
     
     // Count results without loading into memory
     const totalEnrichedUsers = await usersDB.collection('sf_users_enriched').countDocuments();
-    // Count profiles enriched after Pass 2
+    // Count profiles enriched after Pass 2 (users with phone numbers from profiles)
     const profilesEnriched = await usersDB.collection('sf_users_enriched').countDocuments({
-      'metadata.dataCompleteness.hasProfile': true
+      phone: { $exists: true, $ne: null }
     });
     
     console.log(`✅ Created ${totalEnrichedUsers} enriched SF users, ${profilesEnriched} with complete profiles`);
@@ -672,87 +587,35 @@ export class EnhancedUserAggregationService {
       chunkIndex++;
       console.log(`📦 Processing newsletter chunk ${chunkIndex} with ${newsletterChunk.length} users`);
       
-      // Transform to enriched format and filter duplicates within this chunk
+      // Transform to flat format that matches segment service expectations
       const enrichedChunk = newsletterChunk.map(user => ({
         _id: user._id,
         source: 'newsletter',
         userType: 'newsletter',
-        originalId: user._id,
         
-        // Profile
-        profile: {
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email,
-          phone: user.phone,
-          country: user.customFields?.country,
-          username: user.email?.split('@')[0]
-        },
+        // Flat fields for segment compatibility
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        country: user.customFields?.country,
+        username: user.email?.split('@')[0],
         
-        // Security
-        security: {
-          accountStatus: user.status === 'active' ? 'active' : 'inactive',
-          createdAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date(),
-          updatedAt: user.updatedAt ? new Date(user.updatedAt) : new Date()
-        },
-        
-        // Preferences
-        preferences: {
-          newsletter: user.status === 'active',
-          marketing: user.doubleOptIn || false,
-          channels: {
-            email: user.status === 'active',
-            sms: user.customFields?.sms_consent === 1
-          }
-        },
-        
-        // Consents
-        consents: [
-          {
-            type: 'newsletter',
-            status: user.status === 'active',
-            source: 'newsletter_signup',
-            collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
-          },
-          {
-            type: 'sms_marketing',
-            status: user.customFields?.sms_consent === 1,
-            source: 'newsletter_signup', 
-            collectedAt: user.subscriptionDate ? new Date(user.subscriptionDate) : new Date()
-          }
-        ],
-        
-        // Activity
-        activity: {
-          lastSeenAt: user.updatedAt ? new Date(user.updatedAt) : new Date(),
-          eventsCount: 0,
-          purchasesCount: 0
-        },
-        
-        // Metadata
+        // Nested metadata
         metadata: {
           syncedAt: new Date(),
-          dataCompleteness: {
-            hasProfile: false, // Newsletter users don't have rich profiles
-            hasName: !!(user.firstName || user.lastName),
-            hasPhone: !!user.phone
-          },
           source: 'newsletter',
           newsletterSource: user.source,
           newsletterTags: user.tags
         },
         
-        // Raw data
-        raw: {
-          sfUser: undefined,
-          sfSitefinityProfile: undefined,
-          newsletterUser: user
-        }
+        // Raw newsletter data
+        rawNewsletterData: user
       }));
       
       // Filter out duplicates (users that exist in SF)
       const uniqueChunk = enrichedChunk.filter(user => {
-        const email = user.profile?.email?.toLowerCase();
+        const email = user.email?.toLowerCase();
         if (email && sfEmails.has(email)) {
           duplicatesSkipped++;
           return false;
