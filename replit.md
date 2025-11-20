@@ -13,6 +13,10 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 
+## Admin Credentials
+- Username: `admin` / Password: `supersecrettt`
+- Username: `bruno` / Password: `bruno123`
+
 ## System Architecture
 
 ### UI/UX Decisions
