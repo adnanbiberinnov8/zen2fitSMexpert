@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { deleteSegment, recalculateSegments, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
+import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
 import type { Segment, ExportJob } from "@shared/schema";
 
 export default function Segments() {
@@ -88,6 +88,32 @@ export default function Segments() {
       toast({
         title: "Recalculation Failed",
         description: "An error occurred while recalculating segments",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const recalculateSingleMutation = useMutation({
+    mutationFn: recalculateSegment,
+    onSuccess: (response) => {
+      if (response.success) {
+        toast({
+          title: "Recalculation Complete",
+          description: `${response.data.segmentName} has been recalculated - ${response.data.userCount} users`,
+        });
+        queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
+      } else {
+        toast({
+          title: "Recalculation Failed",
+          description: response.error || "Failed to recalculate segment",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: () => {
+      toast({
+        title: "Recalculation Failed",
+        description: "An error occurred while recalculating segment",
         variant: "destructive",
       });
     },
@@ -342,6 +368,17 @@ export default function Segments() {
                       >
                         <Edit className="h-3 w-3 mr-1" />
                         Edit
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => recalculateSingleMutation.mutate(segment._id!)}
+                        className="border-orange-500 text-orange-600 hover:bg-orange-50"
+                        title="Recalculate segment users"
+                        disabled={recalculateSingleMutation.isPending}
+                        data-testid={`button-recalculate-segment-${segment._id}`}
+                      >
+                        <RefreshCw className={`h-3 w-3 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
                       </Button>
                       <Button 
                         variant="outline" 

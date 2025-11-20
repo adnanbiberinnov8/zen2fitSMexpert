@@ -27,6 +27,14 @@ interface SystemJob {
     executionTimeMs?: number;
     profilesEnriched?: number;
     duplicatesSkipped?: number;
+    totalSegments?: number;
+    recalculated?: number;
+    failed?: number;
+    segments?: Array<{
+      name: string;
+      userCount: number;
+      executionTime: number;
+    }>;
   };
   error?: string;
   createdAt: string;
@@ -72,16 +80,16 @@ export default function SystemJobsTab() {
     }
   };
 
-  const handleTriggerJob = async () => {
+  const handleTriggerJob = async (jobType: string, jobName: string) => {
     try {
       const response: any = await apiRequest("POST", "/api/jobs/system/trigger", {
-        jobType: "all_users_v2_generation"
+        jobType
       });
       
       if (response.success) {
         toast({
           title: "Job Triggered",
-          description: "all_users_v2 generation job has been started",
+          description: `${jobName} job has been started`,
         });
         refetch();
       } else {
@@ -145,6 +153,8 @@ export default function SystemJobsTab() {
     switch (jobType) {
       case "all_users_v2_generation":
         return "All Users V2 Generation";
+      case "segment_recalculation":
+        return "Segment Recalculation";
       default:
         return jobType;
     }
@@ -175,9 +185,13 @@ export default function SystemJobsTab() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">System Jobs</h2>
           <div className="flex gap-2">
-            <Button onClick={handleTriggerJob} variant="default" size="sm" data-testid="button-trigger-job">
+            <Button onClick={() => handleTriggerJob("all_users_v2_generation", "All Users V2 Generation")} variant="default" size="sm" data-testid="button-trigger-all-users">
               <Play className="h-4 w-4 mr-2" />
               Generate all_users_v2
+            </Button>
+            <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="outline" size="sm" data-testid="button-trigger-segments">
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Recalculate Segments
             </Button>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-40" data-testid="select-status-filter">
