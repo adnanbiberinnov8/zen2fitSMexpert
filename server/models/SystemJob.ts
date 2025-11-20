@@ -16,7 +16,7 @@ export interface ISystemJobResult {
 }
 
 export interface ISystemJob extends Document {
-  jobType: 'all_users_v2_generation' | 'data_cleanup' | 'analytics_report';
+  jobType: 'all_users_v2_generation' | 'segment_recalculation' | 'data_cleanup' | 'analytics_report';
   status: 'pending' | 'processing' | 'completed' | 'failed';
   scheduledFor?: Date;
   triggeredBy: 'scheduled' | 'manual';
@@ -47,7 +47,7 @@ const SystemJobResultSchema: Schema = new Schema({
 const SystemJobSchema: Schema = new Schema({
   jobType: {
     type: String,
-    enum: ['all_users_v2_generation', 'data_cleanup', 'analytics_report'],
+    enum: ['all_users_v2_generation', 'segment_recalculation', 'data_cleanup', 'analytics_report'],
     required: true,
   },
   status: {

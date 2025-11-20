@@ -39,7 +39,8 @@ Preferred communication style: Simple, everyday language.
 - **Data Export**: User and segment data export in JSON/CSV formats.
 - **Authentication**: Comprehensive authentication system with admin credentials and session persistence.
 - **Unified Jobs Dashboard**: Single dashboard (`/jobs`) for Export, Sending, Campaign, and System Jobs.
-- **Scheduled System Jobs**: Automated daily `all_users_v2` regeneration with manual trigger option, real-time monitoring, comprehensive metrics, and detailed log viewer.
+- **Scheduled System Jobs**: Automated daily `all_users_v2` regeneration and segment recalculation with manual trigger options, real-time monitoring, comprehensive metrics, and detailed log viewer.
+- **Segment Recalculation**: Individual segment recalculation via API endpoint and UI button, with daily automated recalculation of all active segments at 06:00 UTC. Includes detailed metrics (user count, execution time) and system job tracking.
 - **Phone Number Validation**: Comprehensive phone validation service for 8 European markets, including auto-correction of common typos, smart formatting, country code addition, and country-specific validation rules.
 
 ## External Dependencies

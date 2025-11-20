@@ -707,7 +707,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { id } = req.params;
       console.log(`🔄 Recalculating segment ${id} with enriched MongoDB data`);
       
-      const segment = await storage.getSegmentById(id);
+      // Get segment via storage layer
+      const segment = await storage.getSegment(id);
+      
       if (!segment) {
         return res.status(404).json({ 
           success: false, 
@@ -726,7 +728,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await mongoSegmentationService.calculateSegment(segment.rules);
       const executionTime = Date.now() - startTime;
       
-      await storage.updateSegment(id, {
+      // Update via storage layer to ensure consistency
+      const updatedSegment = await storage.updateSegment(id, {
         userIds: result.userIds,
         userCount: result.userCount,
         lastCalculated: new Date()
@@ -742,7 +745,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           segmentName: segment.name,
           userCount: result.userCount,
           executionTime,
-          lastCalculated: new Date()
+          lastCalculated: updatedSegment?.lastCalculated || new Date()
         }
       });
     } catch (error) {
