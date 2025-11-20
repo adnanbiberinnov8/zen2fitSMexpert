@@ -177,7 +177,7 @@ export class EnhancedUserAggregationService {
    * Stage A: Create profile_map collection from sf_sitefinity_profile
    */
   private async createProfileMap(usersDB: any): Promise<void> {
-    console.log('🔍 Building profile_map collection...');
+    console.log('🔍 Building profile_map collection with 3-table join (user_profile → sitefinity_profile)...');
     
     // Drop and recreate profile_map collection
     try {
@@ -186,41 +186,77 @@ export class EnhancedUserAggregationService {
       // Collection doesn't exist, that's fine
     }
     
-    // Create indexes for performance  
-    await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription').createIndex({ '_airbyte_data.email': 1 });
+    // Create indexes on source collections for performance
+    try {
+      await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.user_id': 1 });
+      await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.email': 1 });
+      await usersDB.collection('airbyte_raw_sf_sitefinity_profile').createIndex({ '_airbyte_data.id': 1 });
+      await usersDB.collection('airbyte_raw_sf_sitefinity_profile').createIndex({ '_airbyte_data.email': 1 });
+    } catch (e) {
+      console.log('⚠️  Source collection indexes already exist or failed to create');
+    }
     
+    // CRITICAL: Start from airbyte_raw_sf_user_profile (bridge table) and $lookup to sitefinity_profile
     const pipeline = [
       {
         $match: {
           '_airbyte_data': { $exists: true, $ne: null },
-          $or: [
-            { '_airbyte_data.id': { $exists: true, $ne: null } },
-            { '_airbyte_data.email': { $exists: true, $ne: '' } }
-          ]
+          '_airbyte_data.user_id': { $exists: true, $ne: null }
         }
       },
+      // JOIN to sitefinity_profile using user_id
+      {
+        $lookup: {
+          from: 'airbyte_raw_sf_sitefinity_profile',
+          let: { userId: '$_airbyte_data.user_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $eq: ['$_airbyte_data.id', '$$userId']
+                }
+              }
+            },
+            {
+              $limit: 1
+            }
+          ],
+          as: 'sitefinityProfile'
+        }
+      },
+      // Unwind the joined sitefinity profile
+      {
+        $unwind: {
+          path: '$sitefinityProfile',
+          preserveNullAndEmptyArrays: true
+        }
+      },
+      // Project all enriched fields from sitefinity_profile
       {
         $project: {
-          _id: { $ifNull: ['$_airbyte_data.id', { $toLower: { $ifNull: ['$_airbyte_data.email',''] } }] },
-          firstName: '$_airbyte_data.first_name',
-          lastName: '$_airbyte_data.last_name', 
-          phone: '$_airbyte_data.phone',
-          birthday: '$_airbyte_data.birthday',
-          gender: '$_airbyte_data.gender',
-          interests: '$_airbyte_data.interests',
-          country: '$_airbyte_data.country',
+          _id: '$_airbyte_data.user_id',
+          normalizedEmail: { $toLower: { $ifNull: ['$_airbyte_data.email', ''] } },
+          
+          // Extract fields from sitefinityProfile
+          firstName: '$sitefinityProfile._airbyte_data.first_name',
+          lastName: '$sitefinityProfile._airbyte_data.last_name',
+          phone: '$sitefinityProfile._airbyte_data.phone',
+          birthday: '$sitefinityProfile._airbyte_data.birthday',
+          gender: '$sitefinityProfile._airbyte_data.gender',
+          interests: '$sitefinityProfile._airbyte_data.interests',
+          country: '$sitefinityProfile._airbyte_data.country',
           
           // All consent fields from sitefinityProfile
-          consent: '$_airbyte_data.consent',
-          consentSms: '$_airbyte_data.consent_sms',
-          consentEmail: '$_airbyte_data.consent_email',
-          consentPromocijaEmail: '$_airbyte_data.consent_promocija_email',
-          consentPromocijaSms: '$_airbyte_data.consent_promocija_sms',
-          consentPonudaEmail: '$_airbyte_data.consent_ponuda_email',
-          consentPonudaSms: '$_airbyte_data.consent_ponuda_sms',
+          consent: '$sitefinityProfile._airbyte_data.consent',
+          consentSms: '$sitefinityProfile._airbyte_data.consent_sms',
+          consentEmail: '$sitefinityProfile._airbyte_data.consent_email',
+          consentPromocijaEmail: '$sitefinityProfile._airbyte_data.consent_promocija_email',
+          consentPromocijaSms: '$sitefinityProfile._airbyte_data.consent_promocija_sms',
+          consentPonudaEmail: '$sitefinityProfile._airbyte_data.consent_ponuda_email',
+          consentPonudaSms: '$sitefinityProfile._airbyte_data.consent_ponuda_sms',
           
-          normalizedEmail: { $toLower: { $ifNull: ['$_airbyte_data.email', ''] } },
-          rawProfile: '$_airbyte_data',
+          // Preserve raw sitefinityProfile data
+          rawProfile: '$sitefinityProfile._airbyte_data',
           syncedAt: '$_airbyte_emitted_at'
         }
       },
@@ -229,20 +265,11 @@ export class EnhancedUserAggregationService {
       }
     ];
     
-    // Create performance indexes on source collection first
-    try {
-      await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
-        .createIndex({ '_airbyte_data.email': 1 });
-      await usersDB.collection('airbyte_raw_sf_fm_sf_newslettersubscription')
-        .createIndex({ '_airbyte_data.id': 1 });
-    } catch (e) {
-      console.log('⚠️  Source collection indexes already exist or failed to create');
-    }
-    
-    await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
+    console.log('🔗 Running 3-table join aggregation (user_profile → sitefinity_profile)...');
+    await usersDB.collection('airbyte_raw_sf_user_profile')
       .aggregate(pipeline, { 
         allowDiskUse: true,
-        maxTimeMS: 600000 // 10 minutes instead of 2
+        maxTimeMS: 600000 // 10 minutes
       })
       .toArray();
     
@@ -251,7 +278,12 @@ export class EnhancedUserAggregationService {
     await usersDB.collection('profile_map').createIndex({ 'normalizedEmail': 1 });
     
     const profileCount = await usersDB.collection('profile_map').countDocuments();
-    console.log(`✅ Profile map created with ${profileCount} profiles`);
+    console.log(`✅ Profile map created with ${profileCount} profiles (user_profile → sitefinity_profile join)`);
+    
+    // GUARDRAIL: Fail if profile_map is empty
+    if (profileCount === 0) {
+      throw new Error('CRITICAL: profile_map has 0 records! 3-table join failed. Check user_profile and sitefinity_profile collections.');
+    }
   }
   
   /**
@@ -474,6 +506,11 @@ export class EnhancedUserAggregationService {
     
     console.log(`✅ Pass 2 completed: ${enrichedCount} SF users enriched with profile data`);
     
+    // GUARDRAIL: Warn if no users were enriched (but don't fail - some users may not have profiles)
+    if (enrichedCount === 0) {
+      console.warn('⚠️  WARNING: 0 users enriched in Pass 2. Check if profile_map has data and if normalizedEmail matches.');
+    }
+    
     // Create performance indexes on sf_users_enriched
     try {
       await usersDB.collection('sf_users_enriched').createIndex({ 'profile.email': 1 });
@@ -493,6 +530,12 @@ export class EnhancedUserAggregationService {
     });
     
     console.log(`✅ Created ${totalEnrichedUsers} enriched SF users, ${profilesEnriched} with complete profiles`);
+    
+    // GUARDRAIL: Warn if no users have complete profiles
+    if (profilesEnriched === 0 && totalEnrichedUsers > 0) {
+      console.warn('⚠️  WARNING: 0 users have complete profiles (phone field). Profile enrichment may have failed.');
+    }
+    
     return { totalEnrichedUsers, profilesEnriched };
   }
   
