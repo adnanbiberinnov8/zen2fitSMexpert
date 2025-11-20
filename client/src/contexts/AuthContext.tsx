@@ -20,10 +20,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = (username: string, password: string): boolean => {
-    // Simple hardcoded authentication
-    if (username === 'admin' && password === 'supersecrettt') {
+    // Simple hardcoded authentication with multiple admin users
+    const validCredentials = [
+      { username: 'admin', password: 'supersecrettt' },
+      { username: 'bruno', password: 'bruno123' }
+    ];
+    
+    const isValid = validCredentials.some(
+      cred => cred.username === username && cred.password === password
+    );
+    
+    if (isValid) {
       setIsAuthenticated(true);
       localStorage.setItem('cdp-auth', 'authenticated');
+      localStorage.setItem('cdp-username', username);
       return true;
     }
     return false;
@@ -32,6 +42,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     setIsAuthenticated(false);
     localStorage.removeItem('cdp-auth');
+    localStorage.removeItem('cdp-username');
   };
 
   return (
