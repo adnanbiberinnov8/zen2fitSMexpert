@@ -233,6 +233,32 @@ export async function cancelActiveCampaignJob(jobId: string) {
   }
 }
 
+export async function pauseActiveCampaignJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}/pause`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Pause export job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to pause export job' 
+    };
+  }
+}
+
+export async function resumeActiveCampaignJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}/resume`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Resume export job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to resume export job' 
+    };
+  }
+}
+
 export async function getAllActiveCampaignJobs(limit = 50, skip = 0, status?: string) {
   try {
     let url = `/api/export/activecampaign/jobs?limit=${limit}&skip=${skip}`;
@@ -245,6 +271,46 @@ export async function getAllActiveCampaignJobs(limit = 50, skip = 0, status?: st
     return { 
       success: false, 
       error: error instanceof Error ? error.message : 'Failed to get export jobs' 
+    };
+  }
+}
+
+// System Job API functions
+export async function pauseSystemJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/jobs/system/${jobId}/pause`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Pause system job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to pause system job' 
+    };
+  }
+}
+
+export async function resumeSystemJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/jobs/system/${jobId}/resume`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Resume system job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to resume system job' 
+    };
+  }
+}
+
+export async function cancelSystemJob(jobId: string) {
+  try {
+    const response = await apiRequest(`/api/jobs/system/${jobId}/cancel`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('Cancel system job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to cancel system job' 
     };
   }
 }

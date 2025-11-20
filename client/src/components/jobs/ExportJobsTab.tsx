@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, StopCircle } from "lucide-react";
+import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, StopCircle, Pause, Play } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { getAllActiveCampaignJobs, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, cancelActiveCampaignJob } from "@/lib/api";
+import { getAllActiveCampaignJobs, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, cancelActiveCampaignJob, pauseActiveCampaignJob, resumeActiveCampaignJob } from "@/lib/api";
 import type { ExportJob } from "@shared/schema";
 
 export default function ExportJobsTab() {
@@ -106,6 +106,64 @@ export default function ExportJobsTab() {
       toast({
         title: "Cancel Failed",
         description: "An error occurred while cancelling",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePauseJob = async (jobId: string) => {
+    try {
+      const response = await pauseActiveCampaignJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Paused",
+          description: "Export job has been paused",
+        });
+        refetch();
+        
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Pause Failed",
+          description: response.error || "Failed to pause job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Pause Failed",
+        description: "An error occurred while pausing",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleResumeJob = async (jobId: string) => {
+    try {
+      const response = await resumeActiveCampaignJob(jobId);
+      if (response.success) {
+        toast({
+          title: "Job Resumed",
+          description: "Export job has been resumed",
+        });
+        refetch();
+        
+        if (selectedJob?._id === jobId) {
+          setSelectedJob(response.data.job);
+        }
+      } else {
+        toast({
+          title: "Resume Failed",
+          description: response.error || "Failed to resume job",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Resume Failed",
+        description: "An error occurred while resuming",
         variant: "destructive",
       });
     }
@@ -250,7 +308,30 @@ export default function ExportJobsTab() {
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
-                    {(job.status === "pending" || job.status === "processing") && (
+                    
+                    {job.status === "processing" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handlePauseJob(job._id!)}
+                        data-testid={`button-pause-${job._id}`}
+                      >
+                        <Pause className="h-4 w-4" />
+                      </Button>
+                    )}
+                    
+                    {job.status === "paused" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleResumeJob(job._id!)}
+                        data-testid={`button-resume-${job._id}`}
+                      >
+                        <Play className="h-4 w-4" />
+                      </Button>
+                    )}
+                    
+                    {(job.status === "pending" || job.status === "processing" || job.status === "paused") && (
                       <Button
                         variant="destructive"
                         size="sm"
