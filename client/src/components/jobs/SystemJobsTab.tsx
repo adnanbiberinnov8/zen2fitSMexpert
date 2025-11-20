@@ -83,11 +83,12 @@ export default function SystemJobsTab() {
 
   const handleTriggerJob = async (jobType: string, jobName: string) => {
     try {
-      const response: any = await apiRequest("POST", "/api/jobs/system/trigger", {
+      const response = await apiRequest("/api/jobs/system/trigger", "POST", {
         jobType
       });
+      const data = await response.json();
       
-      if (response.success) {
+      if (data.success) {
         toast({
           title: "Job Triggered",
           description: `${jobName} job has been started`,
@@ -96,7 +97,7 @@ export default function SystemJobsTab() {
       } else {
         toast({
           title: "Failed to Trigger Job",
-          description: response.error || "An error occurred",
+          description: data.error || "An error occurred",
           variant: "destructive",
         });
       }
