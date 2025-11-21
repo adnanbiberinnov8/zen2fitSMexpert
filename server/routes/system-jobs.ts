@@ -134,7 +134,7 @@ router.post('/trigger', async (req, res) => {
     }
 
     // Validate jobType against allowed values
-    const allowedJobTypes = ['all_users_v2_generation', 'segment_recalculation'];
+    const allowedJobTypes = ['all_users_v2_generation', 'segment_recalculation', 'unified_collection_generation'];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
         success: false,
@@ -148,6 +148,8 @@ router.post('/trigger', async (req, res) => {
       jobId = await scheduledJobsService.runAllUsersV2Generation('manual');
     } else if (jobType === 'segment_recalculation') {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
+    } else if (jobType === 'unified_collection_generation') {
+      jobId = await scheduledJobsService.runUnifiedCollectionGeneration('manual');
     } else {
       return res.status(400).json({
         success: false,

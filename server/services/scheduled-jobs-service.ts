@@ -352,6 +352,155 @@ class ScheduledJobsService {
   }
 
   /**
+   * Run unified collection generation (same as "Generate Unified" button)
+   * This uses the WORKING unified-collection-job manager
+   */
+  async runUnifiedCollectionGeneration(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    // Create job record
+    const job = new SystemJob({
+      jobType: 'unified_collection_generation',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    // Run job asynchronously
+    this.executeUnifiedCollectionGeneration(jobId).catch(error => {
+      console.error('Error in unified collection generation:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Execute the unified collection generation job
+   * Uses the same functionality as the "Generate Unified" button
+   */
+  private async executeUnifiedCollectionGeneration(jobId: string) {
+    const startTime = Date.now();
+
+    try {
+      // Update job to processing
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 10
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting unified collection generation (using enhanced aggregation)...'
+      });
+
+      // Import and use the unified collection job manager (same as "Generate Unified" button)
+      const { unifiedCollectionJobManager } = await import('./unified-collection-job');
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '📊 Triggering enhanced unified collection job...'
+      });
+
+      // Start the enhanced job (same as clicking "Generate Unified")
+      const result = await unifiedCollectionJobManager.startEnhancedUnifiedCollectionJob();
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: `Job started with ID: ${result.jobId}`
+      });
+
+      // Poll for completion (since the unified job runs in its own background process)
+      let completed = false;
+      let attempts = 0;
+      const maxAttempts = 600; // 10 minutes max (1 second intervals)
+
+      while (!completed && attempts < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
+        attempts++;
+
+        const jobStatus = unifiedCollectionJobManager.getJobStatus(result.jobId);
+        
+        if (jobStatus) {
+          // Update progress
+          await SystemJob.findByIdAndUpdate(jobId, {
+            progress: jobStatus.progress || 10
+          });
+
+          if (jobStatus.message) {
+            await this.addJobLog(jobId, {
+              timestamp: new Date(),
+              level: 'info',
+              message: jobStatus.message
+            });
+          }
+
+          if (jobStatus.status === 'completed') {
+            completed = true;
+            
+            const executionTimeMs = Date.now() - startTime;
+            const executionTimeSec = Math.round(executionTimeMs / 1000);
+
+            await this.addJobLog(jobId, {
+              timestamp: new Date(),
+              level: 'success',
+              message: `✅ Unified collection generation completed successfully in ${executionTimeSec}s`
+            });
+
+            // Update job to completed
+            await SystemJob.findByIdAndUpdate(jobId, {
+              status: 'completed',
+              completedAt: new Date(),
+              progress: 100,
+              result: {
+                executionTimeMs,
+                unifiedJobId: result.jobId
+              }
+            });
+          } else if (jobStatus.status === 'failed') {
+            throw new Error(jobStatus.error || 'Unified collection job failed');
+          }
+        }
+      }
+
+      if (!completed) {
+        throw new Error('Job timeout: exceeded maximum wait time');
+      }
+
+      console.log(`✅ Unified collection generation job ${jobId} completed successfully`);
+
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Unified collection generation failed: ${error.message}`,
+        metadata: { error: error.stack }
+      });
+
+      // Update job to failed
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        progress: 0,
+        error: error.message,
+        result: {
+          executionTimeMs
+        }
+      });
+
+      console.error(`❌ Unified collection generation job ${jobId} failed:`, error);
+    }
+  }
+
+  /**
    * Add log entry to job
    */
   private async addJobLog(jobId: string, log: {

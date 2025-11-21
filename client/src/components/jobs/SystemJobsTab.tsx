@@ -274,7 +274,11 @@ export default function SystemJobsTab() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">System Jobs</h2>
           <div className="flex gap-2">
-            <Button onClick={() => handleTriggerJob("all_users_v2_generation", "All Users V2 Generation")} variant="default" size="sm" data-testid="button-trigger-all-users">
+            <Button onClick={() => handleTriggerJob("unified_collection_generation", "Unified Collection Generation")} variant="default" size="sm" data-testid="button-trigger-unified">
+              <Play className="h-4 w-4 mr-2" />
+              Generate Unified
+            </Button>
+            <Button onClick={() => handleTriggerJob("all_users_v2_generation", "All Users V2 Generation")} variant="outline" size="sm" data-testid="button-trigger-all-users">
               <Play className="h-4 w-4 mr-2" />
               Generate all_users_v2
             </Button>
