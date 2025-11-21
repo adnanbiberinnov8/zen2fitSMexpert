@@ -46,6 +46,11 @@ function requireApiKey(req: any, res: any, next: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // CRITICAL: Connect to MongoDB BEFORE registering any routes
+  // This ensures the connection is ready when route handlers execute
+  await connectToMongoDB();
+  console.log('✅ MongoDB connection established before route registration');
+  
   // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {
     try {
@@ -1247,7 +1252,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Debug endpoint to check newsletter data structure
   app.get('/api/debug/newsletter-raw', async (req, res) => {
     try {
-      await connectToMongoDB();
       const collection = mongoose.connection.db.collection('manual_raw_contacts');
       
       // Get a few sample records to understand the structure
