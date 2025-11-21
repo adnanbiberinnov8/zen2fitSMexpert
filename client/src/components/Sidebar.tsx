@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { 
-  BarChart3, 
+  Activity, 
   Users, 
   Settings2, 
   Layers, 
@@ -13,7 +13,7 @@ import {
   Briefcase
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 
 import logotomtailor_ikona from "@assets/logotomtailor-ikona.png";
@@ -23,7 +23,7 @@ export default function Sidebar() {
   const { logout } = useAuth();
 
   const navigation = [
-    { name: "Dashboard", href: "/", icon: BarChart3 },
+    { name: "Activity Log", href: "/", icon: Activity },
     { name: "Customer Data", href: "/users", icon: Database },
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },

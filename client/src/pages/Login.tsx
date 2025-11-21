@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/hooks/useAuth';
 import { Lock, User, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
@@ -20,10 +20,7 @@ export default function Login() {
     setError('');
     setIsLoading(true);
 
-    // Simulate a small delay for better UX
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    const success = login(username, password);
+    const success = await login(username, password);
     
     if (!success) {
       setError('Invalid username or password. Please try again.');

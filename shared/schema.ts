@@ -328,6 +328,41 @@ export type InsertExportJob = z.infer<typeof insertExportJobSchema>;
 export type ExportJobLog = z.infer<typeof exportJobLogSchema>;
 export type FailedContact = z.infer<typeof failedContactSchema>;
 
+// Platform User schema (authentication users)
+export const platformUserSchema = z.object({
+  _id: z.string().optional(),
+  username: z.string().min(3),
+  password: z.string(), // Will be hashed with bcrypt
+  email: z.string().email().optional(),
+  role: z.enum(["admin", "user"]).default("user"),
+  createdAt: z.date().optional(),
+  lastLogin: z.date().optional(),
+});
+
+export const insertPlatformUserSchema = platformUserSchema.omit({ _id: true, createdAt: true, lastLogin: true });
+
+export type PlatformUser = z.infer<typeof platformUserSchema>;
+export type InsertPlatformUser = z.infer<typeof insertPlatformUserSchema>;
+
+// Activity Log schema
+export const activityLogSchema = z.object({
+  _id: z.string().optional(),
+  timestamp: z.date(),
+  userId: z.string().optional(), // Platform user ID
+  username: z.string(),
+  action: z.string(), // e.g., "login", "logout", "segment_created", "campaign_sent"
+  entityType: z.string().optional(), // e.g., "segment", "campaign", "export_job", "system_job"
+  entityId: z.string().optional(), // ID of the entity
+  entityName: z.string().optional(), // Name of the entity for display
+  details: z.string().optional(), // Human-readable description
+  metadata: z.record(z.any()).optional(), // Additional structured data
+});
+
+export const insertActivityLogSchema = activityLogSchema.omit({ _id: true });
+
+export type ActivityLog = z.infer<typeof activityLogSchema>;
+export type InsertActivityLog = z.infer<typeof insertActivityLogSchema>;
+
 // PostgreSQL Tables for caching MongoDB data
 export const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),

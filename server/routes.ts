@@ -1,5 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import session from "express-session";
+import MongoStore from "connect-mongo";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
 import { mongoSegmentationService } from "./services/mongo-segmentation-service";
@@ -27,6 +29,12 @@ import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
+import authRouter from "./routes/auth";
+import activityLogRouter from "./routes/activity-log";
+import { seedPlatformUsers } from "./seed-platform-users";
+import { activityLogger } from "./services/activity-logger";
+import { getUserFromSession } from "./utils/session-helper";
+import { ensureAuthenticated } from "./middleware/auth";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -50,6 +58,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // This ensures the connection is ready when route handlers execute
   await connectToMongoDB();
   console.log('✅ MongoDB connection established before route registration');
+
+  // Wait for Mongoose connection to be ready
+  if (mongoose.connection.readyState !== 1) {
+    await new Promise((resolve) => {
+      mongoose.connection.once('open', resolve);
+    });
+  }
+
+  // Seed platform users (admin, bruno) if they don't exist
+  await seedPlatformUsers().catch(err => console.error("Failed to seed platform users:", err));
+
+  // Setup session middleware
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET || "cdp-platform-secret-key-change-in-production",
+      resave: false,
+      saveUninitialized: false,
+      store: MongoStore.create({
+        client: mongoose.connection.getClient(),
+        ttl: 24 * 60 * 60, // 1 day
+      }),
+      cookie: {
+        maxAge: 24 * 60 * 60 * 1000, // 1 day
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+      },
+    })
+  );
+
+  // Register authentication routes (no auth required)
+  app.use("/api/auth", authRouter);
+  
+  // Protect all other API routes with authentication (except /api/auth)
+  app.use("/api", (req, res, next) => {
+    // Skip auth check for /api/auth routes
+    if (req.path.startsWith("/auth")) {
+      return next();
+    }
+    ensureAuthenticated(req, res, next);
+  });
+  
+  // Register activity log routes
+  app.use("/api/activity-logs", activityLogRouter);
   
   // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {
@@ -613,6 +665,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Fetch updated segment
       const updatedSegment = await storage.getSegment(segment._id!);
+      
+      // Log segment creation
+      const user = getUserFromSession(req);
+      await activityLogger.logSegmentCreated(user.username, segment._id!, segmentData.name, user.userId);
+      
       res.json({ success: true, data: updatedSegment });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -642,6 +699,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
+      // Log segment update
+      const user = getUserFromSession(req);
+      await activityLogger.logSegmentUpdated(user.username, req.params.id, segment.name, user.userId);
+      
       // Recalculate segment users if rules changed - now uses MongoDB
       if (updates.rules) {
         console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
@@ -663,10 +724,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/segments/:id", async (req, res) => {
     try {
-      const success = await storage.deleteSegment(req.params.id);
-      if (!success) {
+      const segment = await storage.getSegment(req.params.id);
+      if (!segment) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
+      
+      const success = await storage.deleteSegment(req.params.id);
+      
+      // Log segment deletion
+      const user = getUserFromSession(req);
+      await activityLogger.logSegmentDeleted(user.username, req.params.id, segment.name, user.userId);
+      
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to delete segment" });
@@ -742,6 +810,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`✅ Recalculated segment "${segment.name}" - ${result.userCount} users in ${executionTime}ms`);
       
+      // Log segment recalculation
+      const user = getUserFromSession(req);
+      await activityLogger.logSegmentRecalculated(user.username, id, segment.name, result.userCount, user.userId);
+      
       res.json({ 
         success: true, 
         message: `Recalculated segment "${segment.name}"`,
@@ -782,6 +854,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           recalculated++;
         }
       }
+      
+      // Log all segments recalculation
+      const user = getUserFromSession(req);
+      await activityLogger.logAllSegmentsRecalculated(user.username, recalculated, user.userId);
       
       res.json({ 
         success: true, 
