@@ -14,10 +14,29 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
+    // Schedule unified collection generation for 04:00 daily (before 5am)
+    this.scheduleUnifiedCollectionGeneration();
+    
     // Schedule segment recalculation for 06:00 daily
     this.scheduleSegmentRecalculation();
     
     console.log('✅ Scheduled jobs initialized');
+  }
+
+  /**
+   * Schedule unified collection generation to run daily at 04:00
+   */
+  private scheduleUnifiedCollectionGeneration() {
+    // Cron expression: 0 4 * * * = At 04:00 every day
+    const task = cron.schedule('0 4 * * *', async () => {
+      console.log('🕐 Scheduled unified collection generation starting...');
+      await this.runUnifiedCollectionGeneration('scheduled');
+    }, {
+      timezone: 'UTC'
+    });
+
+    this.jobs.set('unified_collection_generation', task);
+    console.log('✅ Scheduled unified collection generation for 04:00 UTC daily');
   }
 
   /**
