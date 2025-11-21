@@ -134,7 +134,7 @@ router.post('/trigger', async (req, res) => {
     }
 
     // Validate jobType against allowed values
-    const allowedJobTypes = ['all_users_v2_generation', 'segment_recalculation', 'unified_collection_generation'];
+    const allowedJobTypes = ['segment_recalculation', 'unified_collection_generation'];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
         success: false,
@@ -144,9 +144,7 @@ router.post('/trigger', async (req, res) => {
 
     // Trigger the appropriate job based on type
     let jobId: string;
-    if (jobType === 'all_users_v2_generation') {
-      jobId = await scheduledJobsService.runAllUsersV2Generation('manual');
-    } else if (jobType === 'segment_recalculation') {
+    if (jobType === 'segment_recalculation') {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
     } else if (jobType === 'unified_collection_generation') {
       jobId = await scheduledJobsService.runUnifiedCollectionGeneration('manual');
@@ -286,13 +284,13 @@ router.post('/:id/resume', async (req, res) => {
 
     // Re-trigger the job execution from checkpoint
     // Note: For now, resume will start from beginning. TODO: Implement checkpoint-based resume
-    if (job.jobType === 'all_users_v2_generation') {
-      scheduledJobsService.runAllUsersV2Generation('manual').catch((err: any) => {
-        console.error('Error resuming all_users_v2 generation:', err);
-      });
-    } else if (job.jobType === 'segment_recalculation') {
+    if (job.jobType === 'segment_recalculation') {
       scheduledJobsService.runSegmentRecalculation('manual').catch((err: any) => {
         console.error('Error resuming segment recalculation:', err);
+      });
+    } else if (job.jobType === 'unified_collection_generation') {
+      scheduledJobsService.runUnifiedCollectionGeneration('manual').catch((err: any) => {
+        console.error('Error resuming unified collection generation:', err);
       });
     }
 

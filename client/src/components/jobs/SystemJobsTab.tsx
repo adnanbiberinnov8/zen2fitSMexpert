@@ -278,10 +278,6 @@ export default function SystemJobsTab() {
               <Play className="h-4 w-4 mr-2" />
               Generate Unified
             </Button>
-            <Button onClick={() => handleTriggerJob("all_users_v2_generation", "All Users V2 Generation")} variant="outline" size="sm" data-testid="button-trigger-all-users">
-              <Play className="h-4 w-4 mr-2" />
-              Generate all_users_v2
-            </Button>
             <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="outline" size="sm" data-testid="button-trigger-segments">
               <RefreshCw className="h-4 w-4 mr-2" />
               Recalculate Segments
