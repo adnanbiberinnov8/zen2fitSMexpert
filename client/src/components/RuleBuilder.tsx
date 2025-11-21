@@ -28,6 +28,9 @@ const FIELDS = [
   { value: "country", label: "Country", type: "text" },
   { value: "newsletter", label: "Newsletter Subscription", type: "boolean" },
   { value: "marketing", label: "Marketing Subscription", type: "boolean" },
+  { value: "consent", label: "Consent", type: "boolean" },
+  { value: "newConsent", label: "New Consent", type: "boolean" },
+  { value: "kvizConsent", label: "Kviz Consent", type: "boolean" },
   { value: "createdAt", label: "Registration Date", type: "date" },
 ];
 
