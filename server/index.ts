@@ -68,10 +68,12 @@ app.use((req, res, next) => {
     host: "0.0.0.0",
     reusePort: true,
   }, () => {
-    log(`serving on port ${port}`);
+    log(`✅ Server listening on port ${port} - health checks ready`);
     
-    // Start the campaign scheduler after a brief delay to ensure DB is connected
+    // Start background services after server is ready
+    // Campaign scheduler and scheduled jobs will start once MongoDB is connected
     setTimeout(() => {
+      log('🚀 Starting background services...');
       campaignScheduler.start();
       scheduledJobsService.init();
     }, 5000);

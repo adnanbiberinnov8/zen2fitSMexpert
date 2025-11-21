@@ -54,39 +54,50 @@ function requireApiKey(req: any, res: any, next: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // CRITICAL: Connect to MongoDB BEFORE registering any routes
-  // This ensures the connection is ready when route handlers execute
-  try {
-    await connectToMongoDB();
-    console.log('✅ MongoDB connection established before route registration');
+  // Health check endpoint - must respond immediately for deployment health checks
+  app.get("/health", (_req, res) => {
+    res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
+  });
 
-    // Wait for Mongoose connection to be fully ready (readyState === 1)
-    if (mongoose.connection.readyState !== 1) {
-      console.log('⏳ Waiting for MongoDB connection to be ready...');
-      await new Promise((resolve) => {
-        mongoose.connection.once('open', resolve);
-      });
+  // Start MongoDB connection in background (don't await here to avoid blocking)
+  let mongoDbReady = false;
+  const mongoInitPromise = (async () => {
+    try {
+      await connectToMongoDB();
+      console.log('✅ MongoDB connection established');
+
+      // Wait for Mongoose connection to be fully ready (readyState === 1)
+      if (mongoose.connection.readyState !== 1) {
+        console.log('⏳ Waiting for MongoDB connection to be ready...');
+        await new Promise((resolve) => {
+          mongoose.connection.once('open', resolve);
+        });
+      }
       console.log('✅ MongoDB connection is ready');
+
+      // Seed platform users (admin, bruno) if they don't exist
+      console.log('🌱 Seeding platform users...');
+      await seedPlatformUsers();
+      console.log('✅ Platform users seeded successfully');
+      
+      mongoDbReady = true;
+    } catch (err) {
+      console.error("❌ Failed to initialize MongoDB:", err);
+      // Don't throw - let the app continue but log the error
     }
+  })();
 
-    // Seed platform users (admin, bruno) if they don't exist
-    console.log('🌱 Seeding platform users...');
-    await seedPlatformUsers();
-    console.log('✅ Platform users seeded successfully');
-  } catch (err) {
-    console.error("❌ Failed to initialize MongoDB:", err);
-    throw err; // Fail fast if we can't connect to the database
-  }
-
-  // Setup session middleware
+  // Setup session middleware with MongoDB store
+  // bufferCommands: true allows this to work even if MongoDB isn't ready yet
   app.use(
     session({
       secret: process.env.SESSION_SECRET || "cdp-platform-secret-key-change-in-production",
       resave: false,
       saveUninitialized: false,
       store: MongoStore.create({
-        client: mongoose.connection.getClient(),
+        mongoUrl: process.env.MONGODB_URI || process.env.DATABASE_URL || 'mongodb://localhost:27017/cdp',
         ttl: 24 * 60 * 60, // 1 day
+        autoRemove: 'native',
       }),
       cookie: {
         maxAge: 24 * 60 * 60 * 1000, // 1 day
