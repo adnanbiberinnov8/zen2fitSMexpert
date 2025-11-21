@@ -32,7 +32,7 @@ export async function connectToMongoDB(): Promise<void> {
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
       // Enable connection pooling optimizations
-      bufferCommands: false, // Disable mongoose buffering
+      bufferCommands: true, // Allow buffering queries until connection is ready
       // Optimize for performance
       heartbeatFrequencyMS: 10000, // Check connection every 10s
       retryWrites: true,

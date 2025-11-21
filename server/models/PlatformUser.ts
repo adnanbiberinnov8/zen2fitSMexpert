@@ -11,6 +11,6 @@ const PlatformUserSchema = new mongoose.Schema<PlatformUser>({
   lastLogin: { type: Date }
 }, { _id: false });
 
-PlatformUserSchema.index({ username: 1 }, { unique: true });
+// Note: unique: true in the schema already creates the index, no need to duplicate it
 
 export const PlatformUserModel = mongoose.model<PlatformUser>("PlatformUser", PlatformUserSchema);

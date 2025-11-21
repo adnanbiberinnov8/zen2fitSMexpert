@@ -56,18 +56,27 @@ function requireApiKey(req: any, res: any, next: any) {
 export async function registerRoutes(app: Express): Promise<Server> {
   // CRITICAL: Connect to MongoDB BEFORE registering any routes
   // This ensures the connection is ready when route handlers execute
-  await connectToMongoDB();
-  console.log('✅ MongoDB connection established before route registration');
+  try {
+    await connectToMongoDB();
+    console.log('✅ MongoDB connection established before route registration');
 
-  // Wait for Mongoose connection to be ready
-  if (mongoose.connection.readyState !== 1) {
-    await new Promise((resolve) => {
-      mongoose.connection.once('open', resolve);
-    });
+    // Wait for Mongoose connection to be fully ready (readyState === 1)
+    if (mongoose.connection.readyState !== 1) {
+      console.log('⏳ Waiting for MongoDB connection to be ready...');
+      await new Promise((resolve) => {
+        mongoose.connection.once('open', resolve);
+      });
+      console.log('✅ MongoDB connection is ready');
+    }
+
+    // Seed platform users (admin, bruno) if they don't exist
+    console.log('🌱 Seeding platform users...');
+    await seedPlatformUsers();
+    console.log('✅ Platform users seeded successfully');
+  } catch (err) {
+    console.error("❌ Failed to initialize MongoDB:", err);
+    throw err; // Fail fast if we can't connect to the database
   }
-
-  // Seed platform users (admin, bruno) if they don't exist
-  await seedPlatformUsers().catch(err => console.error("Failed to seed platform users:", err));
 
   // Setup session middleware
   app.use(
