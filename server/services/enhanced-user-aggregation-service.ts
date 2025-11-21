@@ -170,11 +170,12 @@ export class EnhancedUserAggregationService {
   // Removed old profile_map methods - now using user-first approach
   
   /**
-   * Create sf_users_enriched using USER-FIRST approach
-   * Starts from airbyte_raw_sf_users → joins to get profile data
+   * Create sf_users_enriched using USER-FIRST with BATCH PROCESSING
+   * Streams through users and does indexed lookups for enrichment
    */
   private async createEnrichedSFUsers(usersDB: any): Promise<{ totalEnrichedUsers: number, profilesEnriched: number }> {
-    console.log('🔗 Creating enriched SF users (USER-FIRST approach)...');
+    console.log('🔗 Creating enriched SF users (USER-FIRST with batch processing)...');
+    const stageStart = Date.now();
     
     // Drop existing collection to start fresh
     try {
@@ -185,127 +186,129 @@ export class EnhancedUserAggregationService {
     }
     
     // Create indexes for efficient lookups
-    console.log('📊 Creating performance indexes...');
+    console.log('📊 Creating performance indexes for lookup efficiency...');
     await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.user_id': 1 });
     await usersDB.collection('airbyte_raw_sf_sitefinity_profile').createIndex({ '_airbyte_data.id': 1 });
     
-    // Single aggregation pipeline: users → user_profile → sitefinity_profile
-    console.log('🚀 Running user-first aggregation pipeline...');
-    const pipeline = [
-      {
-        $match: {
-          '_airbyte_data': { $exists: true, $ne: null },
-          '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
-        }
-      },
-      // Step 1: Lookup user_profile to get profileId
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_user_profile',
-          let: { userId: { $toUpper: '$_airbyte_data.id' } },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $eq: [{ $toUpper: '$_airbyte_data.user_id' }, '$$userId']
-                }
-              }
-            },
-            { $limit: 1 }
-          ],
-          as: 'userProfile'
-        }
-      },
-      { $unwind: { path: '$userProfile', preserveNullAndEmptyArrays: true } },
-      // Step 2: Lookup sitefinity_profile to get consent/phone data
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_sitefinity_profile',
-          let: { profileId: { $toUpper: '$userProfile._airbyte_data.id' } },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $eq: [{ $toUpper: '$_airbyte_data.id' }, '$$profileId']
-                }
-              }
-            },
-            { $limit: 1 }
-          ],
-          as: 'sitefinityProfile'
-        }
-      },
-      { $unwind: { path: '$sitefinityProfile', preserveNullAndEmptyArrays: true } },
-      // Step 3: Project enriched user structure
-      {
-        $project: {
-          _id: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
-          source: 'SF',
-          userType: 'loyalty',
-          normalizedEmail: { $toLower: '$_airbyte_data.email' },
-          
-          // User fields from airbyte_raw_sf_users
-          email: '$_airbyte_data.email',
-          firstName: '$_airbyte_data.first_name',
-          lastName: '$_airbyte_data.last_name',
-          username: { $ifNull: ['$_airbyte_data.user_name', '$_airbyte_data.email'] },
-          country: '$_airbyte_data.country',
-          
-          // Enriched fields from sitefinity_profile
-          phone: { $ifNull: ['$sitefinityProfile._airbyte_data.phone', null] },
-          birthday: { $ifNull: ['$sitefinityProfile._airbyte_data.birthday', null] },
-          gender: { $ifNull: ['$sitefinityProfile._airbyte_data.gender', null] },
-          interests: { $ifNull: ['$sitefinityProfile._airbyte_data.interests', null] },
-          
-          // All consent fields from sitefinityProfile
-          consent_email: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_email', false] },
-          consent_sms: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_sms', false] },
-          consent: { $ifNull: ['$sitefinityProfile._airbyte_data.consent', false] },
-          consent_promocija_email: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_promocija_email', false] },
-          consent_promocija_sms: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_promocija_sms', false] },
-          consent_ponuda_email: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_ponuda_email', false] },
-          consent_ponuda_sms: { $ifNull: ['$sitefinityProfile._airbyte_data.consent_ponuda_sms', false] },
-          
-          // Metadata
-          metadata: {
-            syncedAt: '$_airbyte_emitted_at',
-            source: 'SF',
-            originalSFId: '$_airbyte_data.id',
-            hasProfile: { $cond: [{ $ifNull: ['$sitefinityProfile', false] }, true, false] },
-            enriched: { $cond: [{ $ifNull: ['$sitefinityProfile', false] }, true, false] }
-          },
-          
-          // Raw SF data for audit trail
-          rawSFData: {
-            sfUser: '$_airbyte_data',
-            sfSitefinityProfile: { $ifNull: ['$sitefinityProfile._airbyte_data', null] }
-          },
-          
-          // Keep timestamp fields
-          createdAt: { $toDate: '$_airbyte_emitted_at' },
-          updatedAt: { $toDate: '$_airbyte_emitted_at' }
-        }
-      },
-      {
-        $out: 'sf_users_enriched'
-      }
-    ];
+    // Get total count for progress reporting
+    const totalUsers = await usersDB.collection('airbyte_raw_sf_users').countDocuments({
+      '_airbyte_data': { $exists: true, $ne: null },
+      '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
+    });
+    console.log(`📈 Processing ${totalUsers} users in batches...`);
     
-    await usersDB.collection('airbyte_raw_sf_users')
-      .aggregate(pipeline, { 
-        allowDiskUse: true,
-        maxTimeMS: 300000 // 5 minutes for ~110K users
-      })
-      .toArray();
+    // Stream users and enrich in batches
+    const batchSize = 1000;
+    let processed = 0;
+    let enrichedCount = 0;
+    let batch: any[] = [];
+    
+    const cursor = usersDB.collection('airbyte_raw_sf_users').find({
+      '_airbyte_data': { $exists: true, $ne: null },
+      '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
+    }).batchSize(batchSize);
+    
+    console.log('🚀 Starting batch processing (streaming with indexed lookups)...');
+    let lastLogTime = Date.now();
+    
+    for await (const user of cursor) {
+      // Lookup user_profile to get profileId (indexed lookup - fast!)
+      const userProfile = await usersDB.collection('airbyte_raw_sf_user_profile').findOne({
+        '_airbyte_data.user_id': user._airbyte_data.id
+      });
+      
+      // Lookup sitefinity_profile if we have a profileId (indexed lookup - fast!)
+      let sitefinityProfile = null;
+      if (userProfile && userProfile._airbyte_data?.id) {
+        sitefinityProfile = await usersDB.collection('airbyte_raw_sf_sitefinity_profile').findOne({
+          '_airbyte_data.id': userProfile._airbyte_data.id
+        });
+      }
+      
+      // Build enriched user document
+      const enrichedUser = {
+        _id: `sf_${user._airbyte_data.id}`,
+        source: 'SF',
+        userType: 'loyalty',
+        normalizedEmail: user._airbyte_data.email.toLowerCase(),
+        
+        // User fields from airbyte_raw_sf_users
+        email: user._airbyte_data.email,
+        firstName: user._airbyte_data.first_name,
+        lastName: user._airbyte_data.last_name,
+        username: user._airbyte_data.user_name || user._airbyte_data.email,
+        country: user._airbyte_data.country,
+        
+        // Enriched fields from sitefinity_profile
+        phone: sitefinityProfile?._airbyte_data?.phone || null,
+        birthday: sitefinityProfile?._airbyte_data?.birthday || null,
+        gender: sitefinityProfile?._airbyte_data?.gender || null,
+        interests: sitefinityProfile?._airbyte_data?.interests || null,
+        
+        // All consent fields from sitefinityProfile
+        consent_email: sitefinityProfile?._airbyte_data?.consent_email || false,
+        consent_sms: sitefinityProfile?._airbyte_data?.consent_sms || false,
+        consent: sitefinityProfile?._airbyte_data?.consent || false,
+        consent_promocija_email: sitefinityProfile?._airbyte_data?.consent_promocija_email || false,
+        consent_promocija_sms: sitefinityProfile?._airbyte_data?.consent_promocija_sms || false,
+        consent_ponuda_email: sitefinityProfile?._airbyte_data?.consent_ponuda_email || false,
+        consent_ponuda_sms: sitefinityProfile?._airbyte_data?.consent_ponuda_sms || false,
+        
+        // Metadata
+        metadata: {
+          syncedAt: user._airbyte_emitted_at,
+          source: 'SF',
+          originalSFId: user._airbyte_data.id,
+          hasProfile: !!sitefinityProfile,
+          enriched: !!sitefinityProfile
+        },
+        
+        // Raw SF data for audit trail
+        rawSFData: {
+          sfUser: user._airbyte_data,
+          sfSitefinityProfile: sitefinityProfile?._airbyte_data || null
+        },
+        
+        // Timestamps
+        createdAt: new Date(user._airbyte_emitted_at),
+        updatedAt: new Date(user._airbyte_emitted_at)
+      };
+      
+      batch.push(enrichedUser);
+      if (sitefinityProfile) enrichedCount++;
+      processed++;
+      
+      // Insert batch when full
+      if (batch.length >= batchSize) {
+        await usersDB.collection('sf_users_enriched').insertMany(batch, { ordered: false });
+        batch = [];
+        
+        // Log progress every 5 seconds
+        const now = Date.now();
+        if (now - lastLogTime >= 5000) {
+          const percentDone = ((processed / totalUsers) * 100).toFixed(1);
+          const elapsed = ((now - stageStart) / 1000).toFixed(0);
+          console.log(`   ⏳ ${percentDone}% (${processed.toLocaleString()}/${totalUsers.toLocaleString()} users, ${enrichedCount.toLocaleString()} enriched) - ${elapsed}s elapsed`);
+          lastLogTime = now;
+        }
+      }
+    }
+    
+    // Insert remaining batch
+    if (batch.length > 0) {
+      await usersDB.collection('sf_users_enriched').insertMany(batch, { ordered: false });
+    }
+    
+    const stageTime = ((Date.now() - stageStart) / 1000).toFixed(1);
+    console.log(`⏱️  Batch processing completed in ${stageTime}s`);
     
     const totalEnrichedUsers = await usersDB.collection('sf_users_enriched').countDocuments();
-    const profilesEnriched = await usersDB.collection('sf_users_enriched').countDocuments({
-      'metadata.hasProfile': true
-    });
+    const profilesEnriched = enrichedCount;
     
-    console.log(`✅ User-first aggregation completed!`);
-    console.log(`   Total SF users: ${totalEnrichedUsers}`);
-    console.log(`   With profile data: ${profilesEnriched}`);
+    console.log(`✅ User-first batch processing results:`);
+    console.log(`   📊 Total SF users: ${totalEnrichedUsers.toLocaleString()}`);
+    console.log(`   ✨ With profile data: ${profilesEnriched.toLocaleString()} (${((profilesEnriched / totalEnrichedUsers) * 100).toFixed(1)}%)`);
+    console.log(`   ⚡ Processing rate: ${(totalEnrichedUsers / parseFloat(stageTime)).toFixed(0)} users/sec`);
     
     if (totalEnrichedUsers === 0) {
       console.warn('⚠️  WARNING: No SF users created! Check airbyte_raw_sf_users collection.');
