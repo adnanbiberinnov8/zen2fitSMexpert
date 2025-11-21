@@ -23,7 +23,6 @@ export default function Segments() {
   const [exportLogs, setExportLogs] = useState<any[]>([]);
   const [retryTrigger, setRetryTrigger] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: segmentsResponse, isLoading } = useQuery({
@@ -248,11 +247,7 @@ export default function Segments() {
         segment.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         segment.description?.toLowerCase().includes(searchTerm.toLowerCase());
       
-      const matchesStatus = statusFilter === "all" || 
-        (statusFilter === "active" && segment.isActive) ||
-        (statusFilter === "inactive" && !segment.isActive);
-      
-      return matchesSearch && matchesStatus;
+      return matchesSearch;
     })
     .reverse(); // Show newest segments first
 
@@ -289,23 +284,6 @@ export default function Segments() {
               )}
             </div>
 
-            {/* Status Filter */}
-            <div className="w-48">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger data-testid="select-status-filter">
-                  <div className="flex items-center">
-                    <Filter className="h-4 w-4 mr-2" />
-                    <SelectValue placeholder="All Status" />
-                  </div>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active Only</SelectItem>
-                  <SelectItem value="inactive">Inactive Only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
             {/* Action Buttons */}
             <Button
               onClick={() => recalculateMutation.mutate()}
@@ -327,7 +305,7 @@ export default function Segments() {
           </div>
 
           {/* Results count */}
-          {searchTerm || statusFilter !== "all" ? (
+          {searchTerm ? (
             <div className="mt-3 text-sm text-gray-600">
               Showing {filteredSegments.length} of {segments.length} segments
             </div>
@@ -345,14 +323,14 @@ export default function Segments() {
           <div className="modern-card border border-gray-200 p-8 text-center">
             <Layers className="h-12 w-12 text-gray-400 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">
-              {searchTerm || statusFilter !== "all" ? "No segments found" : "No segments yet"}
+              {searchTerm ? "No segments found" : "No segments yet"}
             </h3>
             <p className="text-gray-500 mb-4">
-              {searchTerm || statusFilter !== "all" 
-                ? "Try adjusting your search or filter criteria"
+              {searchTerm 
+                ? "Try adjusting your search criteria"
                 : "Create your first segment using the Rule Engine"}
             </p>
-            {!searchTerm && statusFilter === "all" && (
+            {!searchTerm && (
               <Link href="/rules">
                 <Button className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
                   <Plus className="h-4 w-4 mr-2" />
@@ -375,10 +353,10 @@ export default function Segments() {
             </div>
 
             {/* Table Rows */}
-            {filteredSegments.map((segment) => (
+            {filteredSegments.map((segment, index) => (
               <div 
                 key={segment._id}
-                className="modern-card border border-gray-200 hover:shadow-md transition-shadow"
+                className={`modern-card border border-gray-200 hover:shadow-md transition-shadow ${index % 2 === 1 ? 'bg-gray-50' : 'bg-white'}`}
                 data-testid={`segment-row-${segment._id}`}
               >
                 <div className="grid grid-cols-12 gap-4 p-4 items-center">
