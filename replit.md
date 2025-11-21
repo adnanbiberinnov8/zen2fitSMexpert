@@ -3,12 +3,12 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
-## Recent Critical Fixes (Nov 20, 2025)
-- **Restored complete enriched all_users_v2 schema**: Fully restored the 3-table join aggregation with all enriched fields from sitefinityProfile including phone, birthday, gender, interests, and all 7 consent fields (consent_email, consent_sms, consent, consent_promocija_email, consent_promocija_sms, consent_ponuda_email, consent_ponuda_sms). Uses flat field structure at top level for segment compatibility while preserving complete raw sitefinityProfile data in rawSFData.sfSitefinityProfile for compliance and debugging.
+## Recent Critical Fixes (Nov 21, 2025)
+- **RESTORED WORKING CODE FROM WEDNESDAY (Nov 20, 21:23)**: Restored exact working all_users_v2 aggregation from commit 95a6086. Stage A now correctly starts from airbyte_raw_sf_sitefinity_profile (has email field) instead of airbyte_raw_sf_user_profile (no email). This fixes the critical bug where all enriched fields (phone, birthday, gender, interests, all 7 consent fields) were empty because normalizedEmail was blank and Pass 2 enrichment couldn't match users.
+- **Key Fix**: createProfileMap now aggregates directly from airbyte_raw_sf_sitefinity_profile collection, ensuring normalizedEmail is populated from the profile's email field. Pass 2 enrichment can now successfully match and update all flat consent fields AND preserve the rawSFData.sfSitefinityProfile nested object.
 - **Fixed duplicate _id bug in all_users_v2 generation**: SF/loyalty users were failing to insert due to duplicate _id errors on re-runs. Collection now drops completely before regeneration to avoid conflicts.
 - **Added real-time progress reporting**: all_users_v2 generation now reports detailed progress (25% → 100%) and logs each stage to the SystemJob database.
-- **Improved error handling**: Job now fails immediately if SF users don't insert, preventing silent failures and data loss.
-- **Actual count tracking**: Loyalty user count now reflects actual insertions, not just Stage B enrichment count.
+- **Added admin user "bruno"**: New admin credentials (bruno/bruno123) added to authentication system.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
