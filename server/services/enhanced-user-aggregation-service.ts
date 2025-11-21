@@ -195,9 +195,41 @@ export class EnhancedUserAggregationService {
       '_airbyte_data': { $exists: true, $ne: null },
       '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
     });
-    console.log(`📈 Processing ${totalUsers} users in batches...`);
+    console.log(`📈 Processing ${totalUsers} users...`);
     
-    // Stream users and enrich in batches
+    // Step 1: Load user_profile mappings into memory (userId → profileId)
+    console.log('📥 Loading user_profile mappings into memory...');
+    const userProfileMap = new Map<string, string>();
+    const profileCursor = usersDB.collection('airbyte_raw_sf_user_profile').find({
+      '_airbyte_data.user_id': { $exists: true },
+      '_airbyte_data.id': { $exists: true }
+    });
+    
+    for await (const profile of profileCursor) {
+      const userId = profile._airbyte_data.user_id?.toString().toUpperCase();
+      const profileId = profile._airbyte_data.id?.toString().toUpperCase();
+      if (userId && profileId) {
+        userProfileMap.set(userId, profileId);
+      }
+    }
+    console.log(`✅ Loaded ${userProfileMap.size.toLocaleString()} user→profile mappings`);
+    
+    // Step 2: Load sitefinity_profile data into memory (profileId → profile data)
+    console.log('📥 Loading sitefinity profile data into memory...');
+    const sitefinityProfileMap = new Map<string, any>();
+    const siteCursor = usersDB.collection('airbyte_raw_sf_sitefinity_profile').find({
+      '_airbyte_data.id': { $exists: true }
+    });
+    
+    for await (const profile of siteCursor) {
+      const profileId = profile._airbyte_data.id?.toString().toUpperCase();
+      if (profileId) {
+        sitefinityProfileMap.set(profileId, profile._airbyte_data);
+      }
+    }
+    console.log(`✅ Loaded ${sitefinityProfileMap.size.toLocaleString()} sitefinity profiles`);
+    
+    // Step 3: Stream users and enrich using in-memory lookups (FAST!)
     const batchSize = 1000;
     let processed = 0;
     let enrichedCount = 0;
@@ -208,22 +240,16 @@ export class EnhancedUserAggregationService {
       '_airbyte_data.email': { $exists: true, $nin: [null, ''] }
     }).batchSize(batchSize);
     
-    console.log('🚀 Starting batch processing (streaming with indexed lookups)...');
+    console.log('🚀 Starting batch processing with in-memory lookups...');
     let lastLogTime = Date.now();
     
     for await (const user of cursor) {
-      // Lookup user_profile to get profileId (indexed lookup - fast!)
-      const userProfile = await usersDB.collection('airbyte_raw_sf_user_profile').findOne({
-        '_airbyte_data.user_id': user._airbyte_data.id
-      });
+      // Fast in-memory lookup for profileId
+      const userId = user._airbyte_data.id?.toString().toUpperCase();
+      const profileId = userId ? userProfileMap.get(userId) : null;
       
-      // Lookup sitefinity_profile if we have a profileId (indexed lookup - fast!)
-      let sitefinityProfile = null;
-      if (userProfile && userProfile._airbyte_data?.id) {
-        sitefinityProfile = await usersDB.collection('airbyte_raw_sf_sitefinity_profile').findOne({
-          '_airbyte_data.id': userProfile._airbyte_data.id
-        });
-      }
+      // Fast in-memory lookup for sitefinity profile data
+      const sitefinityProfile = profileId ? sitefinityProfileMap.get(profileId) : null;
       
       // Build enriched user document
       const enrichedUser = {
@@ -239,20 +265,20 @@ export class EnhancedUserAggregationService {
         username: user._airbyte_data.user_name || user._airbyte_data.email,
         country: user._airbyte_data.country,
         
-        // Enriched fields from sitefinity_profile
-        phone: sitefinityProfile?._airbyte_data?.phone || null,
-        birthday: sitefinityProfile?._airbyte_data?.birthday || null,
-        gender: sitefinityProfile?._airbyte_data?.gender || null,
-        interests: sitefinityProfile?._airbyte_data?.interests || null,
+        // Enriched fields from sitefinity_profile (using in-memory data)
+        phone: sitefinityProfile?.phone || null,
+        birthday: sitefinityProfile?.birthday || null,
+        gender: sitefinityProfile?.gender || null,
+        interests: sitefinityProfile?.interests || null,
         
         // All consent fields from sitefinityProfile
-        consent_email: sitefinityProfile?._airbyte_data?.consent_email || false,
-        consent_sms: sitefinityProfile?._airbyte_data?.consent_sms || false,
-        consent: sitefinityProfile?._airbyte_data?.consent || false,
-        consent_promocija_email: sitefinityProfile?._airbyte_data?.consent_promocija_email || false,
-        consent_promocija_sms: sitefinityProfile?._airbyte_data?.consent_promocija_sms || false,
-        consent_ponuda_email: sitefinityProfile?._airbyte_data?.consent_ponuda_email || false,
-        consent_ponuda_sms: sitefinityProfile?._airbyte_data?.consent_ponuda_sms || false,
+        consent_email: sitefinityProfile?.consent_email || false,
+        consent_sms: sitefinityProfile?.consent_sms || false,
+        consent: sitefinityProfile?.consent || false,
+        consent_promocija_email: sitefinityProfile?.consent_promocija_email || false,
+        consent_promocija_sms: sitefinityProfile?.consent_promocija_sms || false,
+        consent_ponuda_email: sitefinityProfile?.consent_ponuda_email || false,
+        consent_ponuda_sms: sitefinityProfile?.consent_ponuda_sms || false,
         
         // Metadata
         metadata: {
@@ -266,7 +292,7 @@ export class EnhancedUserAggregationService {
         // Raw SF data for audit trail
         rawSFData: {
           sfUser: user._airbyte_data,
-          sfSitefinityProfile: sitefinityProfile?._airbyte_data || null
+          sfSitefinityProfile: sitefinityProfile || null
         },
         
         // Timestamps
