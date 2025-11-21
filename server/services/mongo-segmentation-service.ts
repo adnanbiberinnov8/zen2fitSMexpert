@@ -306,13 +306,13 @@ export class MongoSegmentationService {
           return this.buildConsentCondition("sms", operator, value);
           
         case "consent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.ProfileData.consent", operator, value);
+          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.consent", operator, value);
           
         case "newConsent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.ProfileData.NewConsent", operator, value);
+          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.NewConsent", operator, value);
           
         case "kvizConsent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.ProfileData.KvizConsent", operator, value);
+          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.KvizConsent", operator, value);
           
         default:
           console.warn(`Unknown field: ${field}`);
