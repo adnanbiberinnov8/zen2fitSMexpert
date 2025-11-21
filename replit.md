@@ -43,7 +43,7 @@ Preferred communication style: Simple, everyday language.
 
 ### Feature Specifications
 - **Unified Customer Data Management**: Provides a single interface for all customer data with advanced search, filtering, sorting, pagination, and CSV export.
-- **Enhanced Segmentation**: Rule-based dynamic segmentation with intelligent duplicate handling, complex logical operators, user ID filtering, and consent field filtering (Consent, New Consent, Kviz Consent).
+- **Enhanced Segmentation**: Rule-based dynamic segmentation with intelligent duplicate handling, complex logical operators, user ID filtering, and consent field filtering (Consent, New Consent, Kviz Consent). Consent filtering treats null values as false/no consent (0).
 - **Event Tracking**: Real-time event collection with session-based grouping and flexible property capture.
 - **Purchase Management**: Order tracking, status management, and financial metrics calculation.
 - **Email Campaign Orchestration**: Independent campaign management system using MongoDB for orchestration (SendGrid for delivery). Features include creation, scheduling, recipient materialization, status tracking, cloning, and analytics. Includes smart fallback logic for webhook event attribution.

@@ -306,13 +306,13 @@ export class MongoSegmentationService {
           return this.buildConsentCondition("sms", operator, value);
           
         case "consent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.consent", operator, value);
+          return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.consent", operator, value);
           
         case "newConsent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.NewConsent", operator, value);
+          return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.NewConsent", operator, value);
           
         case "kvizConsent":
-          return this.buildBooleanCondition("rawSFData.sitefinityProfile.profileData.KvizConsent", operator, value);
+          return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.KvizConsent", operator, value);
           
         default:
           console.warn(`Unknown field: ${field}`);
@@ -474,6 +474,73 @@ export class MongoSegmentationService {
         return { [fieldPath]: { $ne: boolValue } };
       default:
         return { [fieldPath]: boolValue };
+    }
+  }
+
+  /**
+   * Build consent condition - treats null as false (no consent)
+   * When filtering for false/0, matches both false AND null (only for SF users with profiles)
+   */
+  private buildConsentBooleanCondition(fieldPath: string, operator: string, value: any): any {
+    // Convert value to boolean (0/"0"/false → false, 1/"1"/true → true)
+    const boolValue = value === "0" || value === 0 || value === false || value === "false" ? false : Boolean(value);
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        if (boolValue === false) {
+          // When looking for false/0, match both false AND null 
+          // BUT only for users with Sitefinity profiles (to exclude newsletter-only users)
+          return {
+            $and: [
+              { 'rawSFData.sitefinityProfile.profileData': { $exists: true } },
+              {
+                $or: [
+                  { [fieldPath]: false },
+                  { [fieldPath]: null }
+                ]
+              }
+            ]
+          };
+        } else {
+          // When looking for true/1, only match true
+          return { [fieldPath]: true };
+        }
+      case "!=":
+      case "not_equals":
+        if (boolValue === false) {
+          // Not false = only true (exclude null and false)
+          return { [fieldPath]: true };
+        } else {
+          // Not true = false or null (only SF users with profiles)
+          return {
+            $and: [
+              { 'rawSFData.sitefinityProfile.profileData': { $exists: true } },
+              {
+                $or: [
+                  { [fieldPath]: false },
+                  { [fieldPath]: null }
+                ]
+              }
+            ]
+          };
+        }
+      default:
+        // Default behavior for other operators
+        if (boolValue === false) {
+          return {
+            $and: [
+              { 'rawSFData.sitefinityProfile.profileData': { $exists: true } },
+              {
+                $or: [
+                  { [fieldPath]: false },
+                  { [fieldPath]: null }
+                ]
+              }
+            ]
+          };
+        }
+        return { [fieldPath]: true };
     }
   }
 
