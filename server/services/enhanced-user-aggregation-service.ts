@@ -174,26 +174,91 @@ export class EnhancedUserAggregationService {
   }
 
   /**
-   * Stage A: Create profile_map collection from sf_sitefinity_profile
-   * Uses 3-table join: sitefinity_profile → user_profile → users (to get email)
+   * Phase 1: Create materialized profile-to-email lookup map
+   * Streams through user_profile and does indexed lookups to get emails
+   */
+  private async createProfileEmailMap(usersDB: any): Promise<void> {
+    console.log('📧 Phase 1: Creating profile-to-email lookup map...');
+    
+    // Drop and recreate sf_profile_email_map
+    try {
+      await usersDB.collection('sf_profile_email_map').drop();
+    } catch (e) {
+      // Collection doesn't exist, that's fine
+    }
+    
+    // Create indexes for fast lookups
+    await usersDB.collection('airbyte_raw_sf_users').createIndex({ '_airbyte_data.id': 1 });
+    await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.user_id': 1 });
+    
+    const batchSize = 1000;
+    let batch: any[] = [];
+    let processedCount = 0;
+    let emailsFound = 0;
+    
+    const cursor = usersDB.collection('airbyte_raw_sf_user_profile')
+      .find({
+        '_airbyte_data.id': { $exists: true, $ne: null },
+        '_airbyte_data.user_id': { $exists: true, $ne: null }
+      })
+      .batchSize(batchSize);
+    
+    for await (const userProfile of cursor) {
+      const profileId = userProfile._airbyte_data.id;
+      const userId = userProfile._airbyte_data.user_id;
+      
+      if (!profileId || !userId) continue;
+      
+      // Find the user to get email
+      const user = await usersDB.collection('airbyte_raw_sf_users').findOne({
+        '_airbyte_data.id': userId.toUpperCase()
+      });
+      
+      if (user?._airbyte_data?.email) {
+        batch.push({
+          _id: profileId.toUpperCase(),
+          normalizedEmail: user._airbyte_data.email.toLowerCase(),
+          userId: userId.toUpperCase()
+        });
+        emailsFound++;
+      }
+      
+      // Insert batch when full
+      if (batch.length >= batchSize) {
+        await usersDB.collection('sf_profile_email_map').insertMany(batch, { ordered: false });
+        processedCount += batch.length;
+        console.log(`  📊 Progress: ${processedCount} profile→email mappings created (${emailsFound} with emails)`);
+        batch = [];
+      }
+    }
+    
+    // Insert final batch
+    if (batch.length > 0) {
+      await usersDB.collection('sf_profile_email_map').insertMany(batch, { ordered: false });
+      processedCount += batch.length;
+    }
+    
+    // Create index on the email map
+    await usersDB.collection('sf_profile_email_map').createIndex({ '_id': 1 });
+    await usersDB.collection('sf_profile_email_map').createIndex({ 'normalizedEmail': 1 });
+    
+    console.log(`✅ Profile email map created: ${processedCount} mappings (${emailsFound} with valid emails)`);
+  }
+  
+  /**
+   * Phase 2: Create profile_map with lightweight join to email map
    */
   private async createProfileMap(usersDB: any): Promise<void> {
-    console.log('🔍 Building profile_map collection with 3-table join...');
+    console.log('🔍 Phase 2: Building profile_map with email lookup...');
+    
+    // First create the email map
+    await this.createProfileEmailMap(usersDB);
     
     // Drop and recreate profile_map collection
     try {
       await usersDB.collection('profile_map').drop();
     } catch (e) {
       // Collection doesn't exist, that's fine
-    }
-    
-    // Create indexes for performance on join collections
-    try {
-      await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.id': 1 });
-      await usersDB.collection('airbyte_raw_sf_user_profile').createIndex({ '_airbyte_data.user_id': 1 });
-      await usersDB.collection('airbyte_raw_sf_users').createIndex({ '_airbyte_data.id': 1 });
-    } catch (e) {
-      console.log('⚠️  Join collection indexes already exist or failed to create');
     }
     
     const pipeline = [
@@ -203,45 +268,26 @@ export class EnhancedUserAggregationService {
           '_airbyte_data.id': { $exists: true, $ne: null }
         }
       },
-      // Step 1: Join to user_profile to get user_id
+      // Single lightweight join to email map (with uppercase key matching)
       {
         $lookup: {
-          from: 'airbyte_raw_sf_user_profile',
+          from: 'sf_profile_email_map',
           let: { profileId: { $toUpper: '$_airbyte_data.id' } },
           pipeline: [
             {
               $match: {
                 $expr: {
-                  $eq: [{ $toUpper: '$_airbyte_data.id' }, '$$profileId']
+                  $eq: ['$_id', '$$profileId']
                 }
               }
             },
             { $limit: 1 }
           ],
-          as: 'userProfile'
+          as: 'emailMap'
         }
       },
-      { $unwind: { path: '$userProfile', preserveNullAndEmptyArrays: true } },
-      // Step 2: Join to users to get email
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_users',
-          let: { userId: { $toUpper: '$userProfile._airbyte_data.user_id' } },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $eq: [{ $toUpper: '$_airbyte_data.id' }, '$$userId']
-                }
-              }
-            },
-            { $limit: 1 }
-          ],
-          as: 'user'
-        }
-      },
-      { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
-      // Step 3: Project final structure
+      { $unwind: { path: '$emailMap', preserveNullAndEmptyArrays: true } },
+      // Project final structure
       {
         $project: {
           _id: { $toUpper: '$_airbyte_data.id' },
@@ -262,12 +308,8 @@ export class EnhancedUserAggregationService {
           consentPonudaEmail: '$_airbyte_data.consent_ponuda_email',
           consentPonudaSms: '$_airbyte_data.consent_ponuda_sms',
           
-          // Get email from joined user table
-          normalizedEmail: { 
-            $toLower: { 
-              $ifNull: ['$user._airbyte_data.email', ''] 
-            } 
-          },
+          // Get email from email map
+          normalizedEmail: { $ifNull: ['$emailMap.normalizedEmail', ''] },
           rawProfile: '$_airbyte_data',
           syncedAt: '$_airbyte_emitted_at'
         }
@@ -286,7 +328,7 @@ export class EnhancedUserAggregationService {
     await usersDB.collection('airbyte_raw_sf_sitefinity_profile')
       .aggregate(pipeline, { 
         allowDiskUse: true,
-        maxTimeMS: 600000 // 10 minutes for 3-table join
+        maxTimeMS: 300000 // 5 minutes should be plenty for single join
       })
       .toArray();
     
@@ -297,6 +339,10 @@ export class EnhancedUserAggregationService {
     const profileCount = await usersDB.collection('profile_map').countDocuments();
     const withEmailCount = await usersDB.collection('profile_map').countDocuments({ normalizedEmail: { $ne: '' } });
     console.log(`✅ Profile map created with ${profileCount} profiles (${withEmailCount} with valid emails)`);
+    
+    if (withEmailCount === 0) {
+      console.warn('⚠️  WARNING: No profiles with valid emails found! Pass 2 enrichment will not work.');
+    }
   }
   
   /**
