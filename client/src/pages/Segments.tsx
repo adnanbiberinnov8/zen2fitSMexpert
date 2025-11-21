@@ -12,7 +12,6 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
 import type { Segment, ExportJob } from "@shared/schema";
@@ -257,18 +256,6 @@ export default function Segments() {
     })
     .reverse(); // Show newest segments first
 
-  // Helper function to format segment rules for tooltip
-  const formatRulesForTooltip = (segment: Segment) => {
-    return segment.rules.map((rule, index) => {
-      const logicalOp = index > 0 ? (rule.logicalOperator || "AND") : "";
-      const value = typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
-        ? `${rule.value.from} to ${rule.value.to}`
-        : String(rule.value);
-      
-      return `${logicalOp ? logicalOp + ' ' : ''}${rule.field} ${rule.operator} ${value}`;
-    }).join('\n');
-  };
-
   return (
     <div className="flex-1 overflow-y-auto dashboard-bg">
       <div className="p-6">
@@ -379,27 +366,24 @@ export default function Segments() {
             {/* Table Header */}
             <div className="modern-card border border-gray-200 bg-gradient-to-r from-purple-50 to-pink-50">
               <div className="grid grid-cols-12 gap-4 p-4 text-sm font-semibold text-gray-700">
-                <div className="col-span-3">Segment Name</div>
-                <div className="col-span-2">Status</div>
+                <div className="col-span-2">Segment Name</div>
+                <div className="col-span-4">Conditions</div>
                 <div className="col-span-1 text-center">Users</div>
                 <div className="col-span-2 text-center">Last Calculated</div>
-                <div className="col-span-1 text-center">Rules</div>
                 <div className="col-span-3 text-right">Actions</div>
               </div>
             </div>
 
             {/* Table Rows */}
-            <TooltipProvider>
-              {filteredSegments.map((segment) => (
-                <Tooltip key={segment._id} delayDuration={300}>
-                  <TooltipTrigger asChild>
-                    <div 
-                      className="modern-card border border-gray-200 hover:shadow-md transition-shadow cursor-pointer"
-                      data-testid={`segment-row-${segment._id}`}
-                    >
-                      <div className="grid grid-cols-12 gap-4 p-4 items-center">
+            {filteredSegments.map((segment) => (
+              <div 
+                key={segment._id}
+                className="modern-card border border-gray-200 hover:shadow-md transition-shadow"
+                data-testid={`segment-row-${segment._id}`}
+              >
+                <div className="grid grid-cols-12 gap-4 p-4 items-center">
                   {/* Name & Description */}
-                  <div className="col-span-3">
+                  <div className="col-span-2">
                     <h3 className="font-semibold text-gray-800 mb-1" data-testid={`text-segment-name-${segment._id}`}>
                       {segment.name}
                     </h3>
@@ -410,15 +394,26 @@ export default function Segments() {
                     )}
                   </div>
 
-                  {/* Status */}
-                  <div className="col-span-2">
-                    <Badge 
-                      variant={segment.isActive ? "default" : "secondary"}
-                      className={segment.isActive ? "bg-gradient-to-r from-green-500 to-emerald-500 text-white" : ""}
-                      data-testid={`badge-status-${segment._id}`}
-                    >
-                      {segment.isActive ? "Active" : "Inactive"}
-                    </Badge>
+                  {/* Conditions */}
+                  <div className="col-span-4">
+                    <div className="space-y-1">
+                      {segment.rules.map((rule, index) => (
+                        <div key={index} className="text-xs bg-gradient-to-r from-gray-50 to-white p-2 rounded border border-gray-100">
+                          {index > 0 && (
+                            <span className="text-purple-600 font-medium mr-1">
+                              {rule.logicalOperator || "AND"}
+                            </span>
+                          )}
+                          <span className="font-medium">{rule.field}</span>
+                          <span className="mx-1 text-gray-500">{rule.operator}</span>
+                          <span className="text-gray-600">
+                            {typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
+                              ? `${rule.value.from} to ${rule.value.to}`
+                              : String(rule.value)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   {/* User Count */}
@@ -442,13 +437,6 @@ export default function Segments() {
                         }
                       </span>
                     </div>
-                  </div>
-
-                  {/* Rules Count */}
-                  <div className="col-span-1 text-center">
-                    <Badge variant="outline" className="font-mono" data-testid={`badge-rules-count-${segment._id}`}>
-                      {segment.rules.length}
-                    </Badge>
                   </div>
 
                   {/* Actions */}
@@ -526,19 +514,8 @@ export default function Segments() {
                     </AlertDialog>
                   </div>
                 </div>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="max-w-md">
-                      <div className="space-y-1">
-                        <p className="font-semibold text-sm mb-2">Segment Conditions:</p>
-                        <pre className="text-xs whitespace-pre-wrap font-mono bg-gray-50 p-2 rounded">
-                          {formatRulesForTooltip(segment)}
-                        </pre>
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-              ))}
-            </TooltipProvider>
+              </div>
+            ))}
           </div>
         )}
 
