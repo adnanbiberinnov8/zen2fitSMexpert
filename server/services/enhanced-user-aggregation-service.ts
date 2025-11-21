@@ -71,11 +71,11 @@ export class EnhancedUserAggregationService {
       console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
       await options?.onProgress?.(25, 'Starting enhanced 3-stage aggregation pipeline');
       
-      // Stage A: Create sf_users_enriched starting from users (user-first approach)
-      console.log('📋 Stage A: Creating enriched SF users (user-first approach)...');
-      await options?.onLog?.('Stage A: Creating enriched SF users starting from users', 'info');
+      // Stage A: Create sf_users_enriched using batch processing with indexed lookups
+      console.log('📋 Stage A: Batch processing SF users with indexed lookups...');
+      await options?.onLog?.('Stage A: Batch processing ~110K SF users with indexed lookups (real-time progress every 5s)', 'info');
       const { totalEnrichedUsers, profilesEnriched } = await this.createEnrichedSFUsers(usersDB);
-      await options?.onProgress?.(35, `SF users enriched: ${totalEnrichedUsers} users, ${profilesEnriched} profiles enriched`);
+      await options?.onProgress?.(35, `SF users enriched: ${totalEnrichedUsers.toLocaleString()} users, ${profilesEnriched.toLocaleString()} profiles`);
       
       // Stage C: Create all_users_v2 with enhanced structure
       console.log('🎯 Stage C: Creating all_users_v2 with enhanced structure...');
