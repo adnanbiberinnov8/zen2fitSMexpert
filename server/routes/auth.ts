@@ -22,17 +22,25 @@ const createUserSchema = z.object({
 // Login endpoint
 router.post("/login", async (req, res) => {
   try {
+    console.log(`🔐 Login attempt for username: ${req.body.username}`);
+    
     const { username, password } = loginSchema.parse(req.body);
 
     const user = await PlatformUserModel.findOne({ username });
     if (!user) {
+      console.warn(`❌ Login failed: User '${username}' not found in database`);
       return res.status(401).json({ success: false, error: "Invalid credentials" });
     }
 
+    console.log(`✓ User '${username}' found in database (ID: ${user._id})`);
+
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
+      console.warn(`❌ Login failed: Invalid password for user '${username}'`);
       return res.status(401).json({ success: false, error: "Invalid credentials" });
     }
+
+    console.log(`✓ Password valid for user '${username}'`);
 
     // Update last login
     user.lastLogin = new Date();
@@ -43,8 +51,12 @@ router.post("/login", async (req, res) => {
     (req.session as any).username = user.username;
     (req.session as any).role = user.role;
 
+    console.log(`✓ Session created for user '${username}'`);
+
     // Log the login activity
     await activityLogger.logLogin(user.username, user._id);
+
+    console.log(`✅ Login successful for user '${username}'`);
 
     res.json({
       success: true,
@@ -56,7 +68,7 @@ router.post("/login", async (req, res) => {
       }
     });
   } catch (error: any) {
-    console.error("Login error:", error);
+    console.error("❌ Login error:", error);
     res.status(400).json({ success: false, error: error.message || "Login failed" });
   }
 });
@@ -158,6 +170,115 @@ router.get("/users", async (req, res) => {
   } catch (error: any) {
     console.error("Get users error:", error);
     res.status(500).json({ success: false, error: error.message || "Failed to fetch users" });
+  }
+});
+
+// Production diagnostic endpoint (no auth required for troubleshooting)
+router.get("/diagnostic", async (req, res) => {
+  try {
+    const mongoose = await import('mongoose');
+    
+    const diagnostic = {
+      environment: process.env.NODE_ENV || 'development',
+      mongodbConnected: mongoose.default.connection.readyState === 1,
+      platformUsers: {
+        total: 0,
+        admin: false,
+        bruno: false,
+      },
+      sessionStore: {
+        configured: true,
+        mongoUrl: process.env.MONGODB_URI ? 'Set (MONGODB_URI)' : process.env.DATABASE_URL ? 'Set (DATABASE_URL)' : 'Not set',
+      },
+      cookie: {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+      },
+    };
+
+    // Check if platform users exist
+    if (mongoose.default.connection.readyState === 1) {
+      const adminUser = await PlatformUserModel.findOne({ username: 'admin' });
+      const brunoUser = await PlatformUserModel.findOne({ username: 'bruno' });
+      const totalUsers = await PlatformUserModel.countDocuments();
+      
+      diagnostic.platformUsers.total = totalUsers;
+      diagnostic.platformUsers.admin = !!adminUser;
+      diagnostic.platformUsers.bruno = !!brunoUser;
+    }
+
+    res.json({ success: true, data: diagnostic });
+  } catch (error: any) {
+    console.error("Diagnostic error:", error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined,
+    });
+  }
+});
+
+// Manual platform user seeding endpoint (no auth required for initial setup)
+router.post("/seed-platform-users", async (req, res) => {
+  try {
+    console.log('🌱 Manual platform user seeding triggered');
+    
+    const results = {
+      created: [] as string[],
+      existing: [] as string[],
+      errors: [] as string[],
+    };
+
+    const adminUsers = [
+      { username: "admin", password: "supersecrettt", email: "admin@example.com", role: "admin" as const },
+      { username: "bruno", password: "bruno123", email: "bruno@example.com", role: "admin" as const },
+    ];
+
+    for (const userData of adminUsers) {
+      try {
+        const existingUser = await PlatformUserModel.findOne({ username: userData.username });
+        if (existingUser) {
+          console.log(`✓ User ${userData.username} already exists`);
+          results.existing.push(userData.username);
+          continue;
+        }
+
+        const hashedPassword = await bcrypt.hash(userData.password, 10);
+        const user = new PlatformUserModel({
+          _id: nanoid(),
+          username: userData.username,
+          password: hashedPassword,
+          email: userData.email,
+          role: userData.role,
+          createdAt: new Date(),
+        });
+
+        await user.save();
+        console.log(`✓ Created user: ${userData.username}`);
+        results.created.push(userData.username);
+      } catch (userError: any) {
+        console.error(`❌ Error creating user ${userData.username}:`, userError);
+        results.errors.push(`${userData.username}: ${userError.message}`);
+      }
+    }
+
+    console.log('✅ Manual platform user seeding completed');
+
+    res.json({
+      success: true,
+      data: {
+        message: "Platform user seeding completed",
+        created: results.created,
+        existing: results.existing,
+        errors: results.errors,
+      }
+    });
+  } catch (error: any) {
+    console.error("❌ Manual seed error:", error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message,
+    });
   }
 });
 
