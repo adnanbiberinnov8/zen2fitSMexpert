@@ -1587,22 +1587,37 @@ export class EnhancedUserAggregationService {
     try {
       console.log('📊 Creating performance indexes for all_users collection');
       
+      const collection = usersDB.collection('all_users_v2');
+      
+      // Helper function to create index safely
+      const createIndexSafely = async (indexSpec: any, options: any = {}) => {
+        try {
+          await collection.createIndex(indexSpec, options);
+        } catch (error: any) {
+          // Ignore if index already exists (code 85 or 86)
+          if (error.code !== 85 && error.code !== 86) {
+            throw error;
+          }
+          // Index already exists, skip
+        }
+      };
+      
       // Create compound indexes for common queries
-      await usersDB.collection('all_users_v2').createIndex({ userType: 1 });
-      await usersDB.collection('all_users_v2').createIndex({ email: 1 }, { unique: false }); // Not unique due to potential duplicates
-      await usersDB.collection('all_users_v2').createIndex({ firstName: 1, lastName: 1 });
-      await usersDB.collection('all_users_v2').createIndex({ country: 1 });
-      await usersDB.collection('all_users_v2').createIndex({ createdAt: 1 });
-      await usersDB.collection('all_users_v2').createIndex({ source: 1 });
+      await createIndexSafely({ userType: 1 });
+      await createIndexSafely({ email: 1 }, { unique: false }); // Not unique due to potential duplicates
+      await createIndexSafely({ firstName: 1, lastName: 1 });
+      await createIndexSafely({ country: 1 });
+      await createIndexSafely({ createdAt: 1 });
+      await createIndexSafely({ source: 1 });
       
       // Compound index for common search patterns
-      await usersDB.collection('all_users_v2').createIndex({ 
+      await createIndexSafely({ 
         userType: 1, 
         email: 1 
       });
       
       // Text index for search functionality
-      await usersDB.collection('all_users_v2').createIndex({
+      await createIndexSafely({
         email: "text",
         firstName: "text", 
         lastName: "text"

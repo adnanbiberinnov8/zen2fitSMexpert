@@ -1,0 +1,38 @@
+📊 Creating performance indexes for all_users collection
+Error creating indexes: MongoServerError: Index already exists with a different name: email_index
+    at Connection.sendCommand (/home/runner/workspace/node_modules/mongodb/src/cmap/connection.ts:559:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async Connection.command (/home/runner/workspace/node_modules/mongodb/src/cmap/connection.ts:633:22)
+    at async Server.command (/home/runner/workspace/node_modules/mongodb/src/sdam/server.ts:342:21)
+    at async CreateIndexesOperation.executeCommand (/home/runner/workspace/node_modules/mongodb/src/operations/command.ts:179:12)
+    at async CreateIndexesOperation.execute (/home/runner/workspace/node_modules/mongodb/src/operations/indexes.ts:324:5)
+    at async tryOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:283:14)
+    at async executeOperation (/home/runner/workspace/node_modules/mongodb/src/operations/execute_operation.ts:115:12)
+    at async Collection.createIndex (/home/runner/workspace/node_modules/mongodb/src/collection.ts:610:21)
+    at async EnhancedUserAggregationService.createAllUsersIndexes (/home/runner/workspace/server/services/enhanced-user-aggregation-service.ts:1592:7)
+    at async <anonymous> (/home/runner/workspace/server/routes.ts:67:7) {
+  errorLabelSet: Set(0) {},
+  errorResponse: {
+    ok: 0,
+    errmsg: 'Index already exists with a different name: email_index',
+    code: 85,
+    codeName: 'IndexOptionsConflict',
+    '$clusterTime': {
+      clusterTime: new Timestamp({ t: 1763804194, i: 1 }),
+      signature: [Object]
+    },
+    operationTime: new Timestamp({ t: 1763804194, i: 1 })
+  },
+  ok: 0,
+  code: 85,
+  codeName: 'IndexOptionsConflict',
+  '$clusterTime': {
+    clusterTime: new Timestamp({ t: 1763804194, i: 1 }),
+    signature: {
+      hash: Binary.createFromBase64('uJRG6cvmQG7Jcg6w8dHx+5K0nxk=', 0),
+      keyId: new Long('7528149673484222466')
+    }
+  },
+  operationTime: new Timestamp({ t: 1763804194, i: 1 })
+}
+📧 Received SendGrid webhook with 2 events
