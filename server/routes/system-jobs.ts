@@ -354,4 +354,79 @@ router.post('/:id/cancel', async (req, res) => {
   }
 });
 
+/**
+ * DELETE /api/jobs/system/:id
+ * Delete a system job by ID
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const job = await SystemJob.findById(id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        error: 'Job not found'
+      });
+    }
+
+    // Only allow deletion of completed, cancelled, or failed jobs
+    if (job.status === 'processing' || job.status === 'pending' || job.status === 'paused') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot delete job with status: ${job.status}. Please cancel it first.`
+      });
+    }
+
+    await SystemJob.findByIdAndDelete(id);
+
+    res.json({
+      success: true,
+      message: 'Job deleted successfully'
+    });
+  } catch (error: any) {
+    console.error('Error deleting system job:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
+ * DELETE /api/jobs/system/batch
+ * Delete multiple system jobs by job type
+ */
+router.delete('/batch/by-type', async (req, res) => {
+  try {
+    const { jobType } = req.body;
+
+    if (!jobType) {
+      return res.status(400).json({
+        success: false,
+        error: 'jobType is required'
+      });
+    }
+
+    // Only allow deletion of completed, cancelled, or failed jobs
+    const result = await SystemJob.deleteMany({
+      jobType,
+      status: { $in: ['completed', 'cancelled', 'failed'] }
+    });
+
+    res.json({
+      success: true,
+      message: `Deleted ${result.deletedCount} jobs`,
+      deletedCount: result.deletedCount
+    });
+  } catch (error: any) {
+    console.error('Error batch deleting system jobs:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 export default router;
