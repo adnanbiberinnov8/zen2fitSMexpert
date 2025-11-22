@@ -72,10 +72,10 @@ app.use((req, res, next) => {
     
     // Start background services after server is ready
     // Campaign scheduler and scheduled jobs will start once MongoDB is connected
-    setTimeout(() => {
+    setTimeout(async () => {
       log('🚀 Starting background services...');
       campaignScheduler.start();
-      scheduledJobsService.init();
+      await scheduledJobsService.init();
     }, 5000);
   });
 })();
