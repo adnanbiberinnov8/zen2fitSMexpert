@@ -1,6 +1,6 @@
 import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
-import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
+import { enhancedMongoUserService } from './enhanced-mongo-user-service';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
@@ -318,7 +318,7 @@ class ScheduledJobsService {
 
   /**
    * Execute the unified collection generation job
-   * Calls enhanced aggregation service directly with log callbacks
+   * Uses EXACT same logic as /api/users/recreate-aggregation
    */
   private async executeUnifiedCollectionGeneration(jobId: string) {
     const startTime = Date.now();
@@ -334,42 +334,24 @@ class ScheduledJobsService {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'info',
-        message: '🚀 Starting unified collection generation...'
+        message: '🔄 Starting aggregation script to create all_users collection'
       });
 
-      // Call enhanced aggregation service directly with progress callbacks
-      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
-        onProgress: async (progress: number, message: string) => {
-          await SystemJob.findByIdAndUpdate(jobId, { progress });
-          await this.addJobLog(jobId, {
-            timestamp: new Date(),
-            level: 'info',
-            message: `📊 ${message}`
-          });
-        },
-        onLog: async (message: string, level: 'info' | 'success' | 'warning' | 'error' = 'info') => {
-          await this.addJobLog(jobId, {
-            timestamp: new Date(),
-            level,
-            message
-          });
-        }
-      });
+      // Update progress
+      await SystemJob.findByIdAndUpdate(jobId, { progress: 25 });
+
+      // Use the EXACT same logic as /api/users/recreate-aggregation
+      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
 
       const executionTimeMs = Date.now() - startTime;
       const executionTimeSec = Math.round(executionTimeMs / 1000);
 
+      console.log('✅ Aggregation completed successfully:', result);
+
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'success',
-        message: `✅ Unified collection generation completed successfully in ${executionTimeSec}s`,
-        metadata: {
-          totalUsers: result.totalUsers,
-          sfUsers: result.loyaltyUsers,
-          newsletterUsers: result.newsletterUsers,
-          profilesEnriched: result.profilesEnriched,
-          duplicatesSkipped: result.duplicatesSkipped
-        }
+        message: `✅ Successfully created 'all_users' collection with ${result.processedUsers} users in ${executionTimeSec}s`
       });
 
       // Update job to completed
@@ -378,12 +360,8 @@ class ScheduledJobsService {
         completedAt: new Date(),
         progress: 100,
         result: {
-          totalUsers: result.totalUsers,
-          sfUsers: result.loyaltyUsers,
-          newsletterUsers: result.newsletterUsers,
-          executionTimeMs,
-          profilesEnriched: result.profilesEnriched,
-          duplicatesSkipped: result.duplicatesSkipped
+          processedUsers: result.processedUsers,
+          executionTimeMs
         }
       });
 
@@ -392,10 +370,12 @@ class ScheduledJobsService {
     } catch (error: any) {
       const executionTimeMs = Date.now() - startTime;
       
+      console.error('❌ Error creating aggregation:', error);
+      
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'error',
-        message: `❌ Unified collection generation failed: ${error.message}`,
+        message: `❌ Failed to create aggregation: ${error.message}`,
         metadata: { error: error.stack }
       });
 
