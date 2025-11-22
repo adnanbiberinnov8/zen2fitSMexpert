@@ -31,7 +31,6 @@ import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export"
 import systemJobsRouter from "./routes/system-jobs";
 import authRouter from "./routes/auth";
 import activityLogRouter from "./routes/activity-log";
-import { seedPlatformUsers } from "./seed-platform-users";
 import { activityLogger } from "./services/activity-logger";
 import { getUserFromSession } from "./utils/session-helper";
 import { ensureAuthenticated } from "./middleware/auth";
@@ -79,11 +78,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
         }
         console.log('✅ MongoDB connection is ready');
-
-        // Seed platform users (admin, bruno) if they don't exist
-        console.log('🌱 Seeding platform users...');
-        await seedPlatformUsers();
-        console.log('✅ Platform users seeded successfully');
         
         mongoDbReady = true;
         break; // Success - exit retry loop
