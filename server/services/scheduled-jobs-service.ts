@@ -63,17 +63,18 @@ class ScheduledJobsService {
 
   /**
    * Execute the generate users job
-   * Wraps the existing unified collection job manager without changing any logic
+   * Calls the UnifiedBuilderService directly (same logic as /users "Generate Unified" button)
    */
   private async executeGenerateUsers(jobId: string) {
     const startTime = Date.now();
+    let builderService: any = null;
 
     try {
       // Update job to processing
       await SystemJob.findByIdAndUpdate(jobId, {
         status: 'processing',
         startedAt: new Date(),
-        progress: 10
+        progress: 5
       });
 
       await this.addJobLog(jobId, {
@@ -82,32 +83,62 @@ class ScheduledJobsService {
         message: '🚀 Starting user generation (unified collection)...'
       });
 
-      // Import and call the existing unified collection job manager (no logic changes!)
-      const { unifiedCollectionJobManager } = await import('./unified-collection-job');
-      const result = await unifiedCollectionJobManager.startEnhancedUnifiedCollectionJob();
+      // Import UnifiedBuilderService (same as the existing job manager uses)
+      const { UnifiedBuilderService } = await import('./unified-builder-service');
+      
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) {
+        throw new Error('MONGODB_URI environment variable is not set');
+      }
+
+      // Update progress: Connecting
+      await SystemJob.findByIdAndUpdate(jobId, { progress: 10 });
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: 'Connecting to MongoDB with optimized settings...'
+      });
+
+      // Create and connect the builder service
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
+
+      // Update progress: Building collection
+      await SystemJob.findByIdAndUpdate(jobId, { progress: 15 });
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: 'Starting unified collection build with cursor streaming...'
+      });
+
+      // Run the unified builder service (EXACT same logic as the external job manager)
+      const result = await builderService.buildUnifiedCollection(jobId);
 
       const executionTimeMs = Date.now() - startTime;
       const executionTimeSec = Math.round(executionTimeMs / 1000);
 
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'success',
-        message: `✅ User generation completed successfully in ${executionTimeSec}s`,
-        metadata: result
-      });
+      if (result.success) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'success',
+          message: `✅ User generation completed! ${result.stats.totalProcessed} users processed, ${result.stats.sfUsersEnriched} SF users enriched, ${result.stats.duplicatesSkipped} duplicates skipped. (${executionTimeSec}s)`
+        });
 
-      // Update job to completed
-      await SystemJob.findByIdAndUpdate(jobId, {
-        status: 'completed',
-        completedAt: new Date(),
-        progress: 100,
-        result: {
-          executionTimeMs,
-          ...result
-        }
-      });
+        // Update job to completed
+        await SystemJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          completedAt: new Date(),
+          progress: 100,
+          result: {
+            executionTimeMs,
+            ...result.stats
+          }
+        });
 
-      console.log(`✅ Generate users job ${jobId} completed successfully`);
+        console.log(`✅ Generate users job ${jobId} completed successfully`);
+      } else {
+        throw new Error('Unified collection build failed');
+      }
 
     } catch (error: any) {
       const executionTimeMs = Date.now() - startTime;
@@ -131,6 +162,11 @@ class ScheduledJobsService {
       });
 
       console.error(`❌ Generate users job ${jobId} failed:`, error);
+    } finally {
+      // Always disconnect the service
+      if (builderService) {
+        await builderService.disconnect();
+      }
     }
   }
 
