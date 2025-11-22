@@ -98,121 +98,97 @@ class UnifiedCollectionJobManager {
   }
 
   private async executeEnhancedJob(jobId: string): Promise<void> {
-    let builderService: UnifiedBuilderService | null = null;
-    
     try {
-      // Initial connection phase
-      this.updateJob(jobId, {
-        progress: 5,
-        message: 'Connecting to MongoDB with optimized settings...'
+      console.log('🚀 Starting enhanced 3-stage aggregation pipeline...');
+      
+      // Run the enhanced user aggregation service with progress callbacks
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
+        onProgress: async (progress: number, message: string) => {
+          this.updateJob(jobId, {
+            progress,
+            message
+          });
+        },
+        onLog: async (message: string, level?: 'info' | 'success' | 'warning' | 'error') => {
+          console.log(`[${level || 'info'}] ${message}`);
+        }
       });
-
-      // Create and connect the new builder service
-      const mongoUri = process.env.MONGODB_URI;
-      if (!mongoUri) {
-        throw new Error('MONGODB_URI environment variable is not set');
-      }
-
-      builderService = new UnifiedBuilderService(mongoUri);
-      await builderService.connect();
-
-      this.updateJob(jobId, {
-        progress: 10,
-        message: 'Starting unified collection build with cursor streaming...'
-      });
-
-      // Run the new unified builder service
-      const result = await builderService.buildUnifiedCollection(jobId);
 
       if (result.success) {
         this.updateJob(jobId, {
           status: 'completed',
           progress: 100,
-          message: `Unified collection build completed! ${result.stats.totalProcessed} users processed, ${result.stats.sfUsersEnriched} SF users enriched, ${result.stats.duplicatesSkipped} duplicates skipped.`,
-          result: result.stats,
+          message: `Enhanced aggregation completed! ${result.totalUsers.toLocaleString()} total users (${result.loyaltyUsers.toLocaleString()} loyalty + ${result.newsletterUsers.toLocaleString()} newsletter), ${result.profilesEnriched.toLocaleString()} profiles enriched`,
+          result: {
+            totalUsers: result.totalUsers,
+            loyaltyUsers: result.loyaltyUsers,
+            newsletterUsers: result.newsletterUsers,
+            profilesEnriched: result.profilesEnriched,
+            duplicatesSkipped: result.duplicatesSkipped
+          },
           endTime: new Date()
         });
       } else {
-        throw new Error('Unified collection build failed');
+        throw new Error('Enhanced aggregation failed');
       }
 
       this.currentJobId = null;
-      this.isLocked = false; // Release lock
+      this.isLocked = false;
 
     } catch (error) {
+      console.error('❌ Enhanced aggregation failed:', error);
       this.updateJob(jobId, {
         status: 'failed',
         progress: 0,
-        message: 'Unified collection build failed',
+        message: 'Enhanced aggregation failed',
         error: error instanceof Error ? error.message : String(error),
         endTime: new Date()
       });
       this.currentJobId = null;
       this.isLocked = false;
       throw error;
-    } finally {
-      // Always disconnect the service
-      if (builderService) {
-        await builderService.disconnect();
-      }
     }
   }
 
   private async executeJob(jobId: string): Promise<void> {
-    let builderService: UnifiedBuilderService | null = null;
-    
     try {
-      this.updateJob(jobId, {
-        progress: 10,
-        message: 'Connecting to database...'
-      });
-
-      this.updateJob(jobId, {
-        progress: 20,
-        message: 'Fetching SF users...'
-      });
-
-      this.updateJob(jobId, {
-        progress: 40,
-        message: 'Fetching newsletter users...'
-      });
-
-      this.updateJob(jobId, {
-        progress: 60,
-        message: 'Processing duplicates...'
-      });
-
-      this.updateJob(jobId, {
-        progress: 80,
-        message: 'Creating unified collection...'
-      });
-
-      // Use the new unified builder service for legacy job too
-      const mongoUri = process.env.MONGODB_URI;
-      if (!mongoUri) {
-        throw new Error('MONGODB_URI environment variable is not set');
-      }
-
-      builderService = new UnifiedBuilderService(mongoUri);
-      await builderService.connect();
+      console.log('🚀 Starting unified collection generation...');
       
-      const buildResult = await builderService.buildUnifiedCollection(jobId);
-      const result = {
-        totalUsers: buildResult.stats.totalProcessed,
-        ...buildResult.stats
-      };
-
-      this.updateJob(jobId, {
-        status: 'completed',
-        progress: 100,
-        message: `Successfully created unified collection with ${result.totalUsers} users`,
-        result,
-        endTime: new Date()
+      // Run the enhanced user aggregation service with progress callbacks
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
+        onProgress: async (progress: number, message: string) => {
+          this.updateJob(jobId, {
+            progress,
+            message
+          });
+        },
+        onLog: async (message: string, level?: 'info' | 'success' | 'warning' | 'error') => {
+          console.log(`[${level || 'info'}] ${message}`);
+        }
       });
+
+      if (result.success) {
+        this.updateJob(jobId, {
+          status: 'completed',
+          progress: 100,
+          message: `Successfully created unified collection with ${result.totalUsers.toLocaleString()} users (${result.loyaltyUsers.toLocaleString()} loyalty + ${result.newsletterUsers.toLocaleString()} newsletter)`,
+          result: {
+            totalUsers: result.totalUsers,
+            loyaltyUsers: result.loyaltyUsers,
+            newsletterUsers: result.newsletterUsers,
+            profilesEnriched: result.profilesEnriched,
+            duplicatesSkipped: result.duplicatesSkipped
+          },
+          endTime: new Date()
+        });
+      } else {
+        throw new Error('Unified collection generation failed');
+      }
 
       this.currentJobId = null;
 
     } catch (error) {
+      console.error('❌ Unified collection generation failed:', error);
       this.updateJob(jobId, {
         status: 'failed',
         progress: 0,
@@ -222,11 +198,6 @@ class UnifiedCollectionJobManager {
       });
       this.currentJobId = null;
       throw error;
-    } finally {
-      // Always disconnect the service
-      if (builderService) {
-        await builderService.disconnect();
-      }
     }
   }
 
