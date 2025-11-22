@@ -36,6 +36,105 @@ class ScheduledJobsService {
   }
 
   /**
+   * Run generate users job (wraps existing unified collection job manager)
+   * Can be triggered manually or by scheduler
+   */
+  async runGenerateUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    // Create job record
+    const job = new SystemJob({
+      jobType: 'generate_users',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    // Run job asynchronously
+    this.executeGenerateUsers(jobId).catch(error => {
+      console.error('Error in generate users:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Execute the generate users job
+   * Wraps the existing unified collection job manager without changing any logic
+   */
+  private async executeGenerateUsers(jobId: string) {
+    const startTime = Date.now();
+
+    try {
+      // Update job to processing
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 10
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting user generation (unified collection)...'
+      });
+
+      // Import and call the existing unified collection job manager (no logic changes!)
+      const { unifiedCollectionJobManager } = await import('./unified-collection-job');
+      const result = await unifiedCollectionJobManager.startEnhancedUnifiedCollectionJob();
+
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeSec = Math.round(executionTimeMs / 1000);
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'success',
+        message: `✅ User generation completed successfully in ${executionTimeSec}s`,
+        metadata: result
+      });
+
+      // Update job to completed
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        result: {
+          executionTimeMs,
+          ...result
+        }
+      });
+
+      console.log(`✅ Generate users job ${jobId} completed successfully`);
+
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ User generation failed: ${error.message}`,
+        metadata: { error: error.stack }
+      });
+
+      // Update job to failed
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        progress: 0,
+        error: error.message,
+        result: {
+          executionTimeMs
+        }
+      });
+
+      console.error(`❌ Generate users job ${jobId} failed:`, error);
+    }
+  }
+
+  /**
    * Run segment recalculation job
    * Can be triggered manually or by scheduler
    */

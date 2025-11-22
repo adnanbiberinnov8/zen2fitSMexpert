@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -242,6 +242,8 @@ export default function SystemJobsTab() {
     switch (jobType) {
       case "segment_recalculation":
         return "Segment Recalculation";
+      case "generate_users":
+        return "Generate Users";
       default:
         return jobType;
     }
@@ -272,7 +274,11 @@ export default function SystemJobsTab() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">System Jobs</h2>
           <div className="flex gap-2">
-            <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="default" size="sm" data-testid="button-trigger-segments">
+            <Button onClick={() => handleTriggerJob("generate_users", "Generate Users")} variant="default" size="sm" data-testid="button-trigger-generate-users">
+              <Database className="h-4 w-4 mr-2" />
+              Generate Users
+            </Button>
+            <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="outline" size="sm" data-testid="button-trigger-segments">
               <RefreshCw className="h-4 w-4 mr-2" />
               Recalculate Segments
             </Button>

@@ -134,7 +134,7 @@ router.post('/trigger', async (req, res) => {
     }
 
     // Validate jobType against allowed values
-    const allowedJobTypes = ['segment_recalculation'];
+    const allowedJobTypes = ['segment_recalculation', 'generate_users'];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
         success: false,
@@ -146,6 +146,8 @@ router.post('/trigger', async (req, res) => {
     let jobId: string;
     if (jobType === 'segment_recalculation') {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
+    } else if (jobType === 'generate_users') {
+      jobId = await scheduledJobsService.runGenerateUsers('manual');
     } else {
       return res.status(400).json({
         success: false,
@@ -285,6 +287,10 @@ router.post('/:id/resume', async (req, res) => {
     if (job.jobType === 'segment_recalculation') {
       scheduledJobsService.runSegmentRecalculation('manual').catch((err: any) => {
         console.error('Error resuming segment recalculation:', err);
+      });
+    } else if (job.jobType === 'generate_users') {
+      scheduledJobsService.runGenerateUsers('manual').catch((err: any) => {
+        console.error('Error resuming generate users:', err);
       });
     }
 
