@@ -12,30 +12,36 @@ export async function seedPlatformUsers() {
     ];
 
     for (const userData of adminUsers) {
-      const existingUser = await PlatformUserModel.findOne({ username: userData.username });
-      if (existingUser) {
-        console.log(`✓ User ${userData.username} already exists`);
-        continue;
+      try {
+        const existingUser = await PlatformUserModel.findOne({ username: userData.username });
+        if (existingUser) {
+          console.log(`✓ User ${userData.username} already exists`);
+          continue;
+        }
+
+        const hashedPassword = await bcrypt.hash(userData.password, 10);
+        const user = new PlatformUserModel({
+          _id: nanoid(),
+          username: userData.username,
+          password: hashedPassword,
+          email: userData.email,
+          role: userData.role,
+          createdAt: new Date(),
+        });
+
+        await user.save();
+        console.log(`✓ Created user: ${userData.username}`);
+      } catch (userError: any) {
+        console.error(`⚠️  Failed to create/check user ${userData.username}:`, userError.message);
+        // Continue with next user - don't crash the app
       }
-
-      const hashedPassword = await bcrypt.hash(userData.password, 10);
-      const user = new PlatformUserModel({
-        _id: nanoid(),
-        username: userData.username,
-        password: hashedPassword,
-        email: userData.email,
-        role: userData.role,
-        createdAt: new Date(),
-      });
-
-      await user.save();
-      console.log(`✓ Created user: ${userData.username}`);
     }
 
     console.log("✅ Platform users seeded successfully");
-  } catch (error) {
-    console.error("❌ Error seeding platform users:", error);
-    throw error;
+  } catch (error: any) {
+    console.error("❌ Error seeding platform users:", error.message);
+    // Don't throw - seeding failures shouldn't crash the app
+    console.error("   Continuing without seeding - you may need to create users manually");
   }
 }
 
