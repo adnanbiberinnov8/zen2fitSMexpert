@@ -45,7 +45,10 @@ export default function Settings() {
 
   // Toggle webhook mutation
   const toggleWebhookMutation = useMutation({
-    mutationFn: () => apiRequest('/api/webhooks/toggle', { method: 'POST' }),
+    mutationFn: async () => {
+      const res = await apiRequest('/api/webhooks/toggle', 'POST');
+      return await res.json();
+    },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/webhooks/status'] });
       toast({
@@ -64,7 +67,10 @@ export default function Settings() {
 
   // Reset counters mutation
   const resetCountersMutation = useMutation({
-    mutationFn: () => apiRequest('/api/webhooks/reset-counters', { method: 'POST' }),
+    mutationFn: async () => {
+      const res = await apiRequest('/api/webhooks/reset-counters', 'POST');
+      return await res.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/webhooks/status'] });
       toast({
