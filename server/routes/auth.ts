@@ -43,17 +43,36 @@ router.post("/login", async (req, res) => {
     console.log(`✓ Password valid for user '${username}'`);
 
     // Update last login
-    user.lastLogin = new Date();
-    await user.save();
+    try {
+      user.lastLogin = new Date();
+      await user.save();
+      console.log(`✓ Updated lastLogin for user '${username}'`);
+    } catch (saveError: any) {
+      console.error(`⚠️  Failed to update lastLogin:`, saveError.message);
+      // Continue anyway - this is not critical
+    }
 
     // Store user info in session
-    (req.session as any).userId = user._id;
-    (req.session as any).username = user.username;
-    (req.session as any).role = user.role;
+    try {
+      (req.session as any).userId = user._id;
+      (req.session as any).username = user.username;
+      (req.session as any).role = user.role;
+      
+      // Save session explicitly and wait for it
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      
+      console.log(`✓ Session created and saved for user '${username}'`);
+    } catch (sessionError: any) {
+      console.error(`❌ CRITICAL: Failed to save session:`, sessionError);
+      throw new Error(`Session save failed: ${sessionError.message}`);
+    }
 
-    console.log(`✓ Session created for user '${username}'`);
-
-    // Log the login activity
+    // Log the login activity (non-critical, already has error handling)
     await activityLogger.logLogin(user.username, user._id);
 
     console.log(`✅ Login successful for user '${username}'`);
@@ -69,7 +88,8 @@ router.post("/login", async (req, res) => {
     });
   } catch (error: any) {
     console.error("❌ Login error:", error);
-    res.status(400).json({ success: false, error: error.message || "Login failed" });
+    console.error("   Stack:", error.stack);
+    res.status(500).json({ success: false, error: error.message || "Login failed" });
   }
 });
 
