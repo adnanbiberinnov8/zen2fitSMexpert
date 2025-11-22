@@ -62,28 +62,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Start MongoDB connection in background (don't await here to avoid blocking)
   let mongoDbReady = false;
   const mongoInitPromise = (async () => {
-    try {
-      await connectToMongoDB();
-      console.log('✅ MongoDB connection established');
+    const maxRetries = process.env.NODE_ENV === 'production' ? 3 : 1;
+    let retryCount = 0;
+    
+    while (retryCount < maxRetries) {
+      try {
+        console.log(`🔌 MongoDB connection attempt ${retryCount + 1}/${maxRetries}...`);
+        await connectToMongoDB();
+        console.log('✅ MongoDB connection established');
 
-      // Wait for Mongoose connection to be fully ready (readyState === 1)
-      if (mongoose.connection.readyState !== 1) {
-        console.log('⏳ Waiting for MongoDB connection to be ready...');
-        await new Promise((resolve) => {
-          mongoose.connection.once('open', resolve);
-        });
+        // Wait for Mongoose connection to be fully ready (readyState === 1)
+        if (mongoose.connection.readyState !== 1) {
+          console.log('⏳ Waiting for MongoDB connection to be ready...');
+          await new Promise((resolve) => {
+            mongoose.connection.once('open', resolve);
+          });
+        }
+        console.log('✅ MongoDB connection is ready');
+
+        // Seed platform users (admin, bruno) if they don't exist
+        console.log('🌱 Seeding platform users...');
+        await seedPlatformUsers();
+        console.log('✅ Platform users seeded successfully');
+        
+        mongoDbReady = true;
+        break; // Success - exit retry loop
+      } catch (err: any) {
+        retryCount++;
+        console.error(`❌ Failed to initialize MongoDB (attempt ${retryCount}/${maxRetries}):`, err.message);
+        
+        if (retryCount < maxRetries) {
+          const waitTime = retryCount * 5000; // 5s, 10s, 15s
+          console.log(`⏳ Retrying in ${waitTime / 1000} seconds...`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
+        } else {
+          console.error('❌ CRITICAL: MongoDB connection failed after all retries!');
+          console.error('   The application is running but database features are unavailable.');
+          console.error('   Please check MongoDB Atlas configuration and network access.');
+          if (process.env.NODE_ENV === 'production') {
+            console.error('   Production troubleshooting:');
+            console.error('   1. Verify MONGODB_URI secret is set correctly');
+            console.error('   2. Check MongoDB Atlas Network Access allows 0.0.0.0/0');
+            console.error('   3. Verify database user has proper permissions');
+          }
+        }
       }
-      console.log('✅ MongoDB connection is ready');
-
-      // Seed platform users (admin, bruno) if they don't exist
-      console.log('🌱 Seeding platform users...');
-      await seedPlatformUsers();
-      console.log('✅ Platform users seeded successfully');
-      
-      mongoDbReady = true;
-    } catch (err) {
-      console.error("❌ Failed to initialize MongoDB:", err);
-      // Don't throw - let the app continue but log the error
     }
   })();
 
