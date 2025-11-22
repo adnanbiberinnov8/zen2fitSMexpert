@@ -1,4 +1,4 @@
-import { UnifiedBuilderService } from './unified-builder-service';
+import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
 
 interface JobProgress {
   id: string;
@@ -73,7 +73,7 @@ class UnifiedCollectionJobManager {
       id: jobId,
       status: 'running',
       progress: 0,
-      message: 'Starting unified collection build with cursor streaming...',
+      message: 'Starting enhanced 3-stage aggregation pipeline',
       startTime: new Date()
     };
 
