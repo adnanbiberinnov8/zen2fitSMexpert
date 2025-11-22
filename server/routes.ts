@@ -1294,27 +1294,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create unified all_users collection endpoint (background job - Legacy)
-  app.post('/api/aggregation/create-unified', async (req, res) => {
-    try {
-      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
-      console.log('🔄 Starting unified all_users collection creation job...');
-      const result = await unifiedCollectionJobManager.startUnifiedCollectionJob();
-      
-      res.json({
-        success: true,
-        data: result,
-        message: result.message
-      });
-    } catch (error) {
-      console.error('Error starting unified collection job:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to start unified collection job',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
 
   // Get unified collection job status
   app.get('/api/aggregation/job-status/:jobId?', async (req, res) => {
