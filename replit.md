@@ -49,6 +49,7 @@ Preferred communication style: Simple, everyday language.
 ### Feature Specifications
 - **Multi-User Authentication**: Complete authentication system with bcrypt password hashing, express-session with MongoDB store, and secure session management. All API routes protected with authentication middleware. Includes login/logout functionality and automatic session persistence.
 - **Activity Logging**: Comprehensive activity tracking system logging all platform operations including user authentication, job lifecycle events, and segment operations. Activity Log dashboard (root path "/") displays real-time platform activities with filtering, search, and pagination.
+- **Webhook Controls**: SendGrid webhook processing can be enabled/disabled via Settings page. Includes real-time counters for processed and skipped events, toggle controls (Stop/Start Webhooks), and counter reset functionality. Configuration persisted in MongoDB and checked before processing each webhook event.
 - **Unified Customer Data Management**: Provides a single interface for all customer data with advanced search, filtering, sorting, pagination, and CSV export.
 - **Enhanced Segmentation**: Rule-based dynamic segmentation with intelligent duplicate handling, complex logical operators, user ID filtering, and consent field filtering (Consent, New Consent, Kviz Consent). Consent filtering treats null values as false/no consent (0).
 - **Event Tracking**: Real-time event collection with session-based grouping and flexible property capture.
