@@ -31,30 +31,8 @@ export const getQueryFn: <T>(options: {
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
-    // Handle single URL strings or array format with query params
-    let url: string;
-    if (queryKey.length === 1) {
-      url = queryKey[0] as string;
-    } else {
-      const baseUrl = queryKey[0] as string;
-      const params = queryKey[1];
-      
-      // If second element is an object, treat it as query parameters
-      if (typeof params === "object" && params !== null && !Array.isArray(params)) {
-        const searchParams = new URLSearchParams();
-        Object.entries(params).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && value !== "") {
-            searchParams.append(key, String(value));
-          }
-        });
-        const queryString = searchParams.toString();
-        url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
-      } else {
-        // Otherwise join with /
-        url = queryKey.join("/");
-      }
-    }
-    
+    // Handle single URL strings or array format
+    const url = queryKey.length === 1 ? queryKey[0] as string : queryKey.join("/");
     const res = await fetch(url, {
       credentials: "include",
     });

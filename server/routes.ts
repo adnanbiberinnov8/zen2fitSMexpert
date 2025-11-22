@@ -1,7 +1,5 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import session from "express-session";
-import MongoStore from "connect-mongo";
 import { storage } from "./storage";
 import { segmentationService } from "./services/segmentation";
 import { mongoSegmentationService } from "./services/mongo-segmentation-service";
@@ -29,11 +27,6 @@ import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
-import authRouter from "./routes/auth";
-import activityLogRouter from "./routes/activity-log";
-import { activityLogger } from "./services/activity-logger";
-import { getUserFromSession } from "./utils/session-helper";
-import { ensureAuthenticated } from "./middleware/auth";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -53,103 +46,10 @@ function requireApiKey(req: any, res: any, next: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Trust proxy for Replit production environment (required for secure cookies)
-  if (process.env.NODE_ENV === 'production') {
-    app.set('trust proxy', 1);
-  }
-  
-  // Health check endpoint - must respond immediately for deployment health checks
-  app.get("/health", (_req, res) => {
-    res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
-  });
-
-  // Start MongoDB connection in background (don't await here to avoid blocking)
-  let mongoDbReady = false;
-  const mongoInitPromise = (async () => {
-    const maxRetries = process.env.NODE_ENV === 'production' ? 3 : 1;
-    let retryCount = 0;
-    
-    while (retryCount < maxRetries) {
-      try {
-        console.log(`🔌 MongoDB connection attempt ${retryCount + 1}/${maxRetries}...`);
-        await connectToMongoDB();
-        console.log('✅ MongoDB connection established');
-
-        // Wait for Mongoose connection to be fully ready (readyState === 1)
-        if (mongoose.connection.readyState !== 1) {
-          console.log('⏳ Waiting for MongoDB connection to be ready...');
-          await new Promise((resolve) => {
-            mongoose.connection.once('open', resolve);
-          });
-        }
-        console.log('✅ MongoDB connection is ready');
-        
-        mongoDbReady = true;
-        break; // Success - exit retry loop
-      } catch (err: any) {
-        retryCount++;
-        console.error(`❌ Failed to initialize MongoDB (attempt ${retryCount}/${maxRetries}):`, err.message);
-        
-        if (retryCount < maxRetries) {
-          const waitTime = retryCount * 5000; // 5s, 10s, 15s
-          console.log(`⏳ Retrying in ${waitTime / 1000} seconds...`);
-          await new Promise(resolve => setTimeout(resolve, waitTime));
-        } else {
-          console.error('❌ CRITICAL: MongoDB connection failed after all retries!');
-          console.error('   The application is running but database features are unavailable.');
-          console.error('   Please check MongoDB Atlas configuration and network access.');
-          if (process.env.NODE_ENV === 'production') {
-            console.error('   Production troubleshooting:');
-            console.error('   1. Verify MONGODB_URI secret is set correctly');
-            console.error('   2. Check MongoDB Atlas Network Access allows 0.0.0.0/0');
-            console.error('   3. Verify database user has proper permissions');
-          }
-        }
-      }
-    }
-  })();
-
-  // Setup session middleware with MongoDB store
-  // bufferCommands: true allows this to work even if MongoDB isn't ready yet
-  const sessionConfig: any = {
-    secret: process.env.SESSION_SECRET || "cdp-platform-secret-key-change-in-production",
-    resave: false,
-    saveUninitialized: false,
-    store: MongoStore.create({
-      mongoUrl: process.env.MONGODB_URI || process.env.DATABASE_URL || 'mongodb://localhost:27017/cdp',
-      ttl: 24 * 60 * 60, // 1 day
-      autoRemove: 'native',
-    }),
-    cookie: {
-      maxAge: 24 * 60 * 60 * 1000, // 1 day
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    },
-  };
-  
-  // In production, set the session name to ensure cookie is set correctly
-  if (process.env.NODE_ENV === 'production') {
-    sessionConfig.name = 'cdp.sid';
-    console.log('🔒 Production session config: secure=true, sameSite=none, trust proxy enabled');
-  }
-  
-  app.use(session(sessionConfig));
-
-  // Register authentication routes (no auth required)
-  app.use("/api/auth", authRouter);
-  
-  // Protect all other API routes with authentication (except /api/auth)
-  app.use("/api", (req, res, next) => {
-    // Skip auth check for /api/auth routes
-    if (req.path.startsWith("/auth")) {
-      return next();
-    }
-    ensureAuthenticated(req, res, next);
-  });
-  
-  // Register activity log routes
-  app.use("/api/activity-logs", activityLogRouter);
+  // CRITICAL: Connect to MongoDB BEFORE registering any routes
+  // This ensures the connection is ready when route handlers execute
+  await connectToMongoDB();
+  console.log('✅ MongoDB connection established before route registration');
   
   // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {
@@ -713,11 +613,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Fetch updated segment
       const updatedSegment = await storage.getSegment(segment._id!);
-      
-      // Log segment creation
-      const user = getUserFromSession(req);
-      await activityLogger.logSegmentCreated(user.username, segment._id!, segmentData.name, user.userId);
-      
       res.json({ success: true, data: updatedSegment });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -747,10 +642,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       
-      // Log segment update
-      const user = getUserFromSession(req);
-      await activityLogger.logSegmentUpdated(user.username, req.params.id, segment.name, user.userId);
-      
       // Recalculate segment users if rules changed - now uses MongoDB
       if (updates.rules) {
         console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
@@ -772,17 +663,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/segments/:id", async (req, res) => {
     try {
-      const segment = await storage.getSegment(req.params.id);
-      if (!segment) {
+      const success = await storage.deleteSegment(req.params.id);
+      if (!success) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
-      
-      const success = await storage.deleteSegment(req.params.id);
-      
-      // Log segment deletion
-      const user = getUserFromSession(req);
-      await activityLogger.logSegmentDeleted(user.username, req.params.id, segment.name, user.userId);
-      
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to delete segment" });
@@ -858,10 +742,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`✅ Recalculated segment "${segment.name}" - ${result.userCount} users in ${executionTime}ms`);
       
-      // Log segment recalculation
-      const user = getUserFromSession(req);
-      await activityLogger.logSegmentRecalculated(user.username, id, segment.name, result.userCount, user.userId);
-      
       res.json({ 
         success: true, 
         message: `Recalculated segment "${segment.name}"`,
@@ -902,10 +782,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           recalculated++;
         }
       }
-      
-      // Log all segments recalculation
-      const user = getUserFromSession(req);
-      await activityLogger.logAllSegmentsRecalculated(user.username, recalculated, user.userId);
       
       res.json({ 
         success: true, 
@@ -1294,6 +1170,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create unified all_users collection endpoint (background job - Legacy)
+  app.post('/api/aggregation/create-unified', async (req, res) => {
+    try {
+      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
+      console.log('🔄 Starting unified all_users collection creation job...');
+      const result = await unifiedCollectionJobManager.startUnifiedCollectionJob();
+      
+      res.json({
+        success: true,
+        data: result,
+        message: result.message
+      });
+    } catch (error) {
+      console.error('Error starting unified collection job:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to start unified collection job',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
 
   // Get unified collection job status
   app.get('/api/aggregation/job-status/:jobId?', async (req, res) => {

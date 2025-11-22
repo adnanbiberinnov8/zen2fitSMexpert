@@ -23,39 +23,32 @@ export async function connectToMongoDB(): Promise<void> {
     return;
   }
 
-  const isProduction = process.env.NODE_ENV === 'production';
-  const maskedUri = MONGODB_URI.replace(/\/\/[^:]+:[^@]+@/, '//***:***@');
-  
-  console.log(`🔌 Connecting to MongoDB (${isProduction ? 'PRODUCTION' : 'DEVELOPMENT'})...`);
-  console.log(`   URI: ${maskedUri}`);
-
   try {
     await mongoose.connect(MONGODB_URI, {
       // Optimized connection settings to reduce usage warnings
       maxPoolSize: 5, // Reduced from 10 to minimize connections
       minPoolSize: 1, // Maintain minimum connections
       maxIdleTimeMS: 30000, // Close idle connections after 30s
-      serverSelectionTimeoutMS: isProduction ? 30000 : 5000, // Longer timeout for production
+      serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
-      connectTimeoutMS: isProduction ? 30000 : 10000, // Longer connection timeout for production
       // Enable connection pooling optimizations
-      bufferCommands: true, // Allow buffering queries until connection is ready
+      bufferCommands: false, // Disable mongoose buffering
       // Optimize for performance
       heartbeatFrequencyMS: 10000, // Check connection every 10s
       retryWrites: true,
     });
     
     isConnected = true;
-    console.log(`✅ Connected to MongoDB successfully (${isProduction ? 'PRODUCTION' : 'DEVELOPMENT'})`);
+    console.log('Connected to MongoDB Atlas with optimized settings');
     
     // Handle connection events
     mongoose.connection.on('error', (error) => {
-      console.error('❌ MongoDB connection error:', error);
+      console.error('MongoDB connection error:', error);
       isConnected = false;
     });
 
     mongoose.connection.on('disconnected', () => {
-      console.warn('⚠️  MongoDB disconnected');
+      console.log('MongoDB disconnected');
       isConnected = false;
     });
 
@@ -66,17 +59,8 @@ export async function connectToMongoDB(): Promise<void> {
       process.exit(0);
     });
 
-  } catch (error: any) {
-    console.error('❌ FAILED to connect to MongoDB:', error.message);
-    if (error.reason) {
-      console.error('   Reason:', error.reason);
-    }
-    if (isProduction) {
-      console.error('   Production MongoDB troubleshooting:');
-      console.error('   1. Verify MONGODB_URI secret is correct');
-      console.error('   2. Check MongoDB Atlas Network Access allows Replit IPs');
-      console.error('   3. Ensure database user has correct permissions');
-    }
+  } catch (error) {
+    console.error('Error connecting to MongoDB:', error);
     isConnected = false;
     throw error;
   }

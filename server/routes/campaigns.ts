@@ -427,17 +427,6 @@ export function registerCampaignRoutes(app: Express) {
 
       console.log('📧 Received SendGrid webhook with', Array.isArray(req.body) ? req.body.length : 1, 'events');
 
-      // Check if webhook processing is enabled
-      const { webhookConfig } = await import('../services/webhook-config');
-      const isEnabled = await webhookConfig.isEnabled();
-      
-      if (!isEnabled) {
-        const events = Array.isArray(req.body) ? req.body : [req.body];
-        console.log('⏸️  Webhook processing is disabled - skipping', events.length, 'events');
-        await webhookConfig.incrementSkipped();
-        return res.status(200).json({ success: true, skipped: true, message: "Webhook processing is disabled" });
-      }
-
       // Skip signature verification to allow events through while we fix the Ed25519 format
       console.log('⚠️  Webhook signature verification temporarily disabled - processing all events');
 
@@ -446,74 +435,12 @@ export function registerCampaignRoutes(app: Express) {
       console.log('🔄 Processing events:', events.map(e => `${e.event} for ${e.email}`).join(', '));
       
       await campaignService.processWebhookEvent(events);
-      await webhookConfig.incrementProcessed();
       
       console.log('✅ Successfully processed', events.length, 'webhook events');
       res.status(200).json({ success: true });
     } catch (error: any) {
       console.error("❌ Error processing SendGrid webhook:", error);
       res.status(500).json({ error: "Internal server error" });
-    }
-  });
-
-  // Get webhook configuration status
-  app.get("/api/webhooks/status", async (req, res) => {
-    try {
-      const { webhookConfig } = await import('../services/webhook-config');
-      const status = await webhookConfig.getStatus();
-      res.json({ success: true, data: status });
-    } catch (error: any) {
-      console.error("Error getting webhook status:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get webhook status" 
-      });
-    }
-  });
-
-  // Toggle webhook processing
-  app.post("/api/webhooks/toggle", async (req, res) => {
-    try {
-      const { webhookConfig } = await import('../services/webhook-config');
-      const newStatus = await webhookConfig.toggle();
-      const status = await webhookConfig.getStatus();
-      
-      console.log(`🔄 Webhook processing ${newStatus ? 'enabled' : 'disabled'}`);
-      
-      res.json({ 
-        success: true, 
-        data: status,
-        message: `Webhook processing ${newStatus ? 'enabled' : 'disabled'}` 
-      });
-    } catch (error: any) {
-      console.error("Error toggling webhook status:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to toggle webhook status" 
-      });
-    }
-  });
-
-  // Reset webhook counters
-  app.post("/api/webhooks/reset-counters", async (req, res) => {
-    try {
-      const { webhookConfig } = await import('../services/webhook-config');
-      await webhookConfig.resetCounters();
-      const status = await webhookConfig.getStatus();
-      
-      console.log('🔄 Webhook counters reset');
-      
-      res.json({ 
-        success: true, 
-        data: status,
-        message: "Webhook counters reset successfully" 
-      });
-    } catch (error: any) {
-      console.error("Error resetting webhook counters:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to reset webhook counters" 
-      });
     }
   });
 

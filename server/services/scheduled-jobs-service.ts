@@ -1,6 +1,6 @@
 import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
-import { enhancedMongoUserService } from './enhanced-mongo-user-service';
+import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
@@ -11,7 +11,7 @@ class ScheduledJobsService {
   /**
    * Initialize all scheduled jobs
    */
-  async init() {
+  init() {
     console.log('🕐 Initializing scheduled jobs...');
     
     // Schedule unified collection generation for 04:00 daily (before 5am)
@@ -21,68 +21,6 @@ class ScheduledJobsService {
     this.scheduleSegmentRecalculation();
     
     console.log('✅ Scheduled jobs initialized');
-
-    // Check for missed jobs and run them if needed
-    await this.checkAndRunMissedJobs();
-  }
-
-  /**
-   * Check if any scheduled jobs were missed today and run them
-   */
-  private async checkAndRunMissedJobs() {
-    console.log('🔍 Checking for missed scheduled jobs...');
-    
-    try {
-      const now = new Date();
-      const utcHour = now.getUTCHours();
-      const utcMinutes = now.getUTCMinutes();
-      
-      // Get start of today in UTC
-      const todayUTC = new Date(Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-        0, 0, 0, 0
-      ));
-
-      // Check unified collection generation (scheduled for 04:00 UTC)
-      if (utcHour > 4 || (utcHour === 4 && utcMinutes > 5)) {
-        // It's past 04:05 UTC, check if job ran today
-        const unifiedJobToday = await SystemJob.findOne({
-          jobType: 'unified_collection_generation',
-          triggeredBy: 'scheduled',
-          createdAt: { $gte: todayUTC }
-        });
-
-        if (!unifiedJobToday) {
-          console.log('⚠️  Missed unified collection generation job detected - running now...');
-          await this.runUnifiedCollectionGeneration('scheduled');
-        } else {
-          console.log('✅ Unified collection generation already ran today');
-        }
-      }
-
-      // Check segment recalculation (scheduled for 06:00 UTC)
-      if (utcHour > 6 || (utcHour === 6 && utcMinutes > 5)) {
-        // It's past 06:05 UTC, check if job ran today
-        const segmentJobToday = await SystemJob.findOne({
-          jobType: 'segment_recalculation',
-          triggeredBy: 'scheduled',
-          createdAt: { $gte: todayUTC }
-        });
-
-        if (!segmentJobToday) {
-          console.log('⚠️  Missed segment recalculation job detected - running now...');
-          await this.runSegmentRecalculation('scheduled');
-        } else {
-          console.log('✅ Segment recalculation already ran today');
-        }
-      }
-
-      console.log('✅ Missed job check completed');
-    } catch (error) {
-      console.error('❌ Error checking for missed jobs:', error);
-    }
   }
 
   /**
@@ -318,7 +256,7 @@ class ScheduledJobsService {
 
   /**
    * Execute the unified collection generation job
-   * Uses EXACT same logic as /api/users/recreate-aggregation
+   * Calls enhanced aggregation service directly with log callbacks
    */
   private async executeUnifiedCollectionGeneration(jobId: string) {
     const startTime = Date.now();
@@ -334,24 +272,42 @@ class ScheduledJobsService {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'info',
-        message: '🔄 Starting aggregation script to create all_users collection'
+        message: '🚀 Starting unified collection generation...'
       });
 
-      // Update progress
-      await SystemJob.findByIdAndUpdate(jobId, { progress: 25 });
-
-      // Use the EXACT same logic as /api/users/recreate-aggregation
-      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
+      // Call enhanced aggregation service directly with progress callbacks
+      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
+        onProgress: async (progress: number, message: string) => {
+          await SystemJob.findByIdAndUpdate(jobId, { progress });
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'info',
+            message: `📊 ${message}`
+          });
+        },
+        onLog: async (message: string, level: 'info' | 'success' | 'warning' | 'error' = 'info') => {
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level,
+            message
+          });
+        }
+      });
 
       const executionTimeMs = Date.now() - startTime;
       const executionTimeSec = Math.round(executionTimeMs / 1000);
 
-      console.log('✅ Aggregation completed successfully:', result);
-
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'success',
-        message: `✅ Successfully created 'all_users' collection with ${result.processedUsers} users in ${executionTimeSec}s`
+        message: `✅ Unified collection generation completed successfully in ${executionTimeSec}s`,
+        metadata: {
+          totalUsers: result.totalUsers,
+          sfUsers: result.loyaltyUsers,
+          newsletterUsers: result.newsletterUsers,
+          profilesEnriched: result.profilesEnriched,
+          duplicatesSkipped: result.duplicatesSkipped
+        }
       });
 
       // Update job to completed
@@ -360,8 +316,12 @@ class ScheduledJobsService {
         completedAt: new Date(),
         progress: 100,
         result: {
-          processedUsers: result.processedUsers,
-          executionTimeMs
+          totalUsers: result.totalUsers,
+          sfUsers: result.loyaltyUsers,
+          newsletterUsers: result.newsletterUsers,
+          executionTimeMs,
+          profilesEnriched: result.profilesEnriched,
+          duplicatesSkipped: result.duplicatesSkipped
         }
       });
 
@@ -370,12 +330,10 @@ class ScheduledJobsService {
     } catch (error: any) {
       const executionTimeMs = Date.now() - startTime;
       
-      console.error('❌ Error creating aggregation:', error);
-      
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'error',
-        message: `❌ Failed to create aggregation: ${error.message}`,
+        message: `❌ Unified collection generation failed: ${error.message}`,
         metadata: { error: error.stack }
       });
 
