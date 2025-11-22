@@ -111,24 +111,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Setup session middleware with MongoDB store
   // bufferCommands: true allows this to work even if MongoDB isn't ready yet
-  app.use(
-    session({
-      secret: process.env.SESSION_SECRET || "cdp-platform-secret-key-change-in-production",
-      resave: false,
-      saveUninitialized: false,
-      store: MongoStore.create({
-        mongoUrl: process.env.MONGODB_URI || process.env.DATABASE_URL || 'mongodb://localhost:27017/cdp',
-        ttl: 24 * 60 * 60, // 1 day
-        autoRemove: 'native',
-      }),
-      cookie: {
-        maxAge: 24 * 60 * 60 * 1000, // 1 day
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-      },
-    })
-  );
+  const sessionConfig: any = {
+    secret: process.env.SESSION_SECRET || "cdp-platform-secret-key-change-in-production",
+    resave: false,
+    saveUninitialized: false,
+    store: MongoStore.create({
+      mongoUrl: process.env.MONGODB_URI || process.env.DATABASE_URL || 'mongodb://localhost:27017/cdp',
+      ttl: 24 * 60 * 60, // 1 day
+      autoRemove: 'native',
+    }),
+    cookie: {
+      maxAge: 24 * 60 * 60 * 1000, // 1 day
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    },
+  };
+  
+  // In production, set the session name to ensure cookie is set correctly
+  if (process.env.NODE_ENV === 'production') {
+    sessionConfig.name = 'cdp.sid';
+    console.log('🔒 Production session config: secure=true, sameSite=none, trust proxy enabled');
+  }
+  
+  app.use(session(sessionConfig));
 
   // Register authentication routes (no auth required)
   app.use("/api/auth", authRouter);
