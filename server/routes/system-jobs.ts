@@ -134,7 +134,7 @@ router.post('/trigger', async (req, res) => {
     }
 
     // Validate jobType against allowed values
-    const allowedJobTypes = ['segment_recalculation', 'unified_collection_generation'];
+    const allowedJobTypes = ['segment_recalculation'];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
         success: false,
@@ -146,8 +146,6 @@ router.post('/trigger', async (req, res) => {
     let jobId: string;
     if (jobType === 'segment_recalculation') {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
-    } else if (jobType === 'unified_collection_generation') {
-      jobId = await scheduledJobsService.runUnifiedCollectionGeneration('manual');
     } else {
       return res.status(400).json({
         success: false,
@@ -287,10 +285,6 @@ router.post('/:id/resume', async (req, res) => {
     if (job.jobType === 'segment_recalculation') {
       scheduledJobsService.runSegmentRecalculation('manual').catch((err: any) => {
         console.error('Error resuming segment recalculation:', err);
-      });
-    } else if (job.jobType === 'unified_collection_generation') {
-      scheduledJobsService.runUnifiedCollectionGeneration('manual').catch((err: any) => {
-        console.error('Error resuming unified collection generation:', err);
       });
     }
 

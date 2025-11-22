@@ -1,6 +1,5 @@
 import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
-import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
@@ -14,29 +13,10 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule unified collection generation for 04:00 daily (before 5am)
-    this.scheduleUnifiedCollectionGeneration();
-    
     // Schedule segment recalculation for 06:00 daily
     this.scheduleSegmentRecalculation();
     
     console.log('✅ Scheduled jobs initialized');
-  }
-
-  /**
-   * Schedule unified collection generation to run daily at 04:00
-   */
-  private scheduleUnifiedCollectionGeneration() {
-    // Cron expression: 0 4 * * * = At 04:00 every day
-    const task = cron.schedule('0 4 * * *', async () => {
-      console.log('🕐 Scheduled unified collection generation starting...');
-      await this.runUnifiedCollectionGeneration('scheduled');
-    }, {
-      timezone: 'UTC'
-    });
-
-    this.jobs.set('unified_collection_generation', task);
-    console.log('✅ Scheduled unified collection generation for 04:00 UTC daily');
   }
 
   /**
@@ -228,129 +208,6 @@ class ScheduledJobsService {
     }
   }
 
-  /**
-   * Run unified collection generation (same as "Generate Unified" button)
-   * This uses the WORKING unified-collection-job manager
-   */
-  async runUnifiedCollectionGeneration(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
-    // Create job record
-    const job = new SystemJob({
-      jobType: 'unified_collection_generation',
-      status: 'pending',
-      triggeredBy,
-      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
-      progress: 0,
-      logs: []
-    });
-
-    await job.save();
-    const jobId = (job._id as any).toString();
-
-    // Run job asynchronously
-    this.executeUnifiedCollectionGeneration(jobId).catch(error => {
-      console.error('Error in unified collection generation:', error);
-    });
-
-    return jobId;
-  }
-
-  /**
-   * Execute the unified collection generation job
-   * Calls enhanced aggregation service directly with log callbacks
-   */
-  private async executeUnifiedCollectionGeneration(jobId: string) {
-    const startTime = Date.now();
-
-    try {
-      // Update job to processing
-      await SystemJob.findByIdAndUpdate(jobId, {
-        status: 'processing',
-        startedAt: new Date(),
-        progress: 10
-      });
-
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'info',
-        message: '🚀 Starting unified collection generation...'
-      });
-
-      // Call enhanced aggregation service directly with progress callbacks
-      const result = await enhancedUserAggregationService.createEnhancedUnifiedCollection({
-        onProgress: async (progress: number, message: string) => {
-          await SystemJob.findByIdAndUpdate(jobId, { progress });
-          await this.addJobLog(jobId, {
-            timestamp: new Date(),
-            level: 'info',
-            message: `📊 ${message}`
-          });
-        },
-        onLog: async (message: string, level: 'info' | 'success' | 'warning' | 'error' = 'info') => {
-          await this.addJobLog(jobId, {
-            timestamp: new Date(),
-            level,
-            message
-          });
-        }
-      });
-
-      const executionTimeMs = Date.now() - startTime;
-      const executionTimeSec = Math.round(executionTimeMs / 1000);
-
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'success',
-        message: `✅ Unified collection generation completed successfully in ${executionTimeSec}s`,
-        metadata: {
-          totalUsers: result.totalUsers,
-          sfUsers: result.loyaltyUsers,
-          newsletterUsers: result.newsletterUsers,
-          profilesEnriched: result.profilesEnriched,
-          duplicatesSkipped: result.duplicatesSkipped
-        }
-      });
-
-      // Update job to completed
-      await SystemJob.findByIdAndUpdate(jobId, {
-        status: 'completed',
-        completedAt: new Date(),
-        progress: 100,
-        result: {
-          totalUsers: result.totalUsers,
-          sfUsers: result.loyaltyUsers,
-          newsletterUsers: result.newsletterUsers,
-          executionTimeMs,
-          profilesEnriched: result.profilesEnriched,
-          duplicatesSkipped: result.duplicatesSkipped
-        }
-      });
-
-      console.log(`✅ Unified collection generation job ${jobId} completed successfully`);
-
-    } catch (error: any) {
-      const executionTimeMs = Date.now() - startTime;
-      
-      await this.addJobLog(jobId, {
-        timestamp: new Date(),
-        level: 'error',
-        message: `❌ Unified collection generation failed: ${error.message}`,
-        metadata: { error: error.stack }
-      });
-
-      // Update job to failed
-      await SystemJob.findByIdAndUpdate(jobId, {
-        status: 'failed',
-        completedAt: new Date(),
-        progress: 0,
-        error: error.message,
-        result: {
-          executionTimeMs
-        }
-      });
-
-      console.error(`❌ Unified collection generation job ${jobId} failed:`, error);
-    }
-  }
 
   /**
    * Add log entry to job

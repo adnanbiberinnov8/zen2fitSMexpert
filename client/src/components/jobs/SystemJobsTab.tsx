@@ -240,8 +240,6 @@ export default function SystemJobsTab() {
 
   const getJobTypeLabel = (jobType: string) => {
     switch (jobType) {
-      case "all_users_v2_generation":
-        return "All Users V2 Generation";
       case "segment_recalculation":
         return "Segment Recalculation";
       default:
@@ -274,11 +272,7 @@ export default function SystemJobsTab() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">System Jobs</h2>
           <div className="flex gap-2">
-            <Button onClick={() => handleTriggerJob("unified_collection_generation", "Unified Collection Generation")} variant="default" size="sm" data-testid="button-trigger-unified">
-              <Play className="h-4 w-4 mr-2" />
-              Generate Unified
-            </Button>
-            <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="outline" size="sm" data-testid="button-trigger-segments">
+            <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="default" size="sm" data-testid="button-trigger-segments">
               <RefreshCw className="h-4 w-4 mr-2" />
               Recalculate Segments
             </Button>
