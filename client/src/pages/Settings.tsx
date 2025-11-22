@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, Webhook, Play, Pause, RotateCcw } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export default function Settings() {
   const [settings, setSettings] = useState({
@@ -35,6 +37,49 @@ export default function Settings() {
   });
 
   const { toast } = useToast();
+
+  // Fetch webhook status
+  const { data: webhookStatus, isLoading: webhookLoading } = useQuery({
+    queryKey: ['/api/webhooks/status'],
+  });
+
+  // Toggle webhook mutation
+  const toggleWebhookMutation = useMutation({
+    mutationFn: () => apiRequest('/api/webhooks/toggle', { method: 'POST' }),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/webhooks/status'] });
+      toast({
+        title: data.message || "Webhook Status Updated",
+        description: `Webhooks are now ${data.data.enabled ? 'enabled' : 'disabled'}`,
+      });
+    },
+    onError: () => {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to toggle webhook status",
+      });
+    }
+  });
+
+  // Reset counters mutation
+  const resetCountersMutation = useMutation({
+    mutationFn: () => apiRequest('/api/webhooks/reset-counters', { method: 'POST' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/webhooks/status'] });
+      toast({
+        title: "Counters Reset",
+        description: "Webhook counters have been reset to zero",
+      });
+    },
+    onError: () => {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to reset webhook counters",
+      });
+    }
+  });
 
   const handleSave = () => {
     toast({
@@ -95,6 +140,97 @@ export default function Settings() {
                 <p className="text-sm text-gray-600">Current database connection state</p>
               </div>
               <Badge variant="default">Connected</Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Webhook Configuration */}
+        <Card className="material-shadow-1 mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center">
+              <Webhook className="h-5 w-5 mr-2" />
+              Webhook Configuration
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium">Webhook Status</p>
+                <p className="text-sm text-gray-600">
+                  {webhookLoading ? 'Loading...' : `Webhooks are currently ${webhookStatus?.data?.enabled ? 'enabled' : 'disabled'}`}
+                </p>
+              </div>
+              <Badge variant={webhookStatus?.data?.enabled ? "default" : "secondary"}>
+                {webhookStatus?.data?.enabled ? 'Enabled' : 'Disabled'}
+              </Badge>
+            </div>
+            <Separator />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label>Processed Events</Label>
+                <p className="text-2xl font-bold text-green-600" data-testid="text-processed-count">
+                  {webhookStatus?.data?.processedCount || 0}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Total events successfully processed
+                </p>
+              </div>
+              <div>
+                <Label>Skipped Events</Label>
+                <p className="text-2xl font-bold text-orange-600" data-testid="text-skipped-count">
+                  {webhookStatus?.data?.skippedCount || 0}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Events skipped while disabled
+                </p>
+              </div>
+            </div>
+            {webhookStatus?.data?.lastToggled && (
+              <div>
+                <Label>Last Status Change</Label>
+                <p className="text-sm font-medium">
+                  {new Date(webhookStatus.data.lastToggled).toLocaleString()}
+                </p>
+              </div>
+            )}
+            <Separator />
+            <div className="flex gap-2">
+              <Button
+                onClick={() => toggleWebhookMutation.mutate()}
+                disabled={toggleWebhookMutation.isPending || webhookLoading}
+                variant={webhookStatus?.data?.enabled ? "destructive" : "default"}
+                className="flex-1"
+                data-testid={webhookStatus?.data?.enabled ? "button-pause-webhooks" : "button-start-webhooks"}
+              >
+                {toggleWebhookMutation.isPending ? (
+                  "Processing..."
+                ) : webhookStatus?.data?.enabled ? (
+                  <>
+                    <Pause className="h-4 w-4 mr-2" />
+                    Stop Webhooks
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 mr-2" />
+                    Start Webhooks
+                  </>
+                )}
+              </Button>
+              <Button
+                onClick={() => resetCountersMutation.mutate()}
+                disabled={resetCountersMutation.isPending || webhookLoading}
+                variant="outline"
+                data-testid="button-reset-counters"
+              >
+                {resetCountersMutation.isPending ? (
+                  "Resetting..."
+                ) : (
+                  <>
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    Reset Counters
+                  </>
+                )}
+              </Button>
             </div>
           </CardContent>
         </Card>
