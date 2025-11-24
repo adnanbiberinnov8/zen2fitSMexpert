@@ -82,6 +82,49 @@ export default function ExportJobsTab() {
     }
   };
 
+  const handleDownloadFailedContacts = async (jobId: string) => {
+    try {
+      const response = await fetch(`/api/export/activecampaign/jobs/${jobId}/failed-contacts`);
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        toast({
+          title: "Download Failed",
+          description: errorData.error || "Failed to download failed contacts",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Get the filename from the Content-Disposition header or use a default
+      const contentDisposition = response.headers.get('Content-Disposition');
+      const filenameMatch = contentDisposition?.match(/filename="?(.+)"?/);
+      const filename = filenameMatch ? filenameMatch[1] : `failed-contacts-${jobId}.csv`;
+
+      // Download the CSV file
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      toast({
+        title: "Download Started",
+        description: "Failed contacts CSV download started",
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: "An error occurred while downloading",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleCancelJob = async (jobId: string) => {
     try {
       const response = await cancelActiveCampaignJob(jobId);
@@ -398,10 +441,21 @@ export default function ExportJobsTab() {
               </div>
 
               {selectedJob.failedContacts > 0 && selectedJob.status !== "processing" && (
-                <Button onClick={handleRetryFailed} className="w-full" data-testid="button-retry-failed">
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Retry Failed Contacts ({selectedJob.failedContacts})
-                </Button>
+                <div className="flex gap-2">
+                  <Button onClick={handleRetryFailed} className="flex-1" data-testid="button-retry-failed">
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Retry Failed Contacts ({selectedJob.failedContacts})
+                  </Button>
+                  <Button 
+                    onClick={() => handleDownloadFailedContacts(selectedJob._id!)} 
+                    variant="outline" 
+                    className="flex-1"
+                    data-testid="button-download-failed"
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    Download Failed Contacts
+                  </Button>
+                </div>
               )}
 
               <div>

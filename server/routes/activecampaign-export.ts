@@ -646,4 +646,65 @@ export function setupActiveCampaignExportRoutes(app: Express) {
       });
     }
   });
+
+  /**
+   * Export failed contacts as CSV
+   * GET /api/export/activecampaign/jobs/:jobId/failed-contacts
+   */
+  app.get("/api/export/activecampaign/jobs/:jobId/failed-contacts", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      const job = await ExportJob.findById(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Export job not found"
+        });
+      }
+
+      if (!job.failedContactDetails || job.failedContactDetails.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: "No failed contacts found for this job"
+        });
+      }
+
+      // Build CSV content
+      const csvHeaders = 'Email,User ID,Failure Reason\n';
+      const csvRows = job.failedContactDetails.map(contact => {
+        // Escape CSV fields (handle commas and quotes)
+        const escapeCSV = (field: string) => {
+          if (!field) return '';
+          const stringField = String(field);
+          if (stringField.includes(',') || stringField.includes('"') || stringField.includes('\n')) {
+            return `"${stringField.replace(/"/g, '""')}"`;
+          }
+          return stringField;
+        };
+
+        return [
+          escapeCSV(contact.email),
+          escapeCSV(contact.userId || ''),
+          escapeCSV(contact.error)
+        ].join(',');
+      }).join('\n');
+
+      const csvContent = csvHeaders + csvRows;
+
+      // Set headers for CSV download
+      const filename = `failed-contacts-${job.segmentName.replace(/[^a-z0-9]/gi, '-')}-${new Date().toISOString().split('T')[0]}.csv`;
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      
+      res.send(csvContent);
+
+    } catch (error: any) {
+      console.error('Error exporting failed contacts:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to export failed contacts"
+      });
+    }
+  });
 }

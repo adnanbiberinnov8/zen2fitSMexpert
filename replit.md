@@ -3,7 +3,7 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
-## Recent Critical Fixes (Nov 21, 2025)
+## Recent Critical Fixes (Nov 24, 2025)
 - **FIXED with IN-MEMORY LOOKUPS**: Complete rewrite using in-memory Maps for instant enrichment. Load ~98K user_profile mappings + ~98K sitefinity_profiles into memory (~20 seconds) → stream through users doing instant Map.get() lookups (no database queries!) → insert in batches of 1000. Completes in 1-3 minutes total with real-time progress.
 - **FIXED "0 SF users enriched" root cause**: `airbyte_raw_sf_sitefinity_profile` has profile data (phone, consent) but NO email field. Email exists in `airbyte_raw_sf_users`. Previous approaches tried to find emails from profiles (backwards), causing empty results and timeouts.
 - **FIXED MongoDB connection timing issue**: Moved `connectToMongoDB()` to the start of `registerRoutes()` to ensure connection is established before route handlers execute. This fixed "Cannot call before initial connection is complete" errors affecting campaigns, segments, export jobs, and system jobs.
@@ -11,6 +11,9 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
 - **Fixed duplicate _id bug in all_users_v2 generation**: SF/loyalty users were failing to insert due to duplicate _id errors on re-runs. Collection now drops completely before regeneration to avoid conflicts.
 - **Added real-time progress reporting**: all_users_v2 generation now reports detailed progress (25% → 100%) and logs each stage to the SystemJob database.
 - **Added admin user "bruno"**: New admin credentials (bruno/bruno123) added to authentication system.
+- **FIXED index creation conflicts**: Wrapped each index creation in try-catch to gracefully handle "Index already exists" errors (MongoDB error codes 85/86). This prevents crashes on app restart.
+- **REFACTORED Generate Users job**: SystemJob now directly calls UnifiedBuilderService within job execution instead of delegating to external job manager. This enables proper real-time progress tracking, pause/resume functionality, and job lifecycle management.
+- **NEW: Failed contacts export**: Export jobs now support downloading failed contacts as CSV with failure reasons. Available in Export Jobs dashboard for any job with failures.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
