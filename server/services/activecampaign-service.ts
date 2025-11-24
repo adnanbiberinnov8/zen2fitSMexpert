@@ -258,20 +258,25 @@ export class ActiveCampaignService {
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || error.message;
       const errorDetails = error.response?.data || {};
+      const failureReasons = errorDetails.failureReasons || errorDetails.errors || [];
       
-      // Enhanced error logging
+      // Enhanced error logging with full details
       console.error('❌ Bulk import submission error:', {
         message: errorMessage,
-        details: errorDetails,
+        fullResponse: JSON.stringify(errorDetails, null, 2),
+        failureReasons: JSON.stringify(failureReasons, null, 2),
         status: error.response?.status,
-        sampleContact: payload.contacts[0]
+        sampleContact: JSON.stringify(payload.contacts[0], null, 2),
+        fullPayload: JSON.stringify(payload, null, 2)
       });
       
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'error',
-        message: `❌ Failed to submit batch ${batchNumber}/${totalBatches}`,
-        error: `${errorMessage}${errorDetails.failureReasons ? ` | Reasons: ${JSON.stringify(errorDetails.failureReasons)}` : ''}`
+        message: `❌ Failed to submit batch ${batchNumber}/${totalBatches}: ${errorMessage}`,
+        error: failureReasons.length > 0 
+          ? `Validation errors: ${JSON.stringify(failureReasons)}` 
+          : `Error details: ${JSON.stringify(errorDetails)}`
       });
       
       return { success: false, error: errorMessage };
