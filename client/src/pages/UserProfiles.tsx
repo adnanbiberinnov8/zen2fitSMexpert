@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity, Database, RefreshCw, CheckCircle, XCircle } from "lucide-react";
+import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity, Database, RefreshCw, CheckCircle, XCircle, MailOpen, MousePointerClick, AlertTriangle, TrendingUp } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -787,30 +787,35 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
   const [userDetails, setUserDetails] = useState<any>(null);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
+  const [emailInteractions, setEmailInteractions] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   const loadUserDetails = async () => {
     setLoading(true);
     try {
-      // Load full user details including purchases and events
-      const [userResponse, purchasesResponse, eventsResponse] = await Promise.all([
+      // Load full user details including purchases, events, and email interactions
+      const [userResponse, purchasesResponse, eventsResponse, emailInteractionsResponse] = await Promise.all([
         fetch(`/api/users/${user._id}`),
         fetch(`/api/users/${user._id}/purchases`),
-        fetch(`/api/users/${user._id}/events`)
+        fetch(`/api/users/${user._id}/events`),
+        fetch(`/api/users/${user._id}/email-interactions`)
       ]);
 
       const userData = await userResponse.json();
       const purchasesData = await purchasesResponse.json();
       const eventsData = await eventsResponse.json();
+      const emailInteractionsData = await emailInteractionsResponse.json();
 
       setUserDetails(userData.data || user);
       setPurchases(purchasesData.data || []);
       setEvents(eventsData.data || []);
+      setEmailInteractions(emailInteractionsData.data || null);
     } catch (error) {
       console.error("Error loading user details:", error);
       setUserDetails(user);
       setPurchases([]);
       setEvents([]);
+      setEmailInteractions(null);
     }
     setLoading(false);
   };
@@ -1002,6 +1007,133 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                   </div>
                 </div>
               </div>
+
+              {/* Email Engagement */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <MailOpen className="h-5 w-5" />
+                    <span>Email Engagement</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {emailInteractions ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-4 gap-4">
+                        <div className="text-center p-4 bg-blue-50 rounded-lg" data-testid="email-opens-stat">
+                          <MailOpen className="h-6 w-6 text-blue-500 mx-auto mb-2" />
+                          <div className="text-2xl font-bold text-blue-700">{emailInteractions.stats?.totalOpens || 0}</div>
+                          <div className="text-xs text-blue-600">Total Opens</div>
+                          <div className="text-xs text-gray-500">({emailInteractions.stats?.uniqueOpens || 0} unique)</div>
+                        </div>
+                        <div className="text-center p-4 bg-green-50 rounded-lg" data-testid="email-clicks-stat">
+                          <MousePointerClick className="h-6 w-6 text-green-500 mx-auto mb-2" />
+                          <div className="text-2xl font-bold text-green-700">{emailInteractions.stats?.totalClicks || 0}</div>
+                          <div className="text-xs text-green-600">Total Clicks</div>
+                          <div className="text-xs text-gray-500">({emailInteractions.stats?.uniqueClicks || 0} unique)</div>
+                        </div>
+                        <div className="text-center p-4 bg-purple-50 rounded-lg" data-testid="email-delivered-stat">
+                          <Mail className="h-6 w-6 text-purple-500 mx-auto mb-2" />
+                          <div className="text-2xl font-bold text-purple-700">{emailInteractions.stats?.totalDelivered || 0}</div>
+                          <div className="text-xs text-purple-600">Delivered</div>
+                        </div>
+                        <div className="text-center p-4 bg-amber-50 rounded-lg" data-testid="email-issues-stat">
+                          <AlertTriangle className="h-6 w-6 text-amber-500 mx-auto mb-2" />
+                          <div className="text-2xl font-bold text-amber-700">
+                            {(emailInteractions.stats?.bounces || 0) + (emailInteractions.stats?.spamReports || 0)}
+                          </div>
+                          <div className="text-xs text-amber-600">Issues</div>
+                          <div className="text-xs text-gray-500">
+                            ({emailInteractions.stats?.bounces || 0} bounces, {emailInteractions.stats?.spamReports || 0} spam)
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm text-gray-600">Open Rate</span>
+                            <span className="text-sm font-semibold">{((emailInteractions.engagement?.openRate || 0) * 100).toFixed(1)}%</span>
+                          </div>
+                          <Progress value={(emailInteractions.engagement?.openRate || 0) * 100} className="h-2" />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm text-gray-600">Click Rate</span>
+                            <span className="text-sm font-semibold">{((emailInteractions.engagement?.clickRate || 0) * 100).toFixed(1)}%</span>
+                          </div>
+                          <Progress value={(emailInteractions.engagement?.clickRate || 0) * 100} className="h-2" />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-4 pt-4 border-t text-sm">
+                        <div>
+                          <p className="text-gray-600">Last Opened</p>
+                          <p className="font-medium">
+                            {emailInteractions.engagement?.lastOpenedAt 
+                              ? formatDate(emailInteractions.engagement.lastOpenedAt) 
+                              : 'Never'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-600">Last Clicked</p>
+                          <p className="font-medium">
+                            {emailInteractions.engagement?.lastClickedAt 
+                              ? formatDate(emailInteractions.engagement.lastClickedAt) 
+                              : 'Never'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-600">Engagement Level</p>
+                          <Badge 
+                            variant="outline"
+                            className={`text-xs ${
+                              emailInteractions.campaigns?.clicked?.length > 0 ? 'bg-green-100 text-green-800 border-green-300' :
+                              emailInteractions.campaigns?.opened?.length > 2 ? 'bg-blue-100 text-blue-800 border-blue-300' :
+                              emailInteractions.campaigns?.opened?.length > 0 ? 'bg-yellow-100 text-yellow-800 border-yellow-300' :
+                              'bg-gray-100 text-gray-600 border-gray-300'
+                            }`}
+                          >
+                            <TrendingUp className="h-3 w-3 mr-1" />
+                            {emailInteractions.campaigns?.clicked?.length > 0 ? 'High' :
+                             emailInteractions.campaigns?.opened?.length > 2 ? 'Medium' :
+                             emailInteractions.campaigns?.opened?.length > 0 ? 'Low' : 'None'}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {emailInteractions.recentEvents && emailInteractions.recentEvents.length > 0 && (
+                        <div className="pt-4 border-t">
+                          <h4 className="text-sm font-medium mb-2">Recent Email Activity</h4>
+                          <div className="space-y-2 max-h-40 overflow-y-auto">
+                            {emailInteractions.recentEvents.slice(0, 5).map((event: any, index: number) => (
+                              <div key={index} className="flex items-center justify-between text-xs p-2 bg-gray-50 rounded">
+                                <div className="flex items-center gap-2">
+                                  {event.eventType === 'open' && <MailOpen className="h-3 w-3 text-blue-500" />}
+                                  {event.eventType === 'click' && <MousePointerClick className="h-3 w-3 text-green-500" />}
+                                  {event.eventType === 'delivered' && <Mail className="h-3 w-3 text-purple-500" />}
+                                  {event.eventType === 'bounce' && <AlertTriangle className="h-3 w-3 text-red-500" />}
+                                  <span className="capitalize">{event.eventType}</span>
+                                  {event.campaignName && (
+                                    <span className="text-gray-500">- {event.campaignName}</span>
+                                  )}
+                                </div>
+                                <span className="text-gray-400">{formatDate(event.timestamp)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-center text-gray-500 py-8" data-testid="no-email-engagement">
+                      <MailOpen className="h-8 w-8 mx-auto mb-2 text-gray-400" />
+                      <p>No email engagement data available</p>
+                      <p className="text-xs mt-1">Email interactions will appear once emails are sent to this user</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
               {/* Consent Management */}
               <Card>

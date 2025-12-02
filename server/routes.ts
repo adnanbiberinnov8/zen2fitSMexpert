@@ -27,6 +27,7 @@ import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
+import { userEmailInteractionService } from "./services/user-email-interaction-service";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -547,6 +548,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: true, data: purchases });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to fetch user purchases" });
+    }
+  });
+
+  // User Email Interaction endpoints
+  app.get("/api/users/:id/email-interactions", async (req, res) => {
+    try {
+      const userId = req.params.id;
+      
+      // First get the user to find their email
+      const user = await enhancedUserAggregationService.getUserById(userId);
+      if (!user) {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      
+      const email = user.email || user.Email;
+      if (!email) {
+        return res.json({ 
+          success: true, 
+          data: null,
+          message: "User has no email address"
+        });
+      }
+      
+      const interaction = await userEmailInteractionService.getInteractionByEmail(email);
+      res.json({ success: true, data: interaction });
+    } catch (error) {
+      console.error('Error fetching user email interactions:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch email interactions",
+        details: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+  
+  app.get("/api/email-interactions/stats", async (req, res) => {
+    try {
+      const stats = await userEmailInteractionService.getInteractionStats();
+      res.json({ success: true, data: stats });
+    } catch (error) {
+      console.error('Error fetching email interaction stats:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch email interaction stats"
+      });
+    }
+  });
+  
+  app.get("/api/email-interactions/top-engaged", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const users = await userEmailInteractionService.getTopEngagedUsers(limit);
+      res.json({ success: true, data: users });
+    } catch (error) {
+      console.error('Error fetching top engaged users:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch top engaged users"
+      });
+    }
+  });
+  
+  app.get("/api/email-interactions/bounced", async (req, res) => {
+    try {
+      const users = await userEmailInteractionService.getBouncedUsers();
+      res.json({ success: true, data: users });
+    } catch (error) {
+      console.error('Error fetching bounced users:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch bounced users"
+      });
+    }
+  });
+  
+  app.get("/api/email-interactions/spam-reporters", async (req, res) => {
+    try {
+      const users = await userEmailInteractionService.getSpamReporters();
+      res.json({ success: true, data: users });
+    } catch (error) {
+      console.error('Error fetching spam reporters:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch spam reporters"
+      });
+    }
+  });
+  
+  app.get("/api/email-interactions/lookup", async (req, res) => {
+    try {
+      const email = req.query.email as string;
+      if (!email) {
+        return res.status(400).json({ success: false, error: "Email parameter required" });
+      }
+      
+      const interaction = await userEmailInteractionService.getInteractionByEmail(email);
+      res.json({ success: true, data: interaction });
+    } catch (error) {
+      console.error('Error looking up email interactions:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to lookup email interactions"
+      });
     }
   });
 

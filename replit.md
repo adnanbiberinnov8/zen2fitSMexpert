@@ -3,6 +3,12 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
+## Recent Updates (Dec 02, 2025)
+- **NEW: User Email Interactions Tracking**: Added `user_email_interactions` collection to track per-user email engagement from SendGrid webhooks. Stores aggregated stats (opens, clicks, bounces, spam reports), engagement metrics (open rate, click rate), campaign attribution, and recent event history.
+- **NEW: Email Engagement Enrichment**: Generate Users job now enriches all_users_v2 with email engagement data, including engagement level classification (high/medium/low/none).
+- **NEW: Email Engagement UI**: User detail dialog now displays comprehensive email engagement section with stats cards, progress bars for open/click rates, engagement level badges, and recent email activity timeline.
+- **IMPROVED: MongoDB Connection Resilience**: Added automatic reconnection logic with exponential backoff for long-running Generate Users jobs. Handles connection timeouts gracefully during 500k+ user processing.
+
 ## Recent Critical Fixes (Nov 24, 2025)
 - **FIXED with IN-MEMORY LOOKUPS**: Complete rewrite using in-memory Maps for instant enrichment. Load ~98K user_profile mappings + ~98K sitefinity_profiles into memory (~20 seconds) → stream through users doing instant Map.get() lookups (no database queries!) → insert in batches of 1000. Completes in 1-3 minutes total with real-time progress.
 - **FIXED "0 SF users enriched" root cause**: `airbyte_raw_sf_sitefinity_profile` has profile data (phone, consent) but NO email field. Email exists in `airbyte_raw_sf_users`. Previous approaches tried to find emails from profiles (backwards), causing empty results and timeouts.

@@ -3,6 +3,7 @@ import { RecipientModel } from '../models/Recipient.js';
 import { CampaignEventModel } from '../models/CampaignEvent.js';
 import { sendGridService } from './sendgrid-service.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
+import { userEmailInteractionService } from './user-email-interaction-service.js';
 import { 
   Campaign, 
   CampaignCreate, 
@@ -626,6 +627,13 @@ export class CampaignService {
 
         // Update campaign stats atomically
         await this.updateCampaignStats(campaignId, event.event, event.email);
+        
+        // Track user email interactions for per-user analytics (with campaign context)
+        try {
+          await userEmailInteractionService.processWebhookEvent(event, campaignId);
+        } catch (interactionError) {
+          console.warn('⚠️ Failed to track user email interaction:', interactionError);
+        }
 
       } catch (error) {
         console.error('Error processing webhook event:', error, event);

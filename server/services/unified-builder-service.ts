@@ -98,6 +98,25 @@ interface EnhancedUserV2 {
     favoriteCategories: string[];
   };
   
+  // Email engagement (from user_email_interactions collection)
+  emailEngagement?: {
+    totalOpens: number;
+    totalClicks: number;
+    uniqueOpens: number;
+    uniqueClicks: number;
+    bounces: number;
+    spamReports: number;
+    totalDelivered: number;
+    openRate: number;
+    clickRate: number;
+    lastOpenedAt?: string;
+    lastClickedAt?: string;
+    lastDeliveredAt?: string;
+    engagementLevel: 'high' | 'medium' | 'low' | 'none';
+    campaignsOpened: string[];
+    campaignsClicked: string[];
+  };
+  
   // Metadata and system fields
   metadata: {
     source: 'sf' | 'newsletter' | 'manual';
@@ -988,7 +1007,96 @@ export class UnifiedBuilderService {
       
       console.log(`✅ Newsletter users completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
       
-      // Step 5: Get final stats
+      // Step 5: Enrich with email engagement data from user_email_interactions
+      console.log('📧 Enriching users with email engagement data...');
+      progress.stage = 'email_engagement_enrichment';
+      await this.updateProgress(jobId, progress);
+      
+      const emailInteractionsCol = this.db.collection('user_email_interactions');
+      const interactionsCount = await emailInteractionsCol.countDocuments();
+      console.log(`📊 Found ${interactionsCount} email interaction records to enrich`);
+      
+      if (interactionsCount > 0) {
+        // Load all email interactions into memory for efficient lookup
+        const emailInteractionsMap = new Map<string, any>();
+        const interactionsCursor = emailInteractionsCol.find({});
+        
+        for await (const interaction of interactionsCursor) {
+          emailInteractionsMap.set(interaction.emailLower, interaction);
+        }
+        
+        console.log(`📋 Loaded ${emailInteractionsMap.size} email interactions into memory`);
+        
+        // Update users in batches with email engagement data
+        let enrichedCount = 0;
+        let batchOps: any[] = [];
+        const enrichBatchSize = 500;
+        
+        for (const [emailLower, interaction] of emailInteractionsMap) {
+          const opens = interaction.stats?.totalOpens || 0;
+          const clicks = interaction.stats?.totalClicks || 0;
+          
+          // Determine engagement level
+          let engagementLevel: 'high' | 'medium' | 'low' | 'none' = 'none';
+          if (clicks > 0) {
+            engagementLevel = 'high';
+          } else if (opens > 2) {
+            engagementLevel = 'medium';
+          } else if (opens > 0) {
+            engagementLevel = 'low';
+          }
+          
+          const emailEngagement = {
+            totalOpens: interaction.stats?.totalOpens || 0,
+            totalClicks: interaction.stats?.totalClicks || 0,
+            uniqueOpens: interaction.stats?.uniqueOpens || 0,
+            uniqueClicks: interaction.stats?.uniqueClicks || 0,
+            bounces: interaction.stats?.bounces || 0,
+            spamReports: interaction.stats?.spamReports || 0,
+            totalDelivered: interaction.stats?.totalDelivered || 0,
+            openRate: interaction.engagement?.openRate || 0,
+            clickRate: interaction.engagement?.clickRate || 0,
+            lastOpenedAt: interaction.engagement?.lastOpenedAt?.toISOString?.() || interaction.engagement?.lastOpenedAt,
+            lastClickedAt: interaction.engagement?.lastClickedAt?.toISOString?.() || interaction.engagement?.lastClickedAt,
+            lastDeliveredAt: interaction.engagement?.lastDeliveredAt?.toISOString?.() || interaction.engagement?.lastDeliveredAt,
+            engagementLevel,
+            campaignsOpened: interaction.campaigns?.opened || [],
+            campaignsClicked: interaction.campaigns?.clicked || []
+          };
+          
+          batchOps.push({
+            updateOne: {
+              filter: { emailLower },
+              update: { $set: { emailEngagement } }
+            }
+          });
+          
+          if (batchOps.length >= enrichBatchSize) {
+            await this.withRetry(
+              () => tempCol.bulkWrite(batchOps, { ordered: false }),
+              `Email engagement enrichment batch (${enrichedCount} users)`
+            );
+            enrichedCount += batchOps.length;
+            batchOps = [];
+            console.log(`📧 Enriched ${enrichedCount} users with email engagement data`);
+          }
+        }
+        
+        // Process remaining batch
+        if (batchOps.length > 0) {
+          await this.withRetry(
+            () => tempCol.bulkWrite(batchOps, { ordered: false }),
+            `Email engagement enrichment final batch`
+          );
+          enrichedCount += batchOps.length;
+        }
+        
+        console.log(`✅ Email engagement enrichment completed: ${enrichedCount} users enriched`);
+      } else {
+        console.log('⚠️ No email interactions found, skipping enrichment');
+      }
+      
+      // Step 6: Get final stats (updated to Step 7)
       const finalStats = await tempCol.aggregate([
         {
           $group: {
@@ -997,6 +1105,11 @@ export class UnifiedBuilderService {
             enriched: { 
               $sum: { 
                 $cond: [{ $eq: ['$metadata.enrichmentStatus', 'complete'] }, 1, 0] 
+              }
+            },
+            withEmailEngagement: {
+              $sum: {
+                $cond: [{ $gt: ['$emailEngagement.totalDelivered', 0] }, 1, 0]
               }
             }
           }
