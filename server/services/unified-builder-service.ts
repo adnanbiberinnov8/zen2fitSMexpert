@@ -455,8 +455,8 @@ export class UnifiedBuilderService {
         lastLoginAt: data.LastLoginDate || profileData.LastLoginAt,
         registrationDate: data.RegistrationDate || data.CreatedDate || profileData.CreatedAt,
         // Check both data.IsActive AND profileData.Active (Sitefinity Aktiv field)
-        // Use 0 for inactive, 1 for active
-        accountStatus: (data.IsActive === false || profileData.Active === 0 || profileData.Active === '0') ? 'inactive' : 'active'
+        // profileData.Active is boolean (true/false)
+        accountStatus: (data.IsActive === false || profileData.Active === false) ? 'inactive' : 'active'
       },
       
       preferences: {

@@ -610,57 +610,51 @@ export class MongoSegmentationService {
   /**
    * Build condition for Active/Aktiv status filter
    * Checks both security.accountStatus and profileData.Active from Sitefinity
-   * Uses 0 for inactive, 1 for active
+   * UI uses 0 for No (inactive), 1 for Yes (active)
+   * Database stores profileData.Active as boolean (true/false)
+   * Maps: 1 → true, 0 → false
    */
   private buildActiveStatusCondition(operator: string, value: any): any {
-    // Convert value to number (0 = inactive, 1 = active)
+    // Map UI value (0/1) to boolean: 1 = true (active), 0 = false (inactive)
     const isActive = value === 1 || value === '1' || value === true || value === 'true';
     
     if (operator === '=' || operator === 'equals') {
       if (isActive) {
-        // Looking for active users (value = 1)
+        // User selected 1 (Yes) → find users where Active = true
         return {
           $or: [
             { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
-            { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
-            { 'metadata.customFields.Active': 1 },
-            { 'metadata.customFields.Active': '1' }
+            { 'rawSFData.sitefinityProfile.profileData.Active': true },
+            { 'metadata.customFields.Active': true }
           ]
         };
       } else {
-        // Looking for inactive users (value = 0)
+        // User selected 0 (No) → find users where Active = false
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
-            { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
-            { 'metadata.customFields.Active': 0 },
-            { 'metadata.customFields.Active': '0' }
+            { 'rawSFData.sitefinityProfile.profileData.Active': false },
+            { 'metadata.customFields.Active': false }
           ]
         };
       }
     } else if (operator === '!=' || operator === 'not_equals') {
       if (isActive) {
-        // NOT active = inactive
+        // NOT active (1) = inactive (false)
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
-            { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
-            { 'metadata.customFields.Active': 0 },
-            { 'metadata.customFields.Active': '0' }
+            { 'rawSFData.sitefinityProfile.profileData.Active': false },
+            { 'metadata.customFields.Active': false }
           ]
         };
       } else {
-        // NOT inactive = active
+        // NOT inactive (0) = active (true)
         return {
           $or: [
             { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
-            { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
-            { 'metadata.customFields.Active': 1 },
-            { 'metadata.customFields.Active': '1' }
+            { 'rawSFData.sitefinityProfile.profileData.Active': true },
+            { 'metadata.customFields.Active': true }
           ]
         };
       }
