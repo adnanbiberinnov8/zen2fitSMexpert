@@ -610,54 +610,44 @@ export class MongoSegmentationService {
   /**
    * Build condition for Active/Aktiv status filter
    * Checks both security.accountStatus and profileData.Active from Sitefinity
+   * Uses 0 for inactive, 1 for active
    */
   private buildActiveStatusCondition(operator: string, value: any): any {
-    // Convert value to boolean (handle string "true"/"false", 1/0, etc)
-    const isActive = value === true || value === 'true' || value === 1 || value === '1';
+    // Convert value to number (0 = inactive, 1 = active)
+    const isActive = value === 1 || value === '1' || value === true || value === 'true';
     
     if (operator === '=' || operator === 'equals') {
       if (isActive) {
-        // Looking for active users:
-        // - security.accountStatus = 'active' OR
-        // - rawSFData.sitefinityProfile.profileData.Active is true/1
+        // Looking for active users (value = 1)
         return {
           $or: [
             { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': true },
             { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
             { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
-            { 'metadata.customFields.Active': true },
             { 'metadata.customFields.Active': 1 },
             { 'metadata.customFields.Active': '1' }
           ]
         };
       } else {
-        // Looking for inactive users:
-        // - security.accountStatus = 'inactive' OR
-        // - rawSFData.sitefinityProfile.profileData.Active is false/0
+        // Looking for inactive users (value = 0)
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': false },
             { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
             { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
-            { 'metadata.customFields.Active': false },
             { 'metadata.customFields.Active': 0 },
             { 'metadata.customFields.Active': '0' }
           ]
         };
       }
     } else if (operator === '!=' || operator === 'not_equals') {
-      // Opposite of above
       if (isActive) {
         // NOT active = inactive
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': false },
             { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
             { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
-            { 'metadata.customFields.Active': false },
             { 'metadata.customFields.Active': 0 },
             { 'metadata.customFields.Active': '0' }
           ]
@@ -667,10 +657,8 @@ export class MongoSegmentationService {
         return {
           $or: [
             { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': true },
             { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
             { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
-            { 'metadata.customFields.Active': true },
             { 'metadata.customFields.Active': 1 },
             { 'metadata.customFields.Active': '1' }
           ]
