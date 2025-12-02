@@ -1,0 +1,193 @@
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+localThresholdMS: 15,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+reason: TopologyDescription {
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+'userscluster-shard-00-00.zvspq.mongodb.net:27017' => [ServerDescription],
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+type: 'ReplicaSetWithPrimary',
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+beforeHandshake: false,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+maxSetVersion: 120,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async tryOperation (/home/runner/workspace/node_modules/mongodb/lib/operations/execute_operation.js:145:18)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async ScheduledJobsService.executeGenerateUsers (file:///home/runner/workspace/dist/index.js:10565:22) {
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+address: '34.159.45.116',
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+'userscluster-shard-00-02.zvspq.mongodb.net:27017' => [ServerDescription]
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+[cause]: MongoNetworkError: connect ECONNREFUSED 34.159.45.116:27017
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at emitErrorNT (node:internal/streams/destroy:169:8)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+syscall: 'connect',
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async FindCursor.fetchBatch (/home/runner/workspace/node_modules/mongodb/lib/cursor/abstract_cursor.js:676:30)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+errno: -111,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+❌ Generate users job 692eec5ccef627c8eef40497 failed: MongoServerSelectionError: connect ECONNREFUSED 34.159.45.116:27017
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async FindCursor.getMore (/home/runner/workspace/node_modules/mongodb/lib/cursor/abstract_cursor.js:616:16)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+setName: 'atlas-1qf0s5-shard-0',
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+[cause]: Error: connect ECONNREFUSED 34.159.45.116:27017
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+code: 'ECONNREFUSED',
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+logicalSessionTimeoutMinutes: 30
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+code: undefined,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+'userscluster-shard-00-01.zvspq.mongodb.net:27017' => [ServerDescription],
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16) {
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at TLSSocket.emit (node:events:524:28)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+}
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+},
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async UnifiedBuilderService.buildUnifiedCollection (file:///home/runner/workspace/dist/index.js:1674:28)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at Topology.selectServer (/home/runner/workspace/node_modules/mongodb/lib/sdam/topology.js:326:38)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async FindCursor.next (/home/runner/workspace/node_modules/mongodb/lib/cursor/abstract_cursor.js:347:17)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+stale: false,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async [Symbol.asyncIterator] (/home/runner/workspace/node_modules/mongodb/lib/cursor/abstract_cursor.js:255:34)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at TLSSocket. (/home/runner/workspace/node_modules/mongodb/lib/cmap/connect.js:286:44)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+}
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+maxElectionId: new ObjectId('7fffffff0000000000000061'),
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async executeOperation (/home/runner/workspace/node_modules/mongodb/lib/operations/execute_operation.js:75:16)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+port: 27017
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+servers: Map(3) {
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+},
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at async FindCursor.getMore (/home/runner/workspace/node_modules/mongodb/lib/cursor/find_cursor.js:92:26)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+errorLabelSet: Set(1) { 'ResetPool' },
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+compatible: true,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at process.processTicksAndRejections (node:internal/process/task_queues:82:21) {
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+errorLabelSet: Set(0) {},
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+}
+
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+at Object.onceWrapper (node:events:639:26)
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+commonWireVersion: 0,
+2025-12-02 16:59:44.43
+09ca7d3c
+User
+heartbeatFrequencyMS: 10000,

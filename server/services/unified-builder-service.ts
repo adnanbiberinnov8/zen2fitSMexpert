@@ -130,28 +130,105 @@ interface JobProgress {
 export class UnifiedBuilderService {
   private db!: Db;
   private client: MongoClient;
+  private mongoUri: string;
   private heartbeatInterval?: NodeJS.Timeout;
   private lastHeartbeat = Date.now();
+  private isConnected = false;
   
   constructor(mongoUri: string) {
+    this.mongoUri = mongoUri;
     this.client = new MongoClient(mongoUri, {
-      serverSelectionTimeoutMS: 30000,
-      socketTimeoutMS: 0, // No socket timeout
-      maxPoolSize: 10
+      serverSelectionTimeoutMS: 60000, // Increased from 30s to 60s
+      socketTimeoutMS: 0, // No socket timeout for long operations
+      maxPoolSize: 10,
+      minPoolSize: 2, // Keep minimum connections alive
+      maxIdleTimeMS: 120000, // Keep connections for 2 minutes
+      connectTimeoutMS: 30000,
+      retryWrites: true,
+      retryReads: true,
+      heartbeatFrequencyMS: 10000, // Check connection every 10s
     });
   }
 
   async connect(): Promise<void> {
     await this.client.connect();
-    this.db = this.client.db('users');  // Connect to 'users' database like other services
-    console.log('✅ UnifiedBuilderService connected to MongoDB');
+    this.db = this.client.db('users');
+    this.isConnected = true;
+    console.log('✅ UnifiedBuilderService connected to MongoDB with resilient settings');
   }
 
   async disconnect(): Promise<void> {
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
     }
+    this.isConnected = false;
     await this.client.close();
+  }
+
+  // Reconnect if connection was lost
+  private async ensureConnection(): Promise<void> {
+    try {
+      // Try a simple ping to check connection
+      await this.db.command({ ping: 1 });
+    } catch (error) {
+      console.log('⚠️ Connection lost, attempting to reconnect...');
+      try {
+        await this.client.close().catch(() => {});
+        this.client = new MongoClient(this.mongoUri, {
+          serverSelectionTimeoutMS: 60000,
+          socketTimeoutMS: 0,
+          maxPoolSize: 10,
+          minPoolSize: 2,
+          maxIdleTimeMS: 120000,
+          connectTimeoutMS: 30000,
+          retryWrites: true,
+          retryReads: true,
+        });
+        await this.client.connect();
+        this.db = this.client.db('users');
+        this.isConnected = true;
+        console.log('✅ Successfully reconnected to MongoDB');
+      } catch (reconnectError) {
+        console.error('❌ Failed to reconnect:', reconnectError);
+        throw reconnectError;
+      }
+    }
+  }
+
+  // Retry wrapper for database operations
+  private async withRetry<T>(
+    operation: () => Promise<T>,
+    operationName: string,
+    maxRetries: number = 3
+  ): Promise<T> {
+    let lastError: Error | null = null;
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await this.ensureConnection();
+        return await operation();
+      } catch (error: any) {
+        lastError = error;
+        const isRetryable = 
+          error.code === 'ECONNREFUSED' ||
+          error.code === 'ENOTFOUND' ||
+          error.code === 'ETIMEDOUT' ||
+          error.name === 'MongoNetworkError' ||
+          error.name === 'MongoServerSelectionError' ||
+          error.message?.includes('connection') ||
+          error.message?.includes('topology');
+        
+        if (isRetryable && attempt < maxRetries) {
+          const delay = Math.min(1000 * Math.pow(2, attempt), 30000); // Exponential backoff, max 30s
+          console.log(`⚠️ ${operationName} failed (attempt ${attempt}/${maxRetries}), retrying in ${delay}ms...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        } else if (!isRetryable) {
+          throw error; // Non-retryable error
+        }
+      }
+    }
+    
+    throw lastError || new Error(`${operationName} failed after ${maxRetries} attempts`);
   }
 
   // Normalize email for consistent deduplication
@@ -801,8 +878,11 @@ export class UnifiedBuilderService {
           }
           
           if (sfUsers.length >= batchSize) {
-            // Bulk upsert SF users
-            const operations = sfUsers.map(user => ({
+            // Bulk upsert SF users with retry logic
+            const batchToProcess = [...sfUsers];
+            sfUsers = [];
+            
+            const operations = batchToProcess.map(user => ({
               replaceOne: {
                 filter: { emailLower: user.emailLower },
                 replacement: user,
@@ -810,9 +890,11 @@ export class UnifiedBuilderService {
               }
             }));
             
-            await tempCol.bulkWrite(operations, { ordered: false });
-            progress.processed += sfUsers.length;
-            sfUsers = [];
+            await this.withRetry(
+              () => tempCol.bulkWrite(operations, { ordered: false }),
+              `SF batch insert (${progress.processed} users)`
+            );
+            progress.processed += batchToProcess.length;
             
             console.log(`📝 SF batch completed: ${progress.processed} users processed, ${progress.enriched} enriched`);
             await this.updateProgress(jobId, progress);
@@ -823,7 +905,7 @@ export class UnifiedBuilderService {
         }
       }
       
-      // Process remaining SF users
+      // Process remaining SF users with retry logic
       if (sfUsers.length > 0) {
         const operations = sfUsers.map(user => ({
           replaceOne: {
@@ -833,7 +915,10 @@ export class UnifiedBuilderService {
           }
         }));
         
-        await tempCol.bulkWrite(operations, { ordered: false });
+        await this.withRetry(
+          () => tempCol.bulkWrite(operations, { ordered: false }),
+          `SF final batch insert (${sfUsers.length} users)`
+        );
         progress.processed += sfUsers.length;
       }
       
@@ -854,8 +939,11 @@ export class UnifiedBuilderService {
           newsletterUsers.push(enhancedUser);
           
           if (newsletterUsers.length >= batchSize) {
-            // Bulk upsert newsletter users (skip if any user exists with same email)
-            const operations = newsletterUsers.map(user => ({
+            // Bulk upsert newsletter users with retry logic
+            const batchToProcess = [...newsletterUsers];
+            newsletterUsers = [];
+            
+            const operations = batchToProcess.map(user => ({
               updateOne: {
                 filter: { 
                   emailLower: user.emailLower
@@ -865,10 +953,12 @@ export class UnifiedBuilderService {
               }
             }));
             
-            const result = await tempCol.bulkWrite(operations, { ordered: false });
-            progress.processed += newsletterUsers.length;
-            progress.duplicatesSkipped += (newsletterUsers.length - result.upsertedCount);
-            newsletterUsers = [];
+            const result = await this.withRetry(
+              () => tempCol.bulkWrite(operations, { ordered: false }),
+              `Newsletter batch insert (${progress.processed} users)`
+            );
+            progress.processed += batchToProcess.length;
+            progress.duplicatesSkipped += (batchToProcess.length - result.upsertedCount);
             
             console.log(`📝 Newsletter batch completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
             await this.updateProgress(jobId, progress);
