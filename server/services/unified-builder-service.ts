@@ -388,83 +388,135 @@ export class UnifiedBuilderService {
     await sfProfilesCol.drop().catch(() => {}); // Drop entire collection to remove old indexes
     
     // Step 1: Load linking table (airbyte_raw_sf_user_profile) - CORRECTED!
+    // Using batched fetching to avoid cursor timeouts
     console.log('📋 Step 1: Loading linking table (SF User Profile)...');
     const linkingMap = new Map<string, string>(); // ProfileId -> UserId
     
-    const linkingCursor = this.db.collection('airbyte_raw_sf_user_profile').find({});
     let linkingRecords = 0;
+    let linkingSkip = 0;
+    const linkingBatchSize = 10000;
+    let hasMoreLinking = true;
     
-    for await (const rawLinking of linkingCursor) {
-      linkingRecords++;
-      const data = rawLinking._airbyte_data || rawLinking;
+    while (hasMoreLinking) {
+      const linkingBatch = await this.withRetry(async () => {
+        return await this.db.collection('airbyte_raw_sf_user_profile')
+          .find({})
+          .skip(linkingSkip)
+          .limit(linkingBatchSize)
+          .toArray();
+      }, `Fetch linking batch at offset ${linkingSkip}`);
       
-      const userId = data.user_id;     // Links to SF Users
-      const profileId = data.id;       // Links to SF Sitefinity Profile
-      
-      if (userId && profileId) {
-        linkingMap.set(this.normalizeGuid(profileId), this.normalizeGuid(userId));
+      if (linkingBatch.length === 0) {
+        hasMoreLinking = false;
+        break;
       }
       
-      // Diagnostic logging for first few linking records
-      if (linkingRecords <= 5) {
-        console.log(`🔗 Linking record ${linkingRecords}:`, {
-          userId: userId ? userId.substring(0, 8) + '...' : undefined,
-          profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
-          keys: Object.keys(data).slice(0, 10)
-        });
+      for (const rawLinking of linkingBatch) {
+        linkingRecords++;
+        const data = rawLinking._airbyte_data || rawLinking;
+        
+        const userId = data.user_id;     // Links to SF Users
+        const profileId = data.id;       // Links to SF Sitefinity Profile
+        
+        if (userId && profileId) {
+          linkingMap.set(this.normalizeGuid(profileId), this.normalizeGuid(userId));
+        }
+        
+        // Diagnostic logging for first few linking records
+        if (linkingRecords <= 5) {
+          console.log(`🔗 Linking record ${linkingRecords}:`, {
+            userId: userId ? userId.substring(0, 8) + '...' : undefined,
+            profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
+            keys: Object.keys(data).slice(0, 10)
+          });
+        }
+      }
+      
+      linkingSkip += linkingBatchSize;
+      
+      if (linkingSkip % 50000 === 0) {
+        console.log(`📋 Linking progress: ${linkingRecords} records processed...`);
       }
     }
     
     console.log(`📋 Loaded ${linkingMap.size} profile-to-user mappings from ${linkingRecords} linking records`);
     
     // Step 2: Load actual profile data (airbyte_raw_sf_sitefinity_profile) - CORRECTED!
+    // Using batched fetching with skip/limit to avoid cursor timeouts on long operations
     console.log('👤 Step 2: Loading actual profile data (SF Sitefinity Profile)...');
-    const profilesCursor = this.db.collection('airbyte_raw_sf_sitefinity_profile').find({});
     
     let profiles: SFProfile[] = [];
     let totalProfiles = 0;
     let enrichedProfiles = 0;
     let recordsChecked = 0;
     const batchSize = 1000;
+    const fetchBatchSize = 5000; // Fetch 5000 at a time with fresh cursors
+    let hasMore = true;
+    let skip = 0;
     
-    for await (const rawProfile of profilesCursor) {
-      recordsChecked++;
-      const data = rawProfile._airbyte_data || rawProfile;
+    while (hasMore) {
+      // Use withRetry for each batch to handle connection issues
+      const batch = await this.withRetry(async () => {
+        return await this.db.collection('airbyte_raw_sf_sitefinity_profile')
+          .find({})
+          .skip(skip)
+          .limit(fetchBatchSize)
+          .toArray();
+      }, `Fetch profiles batch at offset ${skip}`);
       
-      const profileId = data.id;
-      const normalizedProfileId = this.normalizeGuid(profileId);
-      
-      // Find corresponding userId from linking table
-      const linkedUserId = linkingMap.get(normalizedProfileId);
-      
-      // Diagnostic logging for first few profiles
-      if (recordsChecked <= 5) {
-        console.log(`👤 Profile record ${recordsChecked}:`, {
-          profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
-          linkedUserId: linkedUserId ? linkedUserId.substring(0, 8) + '...' : undefined,
-          hasLinking: !!linkedUserId,
-          firstName: data.first_name,
-          lastName: data.last_name,
-          keys: Object.keys(data).slice(0, 10)
-        });
+      if (batch.length === 0) {
+        hasMore = false;
+        break;
       }
       
-      if (profileId && linkedUserId) {
-        enrichedProfiles++;
-        const profile = {
-          profileId: normalizedProfileId,
-          userId: linkedUserId,  // From linking table
-          profileData: data      // Actual profile data
-        };
+      for (const rawProfile of batch) {
+        recordsChecked++;
+        const data = rawProfile._airbyte_data || rawProfile;
         
-        profiles.push(profile as any);
+        const profileId = data.id;
+        const normalizedProfileId = this.normalizeGuid(profileId);
         
-        if (profiles.length >= batchSize) {
-          await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
-          totalProfiles += profiles.length;
-          profiles = [];
-          console.log(`📝 Profile map: ${totalProfiles} profiles processed, ${enrichedProfiles}/${recordsChecked} successfully linked`);
+        // Find corresponding userId from linking table
+        const linkedUserId = linkingMap.get(normalizedProfileId);
+        
+        // Diagnostic logging for first few profiles
+        if (recordsChecked <= 5) {
+          console.log(`👤 Profile record ${recordsChecked}:`, {
+            profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
+            linkedUserId: linkedUserId ? linkedUserId.substring(0, 8) + '...' : undefined,
+            hasLinking: !!linkedUserId,
+            firstName: data.first_name,
+            lastName: data.last_name,
+            keys: Object.keys(data).slice(0, 10)
+          });
         }
+        
+        if (profileId && linkedUserId) {
+          enrichedProfiles++;
+          const profile = {
+            profileId: normalizedProfileId,
+            userId: linkedUserId,  // From linking table
+            profileData: data      // Actual profile data
+          };
+          
+          profiles.push(profile as any);
+          
+          if (profiles.length >= batchSize) {
+            await this.withRetry(async () => {
+              await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
+            }, 'Insert profile batch');
+            totalProfiles += profiles.length;
+            profiles = [];
+            console.log(`📝 Profile map: ${totalProfiles} profiles processed, ${enrichedProfiles}/${recordsChecked} successfully linked`);
+          }
+        }
+      }
+      
+      skip += fetchBatchSize;
+      
+      // Check connection health periodically
+      if (skip % 20000 === 0) {
+        await this.ensureConnection();
       }
     }
     
@@ -863,64 +915,108 @@ export class UnifiedBuilderService {
       // Step 3: Process SF users first (Pass A)
       console.log('📝 Pass A: Processing SF users with profile enrichment...');
       
-      // Load profile map into memory using 3-table join results
+      // Load profile map into memory using 3-table join results (batched to avoid cursor timeout)
       const profileMapMem = new Map<string, any>();
-      const profilesCursor = this.db.collection('sf_profiles_map').find({});
       let profilesWithUserId = 0;
       let totalProfilesLoaded = 0;
+      let profileSkip = 0;
+      const profileFetchSize = 10000;
+      let hasMoreProfiles = true;
       
-      for await (const profile of profilesCursor) {
-        totalProfilesLoaded++;
+      while (hasMoreProfiles) {
+        const profileBatch = await this.withRetry(async () => {
+          return await this.db.collection('sf_profiles_map')
+            .find({})
+            .skip(profileSkip)
+            .limit(profileFetchSize)
+            .toArray();
+        }, `Fetch profile map batch at offset ${profileSkip}`);
         
-        // Set profile by userId (from 3-table join)
-        if (profile.userId) {
-          profileMapMem.set(profile.userId, profile);
-          profilesWithUserId++;
+        if (profileBatch.length === 0) {
+          hasMoreProfiles = false;
+          break;
+        }
+        
+        for (const profile of profileBatch) {
+          totalProfilesLoaded++;
+          if (profile.userId) {
+            profileMapMem.set(profile.userId, profile);
+            profilesWithUserId++;
+          }
+        }
+        
+        profileSkip += profileFetchSize;
+        if (profileSkip % 50000 === 0) {
+          console.log(`📋 Profile map loading: ${totalProfilesLoaded} profiles loaded...`);
+          await this.ensureConnection();
         }
       }
       
       console.log(`📋 Loaded ${totalProfilesLoaded} profiles: ${profilesWithUserId} have userId links from 3-table join`);
       
-      const sfUsersCursor = this.db.collection('airbyte_raw_sf_users')
-        .find({});
-      
+      // Process SF users with batched fetching to avoid cursor timeout
       let sfUsers: EnhancedUserV2[] = [];
       const batchSize = 1000;
+      const sfFetchSize = 5000;
+      let sfSkip = 0;
+      let hasMoreSF = true;
       
-      for await (const rawSF of sfUsersCursor) {
-        try {
-          const enhancedUser = await this.transformSFUserToV2(rawSF, profileMapMem);
-          sfUsers.push(enhancedUser);
-          
-          if (enhancedUser.metadata.enrichmentStatus === 'complete') {
-            progress.enriched++;
+      while (hasMoreSF) {
+        const sfBatch = await this.withRetry(async () => {
+          return await this.db.collection('airbyte_raw_sf_users')
+            .find({})
+            .skip(sfSkip)
+            .limit(sfFetchSize)
+            .toArray();
+        }, `Fetch SF users batch at offset ${sfSkip}`);
+        
+        if (sfBatch.length === 0) {
+          hasMoreSF = false;
+          break;
+        }
+        
+        for (const rawSF of sfBatch) {
+          try {
+            const enhancedUser = await this.transformSFUserToV2(rawSF, profileMapMem);
+            sfUsers.push(enhancedUser);
+            
+            if (enhancedUser.metadata.enrichmentStatus === 'complete') {
+              progress.enriched++;
+            }
+            
+            if (sfUsers.length >= batchSize) {
+              // Bulk upsert SF users with retry logic
+              const batchToProcess = [...sfUsers];
+              sfUsers = [];
+              
+              const operations = batchToProcess.map(user => ({
+                replaceOne: {
+                  filter: { emailLower: user.emailLower },
+                  replacement: user,
+                  upsert: true
+                }
+              }));
+              
+              await this.withRetry(
+                () => tempCol.bulkWrite(operations, { ordered: false }),
+                `SF batch insert (${progress.processed} users)`
+              );
+              progress.processed += batchToProcess.length;
+              
+              console.log(`📝 SF batch completed: ${progress.processed} users processed, ${progress.enriched} enriched`);
+              await this.updateProgress(jobId, progress);
+            }
+          } catch (error) {
+            progress.errors++;
+            console.warn('⚠️ Error processing SF user:', error);
           }
-          
-          if (sfUsers.length >= batchSize) {
-            // Bulk upsert SF users with retry logic
-            const batchToProcess = [...sfUsers];
-            sfUsers = [];
-            
-            const operations = batchToProcess.map(user => ({
-              replaceOne: {
-                filter: { emailLower: user.emailLower },
-                replacement: user,
-                upsert: true
-              }
-            }));
-            
-            await this.withRetry(
-              () => tempCol.bulkWrite(operations, { ordered: false }),
-              `SF batch insert (${progress.processed} users)`
-            );
-            progress.processed += batchToProcess.length;
-            
-            console.log(`📝 SF batch completed: ${progress.processed} users processed, ${progress.enriched} enriched`);
-            await this.updateProgress(jobId, progress);
-          }
-        } catch (error) {
-          progress.errors++;
-          console.warn('⚠️ Error processing SF user:', error);
+        }
+        
+        sfSkip += sfFetchSize;
+        
+        // Check connection health periodically
+        if (sfSkip % 20000 === 0) {
+          await this.ensureConnection();
         }
       }
       
@@ -947,44 +1043,67 @@ export class UnifiedBuilderService {
       console.log('📝 Pass B: Processing newsletter users...');
       progress.stage = 'newsletter_users';
       
-      const newsletterCursor = this.db.collection('manual_raw_contacts')
-        .find({});
-      
+      // Process newsletter users with batched fetching to avoid cursor timeout
       let newsletterUsers: EnhancedUserV2[] = [];
+      const nlFetchSize = 10000;
+      let nlSkip = 0;
+      let hasMoreNL = true;
       
-      for await (const rawNewsletter of newsletterCursor) {
-        try {
-          const enhancedUser = this.transformNewsletterUserToV2(rawNewsletter);
-          newsletterUsers.push(enhancedUser);
-          
-          if (newsletterUsers.length >= batchSize) {
-            // Bulk upsert newsletter users with retry logic
-            const batchToProcess = [...newsletterUsers];
-            newsletterUsers = [];
+      while (hasMoreNL) {
+        const nlBatch = await this.withRetry(async () => {
+          return await this.db.collection('manual_raw_contacts')
+            .find({})
+            .skip(nlSkip)
+            .limit(nlFetchSize)
+            .toArray();
+        }, `Fetch newsletter batch at offset ${nlSkip}`);
+        
+        if (nlBatch.length === 0) {
+          hasMoreNL = false;
+          break;
+        }
+        
+        for (const rawNewsletter of nlBatch) {
+          try {
+            const enhancedUser = this.transformNewsletterUserToV2(rawNewsletter);
+            newsletterUsers.push(enhancedUser);
             
-            const operations = batchToProcess.map(user => ({
-              updateOne: {
-                filter: { 
-                  emailLower: user.emailLower
-                },
-                update: { $setOnInsert: user },
-                upsert: true
-              }
-            }));
-            
-            const result = await this.withRetry(
-              () => tempCol.bulkWrite(operations, { ordered: false }),
-              `Newsletter batch insert (${progress.processed} users)`
-            );
-            progress.processed += batchToProcess.length;
-            progress.duplicatesSkipped += (batchToProcess.length - result.upsertedCount);
-            
-            console.log(`📝 Newsletter batch completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
-            await this.updateProgress(jobId, progress);
+            if (newsletterUsers.length >= batchSize) {
+              // Bulk upsert newsletter users with retry logic
+              const batchToProcess = [...newsletterUsers];
+              newsletterUsers = [];
+              
+              const operations = batchToProcess.map(user => ({
+                updateOne: {
+                  filter: { 
+                    emailLower: user.emailLower
+                  },
+                  update: { $setOnInsert: user },
+                  upsert: true
+                }
+              }));
+              
+              const result = await this.withRetry(
+                () => tempCol.bulkWrite(operations, { ordered: false }),
+                `Newsletter batch insert (${progress.processed} users)`
+              );
+              progress.processed += batchToProcess.length;
+              progress.duplicatesSkipped += (batchToProcess.length - result.upsertedCount);
+              
+              console.log(`📝 Newsletter batch completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
+              await this.updateProgress(jobId, progress);
+            }
+          } catch (error) {
+            progress.errors++;
+            console.warn('⚠️ Error processing newsletter user:', error);
           }
-        } catch (error) {
-          progress.errors++;
-          console.warn('⚠️ Error processing newsletter user:', error);
+        }
+        
+        nlSkip += nlFetchSize;
+        
+        // Check connection health periodically
+        if (nlSkip % 50000 === 0) {
+          await this.ensureConnection();
         }
       }
       
@@ -1017,12 +1136,31 @@ export class UnifiedBuilderService {
       console.log(`📊 Found ${interactionsCount} email interaction records to enrich`);
       
       if (interactionsCount > 0) {
-        // Load all email interactions into memory for efficient lookup
+        // Load all email interactions into memory for efficient lookup (batched to avoid cursor timeout)
         const emailInteractionsMap = new Map<string, any>();
-        const interactionsCursor = emailInteractionsCol.find({});
+        let intSkip = 0;
+        const intFetchSize = 10000;
+        let hasMoreInt = true;
         
-        for await (const interaction of interactionsCursor) {
-          emailInteractionsMap.set(interaction.emailLower, interaction);
+        while (hasMoreInt) {
+          const intBatch = await this.withRetry(async () => {
+            return await emailInteractionsCol
+              .find({})
+              .skip(intSkip)
+              .limit(intFetchSize)
+              .toArray();
+          }, `Fetch email interactions batch at offset ${intSkip}`);
+          
+          if (intBatch.length === 0) {
+            hasMoreInt = false;
+            break;
+          }
+          
+          for (const interaction of intBatch) {
+            emailInteractionsMap.set(interaction.emailLower, interaction);
+          }
+          
+          intSkip += intFetchSize;
         }
         
         console.log(`📋 Loaded ${emailInteractionsMap.size} email interactions into memory`);
