@@ -596,8 +596,16 @@ export class CampaignService {
           }
         }
         
+        // Track user email interactions for per-user analytics (even without campaign attribution)
+        // This runs for ALL events, regardless of campaign attribution
+        try {
+          await userEmailInteractionService.processWebhookEvent(event, campaignId || undefined);
+        } catch (interactionError) {
+          console.warn('⚠️ Failed to track user email interaction:', interactionError);
+        }
+        
         if (!campaignId) {
-          continue; // Skip events without campaign attribution
+          continue; // Skip campaign-specific processing for events without campaign attribution
         }
         
         // Processing event for campaign
@@ -627,13 +635,6 @@ export class CampaignService {
 
         // Update campaign stats atomically
         await this.updateCampaignStats(campaignId, event.event, event.email);
-        
-        // Track user email interactions for per-user analytics (with campaign context)
-        try {
-          await userEmailInteractionService.processWebhookEvent(event, campaignId);
-        } catch (interactionError) {
-          console.warn('⚠️ Failed to track user email interaction:', interactionError);
-        }
 
       } catch (error) {
         console.error('Error processing webhook event:', error, event);
