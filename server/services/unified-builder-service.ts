@@ -454,7 +454,8 @@ export class UnifiedBuilderService {
         twoFactorEnabled: Boolean(profileData.TwoFactorEnabled),
         lastLoginAt: data.LastLoginDate || profileData.LastLoginAt,
         registrationDate: data.RegistrationDate || data.CreatedDate || profileData.CreatedAt,
-        accountStatus: data.IsActive === false ? 'inactive' : 'active'
+        // Check both data.IsActive AND profileData.Active (Sitefinity Aktiv field)
+        accountStatus: (data.IsActive === false || profileData.Active === false || profileData.Active === 0 || profileData.Active === '0') ? 'inactive' : 'active'
       },
       
       preferences: {

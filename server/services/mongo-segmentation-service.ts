@@ -314,6 +314,11 @@ export class MongoSegmentationService {
         case "kvizConsent":
           return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.KvizConsent", operator, value);
           
+        case "active":
+          // Filter by Active/Aktiv status from Sitefinity profile
+          // Check both security.accountStatus and profileData.Active
+          return this.buildActiveStatusCondition(operator, value);
+          
         default:
           console.warn(`Unknown field: ${field}`);
           return null;
@@ -597,6 +602,80 @@ export class MongoSegmentationService {
     } else if (consentType === "sms") {
       const condition = { "consent_sms": boolValue };
       return operator === "not_equals" ? { $not: condition } : condition;
+    }
+    
+    return null;
+  }
+
+  /**
+   * Build condition for Active/Aktiv status filter
+   * Checks both security.accountStatus and profileData.Active from Sitefinity
+   */
+  private buildActiveStatusCondition(operator: string, value: any): any {
+    // Convert value to boolean (handle string "true"/"false", 1/0, etc)
+    const isActive = value === true || value === 'true' || value === 1 || value === '1';
+    
+    if (operator === '=' || operator === 'equals') {
+      if (isActive) {
+        // Looking for active users:
+        // - security.accountStatus = 'active' OR
+        // - rawSFData.sitefinityProfile.profileData.Active is true/1
+        return {
+          $or: [
+            { 'security.accountStatus': 'active' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': true },
+            { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
+            { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
+            { 'metadata.customFields.Active': true },
+            { 'metadata.customFields.Active': 1 },
+            { 'metadata.customFields.Active': '1' }
+          ]
+        };
+      } else {
+        // Looking for inactive users:
+        // - security.accountStatus = 'inactive' OR
+        // - rawSFData.sitefinityProfile.profileData.Active is false/0
+        return {
+          $or: [
+            { 'security.accountStatus': 'inactive' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': false },
+            { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
+            { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
+            { 'metadata.customFields.Active': false },
+            { 'metadata.customFields.Active': 0 },
+            { 'metadata.customFields.Active': '0' }
+          ]
+        };
+      }
+    } else if (operator === '!=' || operator === 'not_equals') {
+      // Opposite of above
+      if (isActive) {
+        // NOT active = inactive
+        return {
+          $or: [
+            { 'security.accountStatus': 'inactive' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': false },
+            { 'rawSFData.sitefinityProfile.profileData.Active': 0 },
+            { 'rawSFData.sitefinityProfile.profileData.Active': '0' },
+            { 'metadata.customFields.Active': false },
+            { 'metadata.customFields.Active': 0 },
+            { 'metadata.customFields.Active': '0' }
+          ]
+        };
+      } else {
+        // NOT inactive = active
+        return {
+          $or: [
+            { 'security.accountStatus': 'active' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': true },
+            { 'rawSFData.sitefinityProfile.profileData.Active': 1 },
+            { 'rawSFData.sitefinityProfile.profileData.Active': '1' },
+            { 'metadata.customFields.Active': true },
+            { 'metadata.customFields.Active': 1 },
+            { 'metadata.customFields.Active': '1' }
+          ]
+        };
+      }
     }
     
     return null;
