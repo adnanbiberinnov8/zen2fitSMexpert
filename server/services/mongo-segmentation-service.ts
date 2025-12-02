@@ -609,61 +609,64 @@ export class MongoSegmentationService {
 
   /**
    * Build condition for Active/Aktiv status filter
-   * Checks both security.accountStatus and profileData.Active from Sitefinity
+   * ONLY applies to loyalty customers (userType: 'loyalty')
+   * Checks rawSFData.sitefinityProfile.profileData.Active (boolean true/false/null)
    * UI uses 0 for No (inactive), 1 for Yes (active)
-   * Database stores profileData.Active as boolean (true/false)
-   * Maps: 1 → true, 0 → false
-   * Note: null is treated as 0 (false/inactive)
+   * Maps: 1 → true, 0 → false/null
    */
   private buildActiveStatusCondition(operator: string, value: any): any {
+    // Debug log to trace incoming values
+    console.log('🔍 buildActiveStatusCondition called:', { operator, value, valueType: typeof value });
+    
     // Map UI value (0/1) to boolean: 1 = true (active), 0 = false (inactive)
     const isActive = value === 1 || value === '1' || value === true || value === 'true';
+    console.log('🔍 isActive calculated:', isActive);
     
     if (operator === '=' || operator === 'equals') {
       if (isActive) {
-        // User selected 1 (Yes) → find users where Active = true
+        // User selected 1 (Yes) → find loyalty users where Active = true
         return {
-          $or: [
-            { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': true },
-            { 'metadata.customFields.Active': true }
+          $and: [
+            { userType: 'loyalty' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': true }
           ]
         };
       } else {
-        // User selected 0 (No) → find users where Active = false OR null
+        // User selected 0 (No) → find loyalty users where Active = false OR null
         return {
-          $or: [
-            { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': false },
-            { 'rawSFData.sitefinityProfile.profileData.Active': null },
-            { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } },
-            { 'metadata.customFields.Active': false },
-            { 'metadata.customFields.Active': null },
-            { 'metadata.customFields.Active': { $exists: false } }
+          $and: [
+            { userType: 'loyalty' },
+            {
+              $or: [
+                { 'rawSFData.sitefinityProfile.profileData.Active': false },
+                { 'rawSFData.sitefinityProfile.profileData.Active': null },
+                { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } }
+              ]
+            }
           ]
         };
       }
     } else if (operator === '!=' || operator === 'not_equals') {
       if (isActive) {
-        // NOT active (1) = inactive (false or null)
+        // NOT active (1) = loyalty users with inactive (false or null)
         return {
-          $or: [
-            { 'security.accountStatus': 'inactive' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': false },
-            { 'rawSFData.sitefinityProfile.profileData.Active': null },
-            { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } },
-            { 'metadata.customFields.Active': false },
-            { 'metadata.customFields.Active': null },
-            { 'metadata.customFields.Active': { $exists: false } }
+          $and: [
+            { userType: 'loyalty' },
+            {
+              $or: [
+                { 'rawSFData.sitefinityProfile.profileData.Active': false },
+                { 'rawSFData.sitefinityProfile.profileData.Active': null },
+                { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } }
+              ]
+            }
           ]
         };
       } else {
-        // NOT inactive (0) = active (true)
+        // NOT inactive (0) = loyalty users with active (true)
         return {
-          $or: [
-            { 'security.accountStatus': 'active' },
-            { 'rawSFData.sitefinityProfile.profileData.Active': true },
-            { 'metadata.customFields.Active': true }
+          $and: [
+            { userType: 'loyalty' },
+            { 'rawSFData.sitefinityProfile.profileData.Active': true }
           ]
         };
       }

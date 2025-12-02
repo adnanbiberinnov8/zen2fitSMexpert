@@ -193,6 +193,19 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                   className="w-40"
                   data-testid={`input-date-${index}`}
                 />
+              ) : getFieldType(rule.field) === 'boolean' ? (
+                <Select
+                  value={String(rule.value)}
+                  onValueChange={(value) => updateRule(index, { value })}
+                >
+                  <SelectTrigger className="w-32" data-testid={`select-boolean-${index}`}>
+                    <SelectValue placeholder="Select..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">Yes (1)</SelectItem>
+                    <SelectItem value="0">No (0)</SelectItem>
+                  </SelectContent>
+                </Select>
               ) : (
                 <Input
                   placeholder="Value"
