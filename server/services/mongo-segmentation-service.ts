@@ -613,6 +613,7 @@ export class MongoSegmentationService {
    * UI uses 0 for No (inactive), 1 for Yes (active)
    * Database stores profileData.Active as boolean (true/false)
    * Maps: 1 → true, 0 → false
+   * Note: null is treated as 0 (false/inactive)
    */
   private buildActiveStatusCondition(operator: string, value: any): any {
     // Map UI value (0/1) to boolean: 1 = true (active), 0 = false (inactive)
@@ -629,23 +630,31 @@ export class MongoSegmentationService {
           ]
         };
       } else {
-        // User selected 0 (No) → find users where Active = false
+        // User selected 0 (No) → find users where Active = false OR null
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
             { 'rawSFData.sitefinityProfile.profileData.Active': false },
-            { 'metadata.customFields.Active': false }
+            { 'rawSFData.sitefinityProfile.profileData.Active': null },
+            { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } },
+            { 'metadata.customFields.Active': false },
+            { 'metadata.customFields.Active': null },
+            { 'metadata.customFields.Active': { $exists: false } }
           ]
         };
       }
     } else if (operator === '!=' || operator === 'not_equals') {
       if (isActive) {
-        // NOT active (1) = inactive (false)
+        // NOT active (1) = inactive (false or null)
         return {
           $or: [
             { 'security.accountStatus': 'inactive' },
             { 'rawSFData.sitefinityProfile.profileData.Active': false },
-            { 'metadata.customFields.Active': false }
+            { 'rawSFData.sitefinityProfile.profileData.Active': null },
+            { 'rawSFData.sitefinityProfile.profileData.Active': { $exists: false } },
+            { 'metadata.customFields.Active': false },
+            { 'metadata.customFields.Active': null },
+            { 'metadata.customFields.Active': { $exists: false } }
           ]
         };
       } else {
