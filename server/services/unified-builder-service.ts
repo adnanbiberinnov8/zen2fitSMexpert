@@ -523,14 +523,15 @@ export class UnifiedBuilderService {
       await newsletterCol.createIndex({ source: 1 }).catch(() => {});
       console.log('✅ Newsletter indexes created');
       
-      // Get existing loyalty emails to skip duplicates
+      // Get existing LOYALTY emails to skip duplicates (only userType: 'loyalty', not newsletter users)
       console.log('📋 Loading existing loyalty emails for deduplication...');
       const existingEmails = new Set<string>();
       let skip = 0;
       
       while (true) {
         const batch = await this.withRetry(async () => {
-          return await loyaltyCol.find({}, { projection: { emailLower: 1 } })
+          // IMPORTANT: Only load loyalty users, not newsletter users that may be in mixed collection
+          return await loyaltyCol.find({ userType: 'loyalty' }, { projection: { emailLower: 1 } })
             .skip(skip).limit(BATCH_SIZE).toArray();
         }, `Load loyalty emails ${skip}`);
         
