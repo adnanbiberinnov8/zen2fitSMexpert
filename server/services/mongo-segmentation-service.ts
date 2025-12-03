@@ -4,171 +4,112 @@ import type { PipelineStage } from "mongoose";
 import { MongoClient, ObjectId } from "mongodb";
 import { newsletterUserService } from "./newsletter-user-service";
 
+const LOYALTY_COLLECTION = 'all_users_v2';
+const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+
 export interface SegmentCalculationResult {
   userIds: string[];
   userCount: number;
+  loyaltyCount?: number;
+  newsletterCount?: number;
   preview?: any[];
 }
 
 export class MongoSegmentationService {
   /**
-   * Calculate segment users from SF users and newsletter users using aggregation pipeline
+   * Calculate segment users from BOTH collections:
+   * - all_users_v2 (loyalty users)
+   * - all_users_newsletter (newsletter users)
    */
   async calculateSegment(rules: SegmentRule[]): Promise<SegmentCalculationResult> {
     if (rules.length === 0) {
-      return { userIds: [], userCount: 0 };
+      return { userIds: [], userCount: 0, loyaltyCount: 0, newsletterCount: 0 };
     }
 
     try {
-      console.log(`🔍 Calculating segment with ${rules.length} rules using enhanced aggregation (SF + Newsletter users)`);
+      console.log(`🔍 Calculating segment with ${rules.length} rules using DUAL-COLLECTION approach`);
       
-      // Connect directly to users database
       const client = new MongoClient(process.env.MONGODB_URI!);
       await client.connect();
       const usersDB = client.db('users');
       
-      // Try to use all_users_v2 collection first, fallback to 3-table join if needed
-      let collectionName = 'all_users_v2';
-      let useAggregatedData = true;
-      
-      try {
-        const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
-        if (allUsersCount === 0) {
-          useAggregatedData = false;
-          collectionName = 'airbyte_raw_sf_users';
-          console.log('ℹ️ all_users_v2 collection empty, using raw SF data with joins for segment calculation');
-        }
-      } catch (error) {
-        useAggregatedData = false;
-        collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users_v2 collection not available, using raw SF data with joins for segment calculation');
-      }
-      
-      // Build MongoDB aggregation pipeline
-      const pipeline: any[] = [];
-      
-      if (!useAggregatedData) {
-        // Add joins for raw data (same as user service)
-        pipeline.push(
-          {
-            $lookup: {
-              from: 'airbyte_raw_sf_user_profile',
-              localField: '_airbyte_data.id',
-              foreignField: '_airbyte_data.user_id',
-              as: 'userProfile'
-            }
-          },
-          {
-            $lookup: {
-              from: 'airbyte_raw_sf_sitefinity_profile',
-              localField: 'userProfile._airbyte_data.id',
-              foreignField: '_airbyte_data.id',
-              as: 'sitefinityProfile'
-            }
-          },
-          {
-            $addFields: {
-              // Flatten the structure to match all_users format
-              // IMPORTANT: Construct canonical _id matching all_users_v2 format (sf_<GUID>)
-              canonicalId: { $concat: ['sf_', { $toString: '$_airbyte_data.id' }] },
-              email: '$_airbyte_data.email',
-              username: '$_airbyte_data.username',
-              firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
-              lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
-              phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
-              country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
-              gender: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.gender', 0] },
-              consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
-              consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
-              consent: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent', 0] },
-              consent_promocija_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_email', 0] },
-              consent_promocija_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_promocija_sms', 0] },
-              consent_ponuda_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_email', 0] },
-              consent_ponuda_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_ponuda_sms', 0] },
-              createdAt: '$_airbyte_data.date_created',
-              lastModified: '$_airbyte_data.last_modified'
-            }
-          }
-        );
-      }
-      
       // Build match conditions from rules
       const matchConditions = this.buildMongoConditions(rules);
+      console.log('📋 Match conditions:', JSON.stringify(matchConditions).substring(0, 200));
       
+      // Query LOYALTY users from all_users_v2
+      const loyaltyPipeline: any[] = [];
       if (Object.keys(matchConditions).length > 0) {
-        pipeline.push({ $match: matchConditions });
+        loyaltyPipeline.push({ $match: matchConditions });
       }
-      
-      // Project only needed fields for response
-      pipeline.push({
+      loyaltyPipeline.push({
         $project: {
-          _id: 1,
-          canonicalId: 1, // Include the sf_<GUID> ID for all_users_v2 compatibility
-          email: 1,
-          firstName: 1,
-          lastName: 1,
-          phone: 1,
-          country: 1,
-          consent_email: 1,
-          consent_sms: 1
+          _id: 1, email: 1, emailLower: 1,
+          firstName: '$profile.firstName', lastName: '$profile.lastName',
+          phone: '$contact.phone', country: '$address.country',
+          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
         }
       });
       
-      // Execute aggregation for SF users
-      const sfMatchingUsers = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
+      const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
+        .aggregate(loyaltyPipeline).toArray();
+      console.log(`✅ Found ${loyaltyUsers.length} LOYALTY users matching segment criteria`);
+      
+      // Query NEWSLETTER users from all_users_newsletter
+      const newsletterPipeline: any[] = [];
+      if (Object.keys(matchConditions).length > 0) {
+        newsletterPipeline.push({ $match: matchConditions });
+      }
+      newsletterPipeline.push({
+        $project: {
+          _id: 1, email: 1, emailLower: 1,
+          firstName: '$profile.firstName', lastName: '$profile.lastName',
+          phone: '$contact.phone', country: '$address.country',
+          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+        }
+      });
+      
+      const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
+        .aggregate(newsletterPipeline).toArray();
+      console.log(`✅ Found ${newsletterUsers.length} NEWSLETTER users matching segment criteria`);
+      
       await client.close();
       
-      console.log(`✅ Found ${sfMatchingUsers.length} SF users matching segment criteria`);
-      if (sfMatchingUsers.length > 0) {
-        console.log('🔍 DEBUG - First SF user structure:', {
-          _id: sfMatchingUsers[0]._id,
-          canonicalId: sfMatchingUsers[0].canonicalId,
-          email: sfMatchingUsers[0].email
-        });
-      }
-      
-      // Get matching newsletter users
-      const newsletterMatchingUsers = await this.getMatchingNewsletterUsers(rules);
-      console.log(`✅ Found ${newsletterMatchingUsers.length} newsletter users matching segment criteria`);
-      
-      // Combine both user types
+      // Combine both user types with source indicator
       const allMatchingUsers = [
-        ...sfMatchingUsers.map(user => ({
+        ...loyaltyUsers.map(user => ({
           ...user,
-          // Use canonical ID (sf_<GUID>) instead of raw ObjectId for all_users_v2 compatibility
-          // When using all_users_v2, _id is already in sf_<GUID> format
-          // When using raw data, canonicalId contains the sf_<GUID> format
-          _id: user.canonicalId || (typeof user._id === 'string' ? user._id : user._id?.toString()),
-          userType: 'SF' as const
+          _id: typeof user._id === 'string' ? user._id : user._id?.toString(),
+          userType: 'loyalty' as const,
+          _source: 'loyalty'
         })),
-        ...newsletterMatchingUsers.map(user => ({
+        ...newsletterUsers.map(user => ({
           ...user,
-          userType: 'Newsletter' as const
+          _id: typeof user._id === 'string' ? user._id : user._id?.toString(),
+          userType: 'newsletter' as const,
+          _source: 'newsletter'
         }))
       ];
       
-      // Remove duplicates by email (SF users take priority)
+      // Remove duplicates by email (loyalty users take priority - already deduplicated during generation)
       const uniqueUsers = this.removeDuplicatesByEmail(allMatchingUsers);
       
-      console.log(`✅ Total unique users after combining SF + Newsletter: ${uniqueUsers.length}`);
+      console.log(`✅ Total unique users: ${uniqueUsers.length} (${loyaltyUsers.length} loyalty + ${newsletterUsers.length} newsletter)`);
       if (uniqueUsers.length > 0) {
         console.log('Sample matched users:', uniqueUsers.slice(0, 3).map(u => ({ 
-          _id: u._id,
-          email: u.email, 
-          firstName: u.firstName, 
-          lastName: u.lastName,
-          userType: u.userType 
+          _id: u._id, email: u.email, userType: u.userType 
         })));
-        console.log('🔍 DEBUG - First user full _id:', uniqueUsers[0]._id);
       }
       
       return {
         userIds: uniqueUsers.map(user => user._id?.toString() || user._id),
         userCount: uniqueUsers.length,
-        preview: uniqueUsers.slice(0, 10) // Return first 10 for preview
+        loyaltyCount: loyaltyUsers.length,
+        newsletterCount: newsletterUsers.length,
+        preview: uniqueUsers.slice(0, 10)
       };
     } catch (error) {
-      console.error('Error calculating MongoDB segment:', error);
+      console.error('Error calculating segment from dual collections:', error);
       throw error;
     }
   }
