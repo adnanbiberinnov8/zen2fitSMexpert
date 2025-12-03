@@ -1156,6 +1156,7 @@ export class EnhancedUserAggregationService {
   /**
    * Get aggregated users from dual collections (all_users_v2 for loyalty, all_users_newsletter for newsletter)
    * Supports source filtering: 'all', 'loyalty', or 'newsletter'
+   * Uses efficient database-level pagination
    */
   private async getAggregatedUsersFromUnified(
     page: number,
@@ -1198,88 +1199,158 @@ export class EnhancedUserAggregationService {
       
       console.log(`📊 Dual-collection query: source=${source}, queryLoyalty=${queryLoyalty}, queryNewsletter=${queryNewsletter}`);
       
-      let allUsers: any[] = [];
+      // Map sort field to actual document path
+      let sortField = sortBy;
+      switch (sortBy) {
+        case 'email': sortField = 'emailLower'; break;
+        case 'firstName': sortField = 'profile.firstName'; break;
+        case 'lastName': sortField = 'profile.lastName'; break;
+        case 'createdAt': sortField = 'metadata.createdAt'; break;
+        case 'lastModified': sortField = 'metadata.updatedAt'; break;
+      }
+      const sortDirection = sortOrder === 'asc' ? 1 : -1;
+      
+      // Check if all_users_v2 contains mixed userTypes (old approach) or only loyalty (new approach)
+      const checkMixed = await usersDB.collection(LOYALTY_COLLECTION).findOne({ userType: 'newsletter' });
+      const isMixedCollection = !!checkMixed;
+      
+      // Get counts from collections (with userType filter if using mixed collection)
       let loyaltyTotal = 0;
       let newsletterTotal = 0;
       
-      // Query loyalty collection
       if (queryLoyalty) {
-        const loyaltyPipeline: any[] = [];
-        if (Object.keys(matchConditions).length > 0) {
-          loyaltyPipeline.push({ $match: matchConditions });
+        if (isMixedCollection) {
+          const loyaltyMatch = Object.keys(matchConditions).length > 0 
+            ? { ...matchConditions, userType: 'loyalty' }
+            : { userType: 'loyalty' };
+          loyaltyTotal = await usersDB.collection(LOYALTY_COLLECTION).countDocuments(loyaltyMatch);
+        } else {
+          loyaltyTotal = Object.keys(matchConditions).length > 0 
+            ? await usersDB.collection(LOYALTY_COLLECTION).countDocuments(matchConditions)
+            : await usersDB.collection(LOYALTY_COLLECTION).estimatedDocumentCount();
         }
-        
-        // Count loyalty users
-        const loyaltyCountPipeline = [...loyaltyPipeline, { $count: 'total' }];
-        const loyaltyCountResult = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyCountPipeline).toArray();
-        loyaltyTotal = loyaltyCountResult[0]?.total || 0;
-        
-        // Add source field and get data
-        loyaltyPipeline.push({ $addFields: { _source: 'loyalty' } });
-        
-        const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyPipeline).toArray();
-        allUsers.push(...loyaltyUsers);
       }
       
-      // Query newsletter collection
       if (queryNewsletter) {
-        const newsletterPipeline: any[] = [];
-        if (Object.keys(matchConditions).length > 0) {
-          newsletterPipeline.push({ $match: matchConditions });
+        if (isMixedCollection) {
+          const newsletterMatch = Object.keys(matchConditions).length > 0 
+            ? { ...matchConditions, userType: 'newsletter' }
+            : { userType: 'newsletter' };
+          newsletterTotal = await usersDB.collection(LOYALTY_COLLECTION).countDocuments(newsletterMatch);
+        } else {
+          newsletterTotal = Object.keys(matchConditions).length > 0
+            ? await usersDB.collection(NEWSLETTER_COLLECTION).countDocuments(matchConditions)
+            : await usersDB.collection(NEWSLETTER_COLLECTION).estimatedDocumentCount();
         }
-        
-        // Count newsletter users
-        const newsletterCountPipeline = [...newsletterPipeline, { $count: 'total' }];
-        const newsletterCountResult = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterCountPipeline).toArray();
-        newsletterTotal = newsletterCountResult[0]?.total || 0;
-        
-        // Add source field and get data
-        newsletterPipeline.push({ $addFields: { _source: 'newsletter' } });
-        
-        const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterPipeline).toArray();
-        allUsers.push(...newsletterUsers);
       }
       
-      // If querying both collections, deduplicate by email (loyalty users take priority)
-      if (queryLoyalty && queryNewsletter && allUsers.length > 0) {
-        const seenEmails = new Set<string>();
-        const uniqueUsers: any[] = [];
+      const total = loyaltyTotal + newsletterTotal;
+      const skip = page * limit;
+      
+      let users: any[] = [];
+      
+      if (isMixedCollection) {
+        console.log('📊 Detected mixed collection (old approach) - filtering by userType');
+      }
+      
+      // Single source queries - efficient database pagination
+      if (source === 'loyalty') {
+        const pipeline: any[] = [];
+        // For mixed collection, filter by userType='loyalty'
+        const loyaltyMatch = isMixedCollection 
+          ? { ...matchConditions, userType: 'loyalty' } 
+          : matchConditions;
+        if (Object.keys(loyaltyMatch).length > 0) pipeline.push({ $match: loyaltyMatch });
+        pipeline.push({ $addFields: { _source: 'loyalty' } });
+        pipeline.push({ $sort: { [sortField]: sortDirection } });
+        pipeline.push({ $skip: skip });
+        pipeline.push({ $limit: limit });
         
-        // Sort by _source to ensure loyalty users are processed first
-        allUsers.sort((a, b) => (a._source === 'loyalty' ? -1 : 1));
+        users = await usersDB.collection(LOYALTY_COLLECTION).aggregate(pipeline).toArray();
+      } 
+      else if (source === 'newsletter') {
+        // For newsletter, check if using mixed collection or separate newsletter collection
+        if (isMixedCollection) {
+          // Query from all_users_v2 with userType='newsletter' filter
+          const pipeline: any[] = [];
+          const newsletterMatch = { ...matchConditions, userType: 'newsletter' };
+          pipeline.push({ $match: newsletterMatch });
+          pipeline.push({ $addFields: { _source: 'newsletter' } });
+          pipeline.push({ $sort: { [sortField]: sortDirection } });
+          pipeline.push({ $skip: skip });
+          pipeline.push({ $limit: limit });
+          
+          users = await usersDB.collection(LOYALTY_COLLECTION).aggregate(pipeline).toArray();
+        } else {
+          // Query from separate newsletter collection
+          const pipeline: any[] = [];
+          if (Object.keys(matchConditions).length > 0) pipeline.push({ $match: matchConditions });
+          pipeline.push({ $addFields: { _source: 'newsletter' } });
+          pipeline.push({ $sort: { [sortField]: sortDirection } });
+          pipeline.push({ $skip: skip });
+          pipeline.push({ $limit: limit });
+          
+          users = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(pipeline).toArray();
+        }
+      }
+      else {
+        // For 'all' source - query loyalty first, then newsletter for remaining slots
+        // This implements virtual pagination across two collections with loyalty priority
+        let remainingSkip = skip;
+        let remainingLimit = limit;
         
-        for (const user of allUsers) {
-          const email = (user.email || user.emailLower || '').toLowerCase().trim();
-          if (email && !seenEmails.has(email)) {
-            seenEmails.add(email);
-            uniqueUsers.push(user);
-          } else if (!email) {
-            // Include users without email
-            uniqueUsers.push(user);
+        // First, get loyalty users
+        if (remainingSkip < loyaltyTotal) {
+          const loyaltyPipeline: any[] = [];
+          const loyaltyMatch = isMixedCollection 
+            ? { ...matchConditions, userType: 'loyalty' } 
+            : matchConditions;
+          if (Object.keys(loyaltyMatch).length > 0) loyaltyPipeline.push({ $match: loyaltyMatch });
+          loyaltyPipeline.push({ $addFields: { _source: 'loyalty' } });
+          loyaltyPipeline.push({ $sort: { [sortField]: sortDirection } });
+          loyaltyPipeline.push({ $skip: remainingSkip });
+          loyaltyPipeline.push({ $limit: remainingLimit });
+          
+          const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyPipeline).toArray();
+          users.push(...loyaltyUsers);
+          remainingLimit -= loyaltyUsers.length;
+        } else {
+          remainingSkip -= loyaltyTotal;
+        }
+        
+        // Then, get remaining newsletter users
+        if (remainingLimit > 0) {
+          const adjustedSkip = Math.max(0, remainingSkip);
+          
+          if (isMixedCollection) {
+            // Query from all_users_v2 with userType='newsletter' filter
+            const newsletterPipeline: any[] = [];
+            const newsletterMatch = { ...matchConditions, userType: 'newsletter' };
+            newsletterPipeline.push({ $match: newsletterMatch });
+            newsletterPipeline.push({ $addFields: { _source: 'newsletter' } });
+            newsletterPipeline.push({ $sort: { [sortField]: sortDirection } });
+            newsletterPipeline.push({ $skip: adjustedSkip });
+            newsletterPipeline.push({ $limit: remainingLimit });
+            
+            const newsletterUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(newsletterPipeline).toArray();
+            users.push(...newsletterUsers);
+          } else {
+            // Query from separate newsletter collection
+            const newsletterPipeline: any[] = [];
+            if (Object.keys(matchConditions).length > 0) newsletterPipeline.push({ $match: matchConditions });
+            newsletterPipeline.push({ $addFields: { _source: 'newsletter' } });
+            newsletterPipeline.push({ $sort: { [sortField]: sortDirection } });
+            newsletterPipeline.push({ $skip: adjustedSkip });
+            newsletterPipeline.push({ $limit: remainingLimit });
+            
+            const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterPipeline).toArray();
+            users.push(...newsletterUsers);
           }
         }
-        
-        allUsers = uniqueUsers;
       }
       
-      const total = allUsers.length;
-      
-      // Sort combined results
-      const sortDirection = sortOrder === 'asc' ? 1 : -1;
-      allUsers.sort((a, b) => {
-        const aVal = this.getSortValue(a, sortBy);
-        const bVal = this.getSortValue(b, sortBy);
-        if (aVal < bVal) return -1 * sortDirection;
-        if (aVal > bVal) return 1 * sortDirection;
-        return 0;
-      });
-      
-      // Apply pagination
-      const startIdx = page * limit;
-      const paginatedUsers = allUsers.slice(startIdx, startIdx + limit);
-      
       // Transform to Enhanced V2 format
-      const enhancedUsers = paginatedUsers.map(user => this.transformToEnhancedV2Format(user));
+      const enhancedUsers = users.map(user => this.transformToEnhancedV2Format(user));
       
       console.log(`🔄 Dual-collection query: ${enhancedUsers.length} users (page ${page + 1}, loyalty: ${loyaltyTotal}, newsletter: ${newsletterTotal})`);
       
