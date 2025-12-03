@@ -229,7 +229,17 @@ export class UnifiedBuilderService {
     console.log('🔧 Building fresh SF profile map cache...');
     const startTime = Date.now();
     
-    await cacheCol.drop().catch(() => {});
+    // Clear existing cache completely
+    try {
+      await cacheCol.drop();
+      console.log('  ✓ Dropped existing cache collection');
+    } catch (e) {
+      // Collection might not exist, that's fine
+      console.log('  ℹ No existing cache to drop');
+    }
+    
+    // Small delay to ensure drop completes
+    await new Promise(resolve => setTimeout(resolve, 500));
     
     // Step 1: Load linking table into memory
     console.log('📋 Step 1: Loading linking table...');
@@ -259,7 +269,9 @@ export class UnifiedBuilderService {
     console.log('📋 Step 2: Processing and caching profiles...');
     let profilesProcessed = 0;
     let profilesLinked = 0;
+    let duplicatesSkipped = 0;
     let batch: any[] = [];
+    const seenProfileIds = new Set<string>(); // Track to avoid duplicates
     skip = 0;
     
     while (true) {
@@ -274,9 +286,17 @@ export class UnifiedBuilderService {
         profilesProcessed++;
         const data = doc._airbyte_data || doc;
         const profileId = this.normalizeGuid(data.id);
+        
+        // Skip if we've already seen this profile ID
+        if (seenProfileIds.has(profileId)) {
+          duplicatesSkipped++;
+          continue;
+        }
+        
         const userId = linkingMap.get(profileId);
         
         if (userId) {
+          seenProfileIds.add(profileId);
           profilesLinked++;
           batch.push({
             _id: profileId,
@@ -296,13 +316,17 @@ export class UnifiedBuilderService {
       
       skip += BATCH_SIZE;
       if (skip % 50000 === 0) {
-        console.log(`  Profiles: ${profilesProcessed} processed, ${profilesLinked} linked...`);
+        console.log(`  Profiles: ${profilesProcessed} processed, ${profilesLinked} linked, ${duplicatesSkipped} dups skipped...`);
         await this.ensureConnection();
       }
     }
     
     if (batch.length > 0) {
       await cacheCol.insertMany(batch, { ordered: false });
+    }
+    
+    if (duplicatesSkipped > 0) {
+      console.log(`  ℹ Skipped ${duplicatesSkipped} duplicate profile IDs`);
     }
     
     // Store cache metadata
