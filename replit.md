@@ -4,17 +4,24 @@
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
 ## Recent Updates (Dec 03, 2025)
-- **OPTIMIZED: User Generation Performance**: Complete rewrite of unified-builder-service.ts for massive performance improvement:
-  - **Cached Profile Map**: SF profile linkage data is now cached in `sf_profiles_map_cached` collection (24-hour cache validity). Eliminates 90-120 minute profile map rebuild on each run.
-  - **Split Job Types**: User generation now available as independent phases via Jobs dashboard dropdown:
-    - "Full Generation (Both)" - Original combined job
-    - "Loyalty Users Only" - Process ~110k SF/loyalty users only
-    - "Newsletter Users Only" - Process ~450k newsletter users with deduplication
-    - "Rebuild Profile Cache" - Force rebuild the cached profile map
-  - **Larger Batch Sizes**: Increased from 1,000 to 10,000 docs per batch for better throughput
-  - **Direct Writes**: Write directly to `all_users_v2` instead of temp collection + atomic swap
+- **NEW: Dual-Collection Architecture**: Implemented split architecture for better performance and scalability:
+  - **all_users_v2**: ~110k loyalty users with rich SF-linked data (purchases, profile history)
+  - **all_users_newsletter**: ~450k newsletter users with email-focused data
+  - **Deduplication Rule**: Loyalty users take priority when same email exists in both collections
+  - **Source Filter UI**: Filter dropdown (All/Loyalty/Newsletter) on Users page with source badges (blue=loyalty, green=newsletter)
+  - **Dashboard Stats**: Separate loyalty and newsletter user counts displayed
+  - **CSV Export**: POST /api/users/export endpoint respects source filter
+- **NEW: Scheduled Nightly Data Refresh**:
+  - 02:00 UTC - Rebuild SF profile cache
+  - 02:05 UTC - Generate loyalty users
+  - 02:25 UTC - Generate newsletter users
+  - 06:00 UTC - Recalculate all segments
+- **OPTIMIZED: Index Management**: Fixed duplicate index warnings, added comprehensive indexes to both collections for query performance
+- **IMPROVED: User Generation Performance**: Complete rewrite of unified-builder-service.ts:
+  - **Cached Profile Map**: SF profile linkage data cached in `sf_profiles_map_cached` collection (24-hour validity)
+  - **Split Job Types**: Independent phases via Jobs dashboard dropdown
+  - **Larger Batch Sizes**: 10,000 docs per batch
   - **Target Runtime**: 15-25 minutes total (down from 5-6 hours)
-- **UI Enhancement**: Jobs dashboard now has a dropdown menu for triggering different user generation job types
 
 ## Recent Updates (Dec 02, 2025)
 - **NEW: User Email Interactions Tracking**: Added `user_email_interactions` collection to track per-user email engagement from SendGrid webhooks. Stores aggregated stats (opens, clicks, bounces, spam reports), engagement metrics (open rate, click rate), campaign attribution, and recent event history.
@@ -60,8 +67,8 @@ Preferred communication style: Simple, everyday language.
 - **Data Storage**: Pure MongoDB architecture for all operations.
 - **Data Models**: Users, Newsletter Users, Events, Purchases, Products, Financials, Segments, Profile History, Campaigns, Recipients, and Campaign Events, all using string-based nanoid IDs.
 - **Data Pipeline**: Processes SF users with a GUID-based linking system; supports partial enrichment.
-- **User Aggregation**: Combines SF users and newsletter users into an `all_users` collection, handling duplicates and marking newsletter sources.
-- **Optimized Data Aggregation**: One-click generation of a flattened `all_users` collection for improved search and segmentation.
+- **Dual-Collection User Aggregation**: Splits users into `all_users_v2` (loyalty/SF users) and `all_users_newsletter` (newsletter users) for optimal performance. Unified query layer handles deduplication with loyalty priority.
+- **Optimized Data Aggregation**: Separate generation for loyalty and newsletter users with comprehensive indexing.
 
 ### Feature Specifications
 - **Unified Customer Data Management**: Provides a single interface for all customer data with advanced search, filtering, sorting, pagination, and CSV export.
