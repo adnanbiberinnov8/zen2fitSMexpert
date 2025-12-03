@@ -14,6 +14,8 @@ export interface UserListResponse {
   };
 }
 
+export type UserSource = 'loyalty' | 'newsletter' | 'all';
+
 export interface FilterState {
   hasPhone: boolean | null;
   hasName: boolean | null;
@@ -24,6 +26,7 @@ export interface FilterState {
   country: string;
   interest: string;
   hasInterests: boolean | null;
+  userSource?: UserSource;
 }
 
 export interface DataCoverageStats {
@@ -35,30 +38,67 @@ export interface DataCoverageStats {
   smsConsentCount: number;
 }
 
+export interface UserCountResult {
+  total: number;
+  loyalty: number;
+  newsletter: number;
+}
+
+const LOYALTY_COLLECTION = 'all_users_v2';
+const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+
 export class EnhancedMongoUserService {
   
-  async getUserCount(): Promise<number> {
-    // Connect to the 'users' database to get count from aggregated collection
+  async getUserCount(source: UserSource = 'all'): Promise<number> {
     const client = new MongoClient(process.env.MONGODB_URI!);
     await client.connect();
     const usersDB = client.db('users');
     
     try {
-      // Try to get count from all_users collection first (optimized)
-      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
-      if (allUsersCount > 0) {
+      if (source === 'loyalty') {
+        const count = await usersDB.collection(LOYALTY_COLLECTION).countDocuments();
         await client.close();
-        return allUsersCount;
+        return count;
+      } else if (source === 'newsletter') {
+        const count = await usersDB.collection(NEWSLETTER_COLLECTION).countDocuments();
+        await client.close();
+        return count;
+      } else {
+        const [loyaltyCount, newsletterCount] = await Promise.all([
+          usersDB.collection(LOYALTY_COLLECTION).countDocuments(),
+          usersDB.collection(NEWSLETTER_COLLECTION).countDocuments()
+        ]);
+        await client.close();
+        return loyaltyCount + newsletterCount;
       }
     } catch (error) {
-      console.log('ℹ️ all_users collection not available, falling back to raw collection');
+      console.log('ℹ️ Error getting user count:', error);
+      await client.close();
+      return 0;
     }
+  }
+
+  async getUserCounts(): Promise<UserCountResult> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
     
-    // Fallback to raw SF users collection if all_users doesn't exist
-    const count = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
-    await client.close();
-    
-    return count;
+    try {
+      const [loyaltyCount, newsletterCount] = await Promise.all([
+        usersDB.collection(LOYALTY_COLLECTION).countDocuments(),
+        usersDB.collection(NEWSLETTER_COLLECTION).countDocuments()
+      ]);
+      await client.close();
+      return {
+        total: loyaltyCount + newsletterCount,
+        loyalty: loyaltyCount,
+        newsletter: newsletterCount
+      };
+    } catch (error) {
+      console.log('ℹ️ Error getting user counts:', error);
+      await client.close();
+      return { total: 0, loyalty: 0, newsletter: 0 };
+    }
   }
 
   async getUsersWithFiltering(
@@ -69,283 +109,209 @@ export class EnhancedMongoUserService {
     sortBy: string = "createdAt",
     sortOrder: "asc" | "desc" = "desc"
   ): Promise<UserListResponse> {
-    // Connect directly to the 'users' database
     const client = new MongoClient(process.env.MONGODB_URI!);
     await client.connect();
     const usersDB = client.db('users');
-
-    let collectionName = 'all_users';
-    let useAggregatedData = true;
-
-    // Check if all_users collection exists and has data
-    try {
-      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
-      if (allUsersCount > 0) {
-        console.log(`✅ Using all_users collection with ${allUsersCount} users`);
-        // Keep using all_users collection
-      } else {
-        useAggregatedData = false;
-        collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
-      }
-    } catch (error) {
-      useAggregatedData = false;
-      collectionName = 'airbyte_raw_sf_users';
-      console.log('ℹ️ all_users collection not available, using raw SF data with joins');
-    }
-
-    // Build pipeline for either aggregated or raw data
-    const pipeline: any[] = [];
-
-    if (useAggregatedData) {
-      // Optimized path: Use flattened all_users collection
-      console.log('✅ Using optimized all_users collection for queries');
-      
-      // Search and filtering for aggregated data
-      const matchConditions: any = {};
-
-      // Search functionality
-      if (searchTerm) {
-        matchConditions.$or = [
-          { email: { $regex: searchTerm, $options: 'i' } },
-          { username: { $regex: searchTerm, $options: 'i' } },
-          { firstName: { $regex: searchTerm, $options: 'i' } },
-          { lastName: { $regex: searchTerm, $options: 'i' } },
-          { phone: { $regex: searchTerm, $options: 'i' } }
-        ];
-      }
-
-      // Filters
-      if (filters.hasPhone !== null) {
-        if (filters.hasPhone) {
-          matchConditions.phone = { $exists: true, $nin: [null, ''] };
-        } else {
-          matchConditions.$and = (matchConditions.$and || []).concat([{
-            $or: [
-              { phone: { $exists: false } },
-              { phone: null },
-              { phone: '' }
-            ]
-          }]);
-        }
-      }
-
-      if (filters.hasName !== null) {
-        if (filters.hasName) {
-          matchConditions.$and = (matchConditions.$and || []).concat([
-            { firstName: { $exists: true, $nin: [null, ''] } },
-            { lastName: { $exists: true, $nin: [null, ''] } }
-          ]);
-        } else {
-          matchConditions.$and = (matchConditions.$and || []).concat([{
-            $or: [
-              { firstName: { $exists: false } },
-              { firstName: null },
-              { firstName: '' },
-              { lastName: { $exists: false } },
-              { lastName: null },
-              { lastName: '' }
-            ]
-          }]);
-        }
-      }
-
-      if (filters.emailConsent !== null) {
-        matchConditions.consent_email = filters.emailConsent;
-      }
-
-      if (filters.smsConsent !== null) {
-        matchConditions.consent_sms = filters.smsConsent;
-      }
-
-      if (filters.country && filters.country !== 'all') {
-        // For all_users collection, use flattened country field
-        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
-      }
-
-      if (Object.keys(matchConditions).length > 0) {
-        pipeline.push({ $match: matchConditions });
-      }
-
-    } else {
-      // Legacy path: Use raw SF collections with joins
-      // First join: sf_users → sf_user_profile (connector table)
-      pipeline.push({
-        $lookup: {
-          from: 'airbyte_raw_sf_user_profile',
-          localField: '_airbyte_data.id',
-          foreignField: '_airbyte_data.user_id',
-          as: 'userProfile'
-        }
-      });
-
-      // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
-      pipeline.push({
-        $lookup: {
-          from: 'airbyte_raw_sf_sitefinity_profile',
-          localField: 'userProfile._airbyte_data.id',
-          foreignField: '_airbyte_data.id',
-          as: 'sitefinityProfile'
-        }
-      });
-
-      // Add computed fields from the 3-table join
-      pipeline.push({
-        $addFields: {
-          firstName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.first_name', 0] },
-          lastName: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.last_name', 0] },
-          phone: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.phone', 0] },
-          email: '$_airbyte_data.email',
-          username: '$_airbyte_data.user_name',
-          consent_email: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_email', 0] },
-          consent_sms: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.consent_sms', 0] },
-          country: { $arrayElemAt: ['$sitefinityProfile._airbyte_data.country', 0] },
-          createdAt: { $dateFromString: { dateString: '$_airbyte_data.creation_date', onError: new Date() } },
-          // Store all raw SF data for profile display
-          rawSFData: {
-            userData: '$_airbyte_data',
-            userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
-            sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] }
-          }
-        }
-      });
-
-      // Build match conditions for filtering (after computed fields are added)
-      const matchConditions: any = {};
-
-      // Search functionality
-      if (searchTerm) {
-        matchConditions.$or = [
-          { email: { $regex: searchTerm, $options: "i" } },
-          { firstName: { $regex: searchTerm, $options: "i" } },
-          { lastName: { $regex: searchTerm, $options: "i" } },
-          { phone: { $regex: searchTerm, $options: "i" } }
-        ];
-      }
-
-      // Apply filters
-      if (filters.hasPhone === true) {
-        matchConditions.phone = { $exists: true, $nin: [null, ""] };
-      } else if (filters.hasPhone === false) {
-        matchConditions.$or = [
-          { phone: { $exists: false } },
-          { phone: null },
-          { phone: "" }
-        ];
-      }
-
-      if (filters.hasName === true) {
-        matchConditions.$and = (matchConditions.$and || []).concat([
-          { firstName: { $exists: true, $nin: [null, ""] } },
-          { lastName: { $exists: true, $nin: [null, ""] } }
-        ]);
-      }
-
-      // Email consent filtering
-      if (filters.emailConsent === true) {
-        matchConditions.consent_email = true;
-      } else if (filters.emailConsent === false) {
-        matchConditions.consent_email = { $ne: true };
-      }
-
-      // SMS consent filtering  
-      if (filters.smsConsent === true) {
-        matchConditions.consent_sms = true;
-      } else if (filters.smsConsent === false) {
-        matchConditions.consent_sms = { $ne: true };
-      }
-
-      // Country filtering - uses computed country field from sitefinityProfile.country
-      if (filters.country && filters.country !== "all") {
-        matchConditions.country = { $regex: new RegExp(`^${filters.country}$`, 'i') };
-      }
-
-      // Add match stage if we have conditions
-      if (Object.keys(matchConditions).length > 0) {
-        pipeline.push({ $match: matchConditions });
-      }
-    }
-
-    // Sort stage (applies to both paths)
+    
+    // Determine which collections to query based on userSource filter
+    const userSource = filters.userSource || 'all';
+    console.log(`📊 Querying users with source: ${userSource}`);
+    
+    // Build match conditions for the enhanced V2 schema
+    const matchConditions = this.buildMatchConditionsV2(searchTerm, filters);
+    
     const sortDirection = sortOrder === "asc" ? 1 : -1;
     let sortField = sortBy;
-
     switch (sortBy) {
       case "name":
-        sortField = "firstName";
+        sortField = "profile.firstName";
         break;
       case "createdAt":
-        sortField = "createdAt";
+        sortField = "metadata.createdAt";
         break;
-      default:
-        sortField = sortBy;
     }
-
-    pipeline.push({ $sort: { [sortField]: sortDirection } });
-
-    // Get total count for pagination
-    const countPipeline = [...pipeline, { $count: "total" }];
-    const countResult = await usersDB.collection(collectionName).aggregate(countPipeline).toArray();
-    const total = countResult[0]?.total || 0;
-
-    // Add pagination
-    pipeline.push({ $skip: page * limit });
-    pipeline.push({ $limit: limit });
-
-    // Execute the aggregation from the appropriate collection
-    const users = await usersDB.collection(collectionName).aggregate(pipeline).toArray();
-
-    await client.close();
-
-    // Transform the data to match User interface
-    const transformedUsers = users.map(user => {
-      if (useAggregatedData) {
-        // For all_users collection, data is already flattened
-        return {
-          _id: user._id,
-          email: user.email || '',
-          username: user.username || user.email || '',
-          firstName: user.firstName || '',
-          lastName: user.lastName || '',
-          phone: user.phone || '',
-          createdAt: user.createdAt || new Date(),
-          updatedAt: new Date(),
-          rawSFData: user.rawSFData || {
-            userData: user.userData,
-            userProfile: user.userProfile,
-            sitefinityProfile: user.sitefinityProfile
-          },
-          metadata: {
-            source: 'SF'
+    
+    try {
+      let allUsers: any[] = [];
+      let total = 0;
+      
+      if (userSource === 'loyalty' || userSource === 'all') {
+        const loyaltyPipeline: any[] = [];
+        if (Object.keys(matchConditions).length > 0) {
+          loyaltyPipeline.push({ $match: matchConditions });
+        }
+        loyaltyPipeline.push({ $sort: { [sortField]: sortDirection } });
+        
+        const loyaltyCount = await usersDB.collection(LOYALTY_COLLECTION)
+          .aggregate([...loyaltyPipeline.slice(0, -1), { $count: 'total' }]).toArray();
+        const loyaltyTotal = loyaltyCount[0]?.total || 0;
+        
+        if (userSource === 'loyalty') {
+          total = loyaltyTotal;
+          loyaltyPipeline.push({ $skip: page * limit });
+          loyaltyPipeline.push({ $limit: limit });
+          const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
+            .aggregate(loyaltyPipeline).toArray();
+          allUsers = loyaltyUsers.map(u => ({ ...u, _source: 'loyalty' }));
+        } else {
+          total += loyaltyTotal;
+        }
+      }
+      
+      if (userSource === 'newsletter' || userSource === 'all') {
+        const newsletterPipeline: any[] = [];
+        if (Object.keys(matchConditions).length > 0) {
+          newsletterPipeline.push({ $match: matchConditions });
+        }
+        newsletterPipeline.push({ $sort: { [sortField]: sortDirection } });
+        
+        const newsletterCount = await usersDB.collection(NEWSLETTER_COLLECTION)
+          .aggregate([...newsletterPipeline.slice(0, -1), { $count: 'total' }]).toArray();
+        const newsletterTotal = newsletterCount[0]?.total || 0;
+        
+        if (userSource === 'newsletter') {
+          total = newsletterTotal;
+          newsletterPipeline.push({ $skip: page * limit });
+          newsletterPipeline.push({ $limit: limit });
+          const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
+            .aggregate(newsletterPipeline).toArray();
+          allUsers = newsletterUsers.map(u => ({ ...u, _source: 'newsletter' }));
+        } else {
+          total += newsletterTotal;
+        }
+      }
+      
+      // For 'all' source, we need to handle pagination across both collections
+      if (userSource === 'all') {
+        const loyaltyCount = await usersDB.collection(LOYALTY_COLLECTION)
+          .countDocuments(Object.keys(matchConditions).length > 0 ? matchConditions : {});
+        
+        const skip = page * limit;
+        let remainingSkip = skip;
+        let remainingLimit = limit;
+        
+        // First, try to get users from loyalty collection
+        if (remainingSkip < loyaltyCount) {
+          const loyaltyPipeline: any[] = [];
+          if (Object.keys(matchConditions).length > 0) {
+            loyaltyPipeline.push({ $match: matchConditions });
           }
-        };
+          loyaltyPipeline.push({ $sort: { [sortField]: sortDirection } });
+          loyaltyPipeline.push({ $skip: remainingSkip });
+          loyaltyPipeline.push({ $limit: remainingLimit });
+          
+          const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
+            .aggregate(loyaltyPipeline).toArray();
+          allUsers = loyaltyUsers.map(u => ({ ...u, _source: 'loyalty' }));
+          remainingLimit -= loyaltyUsers.length;
+        } else {
+          remainingSkip -= loyaltyCount;
+        }
+        
+        // Then, get remaining users from newsletter collection
+        if (remainingLimit > 0) {
+          const newsletterPipeline: any[] = [];
+          if (Object.keys(matchConditions).length > 0) {
+            newsletterPipeline.push({ $match: matchConditions });
+          }
+          newsletterPipeline.push({ $sort: { [sortField]: sortDirection } });
+          newsletterPipeline.push({ $skip: Math.max(0, remainingSkip) });
+          newsletterPipeline.push({ $limit: remainingLimit });
+          
+          const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
+            .aggregate(newsletterPipeline).toArray();
+          allUsers = [...allUsers, ...newsletterUsers.map(u => ({ ...u, _source: 'newsletter' }))];
+        }
+      }
+      
+      await client.close();
+      
+      // Transform users to match the expected interface
+      const transformedUsers = allUsers.map(user => this.transformUserV2(user));
+      
+      return {
+        users: transformedUsers as User[],
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
+      };
+    } catch (error) {
+      await client.close();
+      throw error;
+    }
+  }
+  
+  private buildMatchConditionsV2(searchTerm: string, filters: FilterState): any {
+    const matchConditions: any = {};
+    
+    if (searchTerm) {
+      matchConditions.$or = [
+        { email: { $regex: searchTerm, $options: 'i' } },
+        { emailLower: { $regex: searchTerm.toLowerCase(), $options: 'i' } },
+        { 'profile.firstName': { $regex: searchTerm, $options: 'i' } },
+        { 'profile.lastName': { $regex: searchTerm, $options: 'i' } },
+        { 'contact.phone': { $regex: searchTerm, $options: 'i' } }
+      ];
+    }
+    
+    if (filters.hasPhone !== null && filters.hasPhone !== undefined) {
+      if (filters.hasPhone) {
+        matchConditions['contact.phone'] = { $exists: true, $nin: [null, ''] };
       } else {
-        // For raw SF collections, use the existing transformation logic
-        return {
-          _id: user._id,
-          email: user.email || '',
-          username: user.username || user.email || '',
-          firstName: user.firstName || '',
-          lastName: user.lastName || '',
-          phone: user.phone || '',
-          createdAt: user.createdAt || new Date(),
-          updatedAt: new Date(),
-          rawSFData: user.rawSFData,
-          metadata: {
-            source: 'SF'
-          }
-        };
+        matchConditions.$and = (matchConditions.$and || []).concat([{
+          $or: [
+            { 'contact.phone': { $exists: false } },
+            { 'contact.phone': null },
+            { 'contact.phone': '' }
+          ]
+        }]);
       }
-    });
-
+    }
+    
+    if (filters.hasName !== null && filters.hasName !== undefined) {
+      if (filters.hasName) {
+        matchConditions.$and = (matchConditions.$and || []).concat([
+          { 'profile.firstName': { $exists: true, $nin: [null, ''] } },
+          { 'profile.lastName': { $exists: true, $nin: [null, ''] } }
+        ]);
+      }
+    }
+    
+    if (filters.emailConsent !== null && filters.emailConsent !== undefined) {
+      matchConditions['consents.consent_email'] = filters.emailConsent;
+    }
+    
+    if (filters.smsConsent !== null && filters.smsConsent !== undefined) {
+      matchConditions['consents.consent_sms'] = filters.smsConsent;
+    }
+    
+    if (filters.country && filters.country !== 'all') {
+      matchConditions['address.country'] = { $regex: new RegExp(`^${filters.country}$`, 'i') };
+    }
+    
+    return matchConditions;
+  }
+  
+  private transformUserV2(user: any): any {
     return {
-      users: transformedUsers as User[],
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
+      _id: user._id,
+      email: user.email || '',
+      username: user.email || '',
+      firstName: user.profile?.firstName || '',
+      lastName: user.profile?.lastName || '',
+      phone: user.contact?.phone || '',
+      createdAt: user.metadata?.createdAt || new Date(),
+      updatedAt: user.metadata?.updatedAt || new Date(),
+      userType: user.userType || user._source || 'unknown',
+      _source: user._source,
+      rawSFData: user.rawSFData,
+      consents: user.consents,
+      address: user.address,
+      emailEngagement: user.emailEngagement,
+      metadata: user.metadata
     };
   }
 
@@ -516,142 +482,79 @@ export class EnhancedMongoUserService {
     await client.connect();
     const usersDB = client.db('users');
 
-    let objectId;
     try {
-      objectId = new ObjectId(id);
+      // Try to find user by string ID first (all_users_v2 uses string IDs like sf_<GUID> or nl_<hash>)
+      let user = await usersDB.collection(LOYALTY_COLLECTION).findOne({ _id: id });
+      
+      if (user) {
+        await client.close();
+        return this.transformUserV2({ ...user, _source: 'loyalty' }) as User;
+      }
+      
+      // Try newsletter collection
+      user = await usersDB.collection(NEWSLETTER_COLLECTION).findOne({ _id: id });
+      
+      if (user) {
+        await client.close();
+        return this.transformUserV2({ ...user, _source: 'newsletter' }) as User;
+      }
+      
+      // Try with ObjectId if string search failed
+      try {
+        const objectId = new ObjectId(id);
+        user = await usersDB.collection(LOYALTY_COLLECTION).findOne({ _id: objectId });
+        
+        if (user) {
+          await client.close();
+          return this.transformUserV2({ ...user, _source: 'loyalty' }) as User;
+        }
+        
+        user = await usersDB.collection(NEWSLETTER_COLLECTION).findOne({ _id: objectId });
+        
+        if (user) {
+          await client.close();
+          return this.transformUserV2({ ...user, _source: 'newsletter' }) as User;
+        }
+      } catch (e) {
+        // Not a valid ObjectId, already tried as string
+      }
+      
+      await client.close();
+      return undefined;
     } catch (error) {
-      console.log('❌ Invalid ObjectId format:', id);
+      console.log('❌ Error getting user:', error);
       await client.close();
       return undefined;
     }
+  }
 
-    // Check if all_users collection exists and has data
-    let useAggregatedData = true;
-    let collectionName = 'all_users';
-    
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    const emailLower = email.toLowerCase().trim();
+
     try {
-      const allUsersCount = await usersDB.collection('all_users_v2').countDocuments();
-      if (allUsersCount === 0) {
-        useAggregatedData = false;
-        collectionName = 'airbyte_raw_sf_users';
-        console.log('ℹ️ all_users collection empty, using raw SF data with joins');
-      }
-    } catch (error) {
-      useAggregatedData = false;
-      collectionName = 'airbyte_raw_sf_users';
-      console.log('ℹ️ all_users collection not available, using raw SF data with joins');
-    }
-
-    if (useAggregatedData) {
-      console.log('✅ Using optimized all_users collection for getUser');
+      // Try loyalty collection first (priority)
+      let user = await usersDB.collection(LOYALTY_COLLECTION).findOne({ emailLower });
       
-      // Simple lookup in flattened collection
-      const user = await usersDB.collection('all_users_v2').findOne({ "_id": objectId });
-      
-      if (!user) {
+      if (user) {
         await client.close();
-        return undefined;
+        return this.transformUserV2({ ...user, _source: 'loyalty' }) as User;
       }
-
+      
+      // Try newsletter collection
+      user = await usersDB.collection(NEWSLETTER_COLLECTION).findOne({ emailLower });
+      
+      if (user) {
+        await client.close();
+        return this.transformUserV2({ ...user, _source: 'newsletter' }) as User;
+      }
+      
       await client.close();
-
-      // Transform the flattened all_users data to User interface
-      return {
-        _id: user._id,
-        email: user.email || '',
-        username: user.username || user.email || '',
-        firstName: user.firstName || '',
-        lastName: user.lastName || '',
-        phone: user.phone || '',
-        createdAt: user.createdAt || new Date(),
-        updatedAt: new Date(),
-        rawSFData: user.rawSFData || {
-          userData: user.userData,
-          userProfile: user.userProfile,
-          sitefinityProfile: user.sitefinityProfile
-        },
-        metadata: {
-          source: 'SF'
-        }
-      } as User;
-    }
-
-    // Legacy path: Use raw SF collections with joins
-    const pipeline = [
-      {
-        $match: { "_id": objectId }
-      },
-      // First join: sf_users → sf_user_profile (connector table)
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_user_profile',
-          localField: '_airbyte_data.id',
-          foreignField: '_airbyte_data.user_id',
-          as: 'userProfile'
-        }
-      },
-      // Second join: sf_user_profile → sf_sitefinity_profile (enriched data)
-      {
-        $lookup: {
-          from: 'airbyte_raw_sf_sitefinity_profile',
-          localField: 'userProfile._airbyte_data.id',
-          foreignField: '_airbyte_data.id',
-          as: 'sitefinityProfile'
-        }
-      },
-      {
-        $addFields: {
-          // Extract fields from main SF users table
-          firstName: '$_airbyte_data.first_name',
-          lastName: '$_airbyte_data.last_name',
-          email: '$_airbyte_data.user_name',
-          phone: '$_airbyte_data.phone',
-          createdAt: '$_airbyte_data.last_modified',
-          
-          // Include complete SF profile data for the modal
-          rawSFData: {
-            sitefinityProfile: { $arrayElemAt: ['$sitefinityProfile._airbyte_data', 0] },
-            userProfile: { $arrayElemAt: ['$userProfile._airbyte_data', 0] },
-            users: '$_airbyte_data'
-          }
-        }
-      }
-    ];
-
-    console.log('🔍 MongoDB getUser pipeline for ID:', id);
-    
-    try {
-      const result = await usersDB.collection('airbyte_raw_sf_users').aggregate(pipeline).toArray();
-      await client.close();
-
-      if (result.length === 0) {
-        console.log('❌ User not found for ID:', id);
-        return undefined;
-      }
-
-      const userData = result[0];
-      console.log('✅ Found user with SF data:', {
-        id: userData._id,
-        email: userData.email,
-        hasSitefinityProfile: !!userData.rawSFData?.sitefinityProfile
-      });
-
-      return {
-        _id: userData._id.toString(),
-        email: userData.email || '',
-        username: userData.email || '',
-        firstName: userData.firstName || '',
-        lastName: userData.lastName || '',
-        phone: userData.phone || '',
-        createdAt: userData.createdAt ? new Date(userData.createdAt) : new Date(),
-        updatedAt: new Date(),
-        rawSFData: userData.rawSFData,
-        metadata: {
-          source: 'SF'
-        }
-      } as User;
+      return undefined;
     } catch (error) {
-      console.error('❌ Error in getUser MongoDB query:', error);
+      console.log('❌ Error getting user by email:', error);
       await client.close();
       return undefined;
     }
