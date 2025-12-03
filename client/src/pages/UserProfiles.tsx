@@ -41,6 +41,8 @@ interface FlattenedUser {
   createdAt?: string;
   lastModified?: string;
   lastLogin?: string;
+  _source?: 'loyalty' | 'newsletter' | 'unknown';
+  userType?: string;
 }
 
 interface FilterState {
@@ -51,6 +53,7 @@ interface FilterState {
   country: string;
   gender: string;
   isPublic: boolean | null;
+  source: 'all' | 'loyalty' | 'newsletter';
 }
 
 export default function UserProfiles() {
@@ -66,7 +69,8 @@ export default function UserProfiles() {
     smsConsent: null,
     country: "all",
     gender: "all",
-    isPublic: null
+    isPublic: null,
+    source: "all"
   });
 
   const observerTarget = useRef(null);
@@ -113,6 +117,7 @@ export default function UserProfiles() {
       if (filters.country !== "all") params.append("country", filters.country);
       if (filters.gender !== "all") params.append("gender", filters.gender);
       if (filters.isPublic !== null) params.append("isPublic", filters.isPublic.toString());
+      if (filters.source !== "all") params.append("source", filters.source);
 
       const response = await fetch(`/api/users?${params.toString()}`);
       return response.json();
@@ -239,6 +244,18 @@ export default function UserProfiles() {
     return user.nickname || user.email.split('@')[0];
   };
 
+  // Get user source info for badge
+  const getUserSource = (user: FlattenedUser): { label: string; variant: 'default' | 'secondary' | 'outline' } => {
+    const source = user._source || user.userType;
+    if (source === 'loyalty' || source === 'sf') {
+      return { label: 'Loyalty', variant: 'default' };
+    }
+    if (source === 'newsletter') {
+      return { label: 'Newsletter', variant: 'secondary' };
+    }
+    return { label: 'Unknown', variant: 'outline' };
+  };
+
   // Export users to CSV
   const exportUsers = async () => {
     try {
@@ -272,7 +289,8 @@ export default function UserProfiles() {
       smsConsent: null,
       country: "all",
       gender: "all",
-      isPublic: null
+      isPublic: null,
+      source: "all"
     });
     setSearchTerm("");
     setDisplayPage(0);
@@ -498,6 +516,23 @@ export default function UserProfiles() {
                         </Select>
                       </div>
 
+                      {/* User Source Filter */}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium text-gray-700">User Source</label>
+                        <Select value={filters.source} onValueChange={(value: 'all' | 'loyalty' | 'newsletter') => 
+                          setFilters(prev => ({ ...prev, source: value }))
+                        }>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Users</SelectItem>
+                            <SelectItem value="loyalty">Loyalty Users (SF)</SelectItem>
+                            <SelectItem value="newsletter">Newsletter Users</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
                       {/* Country Filter */}
                       <div className="space-y-2">
                         <label className="text-sm font-medium text-gray-700">Country</label>
@@ -671,8 +706,21 @@ export default function UserProfiles() {
                           )}
                         </div>
 
-                        {/* Consent Badges */}
+                        {/* Source and Consent Badges */}
                         <div className="flex flex-wrap gap-2 mb-4">
+                          {/* User Source Badge */}
+                          <Badge 
+                            variant={getUserSource(user).variant} 
+                            className={`text-xs ${getUserSource(user).label === 'Loyalty' ? 'bg-indigo-100 text-indigo-700' : 'bg-green-100 text-green-700'}`}
+                            data-testid={`badge-source-${user._id}`}
+                          >
+                            {getUserSource(user).label === 'Loyalty' ? (
+                              <UserIcon className="h-3 w-3 mr-1" />
+                            ) : (
+                              <Mail className="h-3 w-3 mr-1" />
+                            )}
+                            {getUserSource(user).label}
+                          </Badge>
                           <Badge variant={user.consent_email ? "default" : "secondary"} className="text-xs">
                             <Mail className="h-3 w-3 mr-1" />
                             Email

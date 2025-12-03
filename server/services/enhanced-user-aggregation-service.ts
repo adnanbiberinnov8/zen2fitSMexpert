@@ -1154,7 +1154,8 @@ export class EnhancedUserAggregationService {
   }
 
   /**
-   * Get aggregated users from unified all_users collection
+   * Get aggregated users from dual collections (all_users_v2 for loyalty, all_users_newsletter for newsletter)
+   * Supports source filtering: 'all', 'loyalty', or 'newsletter'
    */
   private async getAggregatedUsersFromUnified(
     page: number,
@@ -1169,54 +1170,118 @@ export class EnhancedUserAggregationService {
     await client.connect();
     const usersDB = client.db('users');
     
+    const LOYALTY_COLLECTION = 'all_users_v2';
+    const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+    
     try {
-      const pipeline: any[] = [];
-      
-      // Match filters
+      // Build match conditions
       const matchConditions: any = {};
       
       if (searchTerm) {
         matchConditions.$or = [
           { email: { $regex: searchTerm, $options: 'i' } },
-          { firstName: { $regex: searchTerm, $options: 'i' } },
-          { lastName: { $regex: searchTerm, $options: 'i' } }
+          { 'profile.firstName': { $regex: searchTerm, $options: 'i' } },
+          { 'profile.lastName': { $regex: searchTerm, $options: 'i' } },
+          { emailLower: { $regex: searchTerm.toLowerCase(), $options: 'i' } }
         ];
       }
       
-      if (filters.userType && filters.userType !== 'all') {
-        matchConditions.userType = filters.userType;
-      }
-      
       // Filter by specific user IDs (for segments)
-      // Note: all_users collection uses _id field, not userId
       if (filters.userIds && filters.userIds.length > 0) {
         matchConditions._id = { $in: filters.userIds };
       }
       
-      if (Object.keys(matchConditions).length > 0) {
-        pipeline.push({ $match: matchConditions });
+      // Determine which collections to query based on source filter
+      const source = filters.source || filters.userType || 'all';
+      const queryLoyalty = source === 'all' || source === 'loyalty';
+      const queryNewsletter = source === 'all' || source === 'newsletter';
+      
+      console.log(`📊 Dual-collection query: source=${source}, queryLoyalty=${queryLoyalty}, queryNewsletter=${queryNewsletter}`);
+      
+      let allUsers: any[] = [];
+      let loyaltyTotal = 0;
+      let newsletterTotal = 0;
+      
+      // Query loyalty collection
+      if (queryLoyalty) {
+        const loyaltyPipeline: any[] = [];
+        if (Object.keys(matchConditions).length > 0) {
+          loyaltyPipeline.push({ $match: matchConditions });
+        }
+        
+        // Count loyalty users
+        const loyaltyCountPipeline = [...loyaltyPipeline, { $count: 'total' }];
+        const loyaltyCountResult = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyCountPipeline).toArray();
+        loyaltyTotal = loyaltyCountResult[0]?.total || 0;
+        
+        // Add source field and get data
+        loyaltyPipeline.push({ $addFields: { _source: 'loyalty' } });
+        
+        const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyPipeline).toArray();
+        allUsers.push(...loyaltyUsers);
       }
       
-      // Add sorting
-      const sortObj: any = {};
-      sortObj[sortBy] = sortOrder === 'asc' ? 1 : -1;
-      pipeline.push({ $sort: sortObj });
+      // Query newsletter collection
+      if (queryNewsletter) {
+        const newsletterPipeline: any[] = [];
+        if (Object.keys(matchConditions).length > 0) {
+          newsletterPipeline.push({ $match: matchConditions });
+        }
+        
+        // Count newsletter users
+        const newsletterCountPipeline = [...newsletterPipeline, { $count: 'total' }];
+        const newsletterCountResult = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterCountPipeline).toArray();
+        newsletterTotal = newsletterCountResult[0]?.total || 0;
+        
+        // Add source field and get data
+        newsletterPipeline.push({ $addFields: { _source: 'newsletter' } });
+        
+        const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterPipeline).toArray();
+        allUsers.push(...newsletterUsers);
+      }
       
-      // Get total count
-      const countPipeline = [...pipeline, { $count: 'total' }];
-      const countResult = await usersDB.collection('all_users_v2').aggregate(countPipeline).toArray();
-      const total = countResult[0]?.total || 0;
+      // If querying both collections, deduplicate by email (loyalty users take priority)
+      if (queryLoyalty && queryNewsletter && allUsers.length > 0) {
+        const seenEmails = new Set<string>();
+        const uniqueUsers: any[] = [];
+        
+        // Sort by _source to ensure loyalty users are processed first
+        allUsers.sort((a, b) => (a._source === 'loyalty' ? -1 : 1));
+        
+        for (const user of allUsers) {
+          const email = (user.email || user.emailLower || '').toLowerCase().trim();
+          if (email && !seenEmails.has(email)) {
+            seenEmails.add(email);
+            uniqueUsers.push(user);
+          } else if (!email) {
+            // Include users without email
+            uniqueUsers.push(user);
+          }
+        }
+        
+        allUsers = uniqueUsers;
+      }
       
-      // Add pagination
-      pipeline.push({ $skip: page * limit });
-      pipeline.push({ $limit: limit });
+      const total = allUsers.length;
       
-      const rawUsers = await usersDB.collection('all_users_v2').aggregate(pipeline).toArray();
+      // Sort combined results
+      const sortDirection = sortOrder === 'asc' ? 1 : -1;
+      allUsers.sort((a, b) => {
+        const aVal = this.getSortValue(a, sortBy);
+        const bVal = this.getSortValue(b, sortBy);
+        if (aVal < bVal) return -1 * sortDirection;
+        if (aVal > bVal) return 1 * sortDirection;
+        return 0;
+      });
       
-      // Transform old format to Enhanced V2 format
-      const enhancedUsers = rawUsers.map(user => this.transformToEnhancedV2Format(user));
+      // Apply pagination
+      const startIdx = page * limit;
+      const paginatedUsers = allUsers.slice(startIdx, startIdx + limit);
       
-      console.log(`🔄 Transformed ${enhancedUsers.length} users to Enhanced V2 format`);
+      // Transform to Enhanced V2 format
+      const enhancedUsers = paginatedUsers.map(user => this.transformToEnhancedV2Format(user));
+      
+      console.log(`🔄 Dual-collection query: ${enhancedUsers.length} users (page ${page + 1}, loyalty: ${loyaltyTotal}, newsletter: ${newsletterTotal})`);
       
       return {
         users: enhancedUsers,
@@ -1230,6 +1295,26 @@ export class EnhancedUserAggregationService {
       
     } finally {
       await client.close();
+    }
+  }
+  
+  /**
+   * Helper to get sort value from user object
+   */
+  private getSortValue(user: any, sortBy: string): any {
+    switch (sortBy) {
+      case 'email':
+        return (user.email || user.emailLower || '').toLowerCase();
+      case 'firstName':
+        return (user.profile?.firstName || user.firstName || '').toLowerCase();
+      case 'lastName':
+        return (user.profile?.lastName || user.lastName || '').toLowerCase();
+      case 'createdAt':
+        return user.metadata?.createdAt || user.createdAt || new Date(0);
+      case 'lastModified':
+        return user.metadata?.updatedAt || user.lastModified || new Date(0);
+      default:
+        return user[sortBy] || '';
     }
   }
   
