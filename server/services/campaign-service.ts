@@ -90,7 +90,7 @@ export class CampaignService {
     return await cloned.save();
   }
 
-  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[] }> {
+  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[]; loyaltyCount?: number; newsletterCount?: number }> {
     const campaign = await CampaignModel.findById(campaignId);
     if (!campaign) {
       throw new Error('Campaign not found');
@@ -107,45 +107,54 @@ export class CampaignService {
     }
 
     // Calculate segment users using the mongo segmentation service
+    // This now queries BOTH all_users_v2 (loyalty) and all_users_newsletter collections
     const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules);
     
     if (segmentResult.userIds.length === 0) {
       throw new Error('Segment contains no users');
     }
 
-    // Get full user data for each user ID in the segment result
-    const { enhancedMongoUserService } = await import('./enhanced-mongo-user-service');
-    const users = [];
-    for (const userId of segmentResult.userIds.slice(0, 10000)) { // Limit to 10k users for performance
-      const user = await enhancedMongoUserService.getUser(userId);
-      if (user && user.email) {
-        users.push(user);
-      }
-    }
+    console.log(`📧 Materializing ${segmentResult.userIds.length} recipients (${segmentResult.loyaltyCount || 0} loyalty, ${segmentResult.newsletterCount || 0} newsletter)`);
 
-    // Deduplicate by email (case-insensitive)
+    // Get full user data from BOTH collections using UserRepository
+    const { userRepository } = await import('./user-repository');
+    const users = await userRepository.findUsersByIds(
+      segmentResult.userIds.slice(0, 10000), // Limit to 10k users for performance
+      'all'
+    );
+
+    // Deduplicate by email (case-insensitive) - loyalty users take priority
     const uniqueEmails = new Map<string, any>();
-    users.forEach((user: any) => {
-      const email = user.email?.toLowerCase();
+    const sortedUsers = users.sort((a, b) => 
+      (a._source === 'loyalty' ? 0 : 1) - (b._source === 'loyalty' ? 0 : 1)
+    );
+    
+    sortedUsers.forEach((user: any) => {
+      const email = (user.email || user.emailLower)?.toLowerCase();
       if (email && !uniqueEmails.has(email)) {
         uniqueEmails.set(email, user);
       }
     });
 
-    // Create recipient records
+    // Create recipient records with source tracking
     const recipients: Recipient[] = [];
+    let loyaltyRecipients = 0;
+    let newsletterRecipients = 0;
+    
     for (const [email, user] of Array.from(uniqueEmails.entries())) {
+      if (user._source === 'loyalty') loyaltyRecipients++;
+      else newsletterRecipients++;
+      
       recipients.push({
         _id: nanoid(),
         campaign_id: campaignId,
         user_id: user._id || null,
-        email: user.email,
+        email: user.email || email,
         personalization: {
-          firstName: user.firstName || '',
-          lastName: user.lastName || '',
-          email: user.email,
-          // Add any other personalization data from user profile
-          ...user.rawSFData?.sitefinityProfile || {}
+          firstName: user.profile?.firstName || user.firstName || '',
+          lastName: user.profile?.lastName || user.lastName || '',
+          email: user.email || email,
+          source: user._source
         },
         status: 'queued'
       });
@@ -156,13 +165,20 @@ export class CampaignService {
       await RecipientModel.insertMany(recipients);
     }
 
+    console.log(`✅ Materialized ${recipients.length} recipients (${loyaltyRecipients} loyalty, ${newsletterRecipients} newsletter)`);
+
     // Return count and sample
     const sample = recipients.slice(0, 50).map(r => ({
       email: r.email,
       personalization: r.personalization
     }));
 
-    return { count: recipients.length, sample };
+    return { 
+      count: recipients.length, 
+      sample,
+      loyaltyCount: loyaltyRecipients,
+      newsletterCount: newsletterRecipients
+    };
   }
 
   async queueCampaign(campaignId: string): Promise<Campaign> {
