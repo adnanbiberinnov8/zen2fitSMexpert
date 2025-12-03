@@ -19,7 +19,7 @@ export interface INewsletterUser extends Document {
 
 const NewsletterUserSchema = new Schema<INewsletterUser>({
   _id: { type: String, required: true },
-  email: { type: String, required: true, unique: true, index: true },
+  email: { type: String, required: true, unique: true },
   firstName: { type: String, default: null },
   lastName: { type: String, default: null },
   phone: { type: String, default: null },
@@ -27,8 +27,7 @@ const NewsletterUserSchema = new Schema<INewsletterUser>({
   status: { 
     type: String, 
     enum: ['active', 'unsubscribed', 'bounced'], 
-    default: 'active',
-    index: true
+    default: 'active'
   },
   tags: [{ type: String }],
   customFields: { type: Schema.Types.Mixed, default: {} },
@@ -41,8 +40,7 @@ const NewsletterUserSchema = new Schema<INewsletterUser>({
   collection: 'manual_raw_contacts'
 });
 
-// Indexes for performance
-NewsletterUserSchema.index({ email: 1 });
+// Indexes for performance (note: email already has unique: true which creates an index)
 NewsletterUserSchema.index({ status: 1 });
 NewsletterUserSchema.index({ source: 1 });
 NewsletterUserSchema.index({ subscriptionDate: -1 });

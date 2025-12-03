@@ -16,7 +16,7 @@ const FinancialSchema: Schema = new Schema({
   timestamps: { createdAt: false, updatedAt: true },
 });
 
-FinancialSchema.index({ userId: 1 });
+// Note: userId already has unique: true which creates an index
 FinancialSchema.index({ totalSpent: -1 });
 FinancialSchema.index({ lifetimeValue: -1 });
 

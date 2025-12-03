@@ -404,10 +404,16 @@ export class UnifiedBuilderService {
       
       const allUsersCol = this.db.collection('all_users_v2');
       
-      // Create indexes if they don't exist
+      // Create comprehensive indexes if they don't exist
+      console.log('📊 Creating performance indexes for loyalty collection...');
       await allUsersCol.createIndex({ emailLower: 1 }).catch(() => {});
       await allUsersCol.createIndex({ userType: 1 }).catch(() => {});
       await allUsersCol.createIndex({ 'address.country': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'profile.email': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'security.createdAt': -1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'preferences.newsletter': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ source: 1 }).catch(() => {});
+      console.log('✅ Loyalty indexes created');
       
       // Clear existing loyalty users
       console.log('🗑️ Removing existing loyalty users...');
@@ -506,9 +512,16 @@ export class UnifiedBuilderService {
       const loyaltyCol = this.db.collection('all_users_v2');
       const newsletterCol = this.db.collection('all_users_newsletter');
       
-      // Create indexes on newsletter collection
+      // Create comprehensive indexes on newsletter collection (matching all_users_v2 structure)
+      console.log('📊 Creating performance indexes for newsletter collection...');
       await newsletterCol.createIndex({ emailLower: 1 }).catch(() => {});
       await newsletterCol.createIndex({ 'address.country': 1 }).catch(() => {});
+      await newsletterCol.createIndex({ 'profile.email': 1 }).catch(() => {});
+      await newsletterCol.createIndex({ userType: 1 }).catch(() => {});
+      await newsletterCol.createIndex({ 'security.createdAt': -1 }).catch(() => {});
+      await newsletterCol.createIndex({ 'preferences.newsletter': 1 }).catch(() => {});
+      await newsletterCol.createIndex({ source: 1 }).catch(() => {});
+      console.log('✅ Newsletter indexes created');
       
       // Get existing loyalty emails to skip duplicates
       console.log('📋 Loading existing loyalty emails for deduplication...');

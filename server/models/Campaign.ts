@@ -44,8 +44,7 @@ CampaignSchema.pre('save', function(next) {
   next();
 });
 
-// Create indexes
-CampaignSchema.index({ slug: 1 });
+// Create indexes (note: slug already has unique: true which creates an index)
 CampaignSchema.index({ segment_id: 1 });
 CampaignSchema.index({ status: 1 });
 CampaignSchema.index({ created_at: -1 });

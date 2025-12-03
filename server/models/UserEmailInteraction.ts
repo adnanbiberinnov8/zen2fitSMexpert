@@ -72,7 +72,7 @@ const EmailInteractionEventSchema = new mongoose.Schema({
 const UserEmailInteractionSchema = new mongoose.Schema<UserEmailInteraction>({
   _id: { type: String, required: true },
   email: { type: String, required: true },
-  emailLower: { type: String, required: true, unique: true, index: true },
+  emailLower: { type: String, required: true, unique: true },
   
   stats: {
     totalSent: { type: Number, default: 0 },
