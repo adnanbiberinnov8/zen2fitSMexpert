@@ -503,7 +503,12 @@ export class UnifiedBuilderService {
       // Load email interactions for enrichment
       const emailInteractionsMap = await this.loadEmailInteractions();
       
-      const allUsersCol = this.db.collection('all_users_v2');
+      const loyaltyCol = this.db.collection('all_users_v2');
+      const newsletterCol = this.db.collection('all_users_newsletter');
+      
+      // Create indexes on newsletter collection
+      await newsletterCol.createIndex({ emailLower: 1 }).catch(() => {});
+      await newsletterCol.createIndex({ 'address.country': 1 }).catch(() => {});
       
       // Get existing loyalty emails to skip duplicates
       console.log('📋 Loading existing loyalty emails for deduplication...');
@@ -512,7 +517,7 @@ export class UnifiedBuilderService {
       
       while (true) {
         const batch = await this.withRetry(async () => {
-          return await allUsersCol.find({ userType: 'loyalty' }, { projection: { emailLower: 1 } })
+          return await loyaltyCol.find({}, { projection: { emailLower: 1 } })
             .skip(skip).limit(BATCH_SIZE).toArray();
         }, `Load loyalty emails ${skip}`);
         
@@ -522,11 +527,11 @@ export class UnifiedBuilderService {
       }
       console.log(`✅ Loaded ${existingEmails.size} loyalty emails for dedup`);
       
-      // Clear existing newsletter users
-      console.log('🗑️ Removing existing newsletter users...');
+      // Clear existing newsletter collection completely
+      console.log('🗑️ Clearing newsletter collection...');
       await this.withRetry(async () => {
-        await allUsersCol.deleteMany({ userType: 'newsletter' });
-      }, 'Delete existing newsletter users');
+        await newsletterCol.deleteMany({});
+      }, 'Clear newsletter collection');
       
       let progress: JobProgress = {
         processed: 0, total: 0, stage: 'newsletter_users',
@@ -565,7 +570,7 @@ export class UnifiedBuilderService {
             batch.push(user);
             
             if (batch.length >= WRITE_BATCH_SIZE) {
-              await this.insertUserBatch(allUsersCol, batch, 'newsletter');
+              await this.insertUserBatch(newsletterCol, batch, 'newsletter');
               progress.processed += batch.length;
               batch = [];
               console.log(`  ✓ Newsletter: ${progress.processed} users, ${progress.duplicatesSkipped} skipped`);
@@ -582,7 +587,7 @@ export class UnifiedBuilderService {
       
       // Insert remaining
       if (batch.length > 0) {
-        await this.insertUserBatch(allUsersCol, batch, 'newsletter');
+        await this.insertUserBatch(newsletterCol, batch, 'newsletter');
         progress.processed += batch.length;
       }
       
