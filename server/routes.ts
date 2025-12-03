@@ -1025,6 +1025,108 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ success: false, error: "Failed to export users" });
     }
   });
+  
+  // Export users with filters support (POST endpoint for UserProfiles page)
+  app.post("/api/users/export", async (req, res) => {
+    try {
+      const { search, filters } = req.body;
+      console.log(`📋 Exporting users with search="${search || ''}", filters:`, JSON.stringify(filters || {}, null, 2));
+      
+      // Build filter object for aggregation service
+      const queryFilters: any = {};
+      
+      if (filters?.source && filters.source !== "all") {
+        queryFilters.source = filters.source;
+      }
+      
+      if (filters?.emailConsent !== null && filters?.emailConsent !== undefined) {
+        queryFilters.emailConsent = filters.emailConsent;
+      }
+      
+      if (filters?.smsConsent !== null && filters?.smsConsent !== undefined) {
+        queryFilters.smsConsent = filters.smsConsent;
+      }
+      
+      if (filters?.country && filters.country !== "all") {
+        queryFilters.country = filters.country;
+      }
+      
+      if (filters?.hasPhone !== null && filters?.hasPhone !== undefined) {
+        queryFilters.hasPhone = filters.hasPhone;
+      }
+      
+      if (filters?.hasName !== null && filters?.hasName !== undefined) {
+        queryFilters.hasName = filters.hasName;
+      }
+      
+      // Fetch users with filters (large limit for export)
+      const result = await enhancedUserAggregationService.getAggregatedUsers(
+        0, // page
+        50000, // limit (max export)
+        search || '',
+        queryFilters,
+        'email',
+        'asc'
+      );
+      
+      const users = result.users;
+      console.log(`📊 Exporting ${users.length} users matching filters`);
+      
+      // Generate CSV
+      const csvHeaders = 'Email,First Name,Last Name,Phone,Country,Source,Email Consent,SMS Consent,Interest';
+      
+      const csvData = users.map(user => {
+        const profile = (user as any).profile || {};
+        const metadata = (user as any).metadata || {};
+        const customFields = metadata.customFields || {};
+        const rawSFData = (user as any).rawSFData || {};
+        const sitefinityProfile = rawSFData.sitefinityProfile || {};
+        const profileData = sitefinityProfile.profileData || {};
+        
+        const email = user.email || '';
+        const firstName = profile.firstName || user.firstName || '';
+        const lastName = profile.lastName || user.lastName || '';
+        const phone = (user as any).contact?.phone || user.phone || '';
+        const country = customFields.country || sitefinityProfile.country || profileData.country || profile.country || '';
+        const source = user._source || user.userType || 'unknown';
+        const emailConsent = customFields.consent !== undefined ? customFields.consent : 
+                            (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : 
+                            (profileData.consent !== undefined ? profileData.consent : ''));
+        const smsConsent = customFields.consent_sms !== undefined ? customFields.consent_sms :
+                          (sitefinityProfile.consent_sms || profileData.consent_sms || '');
+        const interests = customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests || '';
+        
+        // Escape CSV values
+        const escape = (v: any) => `"${String(v || '').replace(/"/g, '""')}"`;
+        
+        return [
+          escape(email),
+          escape(firstName),
+          escape(lastName),
+          escape(phone),
+          escape(country),
+          escape(source),
+          escape(emailConsent),
+          escape(smsConsent),
+          escape(interests)
+        ].join(',');
+      });
+      
+      const csv = [csvHeaders, ...csvData].join('\n');
+      
+      // Include source in filename if filtered
+      const sourceLabel = filters?.source && filters.source !== 'all' ? `-${filters.source}` : '';
+      const filename = `users-export${sourceLabel}-${new Date().toISOString().split('T')[0]}.csv`;
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
+      res.send(csv);
+      
+    } catch (error) {
+      console.error("Error exporting users:", error);
+      res.status(500).json({ success: false, error: "Failed to export users" });
+    }
+  });
 
   app.get("/api/export/segments/:id", async (req, res) => {
     try {
