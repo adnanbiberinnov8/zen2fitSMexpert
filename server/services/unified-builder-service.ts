@@ -299,16 +299,17 @@ export class UnifiedBuilderService {
           seenProfileIds.add(profileId);
           profilesLinked++;
           batch.push({
-            _id: profileId,
-            profileId,
-            userId,
-            profileData: data
+            updateOne: {
+              filter: { _id: profileId },
+              update: { $set: { profileId, userId, profileData: data } },
+              upsert: true
+            }
           });
           
           if (batch.length >= WRITE_BATCH_SIZE) {
             await this.withRetry(async () => {
-              await cacheCol.insertMany(batch, { ordered: false });
-            }, 'Insert profile cache batch');
+              await cacheCol.bulkWrite(batch, { ordered: false });
+            }, 'Upsert profile cache batch');
             batch = [];
           }
         }
@@ -322,20 +323,23 @@ export class UnifiedBuilderService {
     }
     
     if (batch.length > 0) {
-      await cacheCol.insertMany(batch, { ordered: false });
+      await cacheCol.bulkWrite(batch, { ordered: false });
     }
     
     if (duplicatesSkipped > 0) {
       console.log(`  ℹ Skipped ${duplicatesSkipped} duplicate profile IDs`);
     }
     
-    // Store cache metadata
-    await cacheCol.insertOne({
-      _id: '_cache_metadata' as any,
-      builtAt: new Date(),
-      totalProfiles: profilesLinked,
-      buildTimeMs: Date.now() - startTime
-    });
+    // Store cache metadata (use upsert to avoid duplicate key error)
+    await cacheCol.updateOne(
+      { _id: '_cache_metadata' } as any,
+      { $set: {
+        builtAt: new Date(),
+        totalProfiles: profilesLinked,
+        buildTimeMs: Date.now() - startTime
+      }},
+      { upsert: true }
+    );
     
     await cacheCol.createIndex({ userId: 1 });
     
