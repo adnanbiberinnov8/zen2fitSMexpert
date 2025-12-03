@@ -1804,7 +1804,7 @@ export class EnhancedUserAggregationService {
     const usersDB = client.db('users');
     
     try {
-      // First, let's check what userTypes actually exist in the collection
+      // Check what userTypes exist in all_users_v2
       const userTypeSample = await usersDB.collection('all_users_v2').aggregate([
         { $group: { _id: "$userType", count: { $sum: 1 } } },
         { $sort: { count: -1 } }
@@ -1812,8 +1812,12 @@ export class EnhancedUserAggregationService {
       
       console.log('📊 UserType distribution in all_users_v2 collection:', userTypeSample);
       
-      // Single aggregation query to get all stats at once (Enhanced V2 schema)
-      const pipeline = [
+      // Check if we're in mixed mode (newsletter users in all_users_v2) or separated mode
+      const hasNewsletterInV2 = userTypeSample.some(t => t._id === 'newsletter');
+      const hasLoyaltyInV2 = userTypeSample.some(t => t._id === 'loyalty');
+      
+      // Get stats from all_users_v2 (main collection)
+      const v2Pipeline = [
         {
           $group: {
             _id: null,
@@ -1868,8 +1872,8 @@ export class EnhancedUserAggregationService {
         }
       ];
       
-      const result = await usersDB.collection('all_users_v2').aggregate(pipeline).toArray();
-      const stats = result[0] || {
+      const v2Result = await usersDB.collection('all_users_v2').aggregate(v2Pipeline).toArray();
+      const v2Stats = v2Result[0] || {
         totalUsers: 0,
         sfUsers: 0,
         newsletterUsers: 0,
@@ -1878,15 +1882,82 @@ export class EnhancedUserAggregationService {
         smsConsentCount: 0
       };
       
-      await client.close();
-      return stats as {
-        totalUsers: number;
-        sfUsers: number;
-        newsletterUsers: number;
-        usersWithPhone: number;
-        emailConsentCount: number;
-        smsConsentCount: number;
+      // If in separated mode (no newsletter users in v2), also check all_users_newsletter collection
+      let newsletterStats = { count: 0, usersWithPhone: 0, emailConsent: 0, smsConsent: 0 };
+      if (!hasNewsletterInV2 || v2Stats.newsletterUsers === 0) {
+        try {
+          const nlResult = await usersDB.collection('all_users_newsletter').aggregate([
+            {
+              $group: {
+                _id: null,
+                count: { $sum: 1 },
+                usersWithPhone: {
+                  $sum: {
+                    $cond: [
+                      { $and: [
+                        { $ne: ["$phone", null] },
+                        { $ne: ["$phone", ""] }
+                      ]}, 
+                      1, 
+                      0
+                    ]
+                  }
+                },
+                emailConsent: {
+                  $sum: {
+                    $cond: [
+                      { $or: [
+                        { $eq: ["$consents.consent_email", true] },
+                        { $eq: ["$preferences.newsletter", true] }
+                      ]}, 
+                      1, 
+                      0
+                    ]
+                  }
+                },
+                smsConsent: {
+                  $sum: {
+                    $cond: [
+                      { $or: [
+                        { $eq: ["$consents.consent_sms", true] },
+                        { $eq: ["$preferences.sms", true] }
+                      ]}, 
+                      1, 
+                      0
+                    ]
+                  }
+                }
+              }
+            }
+          ]).toArray();
+          
+          if (nlResult[0]) {
+            newsletterStats = nlResult[0];
+            console.log('📊 Newsletter collection stats:', newsletterStats);
+          }
+        } catch (err) {
+          console.log('ℹ️ Newsletter collection not available or empty');
+        }
+      }
+      
+      // Combine stats - prefer v2 newsletter count if in mixed mode, otherwise add newsletter collection
+      const finalStats = {
+        totalUsers: v2Stats.totalUsers + newsletterStats.count,
+        sfUsers: v2Stats.sfUsers,
+        newsletterUsers: v2Stats.newsletterUsers > 0 ? v2Stats.newsletterUsers : newsletterStats.count,
+        usersWithPhone: v2Stats.usersWithPhone + newsletterStats.usersWithPhone,
+        emailConsentCount: v2Stats.emailConsentCount + newsletterStats.emailConsent,
+        smsConsentCount: v2Stats.smsConsentCount + newsletterStats.smsConsent
       };
+      
+      console.log('📊 Final dashboard stats:', { 
+        sfUsers: finalStats.sfUsers, 
+        newsletterUsers: finalStats.newsletterUsers,
+        totalUsers: finalStats.totalUsers 
+      });
+      
+      await client.close();
+      return finalStats;
       
     } catch (error) {
       await client.close();
