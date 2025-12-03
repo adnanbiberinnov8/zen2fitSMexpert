@@ -210,14 +210,19 @@ export default function UserProfiles() {
   });
   
   // For stats calculations, use all users count from statsData (not filtered results)
+  const loyaltyUsers = statsData?.data?.loyaltyUsers || statsData?.data?.sfUsers || 0;
+  const newsletterUsers = statsData?.data?.newsletterUsers || 0;
   const allUsersStats = {
-    total: totalUsers,
-    sfUsers: statsData?.data?.sfUsers || 0,
-    newsletterUsers: statsData?.data?.newsletterUsers || 0,
-    hasPhone: Math.round((statsData?.data?.usersWithPhone || 0) / Math.max(totalUsers, 1) * 100),
-    emailConsent: Math.round((statsData?.data?.emailConsentCount || 0) / Math.max(totalUsers, 1) * 100),
-    smsConsent: Math.round((statsData?.data?.smsConsentCount || 0) / Math.max(totalUsers, 1) * 100)
+    total: loyaltyUsers + newsletterUsers,
+    loyaltyUsers: loyaltyUsers,
+    newsletterUsers: newsletterUsers,
+    hasPhone: Math.round((statsData?.data?.usersWithPhone || 0) / Math.max(loyaltyUsers + newsletterUsers, 1) * 100),
+    emailConsent: Math.round((statsData?.data?.emailConsentCount || 0) / Math.max(loyaltyUsers + newsletterUsers, 1) * 100),
+    smsConsent: Math.round((statsData?.data?.smsConsentCount || 0) / Math.max(loyaltyUsers + newsletterUsers, 1) * 100)
   };
+  
+  // Calculate progress bar percentage for loyalty vs newsletter
+  const loyaltyPercentage = allUsersStats.total > 0 ? Math.round((allUsersStats.loyaltyUsers / allUsersStats.total) * 100) : 0;
 
   // Format phone number for display
   const formatPhone = (phone: string | null | undefined) => {
@@ -309,56 +314,51 @@ export default function UserProfiles() {
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Customer Data</h1>
           <p className="text-gray-600 mb-8">Unified customer data from SF users and newsletter subscribers</p>
           
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-6">
-            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
+          {/* Stats Grid - Redesigned */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {/* Total Users Card with Loyalty/Newsletter Breakdown */}
+            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300 md:col-span-2" data-testid="card-user-breakdown">
               <CardContent className="p-6">
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between mb-4">
                   <div>
-                    <div className="text-2xl font-bold text-gray-900">
-                      {allUsersStats.total.toLocaleString()}
+                    <div className="text-4xl font-bold text-gray-900">
+                      {allUsersStats.total >= 1000 
+                        ? `${(allUsersStats.total / 1000).toFixed(allUsersStats.total >= 100000 ? 0 : 1)}K`
+                        : allUsersStats.total.toLocaleString()}
                     </div>
-                    <div className="text-sm text-gray-600">Total Users</div>
+                    <div className="text-sm text-gray-600 mt-1">Total Users</div>
                   </div>
-                  <div className="p-3 bg-blue-100 rounded-full">
-                    <Users className="h-6 w-6 text-blue-600" />
+                  <div className="p-3 bg-purple-100 rounded-full">
+                    <Users className="h-6 w-6 text-purple-600" />
                   </div>
+                </div>
+                
+                {/* Loyalty and Newsletter Badges */}
+                <div className="flex items-center gap-3 mb-3">
+                  <Badge className="bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 text-sm font-medium" data-testid="badge-loyalty-count">
+                    {allUsersStats.loyaltyUsers >= 1000 
+                      ? `${(allUsersStats.loyaltyUsers / 1000).toFixed(1)}K`
+                      : allUsersStats.loyaltyUsers.toLocaleString()} Loyalty
+                  </Badge>
+                  <Badge className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 text-sm font-medium" data-testid="badge-newsletter-count">
+                    {allUsersStats.newsletterUsers >= 1000 
+                      ? `${(allUsersStats.newsletterUsers / 1000).toFixed(1)}K`
+                      : allUsersStats.newsletterUsers.toLocaleString()} Newsletter
+                  </Badge>
+                </div>
+                
+                {/* Progress Bar */}
+                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-gradient-to-r from-indigo-500 to-indigo-400 transition-all duration-500"
+                    style={{ width: `${loyaltyPercentage}%` }}
+                    data-testid="progress-loyalty"
+                  />
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-2xl font-bold text-gray-900">
-                      {allUsersStats.sfUsers.toLocaleString()}
-                    </div>
-                    <div className="text-sm text-gray-600">SF Users</div>
-                  </div>
-                  <div className="p-3 bg-indigo-100 rounded-full">
-                    <UserIcon className="h-6 w-6 text-indigo-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-2xl font-bold text-gray-900">
-                      {allUsersStats.newsletterUsers.toLocaleString()}
-                    </div>
-                    <div className="text-sm text-gray-600">Newsletter Users</div>
-                  </div>
-                  <div className="p-3 bg-orange-100 rounded-full">
-                    <Mail className="h-6 w-6 text-orange-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
+            {/* With Phone Card */}
             <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
@@ -920,13 +920,13 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                 {/* User Source Badge */}
                 <Badge 
                   className={`text-xs ${
-                    (user._source === 'loyalty' || user.userType === 'loyalty' || user.source === 'SF')
+                    (user._source === 'loyalty' || user.userType === 'loyalty')
                       ? 'bg-indigo-100 text-indigo-700'
                       : 'bg-green-100 text-green-700'
                   }`}
                   data-testid="badge-user-source"
                 >
-                  {(user._source === 'loyalty' || user.userType === 'loyalty' || user.source === 'SF')
+                  {(user._source === 'loyalty' || user.userType === 'loyalty')
                     ? 'Loyalty User'
                     : 'Newsletter User'}
                 </Badge>
