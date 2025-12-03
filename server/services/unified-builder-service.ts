@@ -1,15 +1,12 @@
 import { MongoClient, Collection, Db } from 'mongodb';
 import { nanoid } from 'nanoid';
 
-// Enhanced User v2 Schema Interface
 interface EnhancedUserV2 {
   _id: string;
   userId: string;
   email: string;
-  emailLower: string; // Normalized key for deduplication
+  emailLower: string;
   userType: 'loyalty' | 'newsletter';
-  
-  // Profile section (rich for SF users, basic for newsletter)
   profile: {
     firstName: string;
     lastName: string;
@@ -18,25 +15,14 @@ interface EnhancedUserV2 {
     gender?: string;
     title?: string;
     preferredLanguage?: string;
-    avatar?: {
-      url?: string;
-      uploadedAt?: string;
-    };
+    avatar?: { url?: string; uploadedAt?: string; };
   };
-  
-  // Contact information
   contact: {
     phone?: string;
     phoneNormalized?: string;
     alternativeEmail?: string;
-    socialProfiles?: {
-      platform: string;
-      profileId: string;
-      url?: string;
-    }[];
+    socialProfiles?: { platform: string; profileId: string; url?: string; }[];
   };
-  
-  // Address information
   address: {
     street?: string;
     city?: string;
@@ -45,8 +31,6 @@ interface EnhancedUserV2 {
     postalCode?: string;
     region?: string;
   };
-  
-  // Security and authentication
   security: {
     emailVerified: boolean;
     phoneVerified: boolean;
@@ -55,37 +39,14 @@ interface EnhancedUserV2 {
     registrationDate?: string;
     accountStatus: 'active' | 'inactive' | 'suspended';
   };
-  
-  // Preferences - interests only
-  preferences: {
-    interests?: string;
-  };
-  
-  // Consents - consent related fields only
+  preferences: { interests?: string; };
   consents: {
-    // Legacy flat structure for backward compatibility
     consent_sms?: boolean;
     consent_email?: boolean;
     consent?: boolean;
     request_delete?: boolean;
-    
-    // New detailed consent structure
-    detailed?: Array<{
-      type: "Membership Newsletter" | "Membership Loyalty" | "Channel Email" | "Channel SMS" | "Tracking";
-      legalBasis: "acceptance of Terms&Conditions" | "un-subscribe" | "legitimate interest" | "contract";
-      status: boolean;
-      sources: string[];
-      metadata?: {
-        activeCampaign?: string;
-        oldSitefinity?: string;
-        facebookAPI?: string;
-        source?: string;
-        timestamp?: Date;
-      };
-    }>;
+    detailed?: any[];
   };
-  
-  // Activity and engagement
   activity: {
     totalPurchases: number;
     lastPurchaseDate?: string;
@@ -97,8 +58,6 @@ interface EnhancedUserV2 {
     eventsCount: number;
     favoriteCategories: string[];
   };
-  
-  // Email engagement (from user_email_interactions collection)
   emailEngagement?: {
     totalOpens: number;
     totalClicks: number;
@@ -116,8 +75,6 @@ interface EnhancedUserV2 {
     campaignsOpened: string[];
     campaignsClicked: string[];
   };
-  
-  // Metadata and system fields
   metadata: {
     source: 'sf' | 'newsletter' | 'manual';
     createdAt: string;
@@ -126,15 +83,10 @@ interface EnhancedUserV2 {
     tags: string[];
     notes?: string;
     customFields: Record<string, any>;
-    rawSFData?: Record<string, any>; // Preserve original SF data
+    rawSFData?: Record<string, any>;
     enrichmentStatus: 'pending' | 'complete' | 'partial' | 'failed';
   };
-}
-
-interface SFProfile {
-  emailLower: string;
-  sfUserId?: string;
-  profileData: Record<string, any>;
+  rawSFData?: any;
 }
 
 interface JobProgress {
@@ -146,26 +98,30 @@ interface JobProgress {
   errors: number;
 }
 
+const BATCH_SIZE = 10000;
+const WRITE_BATCH_SIZE = 5000;
+
 export class UnifiedBuilderService {
   private db!: Db;
   private client: MongoClient;
   private mongoUri: string;
   private heartbeatInterval?: NodeJS.Timeout;
-  private lastHeartbeat = Date.now();
   private isConnected = false;
+  private cachedProfileMap: Map<string, any> | null = null;
+  private profileMapLastBuilt: Date | null = null;
   
   constructor(mongoUri: string) {
     this.mongoUri = mongoUri;
     this.client = new MongoClient(mongoUri, {
-      serverSelectionTimeoutMS: 60000, // Increased from 30s to 60s
-      socketTimeoutMS: 0, // No socket timeout for long operations
-      maxPoolSize: 10,
-      minPoolSize: 2, // Keep minimum connections alive
-      maxIdleTimeMS: 120000, // Keep connections for 2 minutes
+      serverSelectionTimeoutMS: 60000,
+      socketTimeoutMS: 0,
+      maxPoolSize: 20,
+      minPoolSize: 5,
+      maxIdleTimeMS: 300000,
       connectTimeoutMS: 30000,
       retryWrites: true,
       retryReads: true,
-      heartbeatFrequencyMS: 10000, // Check connection every 10s
+      heartbeatFrequencyMS: 10000,
     });
   }
 
@@ -173,391 +129,569 @@ export class UnifiedBuilderService {
     await this.client.connect();
     this.db = this.client.db('users');
     this.isConnected = true;
-    console.log('✅ UnifiedBuilderService connected to MongoDB with resilient settings');
+    console.log('✅ UnifiedBuilderService connected to MongoDB (optimized)');
   }
 
   async disconnect(): Promise<void> {
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-    }
+    if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
     this.isConnected = false;
     await this.client.close();
   }
 
-  // Reconnect if connection was lost
   private async ensureConnection(): Promise<void> {
     try {
-      // Try a simple ping to check connection
       await this.db.command({ ping: 1 });
     } catch (error) {
-      console.log('⚠️ Connection lost, attempting to reconnect...');
-      try {
-        await this.client.close().catch(() => {});
-        this.client = new MongoClient(this.mongoUri, {
-          serverSelectionTimeoutMS: 60000,
-          socketTimeoutMS: 0,
-          maxPoolSize: 10,
-          minPoolSize: 2,
-          maxIdleTimeMS: 120000,
-          connectTimeoutMS: 30000,
-          retryWrites: true,
-          retryReads: true,
-        });
-        await this.client.connect();
-        this.db = this.client.db('users');
-        this.isConnected = true;
-        console.log('✅ Successfully reconnected to MongoDB');
-      } catch (reconnectError) {
-        console.error('❌ Failed to reconnect:', reconnectError);
-        throw reconnectError;
-      }
+      console.log('⚠️ Connection lost, reconnecting...');
+      await this.client.close().catch(() => {});
+      this.client = new MongoClient(this.mongoUri, {
+        serverSelectionTimeoutMS: 60000,
+        socketTimeoutMS: 0,
+        maxPoolSize: 20,
+        minPoolSize: 5,
+      });
+      await this.client.connect();
+      this.db = this.client.db('users');
+      console.log('✅ Reconnected to MongoDB');
     }
   }
 
-  // Retry wrapper for database operations
-  private async withRetry<T>(
-    operation: () => Promise<T>,
-    operationName: string,
-    maxRetries: number = 3
-  ): Promise<T> {
-    let lastError: Error | null = null;
-    
+  private async withRetry<T>(operation: () => Promise<T>, name: string, maxRetries = 3): Promise<T> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         await this.ensureConnection();
         return await operation();
       } catch (error: any) {
-        lastError = error;
-        const isRetryable = 
-          error.code === 'ECONNREFUSED' ||
-          error.code === 'ENOTFOUND' ||
-          error.code === 'ETIMEDOUT' ||
-          error.name === 'MongoNetworkError' ||
-          error.name === 'MongoServerSelectionError' ||
-          error.message?.includes('connection') ||
-          error.message?.includes('topology');
-        
+        const isRetryable = error.code === 'ECONNREFUSED' || error.name === 'MongoNetworkError' || 
+                           error.message?.includes('connection') || error.message?.includes('topology');
         if (isRetryable && attempt < maxRetries) {
-          const delay = Math.min(1000 * Math.pow(2, attempt), 30000); // Exponential backoff, max 30s
-          console.log(`⚠️ ${operationName} failed (attempt ${attempt}/${maxRetries}), retrying in ${delay}ms...`);
-          await new Promise(resolve => setTimeout(resolve, delay));
-        } else if (!isRetryable) {
-          throw error; // Non-retryable error
+          const delay = Math.min(1000 * Math.pow(2, attempt), 30000);
+          console.log(`⚠️ ${name} failed (attempt ${attempt}), retrying in ${delay}ms...`);
+          await new Promise(r => setTimeout(r, delay));
+        } else {
+          throw error;
         }
       }
     }
-    
-    throw lastError || new Error(`${operationName} failed after ${maxRetries} attempts`);
+    throw new Error(`${name} failed after ${maxRetries} attempts`);
   }
 
-  // Normalize email for consistent deduplication
-  private normalizeEmail(email: string): string {
-    if (!email) return '';
-    return email.toLowerCase().trim();
-  }
-
-  // Normalize GUID for consistent matching (remove hyphens, braces, lowercase)
-  private normalizeGuid(guid: string): string {
-    if (!guid) return '';
-    return guid.toLowerCase()
-               .replace(/[{}\-\s]/g, '') // Remove braces, hyphens, spaces
-               .trim();
-  }
-
-  // Normalize phone number (basic implementation)
-  private normalizePhone(phone: string): string {
-    if (!phone) return '';
-    return phone.replace(/\D/g, ''); // Remove non-digits
-  }
-
-  // Start heartbeat to prevent watchdog timeouts
   private startHeartbeat(jobId: string): void {
     this.heartbeatInterval = setInterval(async () => {
-      this.lastHeartbeat = Date.now();
       try {
-        await this.db.collection('jobs').updateOne(
-          { _id: jobId as any },
-          { 
-            $set: { 
-              lastHeartbeat: new Date(),
-              status: 'running'
-            } 
-          },
-          { upsert: true }
-        );
-      } catch (error) {
-        console.warn('⚠️ Heartbeat update failed:', error);
+        await this.ensureConnection();
+      } catch (e) {
+        console.warn('Heartbeat failed:', e);
       }
-    }, 30000); // Every 30 seconds
+    }, 30000);
   }
 
-  // Update progress in database
   private async updateProgress(jobId: string, progress: JobProgress): Promise<void> {
     try {
-      await this.db.collection('jobs').updateOne(
-        { _id: jobId as any },
-        { 
-          $set: { 
-            progress: progress,
-            lastHeartbeat: new Date(),
-            status: 'running'
-          } 
-        },
-        { upsert: true }
+      await this.db.collection('system_jobs').updateOne(
+        { _id: jobId },
+        { $set: { progress: `${progress.stage}: ${progress.processed} processed`, updatedAt: new Date() } }
       );
-    } catch (error) {
-      console.warn('⚠️ Progress update failed:', error);
-    }
+    } catch (e) {}
   }
 
-  // Check existing processed data in all_users collection
-  async checkExistingData(): Promise<void> {
-    console.log('🔍 Checking existing processed data...');
-    
-    const allUsersCount = await this.db.collection('all_users_v2').countDocuments();
-    console.log(`📊 all_users collection: ${allUsersCount} documents`);
-    
-    if (allUsersCount > 0) {
-      // Check distribution
-      const distribution = await this.db.collection('all_users_v2').aggregate([
-        { $group: { _id: '$userType', count: { $sum: 1 } } },
-        { $sort: { count: -1 } }
-      ]).toArray();
-      
-      console.log('📊 Existing data distribution:', distribution);
-      
-      // Sample document
-      const sample = await this.db.collection('all_users_v2').findOne();
-      console.log('📄 Sample document structure:', Object.keys(sample || {}));
-      
-      // Check raw source collections anyway
-      const sfUsersCount = await this.db.collection('airbyte_raw_sf_users').countDocuments();
-      const newsletterCount = await this.db.collection('manual_raw_contacts').countDocuments(); 
-      console.log(`📊 Raw source data - SF: ${sfUsersCount}, Newsletter: ${newsletterCount}`);
-    }
+  private normalizeEmail(email: string): string {
+    return (email || '').toLowerCase().trim();
   }
 
-  // Build SF profile map for efficient lookups
-  async buildSFProfileMap(): Promise<number> {
-    console.log('🗂️ Building SF profile map for efficient lookups...');
+  private normalizeGuid(guid: string): string {
+    return (guid || '').toLowerCase().replace(/-/g, '');
+  }
+
+  private normalizePhone(phone: string): string {
+    return (phone || '').replace(/\D/g, '');
+  }
+
+  // ============================================
+  // CACHED PROFILE MAP - Build once, reuse
+  // ============================================
+  
+  async buildAndCacheProfileMap(forceRebuild = false): Promise<number> {
+    const cacheCol = this.db.collection('sf_profiles_map_cached');
     
-    // Check existing data first  
-    await this.checkExistingData();
-    
-    // Force raw processing to get enhanced v2 schema (ignore existing old schema data)
-    console.log('🚀 Processing raw source data to generate enhanced v2 schema...');
-    
-    // Test direct collection access
-    console.log('🧪 Testing direct collection access...');
-    const sfUsersCount = await this.db.collection('airbyte_raw_sf_users').countDocuments();
-    const newsletterCount = await this.db.collection('manual_raw_contacts').countDocuments();
-    const profilesCount = await this.db.collection('airbyte_raw_sf_sitefinity_profile').countDocuments();
-    
-    console.log(`📊 airbyte_raw_sf_users count: ${sfUsersCount}`);
-    console.log(`📊 manual_raw_contacts count: ${newsletterCount}`);
-    console.log(`📊 airbyte_raw_sf_sitefinity_profile count: ${profilesCount}`);
-    
-    const sfSample = await this.db.collection('airbyte_raw_sf_users').findOne();
-    console.log('🔍 SF Users Sample - ALL FIELDS:', Object.keys(sfSample._airbyte_data || sfSample));
-    
-    const profileSample = await this.db.collection('airbyte_raw_sf_sitefinity_profile').findOne();
-    console.log('🔍 SF Profile Sample - ALL FIELDS:', Object.keys(profileSample._airbyte_data || profileSample));
-    
-    // Look for potential linking fields
-    const sfUserData = sfSample._airbyte_data || sfSample;
-    const profileData = profileSample._airbyte_data || profileSample;
-    
-    console.log('🔗 Potential SF User linking fields:', {
-      id: sfUserData.id,
-      userId: sfUserData.user_id,
-      managerInfo: sfUserData.manager_info,
-      profileId: sfUserData.profile_id,
-      userIdGuid: sfUserData.user_id_guid
-    });
-    
-    console.log('🔗 Potential SF Profile linking fields:', {
-      id: profileData.id,
-      userId: profileData.user_id,
-      ownerUserId: profileData.owner_user_id,
-      userIdGuid: profileData.user_id_guid
-    });
-    
-    const sfProfilesCol = this.db.collection('sf_profiles_map');
-    
-    // Clear existing map and drop old indexes
-    await sfProfilesCol.drop().catch(() => {}); // Drop entire collection to remove old indexes
-    
-    // Step 1: Load linking table (airbyte_raw_sf_user_profile) - CORRECTED!
-    // Using batched fetching to avoid cursor timeouts
-    console.log('📋 Step 1: Loading linking table (SF User Profile)...');
-    const linkingMap = new Map<string, string>(); // ProfileId -> UserId
-    
-    let linkingRecords = 0;
-    let linkingSkip = 0;
-    const linkingBatchSize = 10000;
-    let hasMoreLinking = true;
-    
-    while (hasMoreLinking) {
-      const linkingBatch = await this.withRetry(async () => {
-        return await this.db.collection('airbyte_raw_sf_user_profile')
-          .find({})
-          .skip(linkingSkip)
-          .limit(linkingBatchSize)
-          .toArray();
-      }, `Fetch linking batch at offset ${linkingSkip}`);
-      
-      if (linkingBatch.length === 0) {
-        hasMoreLinking = false;
-        break;
-      }
-      
-      for (const rawLinking of linkingBatch) {
-        linkingRecords++;
-        const data = rawLinking._airbyte_data || rawLinking;
-        
-        const userId = data.user_id;     // Links to SF Users
-        const profileId = data.id;       // Links to SF Sitefinity Profile
-        
-        if (userId && profileId) {
-          linkingMap.set(this.normalizeGuid(profileId), this.normalizeGuid(userId));
+    if (!forceRebuild) {
+      const cacheInfo = await cacheCol.findOne({ _id: '_cache_metadata' } as any);
+      if (cacheInfo && cacheInfo.builtAt) {
+        const ageHours = (Date.now() - new Date(cacheInfo.builtAt).getTime()) / (1000 * 60 * 60);
+        if (ageHours < 24) {
+          console.log(`📋 Using cached profile map (built ${ageHours.toFixed(1)}h ago)`);
+          return cacheInfo.totalProfiles || 0;
         }
-        
-        // Diagnostic logging for first few linking records
-        if (linkingRecords <= 5) {
-          console.log(`🔗 Linking record ${linkingRecords}:`, {
-            userId: userId ? userId.substring(0, 8) + '...' : undefined,
-            profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
-            keys: Object.keys(data).slice(0, 10)
-          });
-        }
-      }
-      
-      linkingSkip += linkingBatchSize;
-      
-      if (linkingSkip % 50000 === 0) {
-        console.log(`📋 Linking progress: ${linkingRecords} records processed...`);
       }
     }
+
+    console.log('🔧 Building fresh SF profile map cache...');
+    const startTime = Date.now();
     
-    console.log(`📋 Loaded ${linkingMap.size} profile-to-user mappings from ${linkingRecords} linking records`);
+    await cacheCol.drop().catch(() => {});
     
-    // Step 2: Load actual profile data (airbyte_raw_sf_sitefinity_profile) - CORRECTED!
-    // Using batched fetching with skip/limit to avoid cursor timeouts on long operations
-    console.log('👤 Step 2: Loading actual profile data (SF Sitefinity Profile)...');
-    
-    let profiles: SFProfile[] = [];
-    let totalProfiles = 0;
-    let enrichedProfiles = 0;
-    let recordsChecked = 0;
-    const batchSize = 1000;
-    const fetchBatchSize = 5000; // Fetch 5000 at a time with fresh cursors
-    let hasMore = true;
+    // Step 1: Load linking table into memory
+    console.log('📋 Step 1: Loading linking table...');
+    const linkingMap = new Map<string, string>();
     let skip = 0;
     
-    while (hasMore) {
-      // Use withRetry for each batch to handle connection issues
+    while (true) {
       const batch = await this.withRetry(async () => {
-        return await this.db.collection('airbyte_raw_sf_sitefinity_profile')
-          .find({})
-          .skip(skip)
-          .limit(fetchBatchSize)
-          .toArray();
-      }, `Fetch profiles batch at offset ${skip}`);
+        return await this.db.collection('airbyte_raw_sf_user_profile')
+          .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      }, `Load linking batch ${skip}`);
       
-      if (batch.length === 0) {
-        hasMore = false;
-        break;
-      }
+      if (batch.length === 0) break;
       
-      for (const rawProfile of batch) {
-        recordsChecked++;
-        const data = rawProfile._airbyte_data || rawProfile;
-        
-        const profileId = data.id;
-        const normalizedProfileId = this.normalizeGuid(profileId);
-        
-        // Find corresponding userId from linking table
-        const linkedUserId = linkingMap.get(normalizedProfileId);
-        
-        // Diagnostic logging for first few profiles
-        if (recordsChecked <= 5) {
-          console.log(`👤 Profile record ${recordsChecked}:`, {
-            profileId: profileId ? profileId.substring(0, 8) + '...' : undefined,
-            linkedUserId: linkedUserId ? linkedUserId.substring(0, 8) + '...' : undefined,
-            hasLinking: !!linkedUserId,
-            firstName: data.first_name,
-            lastName: data.last_name,
-            keys: Object.keys(data).slice(0, 10)
-          });
+      for (const doc of batch) {
+        const data = doc._airbyte_data || doc;
+        if (data.user_id && data.id) {
+          linkingMap.set(this.normalizeGuid(data.id), this.normalizeGuid(data.user_id));
         }
+      }
+      skip += BATCH_SIZE;
+      if (skip % 50000 === 0) console.log(`  Linking: ${skip} records...`);
+    }
+    console.log(`✅ Loaded ${linkingMap.size} profile-to-user mappings`);
+
+    // Step 2: Process profiles and save to cache
+    console.log('📋 Step 2: Processing and caching profiles...');
+    let profilesProcessed = 0;
+    let profilesLinked = 0;
+    let batch: any[] = [];
+    skip = 0;
+    
+    while (true) {
+      const profiles = await this.withRetry(async () => {
+        return await this.db.collection('airbyte_raw_sf_sitefinity_profile')
+          .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      }, `Load profiles batch ${skip}`);
+      
+      if (profiles.length === 0) break;
+      
+      for (const doc of profiles) {
+        profilesProcessed++;
+        const data = doc._airbyte_data || doc;
+        const profileId = this.normalizeGuid(data.id);
+        const userId = linkingMap.get(profileId);
         
-        if (profileId && linkedUserId) {
-          enrichedProfiles++;
-          const profile = {
-            profileId: normalizedProfileId,
-            userId: linkedUserId,  // From linking table
-            profileData: data      // Actual profile data
-          };
+        if (userId) {
+          profilesLinked++;
+          batch.push({
+            _id: profileId,
+            profileId,
+            userId,
+            profileData: data
+          });
           
-          profiles.push(profile as any);
-          
-          if (profiles.length >= batchSize) {
+          if (batch.length >= WRITE_BATCH_SIZE) {
             await this.withRetry(async () => {
-              await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
-            }, 'Insert profile batch');
-            totalProfiles += profiles.length;
-            profiles = [];
-            console.log(`📝 Profile map: ${totalProfiles} profiles processed, ${enrichedProfiles}/${recordsChecked} successfully linked`);
+              await cacheCol.insertMany(batch, { ordered: false });
+            }, 'Insert profile cache batch');
+            batch = [];
           }
         }
       }
       
-      skip += fetchBatchSize;
-      
-      // Check connection health periodically
-      if (skip % 20000 === 0) {
+      skip += BATCH_SIZE;
+      if (skip % 50000 === 0) {
+        console.log(`  Profiles: ${profilesProcessed} processed, ${profilesLinked} linked...`);
         await this.ensureConnection();
       }
     }
     
-    console.log(`📊 Profile processing complete: ${enrichedProfiles}/${recordsChecked} profiles successfully linked via 3-table join`);
-    
-    // Insert remaining profiles
-    if (profiles.length > 0) {
-      await sfProfilesCol.insertMany(profiles as any[], { ordered: false });
-      totalProfiles += profiles.length;
+    if (batch.length > 0) {
+      await cacheCol.insertMany(batch, { ordered: false });
     }
     
-    // Create indexes for efficient lookups
-    await sfProfilesCol.createIndex({ profileId: 1 }, { unique: true });
-    await sfProfilesCol.createIndex({ userId: 1 });  // Link to SF Users
+    // Store cache metadata
+    await cacheCol.insertOne({
+      _id: '_cache_metadata' as any,
+      builtAt: new Date(),
+      totalProfiles: profilesLinked,
+      buildTimeMs: Date.now() - startTime
+    });
     
-    console.log(`✅ SF profile map built: ${totalProfiles} profiles total, ${enrichedProfiles} successfully linked via 3-table join`);
-    return totalProfiles;
+    await cacheCol.createIndex({ userId: 1 });
+    
+    const buildTime = ((Date.now() - startTime) / 1000).toFixed(1);
+    console.log(`✅ Profile map cached: ${profilesLinked} profiles in ${buildTime}s`);
+    
+    return profilesLinked;
   }
 
-  // Transform SF user to enhanced v2 format with profile enrichment
-  private async transformSFUserToV2(rawSF: any, profileMap: Map<string, any>): Promise<EnhancedUserV2> {
+  private async loadCachedProfileMap(): Promise<Map<string, any>> {
+    if (this.cachedProfileMap && this.profileMapLastBuilt) {
+      const ageMinutes = (Date.now() - this.profileMapLastBuilt.getTime()) / (1000 * 60);
+      if (ageMinutes < 60) {
+        console.log(`📋 Using in-memory profile map (${ageMinutes.toFixed(0)}min old)`);
+        return this.cachedProfileMap;
+      }
+    }
+
+    console.log('📋 Loading profile map from cache...');
+    const startTime = Date.now();
+    const profileMap = new Map<string, any>();
+    const cacheCol = this.db.collection('sf_profiles_map_cached');
+    let skip = 0;
+    
+    while (true) {
+      const batch = await this.withRetry(async () => {
+        return await cacheCol.find({ _id: { $ne: '_cache_metadata' } } as any)
+          .skip(skip).limit(BATCH_SIZE).toArray();
+      }, `Load cached profiles ${skip}`);
+      
+      if (batch.length === 0) break;
+      
+      for (const doc of batch) {
+        if (doc.userId) profileMap.set(doc.userId, doc);
+      }
+      skip += BATCH_SIZE;
+    }
+    
+    this.cachedProfileMap = profileMap;
+    this.profileMapLastBuilt = new Date();
+    
+    console.log(`✅ Loaded ${profileMap.size} profiles in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+    return profileMap;
+  }
+
+  // ============================================
+  // LOYALTY USERS GENERATION (Phase 1)
+  // ============================================
+  
+  async generateLoyaltyUsers(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting Loyalty Users generation (job ${jobId})`);
+    this.startHeartbeat(jobId);
+    const startTime = Date.now();
+    
+    try {
+      // Ensure profile map cache exists
+      await this.buildAndCacheProfileMap(false);
+      const profileMap = await this.loadCachedProfileMap();
+      
+      // Load email interactions for enrichment
+      const emailInteractionsMap = await this.loadEmailInteractions();
+      
+      const allUsersCol = this.db.collection('all_users_v2');
+      
+      // Create indexes if they don't exist
+      await allUsersCol.createIndex({ emailLower: 1 }).catch(() => {});
+      await allUsersCol.createIndex({ userType: 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'address.country': 1 }).catch(() => {});
+      
+      // Clear existing loyalty users
+      console.log('🗑️ Removing existing loyalty users...');
+      await this.withRetry(async () => {
+        await allUsersCol.deleteMany({ userType: 'loyalty' });
+      }, 'Delete existing loyalty users');
+      
+      let progress: JobProgress = {
+        processed: 0, total: 0, stage: 'loyalty_users',
+        enriched: 0, duplicatesSkipped: 0, errors: 0
+      };
+      
+      // Process SF users in batches
+      console.log('📝 Processing SF users...');
+      let skip = 0;
+      let batch: any[] = [];
+      
+      while (true) {
+        const sfBatch = await this.withRetry(async () => {
+          return await this.db.collection('airbyte_raw_sf_users')
+            .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+        }, `Fetch SF users ${skip}`);
+        
+        if (sfBatch.length === 0) break;
+        
+        for (const rawSF of sfBatch) {
+          try {
+            const user = this.transformSFUserToV2(rawSF, profileMap);
+            
+            // Enrich with email engagement
+            const emailData = emailInteractionsMap.get(user.emailLower);
+            if (emailData) {
+              user.emailEngagement = this.buildEmailEngagement(emailData);
+            }
+            
+            batch.push(user);
+            
+            if (user.metadata.enrichmentStatus === 'complete') progress.enriched++;
+            
+            if (batch.length >= WRITE_BATCH_SIZE) {
+              await this.insertUserBatch(allUsersCol, batch, 'loyalty');
+              progress.processed += batch.length;
+              batch = [];
+              console.log(`  ✓ Loyalty: ${progress.processed} users, ${progress.enriched} enriched`);
+              await this.updateProgress(jobId, progress);
+            }
+          } catch (e) {
+            progress.errors++;
+          }
+        }
+        
+        skip += BATCH_SIZE;
+        if (skip % 50000 === 0) await this.ensureConnection();
+      }
+      
+      // Insert remaining
+      if (batch.length > 0) {
+        await this.insertUserBatch(allUsersCol, batch, 'loyalty');
+        progress.processed += batch.length;
+      }
+      
+      if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
+      
+      const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
+      console.log(`✅ Loyalty generation complete: ${progress.processed} users in ${duration} minutes`);
+      
+      return {
+        success: true,
+        stats: {
+          loyaltyUsers: progress.processed,
+          enriched: progress.enriched,
+          errors: progress.errors,
+          durationMinutes: parseFloat(duration)
+        }
+      };
+    } catch (error) {
+      if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
+      console.error('❌ Loyalty generation failed:', error);
+      throw error;
+    }
+  }
+
+  // ============================================
+  // NEWSLETTER USERS GENERATION (Phase 2)
+  // ============================================
+  
+  async generateNewsletterUsers(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting Newsletter Users generation (job ${jobId})`);
+    this.startHeartbeat(jobId);
+    const startTime = Date.now();
+    
+    try {
+      // Load email interactions for enrichment
+      const emailInteractionsMap = await this.loadEmailInteractions();
+      
+      const allUsersCol = this.db.collection('all_users_v2');
+      
+      // Get existing loyalty emails to skip duplicates
+      console.log('📋 Loading existing loyalty emails for deduplication...');
+      const existingEmails = new Set<string>();
+      let skip = 0;
+      
+      while (true) {
+        const batch = await this.withRetry(async () => {
+          return await allUsersCol.find({ userType: 'loyalty' }, { projection: { emailLower: 1 } })
+            .skip(skip).limit(BATCH_SIZE).toArray();
+        }, `Load loyalty emails ${skip}`);
+        
+        if (batch.length === 0) break;
+        for (const doc of batch) existingEmails.add(doc.emailLower);
+        skip += BATCH_SIZE;
+      }
+      console.log(`✅ Loaded ${existingEmails.size} loyalty emails for dedup`);
+      
+      // Clear existing newsletter users
+      console.log('🗑️ Removing existing newsletter users...');
+      await this.withRetry(async () => {
+        await allUsersCol.deleteMany({ userType: 'newsletter' });
+      }, 'Delete existing newsletter users');
+      
+      let progress: JobProgress = {
+        processed: 0, total: 0, stage: 'newsletter_users',
+        enriched: 0, duplicatesSkipped: 0, errors: 0
+      };
+      
+      // Process newsletter users in batches
+      console.log('📝 Processing newsletter users...');
+      skip = 0;
+      let batch: any[] = [];
+      
+      while (true) {
+        const nlBatch = await this.withRetry(async () => {
+          return await this.db.collection('manual_raw_contacts')
+            .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+        }, `Fetch newsletter ${skip}`);
+        
+        if (nlBatch.length === 0) break;
+        
+        for (const rawNL of nlBatch) {
+          try {
+            const user = this.transformNewsletterUserToV2(rawNL);
+            
+            // Skip if loyalty user with same email exists
+            if (existingEmails.has(user.emailLower)) {
+              progress.duplicatesSkipped++;
+              continue;
+            }
+            
+            // Enrich with email engagement
+            const emailData = emailInteractionsMap.get(user.emailLower);
+            if (emailData) {
+              user.emailEngagement = this.buildEmailEngagement(emailData);
+            }
+            
+            batch.push(user);
+            
+            if (batch.length >= WRITE_BATCH_SIZE) {
+              await this.insertUserBatch(allUsersCol, batch, 'newsletter');
+              progress.processed += batch.length;
+              batch = [];
+              console.log(`  ✓ Newsletter: ${progress.processed} users, ${progress.duplicatesSkipped} skipped`);
+              await this.updateProgress(jobId, progress);
+            }
+          } catch (e) {
+            progress.errors++;
+          }
+        }
+        
+        skip += BATCH_SIZE;
+        if (skip % 50000 === 0) await this.ensureConnection();
+      }
+      
+      // Insert remaining
+      if (batch.length > 0) {
+        await this.insertUserBatch(allUsersCol, batch, 'newsletter');
+        progress.processed += batch.length;
+      }
+      
+      if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
+      
+      const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
+      console.log(`✅ Newsletter generation complete: ${progress.processed} users in ${duration} minutes`);
+      
+      return {
+        success: true,
+        stats: {
+          newsletterUsers: progress.processed,
+          duplicatesSkipped: progress.duplicatesSkipped,
+          errors: progress.errors,
+          durationMinutes: parseFloat(duration)
+        }
+      };
+    } catch (error) {
+      if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
+      console.error('❌ Newsletter generation failed:', error);
+      throw error;
+    }
+  }
+
+  // ============================================
+  // FULL GENERATION (Both phases sequentially)
+  // ============================================
+  
+  async buildUnifiedCollection(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting FULL unified collection build (job ${jobId})`);
+    const startTime = Date.now();
+    
+    try {
+      // Phase 1: Generate loyalty users
+      const loyaltyResult = await this.generateLoyaltyUsers(jobId);
+      
+      // Phase 2: Generate newsletter users
+      const newsletterResult = await this.generateNewsletterUsers(jobId);
+      
+      const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
+      
+      // Get final counts
+      const allUsersCol = this.db.collection('all_users_v2');
+      const distribution = await allUsersCol.aggregate([
+        { $group: { _id: '$userType', count: { $sum: 1 } } }
+      ]).toArray();
+      
+      console.log(`✅ Full generation complete in ${duration} minutes`);
+      console.log('📊 Final distribution:', distribution);
+      
+      return {
+        success: true,
+        stats: {
+          loyaltyUsers: loyaltyResult.stats.loyaltyUsers,
+          newsletterUsers: newsletterResult.stats.newsletterUsers,
+          totalUsers: loyaltyResult.stats.loyaltyUsers + newsletterResult.stats.newsletterUsers,
+          enriched: loyaltyResult.stats.enriched,
+          duplicatesSkipped: newsletterResult.stats.duplicatesSkipped,
+          durationMinutes: parseFloat(duration)
+        }
+      };
+    } catch (error) {
+      console.error('❌ Full generation failed:', error);
+      throw error;
+    }
+  }
+
+  // ============================================
+  // HELPER METHODS
+  // ============================================
+
+  private async loadEmailInteractions(): Promise<Map<string, any>> {
+    console.log('📧 Loading email interactions...');
+    const map = new Map<string, any>();
+    let skip = 0;
+    
+    while (true) {
+      const batch = await this.withRetry(async () => {
+        return await this.db.collection('user_email_interactions')
+          .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      }, `Load email interactions ${skip}`);
+      
+      if (batch.length === 0) break;
+      for (const doc of batch) map.set(doc.emailLower, doc);
+      skip += BATCH_SIZE;
+    }
+    
+    console.log(`✅ Loaded ${map.size} email interactions`);
+    return map;
+  }
+
+  private buildEmailEngagement(data: any): any {
+    const stats = data.stats || {};
+    const engagement = data.engagement || {};
+    const campaigns = data.campaigns || {};
+    
+    let engagementLevel: 'high' | 'medium' | 'low' | 'none' = 'none';
+    const openRate = engagement.openRate || 0;
+    if (openRate >= 0.3) engagementLevel = 'high';
+    else if (openRate >= 0.15) engagementLevel = 'medium';
+    else if (openRate > 0) engagementLevel = 'low';
+    
+    return {
+      totalOpens: stats.totalOpens || 0,
+      totalClicks: stats.totalClicks || 0,
+      uniqueOpens: stats.uniqueOpens || 0,
+      uniqueClicks: stats.uniqueClicks || 0,
+      bounces: stats.bounces || 0,
+      spamReports: stats.spamReports || 0,
+      totalDelivered: stats.totalDelivered || 0,
+      openRate: engagement.openRate || 0,
+      clickRate: engagement.clickRate || 0,
+      lastOpenedAt: engagement.lastOpenedAt,
+      lastClickedAt: engagement.lastClickedAt,
+      lastDeliveredAt: engagement.lastDeliveredAt,
+      engagementLevel,
+      campaignsOpened: campaigns.opened || [],
+      campaignsClicked: campaigns.clicked || []
+    };
+  }
+
+  private async insertUserBatch(collection: Collection, users: any[], type: string): Promise<void> {
+    const operations = users.map(user => ({
+      insertOne: { document: user }
+    }));
+    
+    await this.withRetry(async () => {
+      await collection.bulkWrite(operations, { ordered: false });
+    }, `Insert ${type} batch`);
+  }
+
+  private transformSFUserToV2(rawSF: any, profileMap: Map<string, any>): EnhancedUserV2 {
     const data = rawSF._airbyte_data || rawSF;
     const email = data.email || data.Email || data.user_name || '';
     const emailLower = this.normalizeEmail(email);
-    
-    // 3-table join profile lookup using normalized User ID 
-    const normalizedUserId = this.normalizeGuid(data.id); // SF User's primary key
+    const normalizedUserId = this.normalizeGuid(data.id);
     const profile = profileMap.get(normalizedUserId);
     const profileData = profile?.profileData || {};
-    
-    // Enhanced diagnostic logging for enrichment coverage analysis
-    const userId = data.id || data.user_id;
-    if (Math.random() < 0.02) { // Log 2% of users for better coverage analysis
-      console.log(`🔍 SF User enrichment attempt:`, {
-        userId: userId?.substring(0, 8) + '...',
-        hasProfile: !!profile,
-        matchedBy: profile ? '3-table-join' : 'none',
-        profileKeys: profile ? Object.keys(profileData).slice(0, 5) : [],
-        enrichmentStatus: profile ? 'complete' : 'partial'
-      });
-    }
     
     return {
       _id: nanoid(),
@@ -565,75 +699,59 @@ export class UnifiedBuilderService {
       email,
       emailLower,
       userType: 'loyalty',
-      
       profile: {
         firstName: data.FirstName || profileData.FirstName || profileData.first_name || '',
         lastName: data.LastName || profileData.LastName || profileData.last_name || '',
-        displayName: data.DisplayName || profileData.DisplayName || `${data.FirstName || profileData.first_name || ''} ${data.LastName || profileData.last_name || ''}`.trim(),
+        displayName: data.DisplayName || profileData.DisplayName || 
+          `${data.FirstName || profileData.first_name || ''} ${data.LastName || profileData.last_name || ''}`.trim(),
         dateOfBirth: profileData.DateOfBirth || profileData.BirthDate || profileData.birthday,
         gender: profileData.Gender || profileData.gender,
         title: profileData.Title || profileData.title,
-        preferredLanguage: data.Language || profileData.PreferredLanguage || profileData.preferred_language || 'en',
-        avatar: {
-          url: profileData.AvatarUrl || profileData.ProfileImageUrl,
-          uploadedAt: profileData.AvatarUploadedAt
-        }
+        preferredLanguage: data.Language || profileData.PreferredLanguage || 'en',
+        avatar: { url: profileData.AvatarUrl, uploadedAt: profileData.AvatarUploadedAt }
       },
-      
       contact: {
         phone: data.Phone || profileData.Phone || profileData.phone,
-        phoneNormalized: this.normalizePhone(data.Phone || profileData.Phone || profileData.phone || ''),
-        alternativeEmail: profileData.AlternativeEmail || profileData.SecondaryEmail,
+        phoneNormalized: this.normalizePhone(data.Phone || profileData.Phone || ''),
+        alternativeEmail: profileData.AlternativeEmail,
         socialProfiles: []
       },
-      
       address: {
         street: data.Address || profileData.Address,
         city: data.City || profileData.City,
         state: data.State || profileData.State,
         country: data.Country || profileData.Country,
-        postalCode: data.PostalCode || data.ZipCode || profileData.PostalCode,
+        postalCode: data.PostalCode || profileData.PostalCode,
         region: data.Region || profileData.Region
       },
-      
       security: {
         emailVerified: Boolean(data.EmailVerified || profileData.IsEmailVerified),
-        phoneVerified: Boolean(data.PhoneVerified || profileData.IsPhoneVerified),
+        phoneVerified: Boolean(profileData.IsPhoneVerified),
         twoFactorEnabled: Boolean(profileData.TwoFactorEnabled),
-        lastLoginAt: data.LastLoginDate || profileData.LastLoginAt,
-        registrationDate: data.RegistrationDate || data.CreatedDate || profileData.CreatedAt,
-        // Check both data.IsActive AND profileData.Active (Sitefinity Aktiv field)
-        // profileData.Active is boolean (true/false)
+        lastLoginAt: data.LastLoginDate,
+        registrationDate: data.RegistrationDate || data.CreatedDate,
         accountStatus: (data.IsActive === false || profileData.Active === false) ? 'inactive' : 'active'
       },
-      
       preferences: {
-        interests: profileData.interest || profileData.interests || profileData.Interest || profileData.Interests
+        interests: profileData.interest || profileData.Interest
       },
-      
       consents: {
-        // Legacy flat structure for backward compatibility
         consent_sms: profileData.consent_sms,
         consent_email: profileData.consent_email,
         consent: profileData.consent,
-        request_delete: profileData.request_delete,
-        
-        // New detailed consent structure
-        detailed: this.generateDetailedConsents('loyalty', profileData, data)
+        request_delete: profileData.request_delete
       },
-      
       activity: {
-        totalPurchases: parseInt(data.TotalOrders || profileData.OrderCount || '0'),
-        lastPurchaseDate: data.LastOrderDate || profileData.LastPurchaseDate,
-        totalSpent: parseFloat(data.TotalSpent || profileData.TotalRevenue || '0'),
+        totalPurchases: parseInt(data.TotalOrders || '0'),
+        lastPurchaseDate: data.LastOrderDate,
+        totalSpent: parseFloat(data.TotalSpent || '0'),
         averageOrderValue: parseFloat(data.AverageOrderValue || '0'),
-        loyaltyPoints: parseInt(data.LoyaltyPoints || profileData.Points || '0'),
-        engagementScore: parseFloat(profileData.EngagementScore || '0'),
-        lastActivityDate: data.LastActivityDate || profileData.LastSeenAt,
-        eventsCount: parseInt(profileData.EventCount || '0'),
+        loyaltyPoints: parseInt(data.LoyaltyPoints || '0'),
+        engagementScore: 0,
+        lastActivityDate: data.LastActivityDate,
+        eventsCount: 0,
         favoriteCategories: []
       },
-      
       metadata: {
         source: 'sf',
         createdAt: new Date().toISOString(),
@@ -644,171 +762,12 @@ export class UnifiedBuilderService {
         rawSFData: { sfUser: data, sitefinityProfile: profile },
         enrichmentStatus: profile ? 'complete' : 'partial'
       },
-      
-      // Keep rawSFData at top level for UI backward compatibility
-      rawSFData: {
-        sfUser: data,
-        sitefinityProfile: profile
-      }
+      rawSFData: { sfUser: data, sitefinityProfile: profile }
     };
   }
 
-  /**
-   * Generate detailed consent structure based on user type and data
-   */
-  private generateDetailedConsents(userType: 'loyalty' | 'newsletter', profileData: any, sfData?: any): any[] {
-    const consents: any[] = [];
-    const now = new Date();
-    
-    if (userType === 'loyalty') {
-      // 1. Membership Newsletter (for loyalty users who also have newsletter consent)
-      consents.push({
-        type: "Membership Newsletter",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.newsletter_consent),
-        sources: ["newsletter_signup_form"],
-        destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"],
-        timestamp: now
-      });
-
-      // 2. Membership Loyalty
-      consents.push({
-        type: "Membership Loyalty",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.consent || sfData?.IsActive !== false),
-        sources: ["loyalty_signup_form"],
-        destinations: ["Sitefinity"],
-        timestamp: now
-      });
-      
-      // 3. Channel: Email (consent)
-      consents.push({
-        type: "Channel: Email",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.consent_email),
-        sources: ["newsletter_signup_form", "loyalty_signup_form"],
-        destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"],
-        timestamp: now
-      });
-      
-      // 4. Channel: SMS (consent)
-      consents.push({
-        type: "Channel: SMS",
-        legalBasis: "acceptance of Terms&Conditions", 
-        status: Boolean(profileData.consent_sms),
-        sources: ["newsletter_signup_form", "loyalty_signup_form"],
-        destinations: ["sitefinity", "activecampaign", "meta api"],
-        timestamp: now
-      });
-
-      // 5. Channel: Email (un-subscribe)
-      consents.push({
-        type: "Channel: Email",
-        legalBasis: "un-subscribe",
-        status: Boolean(!profileData.unsubscribe_email),
-        sources: ["User_Profile"],
-        destinations: ["Unsubscribe_form_email"],
-        timestamp: now
-      });
-
-      // 6. Channel: SMS (un-subscribe)
-      consents.push({
-        type: "Channel: SMS",
-        legalBasis: "un-subscribe",
-        status: Boolean(!profileData.unsubscribe_sms),
-        sources: ["User_Profile"],
-        destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"],
-        timestamp: now
-      });
-      
-      // 7. Tracking
-      consents.push({
-        type: "Tracking",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.consent && !profileData.request_delete),
-        sources: ["loyalty_signup_form"],
-        destinations: ["Analytics", "Tracking System"],
-        timestamp: now
-      });
-      
-    } else if (userType === 'newsletter') {
-      // 1. Membership Newsletter
-      consents.push({
-        type: "Membership Newsletter", 
-        legalBasis: "acceptance of Terms&Conditions",
-        status: profileData.status !== 'unsubscribed',
-        sources: ["newsletter_signup_form"],
-        destinations: ["ActiveCampaign", "Old_Sitefinity", "Sitefinity"],
-        timestamp: now
-      });
-
-      // 2. Membership Loyalty (false for newsletter users)
-      consents.push({
-        type: "Membership Loyalty",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: false,
-        sources: ["loyalty_signup_form"],
-        destinations: ["Sitefinity"],
-        timestamp: now
-      });
-      
-      // 3. Channel: Email (consent)
-      consents.push({
-        type: "Channel: Email",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: profileData.status !== 'unsubscribed',
-        sources: ["newsletter_signup_form", "loyalty_signup_form"],
-        destinations: ["Old_sitefinity", "ActiveCampaign", "Meta API"],
-        timestamp: now
-      });
-
-      // 4. Channel: SMS (consent)
-      consents.push({
-        type: "Channel: SMS",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.sms_consent),
-        sources: ["newsletter_signup_form", "loyalty_signup_form"],
-        destinations: ["sitefinity", "activecampaign", "meta api"],
-        timestamp: now
-      });
-
-      // 5. Channel: Email (un-subscribe)
-      consents.push({
-        type: "Channel: Email",
-        legalBasis: "un-subscribe",
-        status: Boolean(profileData.status !== 'unsubscribed'),
-        sources: ["User_Profile"],
-        destinations: ["Unsubscribe_form_email"],
-        timestamp: now
-      });
-
-      // 6. Channel: SMS (un-subscribe)
-      consents.push({
-        type: "Channel: SMS",
-        legalBasis: "un-subscribe",
-        status: Boolean(!profileData.sms_unsubscribed),
-        sources: ["User_Profile"],
-        destinations: ["Unsubscribe_form_sms", "Infoip Unsubscribe"],
-        timestamp: now
-      });
-
-      // 7. Tracking (basic for newsletter users)
-      consents.push({
-        type: "Tracking",
-        legalBasis: "acceptance of Terms&Conditions",
-        status: Boolean(profileData.status === 'subscribed'),
-        sources: ["loyalty_signup_form"],
-        destinations: ["Analytics", "Tracking System"],
-        timestamp: now
-      });
-    }
-    
-    return consents;
-  }
-
-  // Transform newsletter user to enhanced v2 format
-  private transformNewsletterUserToV2(rawNewsletter: any): EnhancedUserV2 {
-    const data = rawNewsletter._airbyte_data || rawNewsletter;
+  private transformNewsletterUserToV2(rawNL: any): EnhancedUserV2 {
+    const data = rawNL._airbyte_data || rawNL;
     const email = data.email || data.Email || '';
     const emailLower = this.normalizeEmail(email);
     
@@ -818,26 +777,22 @@ export class UnifiedBuilderService {
       email,
       emailLower,
       userType: 'newsletter',
-      
       profile: {
         firstName: data.first_name || data.firstName || '',
         lastName: data.last_name || data.lastName || '',
         displayName: `${data.first_name || ''} ${data.last_name || ''}`.trim() || email.split('@')[0],
         preferredLanguage: 'en'
       },
-      
       contact: {
         phone: data.phone,
         phoneNormalized: this.normalizePhone(data.phone || ''),
         socialProfiles: []
       },
-      
       address: {
         country: data.country,
         city: data.city,
         region: data.region
       },
-      
       security: {
         emailVerified: Boolean(data.email_verified || data.confirmed),
         phoneVerified: false,
@@ -845,22 +800,15 @@ export class UnifiedBuilderService {
         registrationDate: data.created_at || data.subscribed_at,
         accountStatus: data.status === 'unsubscribed' ? 'inactive' : 'active'
       },
-      
       preferences: {
         interests: data.interests || data.interest
       },
-      
       consents: {
-        // Legacy flat structure for backward compatibility
         consent_sms: Boolean(data.sms_consent),
         consent_email: data.status !== 'unsubscribed',
         consent: data.status !== 'unsubscribed',
-        request_delete: Boolean(data.request_delete),
-        
-        // New detailed consent structure
-        detailed: this.generateDetailedConsents('newsletter', data)
+        request_delete: Boolean(data.request_delete)
       },
-      
       activity: {
         totalPurchases: 0,
         totalSpent: 0,
@@ -869,7 +817,6 @@ export class UnifiedBuilderService {
         eventsCount: 0,
         favoriteCategories: []
       },
-      
       metadata: {
         source: 'newsletter',
         createdAt: new Date().toISOString(),
@@ -882,531 +829,29 @@ export class UnifiedBuilderService {
     };
   }
 
-  // Main build method - creates unified collection
-  async buildUnifiedCollection(jobId: string): Promise<{ success: boolean; stats: any }> {
-    console.log(`🚀 Starting unified collection build for job ${jobId}`);
-    
-    this.startHeartbeat(jobId);
-    
-    try {
-      // Step 1: Build SF profile map
-      const profileCount = await this.buildSFProfileMap();
-      
-      // Step 2: Create temporary collection
-      const tempCollectionName = `unified_v2_tmp_${Date.now()}`;
-      const tempCol = this.db.collection(tempCollectionName);
-      
-      // Create performance indexes (no unique constraints to allow upsert logic)
-      await tempCol.createIndex({ emailLower: 1 });  // Non-unique for dedup filtering
-      await tempCol.createIndex({ userType: 1 });
-      await tempCol.createIndex({ 'preferences.newsletter': 1 });
-      await tempCol.createIndex({ 'metadata.source': 1 });
-      await tempCol.createIndex({ 'address.country': 1 });
-      
-      let progress: JobProgress = {
-        processed: 0,
-        total: 0,
-        stage: 'sf_users',
-        enriched: 0,
-        duplicatesSkipped: 0,
-        errors: 0
-      };
-      
-      // Step 3: Process SF users first (Pass A)
-      console.log('📝 Pass A: Processing SF users with profile enrichment...');
-      
-      // Load profile map into memory using 3-table join results (batched to avoid cursor timeout)
-      const profileMapMem = new Map<string, any>();
-      let profilesWithUserId = 0;
-      let totalProfilesLoaded = 0;
-      let profileSkip = 0;
-      const profileFetchSize = 10000;
-      let hasMoreProfiles = true;
-      
-      while (hasMoreProfiles) {
-        const profileBatch = await this.withRetry(async () => {
-          return await this.db.collection('sf_profiles_map')
-            .find({})
-            .skip(profileSkip)
-            .limit(profileFetchSize)
-            .toArray();
-        }, `Fetch profile map batch at offset ${profileSkip}`);
-        
-        if (profileBatch.length === 0) {
-          hasMoreProfiles = false;
-          break;
-        }
-        
-        for (const profile of profileBatch) {
-          totalProfilesLoaded++;
-          if (profile.userId) {
-            profileMapMem.set(profile.userId, profile);
-            profilesWithUserId++;
-          }
-        }
-        
-        profileSkip += profileFetchSize;
-        if (profileSkip % 50000 === 0) {
-          console.log(`📋 Profile map loading: ${totalProfilesLoaded} profiles loaded...`);
-          await this.ensureConnection();
-        }
-      }
-      
-      console.log(`📋 Loaded ${totalProfilesLoaded} profiles: ${profilesWithUserId} have userId links from 3-table join`);
-      
-      // Process SF users with batched fetching to avoid cursor timeout
-      let sfUsers: EnhancedUserV2[] = [];
-      const batchSize = 1000;
-      const sfFetchSize = 5000;
-      let sfSkip = 0;
-      let hasMoreSF = true;
-      
-      while (hasMoreSF) {
-        const sfBatch = await this.withRetry(async () => {
-          return await this.db.collection('airbyte_raw_sf_users')
-            .find({})
-            .skip(sfSkip)
-            .limit(sfFetchSize)
-            .toArray();
-        }, `Fetch SF users batch at offset ${sfSkip}`);
-        
-        if (sfBatch.length === 0) {
-          hasMoreSF = false;
-          break;
-        }
-        
-        for (const rawSF of sfBatch) {
-          try {
-            const enhancedUser = await this.transformSFUserToV2(rawSF, profileMapMem);
-            sfUsers.push(enhancedUser);
-            
-            if (enhancedUser.metadata.enrichmentStatus === 'complete') {
-              progress.enriched++;
-            }
-            
-            if (sfUsers.length >= batchSize) {
-              // Bulk upsert SF users with retry logic
-              const batchToProcess = [...sfUsers];
-              sfUsers = [];
-              
-              const operations = batchToProcess.map(user => ({
-                replaceOne: {
-                  filter: { emailLower: user.emailLower },
-                  replacement: user,
-                  upsert: true
-                }
-              }));
-              
-              await this.withRetry(
-                () => tempCol.bulkWrite(operations, { ordered: false }),
-                `SF batch insert (${progress.processed} users)`
-              );
-              progress.processed += batchToProcess.length;
-              
-              console.log(`📝 SF batch completed: ${progress.processed} users processed, ${progress.enriched} enriched`);
-              await this.updateProgress(jobId, progress);
-            }
-          } catch (error) {
-            progress.errors++;
-            console.warn('⚠️ Error processing SF user:', error);
-          }
-        }
-        
-        sfSkip += sfFetchSize;
-        
-        // Check connection health periodically
-        if (sfSkip % 20000 === 0) {
-          await this.ensureConnection();
-        }
-      }
-      
-      // Process remaining SF users with retry logic
-      if (sfUsers.length > 0) {
-        const operations = sfUsers.map(user => ({
-          replaceOne: {
-            filter: { emailLower: user.emailLower },
-            replacement: user,
-            upsert: true
-          }
-        }));
-        
-        await this.withRetry(
-          () => tempCol.bulkWrite(operations, { ordered: false }),
-          `SF final batch insert (${sfUsers.length} users)`
-        );
-        progress.processed += sfUsers.length;
-      }
-      
-      console.log(`✅ SF users completed: ${progress.processed} processed, ${progress.enriched} enriched`);
-      
-      // Step 4: Process newsletter users (Pass B)
-      console.log('📝 Pass B: Processing newsletter users...');
-      progress.stage = 'newsletter_users';
-      
-      // Process newsletter users with batched fetching to avoid cursor timeout
-      let newsletterUsers: EnhancedUserV2[] = [];
-      const nlFetchSize = 10000;
-      let nlSkip = 0;
-      let hasMoreNL = true;
-      
-      while (hasMoreNL) {
-        const nlBatch = await this.withRetry(async () => {
-          return await this.db.collection('manual_raw_contacts')
-            .find({})
-            .skip(nlSkip)
-            .limit(nlFetchSize)
-            .toArray();
-        }, `Fetch newsletter batch at offset ${nlSkip}`);
-        
-        if (nlBatch.length === 0) {
-          hasMoreNL = false;
-          break;
-        }
-        
-        for (const rawNewsletter of nlBatch) {
-          try {
-            const enhancedUser = this.transformNewsletterUserToV2(rawNewsletter);
-            newsletterUsers.push(enhancedUser);
-            
-            if (newsletterUsers.length >= batchSize) {
-              // Bulk upsert newsletter users with retry logic
-              const batchToProcess = [...newsletterUsers];
-              newsletterUsers = [];
-              
-              const operations = batchToProcess.map(user => ({
-                updateOne: {
-                  filter: { 
-                    emailLower: user.emailLower
-                  },
-                  update: { $setOnInsert: user },
-                  upsert: true
-                }
-              }));
-              
-              const result = await this.withRetry(
-                () => tempCol.bulkWrite(operations, { ordered: false }),
-                `Newsletter batch insert (${progress.processed} users)`
-              );
-              progress.processed += batchToProcess.length;
-              progress.duplicatesSkipped += (batchToProcess.length - result.upsertedCount);
-              
-              console.log(`📝 Newsletter batch completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
-              await this.updateProgress(jobId, progress);
-            }
-          } catch (error) {
-            progress.errors++;
-            console.warn('⚠️ Error processing newsletter user:', error);
-          }
-        }
-        
-        nlSkip += nlFetchSize;
-        
-        // Check connection health periodically
-        if (nlSkip % 50000 === 0) {
-          await this.ensureConnection();
-        }
-      }
-      
-      // Process remaining newsletter users
-      if (newsletterUsers.length > 0) {
-        const operations = newsletterUsers.map(user => ({
-          updateOne: {
-            filter: { 
-              emailLower: user.emailLower
-            },
-            update: { $setOnInsert: user },
-            upsert: true
-          }
-        }));
-        
-        const result = await tempCol.bulkWrite(operations, { ordered: false });
-        progress.processed += newsletterUsers.length;
-        progress.duplicatesSkipped += (newsletterUsers.length - result.upsertedCount);
-      }
-      
-      console.log(`✅ Newsletter users completed: ${progress.processed} processed, ${progress.duplicatesSkipped} duplicates skipped`);
-      
-      // Step 5: Enrich with email engagement data from user_email_interactions
-      console.log('📧 Enriching users with email engagement data...');
-      progress.stage = 'email_engagement_enrichment';
-      await this.updateProgress(jobId, progress);
-      
-      const emailInteractionsCol = this.db.collection('user_email_interactions');
-      const interactionsCount = await emailInteractionsCol.countDocuments();
-      console.log(`📊 Found ${interactionsCount} email interaction records to enrich`);
-      
-      if (interactionsCount > 0) {
-        // Load all email interactions into memory for efficient lookup (batched to avoid cursor timeout)
-        const emailInteractionsMap = new Map<string, any>();
-        let intSkip = 0;
-        const intFetchSize = 10000;
-        let hasMoreInt = true;
-        
-        while (hasMoreInt) {
-          const intBatch = await this.withRetry(async () => {
-            return await emailInteractionsCol
-              .find({})
-              .skip(intSkip)
-              .limit(intFetchSize)
-              .toArray();
-          }, `Fetch email interactions batch at offset ${intSkip}`);
-          
-          if (intBatch.length === 0) {
-            hasMoreInt = false;
-            break;
-          }
-          
-          for (const interaction of intBatch) {
-            emailInteractionsMap.set(interaction.emailLower, interaction);
-          }
-          
-          intSkip += intFetchSize;
-        }
-        
-        console.log(`📋 Loaded ${emailInteractionsMap.size} email interactions into memory`);
-        
-        // Update users in batches with email engagement data
-        let enrichedCount = 0;
-        let batchOps: any[] = [];
-        const enrichBatchSize = 500;
-        
-        for (const [emailLower, interaction] of emailInteractionsMap) {
-          const opens = interaction.stats?.totalOpens || 0;
-          const clicks = interaction.stats?.totalClicks || 0;
-          
-          // Determine engagement level
-          let engagementLevel: 'high' | 'medium' | 'low' | 'none' = 'none';
-          if (clicks > 0) {
-            engagementLevel = 'high';
-          } else if (opens > 2) {
-            engagementLevel = 'medium';
-          } else if (opens > 0) {
-            engagementLevel = 'low';
-          }
-          
-          const emailEngagement = {
-            totalOpens: interaction.stats?.totalOpens || 0,
-            totalClicks: interaction.stats?.totalClicks || 0,
-            uniqueOpens: interaction.stats?.uniqueOpens || 0,
-            uniqueClicks: interaction.stats?.uniqueClicks || 0,
-            bounces: interaction.stats?.bounces || 0,
-            spamReports: interaction.stats?.spamReports || 0,
-            totalDelivered: interaction.stats?.totalDelivered || 0,
-            openRate: interaction.engagement?.openRate || 0,
-            clickRate: interaction.engagement?.clickRate || 0,
-            lastOpenedAt: interaction.engagement?.lastOpenedAt?.toISOString?.() || interaction.engagement?.lastOpenedAt,
-            lastClickedAt: interaction.engagement?.lastClickedAt?.toISOString?.() || interaction.engagement?.lastClickedAt,
-            lastDeliveredAt: interaction.engagement?.lastDeliveredAt?.toISOString?.() || interaction.engagement?.lastDeliveredAt,
-            engagementLevel,
-            campaignsOpened: interaction.campaigns?.opened || [],
-            campaignsClicked: interaction.campaigns?.clicked || []
-          };
-          
-          batchOps.push({
-            updateOne: {
-              filter: { emailLower },
-              update: { $set: { emailEngagement } }
-            }
-          });
-          
-          if (batchOps.length >= enrichBatchSize) {
-            await this.withRetry(
-              () => tempCol.bulkWrite(batchOps, { ordered: false }),
-              `Email engagement enrichment batch (${enrichedCount} users)`
-            );
-            enrichedCount += batchOps.length;
-            batchOps = [];
-            console.log(`📧 Enriched ${enrichedCount} users with email engagement data`);
-          }
-        }
-        
-        // Process remaining batch
-        if (batchOps.length > 0) {
-          await this.withRetry(
-            () => tempCol.bulkWrite(batchOps, { ordered: false }),
-            `Email engagement enrichment final batch`
-          );
-          enrichedCount += batchOps.length;
-        }
-        
-        console.log(`✅ Email engagement enrichment completed: ${enrichedCount} users enriched`);
-      } else {
-        console.log('⚠️ No email interactions found, skipping enrichment');
-      }
-      
-      // Step 6: Get final stats (updated to Step 7)
-      const finalStats = await tempCol.aggregate([
-        {
-          $group: {
-            _id: '$userType',
-            count: { $sum: 1 },
-            enriched: { 
-              $sum: { 
-                $cond: [{ $eq: ['$metadata.enrichmentStatus', 'complete'] }, 1, 0] 
-              }
-            },
-            withEmailEngagement: {
-              $sum: {
-                $cond: [{ $gt: ['$emailEngagement.totalDelivered', 0] }, 1, 0]
-              }
-            }
-          }
-        }
-      ]).toArray();
-      
-      // Step 6: Atomic rename to final collection
-      console.log('🔄 Performing atomic collection swap...');
-      await this.db.renameCollection(tempCollectionName, 'all_users_v2', { dropTarget: true });
-      
-      // Clear heartbeat
-      if (this.heartbeatInterval) {
-        clearInterval(this.heartbeatInterval);
-      }
-      
-      const stats = {
-        totalProcessed: progress.processed,
-        sfUsersEnriched: progress.enriched,
-        duplicatesSkipped: progress.duplicatesSkipped,
-        errors: progress.errors,
-        profileMapSize: profileCount,
-        finalDistribution: finalStats
-      };
-      
-      console.log('🎉 Unified collection build completed successfully!');
-      console.log('📊 Final stats:', JSON.stringify(stats, null, 2));
-      
-      return { success: true, stats };
-      
-    } catch (error) {
-      console.error('❌ Unified collection build failed:', error);
-      
-      // Clear heartbeat
-      if (this.heartbeatInterval) {
-        clearInterval(this.heartbeatInterval);
-      }
-      
-      throw error;
-    }
+  // ============================================
+  // CACHE MANAGEMENT
+  // ============================================
+  
+  async rebuildProfileCache(): Promise<number> {
+    return await this.buildAndCacheProfileMap(true);
   }
 
-  /**
-   * Get paginated users from Enhanced V2 collection with detailed consent structure
-   */
-  async getEnhancedV2Users(
-    page: number = 0, 
-    limit: number = 10, 
-    search: string = "",
-    filters: any = {},
-    sortBy: string = "createdAt",
-    sortOrder: "asc" | "desc" = "desc"
-  ): Promise<{
-    users: EnhancedUserV2[];
-    pagination: {
-      page: number;
-      limit: number;
-      total: number;
-      totalPages: number;
+  async getCacheStatus(): Promise<any> {
+    const cacheCol = this.db.collection('sf_profiles_map_cached');
+    const metadata = await cacheCol.findOne({ _id: '_cache_metadata' } as any);
+    
+    if (!metadata) {
+      return { cached: false, message: 'No cache exists' };
+    }
+    
+    const ageHours = (Date.now() - new Date(metadata.builtAt).getTime()) / (1000 * 60 * 60);
+    return {
+      cached: true,
+      builtAt: metadata.builtAt,
+      ageHours: ageHours.toFixed(1),
+      totalProfiles: metadata.totalProfiles,
+      buildTimeMs: metadata.buildTimeMs
     };
-  }> {
-    console.log(`🔍 Enhanced V2 Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
-    
-    // Build MongoDB query
-    const query: any = {};
-    
-    // Search across multiple fields
-    if (search) {
-      query.$or = [
-        { 'profile.firstName': { $regex: search, $options: 'i' } },
-        { 'profile.lastName': { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { 'profile.displayName': { $regex: search, $options: 'i' } }
-      ];
-    }
-    
-    // Apply filters
-    if (filters.hasPhone === true) query['contact.phone'] = { $exists: true, $nin: [null, ''] };
-    if (filters.hasPhone === false) query.$or = [
-      { 'contact.phone': { $exists: false } },
-      { 'contact.phone': null },
-      { 'contact.phone': '' }
-    ];
-    
-    if (filters.hasName === true) {
-      query.$and = query.$and || [];
-      query.$and.push({
-        $or: [
-          { 'profile.firstName': { $exists: true, $nin: [null, ''] } },
-          { 'profile.lastName': { $exists: true, $nin: [null, ''] } }
-        ]
-      });
-    }
-    
-    if (filters.emailConsent === true) query['consents.consent_email'] = true;
-    if (filters.emailConsent === false) query['consents.consent_email'] = { $ne: true };
-    
-    if (filters.smsConsent === true) query['consents.consent_sms'] = true;
-    if (filters.smsConsent === false) query['consents.consent_sms'] = { $ne: true };
-    
-    if (filters.source && filters.source !== "all") {
-      query.userType = filters.source;
-    }
-    
-    if (filters.country && filters.country !== "all") {
-      query['address.country'] = filters.country;
-    }
-    
-    // Build sort criteria
-    const sortCriteria: any = {};
-    if (sortBy === "createdAt") {
-      sortCriteria['metadata.createdAt'] = sortOrder === 'asc' ? 1 : -1;
-    } else if (sortBy === "email") {
-      sortCriteria.email = sortOrder === 'asc' ? 1 : -1;
-    } else if (sortBy === "name") {
-      sortCriteria['profile.displayName'] = sortOrder === 'asc' ? 1 : -1;
-    }
-    
-    try {
-      // Get total count
-      const total = await this.db.collection('all_users_v2').countDocuments(query);
-      
-      // Get paginated results
-      const users = await this.db.collection('all_users_v2')
-        .find(query)
-        .sort(sortCriteria)
-        .skip(page * limit)
-        .limit(limit)
-        .toArray();
-      
-      console.log(`✅ Enhanced V2 Users API result: ${users.length} users, total: ${total}`);
-      
-      return {
-        users: users as EnhancedUserV2[],
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit)
-        }
-      };
-    } catch (error) {
-      console.error('❌ Error fetching Enhanced V2 users:', error);
-      throw new Error(`Failed to fetch Enhanced V2 users: ${error}`);
-    }
   }
 }
-
-// Export factory function to avoid connection issues at import time
-let unifiedBuilderInstance: UnifiedBuilderService | null = null;
-
-export const unifiedBuilderService = {
-  getInstance(): UnifiedBuilderService {
-    if (!unifiedBuilderInstance) {
-      unifiedBuilderInstance = new UnifiedBuilderService();
-    }
-    return unifiedBuilderInstance;
-  },
-  
-  async getEnhancedV2Users(page: number = 0, limit: number = 10, search: string = "", filters: any = {}, sortBy: string = "createdAt", sortOrder: "asc" | "desc" = "desc") {
-    return this.getInstance().getEnhancedV2Users(page, limit, search, filters, sortBy, sortOrder);
-  }
-};
