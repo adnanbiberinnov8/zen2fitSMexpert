@@ -11,11 +11,11 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
   - **Source Filter UI**: Filter dropdown (All/Loyalty/Newsletter) on Users page with source badges (blue=loyalty, green=newsletter)
   - **Dashboard Stats**: Separate loyalty and newsletter user counts displayed
   - **CSV Export**: POST /api/users/export endpoint respects source filter
-- **NEW: Scheduled Nightly Data Refresh**:
+- **NEW: Scheduled Daily Data Refresh**:
   - 02:00 UTC - Rebuild SF profile cache
-  - 02:05 UTC - Generate loyalty users
-  - 02:25 UTC - Generate newsletter users
   - 06:00 UTC - Recalculate all segments
+  - 07:00 UTC - Generate loyalty users (7am daily)
+  - 07:20 UTC - Generate newsletter users
 - **OPTIMIZED: Index Management**: Fixed duplicate index warnings, added comprehensive indexes to both collections for query performance
 - **IMPROVED: User Generation Performance**: Complete rewrite of unified-builder-service.ts:
   - **Cached Profile Map**: SF profile linkage data cached in `sf_profiles_map_cached` collection (24-hour validity)

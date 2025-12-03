@@ -18,8 +18,8 @@ class ScheduledJobsService {
     
     // Schedule nightly user data refresh (dual-collection architecture)
     // 02:00 UTC - Rebuild profile cache
-    // 02:05 UTC - Generate loyalty users  
-    // 02:25 UTC - Generate newsletter users
+    // 07:00 UTC - Generate loyalty users (7am)
+    // 07:20 UTC - Generate newsletter users
     this.scheduleNightlyDataRefresh();
     
     console.log('✅ Scheduled jobs initialized');
@@ -38,21 +38,21 @@ class ScheduledJobsService {
     this.jobs.set('nightly_cache_rebuild', cacheTask);
     console.log('✅ Scheduled profile cache rebuild for 02:00 UTC daily');
     
-    // 02:05 UTC - Generate loyalty users (waits for cache)
-    const loyaltyTask = cron.schedule('5 2 * * *', async () => {
-      console.log('🕐 Scheduled loyalty users generation starting at 02:05 UTC...');
+    // 07:00 UTC - Generate loyalty users (7am daily)
+    const loyaltyTask = cron.schedule('0 7 * * *', async () => {
+      console.log('🕐 Scheduled loyalty users generation starting at 07:00 UTC (7am)...');
       await this.runGenerateLoyaltyUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_loyalty_users', loyaltyTask);
-    console.log('✅ Scheduled loyalty users generation for 02:05 UTC daily');
+    console.log('✅ Scheduled loyalty users generation for 07:00 UTC daily');
     
-    // 02:25 UTC - Generate newsletter users (waits for loyalty)
-    const newsletterTask = cron.schedule('25 2 * * *', async () => {
-      console.log('🕐 Scheduled newsletter users generation starting at 02:25 UTC...');
+    // 07:20 UTC - Generate newsletter users (after loyalty)
+    const newsletterTask = cron.schedule('20 7 * * *', async () => {
+      console.log('🕐 Scheduled newsletter users generation starting at 07:20 UTC...');
       await this.runGenerateNewsletterUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_newsletter_users', newsletterTask);
-    console.log('✅ Scheduled newsletter users generation for 02:25 UTC daily');
+    console.log('✅ Scheduled newsletter users generation for 07:20 UTC daily');
   }
 
   /**
