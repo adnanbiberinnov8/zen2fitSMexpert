@@ -3,6 +3,19 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
+## Recent Updates (Dec 03, 2025)
+- **OPTIMIZED: User Generation Performance**: Complete rewrite of unified-builder-service.ts for massive performance improvement:
+  - **Cached Profile Map**: SF profile linkage data is now cached in `sf_profiles_map_cached` collection (24-hour cache validity). Eliminates 90-120 minute profile map rebuild on each run.
+  - **Split Job Types**: User generation now available as independent phases via Jobs dashboard dropdown:
+    - "Full Generation (Both)" - Original combined job
+    - "Loyalty Users Only" - Process ~110k SF/loyalty users only
+    - "Newsletter Users Only" - Process ~450k newsletter users with deduplication
+    - "Rebuild Profile Cache" - Force rebuild the cached profile map
+  - **Larger Batch Sizes**: Increased from 1,000 to 10,000 docs per batch for better throughput
+  - **Direct Writes**: Write directly to `all_users_v2` instead of temp collection + atomic swap
+  - **Target Runtime**: 15-25 minutes total (down from 5-6 hours)
+- **UI Enhancement**: Jobs dashboard now has a dropdown menu for triggering different user generation job types
+
 ## Recent Updates (Dec 02, 2025)
 - **NEW: User Email Interactions Tracking**: Added `user_email_interactions` collection to track per-user email engagement from SendGrid webhooks. Stores aggregated stats (opens, clicks, bounces, spam reports), engagement metrics (open rate, click rate), campaign attribution, and recent event history.
 - **NEW: Email Engagement Enrichment**: Generate Users job now enriches all_users_v2 with email engagement data, including engagement level classification (high/medium/low/none).

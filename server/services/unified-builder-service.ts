@@ -186,11 +186,12 @@ export class UnifiedBuilderService {
     }, 30000);
   }
 
-  private async updateProgress(jobId: string, progress: JobProgress): Promise<void> {
+  private async updateProgress(jobId: string, progress: JobProgress, totalEstimate: number = 0): Promise<void> {
     try {
+      const pct = totalEstimate > 0 ? Math.min(Math.round((progress.processed / totalEstimate) * 100), 99) : 50;
       await this.db.collection('system_jobs').updateOne(
-        { _id: jobId },
-        { $set: { progress: `${progress.stage}: ${progress.processed} processed`, updatedAt: new Date() } }
+        { _id: jobId } as any,
+        { $set: { progress: pct, currentPhase: progress.stage, updatedAt: new Date() } }
       );
     } catch (e) {}
   }
@@ -423,7 +424,7 @@ export class UnifiedBuilderService {
               progress.processed += batch.length;
               batch = [];
               console.log(`  ✓ Loyalty: ${progress.processed} users, ${progress.enriched} enriched`);
-              await this.updateProgress(jobId, progress);
+              await this.updateProgress(jobId, progress, 110000);
             }
           } catch (e) {
             progress.errors++;
@@ -540,7 +541,7 @@ export class UnifiedBuilderService {
               progress.processed += batch.length;
               batch = [];
               console.log(`  ✓ Newsletter: ${progress.processed} users, ${progress.duplicatesSkipped} skipped`);
-              await this.updateProgress(jobId, progress);
+              await this.updateProgress(jobId, progress, 450000);
             }
           } catch (e) {
             progress.errors++;
