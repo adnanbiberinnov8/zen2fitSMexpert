@@ -78,8 +78,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const mongoStats = await storage.getDashboardStats();
           const stats = {
             totalUsers: optimizedStats.totalUsers,
-            sfUsers: optimizedStats.sfUsers,
-            newsletterUsers: optimizedStats.newsletterUsers,
+            loyaltyUsers: optimizedStats.sfUsers || optimizedStats.loyaltyUsers || 0,
+            newsletterUsers: optimizedStats.newsletterUsers || 0,
             totalEvents: mongoStats.totalEvents || 0,
             totalPurchases: mongoStats.totalPurchases || 0,
             totalRevenue: mongoStats.totalRevenue || 0,
@@ -103,8 +103,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // If MongoDB stats fail, return optimized stats only
           const stats = {
             totalUsers: optimizedStats.totalUsers,
-            sfUsers: optimizedStats.sfUsers,
-            newsletterUsers: optimizedStats.newsletterUsers,
+            loyaltyUsers: optimizedStats.sfUsers || optimizedStats.loyaltyUsers || 0,
+            newsletterUsers: optimizedStats.newsletterUsers || 0,
             totalEvents: 0,
             totalPurchases: 0,
             totalRevenue: 0,

@@ -79,19 +79,27 @@ export default function Dashboard() {
             </>
           ) : (
             <>
-              <div className="modern-card border border-gray-200 p-6">
+              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-users">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{((stats?.totalUsers || 0) / 1000).toFixed(0)}K</div>
                   <Users className="h-8 w-8 text-purple-600" />
                 </div>
                 <div className="text-sm text-gray-600 mb-3">Total Users</div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-purple h-2 rounded-full" style={{ width: '75%' }}></div>
+                <div className="flex gap-2 text-xs mb-2">
+                  <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                    {((stats?.loyaltyUsers || 0) / 1000).toFixed(1)}K Loyalty
+                  </Badge>
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                    {((stats?.newsletterUsers || 0) / 1000).toFixed(1)}K Newsletter
+                  </Badge>
                 </div>
-                <div className="text-xs text-gray-500 mt-2">75% growth</div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div className="h-2 rounded-full bg-gradient-to-r from-indigo-500 to-green-500" 
+                       style={{ width: `${Math.min(100, ((stats?.totalUsers || 0) / 600000) * 100)}%` }}></div>
+                </div>
               </div>
 
-              <div className="modern-card border border-gray-200 p-6">
+              <div className="modern-card border border-gray-200 p-6" data-testid="card-active-segments">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.activeSegments || 0}</div>
                   <Target className="h-8 w-8 text-pink-600" />
@@ -103,7 +111,7 @@ export default function Dashboard() {
                 <div className="text-xs text-gray-500 mt-2">64% engagement</div>
               </div>
 
-              <div className="modern-card border border-gray-200 p-6">
+              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-events">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.totalEvents || 0}</div>
                   <Database className="h-8 w-8 text-blue-600" />
@@ -115,7 +123,7 @@ export default function Dashboard() {
                 <div className="text-xs text-gray-500 mt-2">Event tracking active</div>
               </div>
 
-              <div className="modern-card border border-gray-200 p-6">
+              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-purchases">
                 <div className="flex items-center justify-between mb-4">
                   <div className="text-2xl font-bold text-gray-800">{stats?.totalPurchases || 0}</div>
                   <ShoppingCart className="h-8 w-8 text-green-600" />
