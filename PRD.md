@@ -1,1370 +1,1315 @@
 # Product Requirements Document (PRD)
 # Customer Data Platform (CDP) Admin Application
 
-**Version:** 1.0  
+**Version:** 2.0 - Implementation Guide  
 **Last Updated:** December 3, 2025  
-**Document Type:** Technical Product Requirements
+**Document Type:** Technical Implementation Specification
 
 ---
 
 ## Table of Contents
 
 1. [Executive Summary](#1-executive-summary)
-2. [Product Overview](#2-product-overview)
-3. [Technical Architecture](#3-technical-architecture)
-4. [Data Model & Database Schema](#4-data-model--database-schema)
-5. [User Authentication & Authorization](#5-user-authentication--authorization)
-6. [Frontend Application](#6-frontend-application)
-7. [Backend API Specification](#7-backend-api-specification)
-8. [Core Features](#8-core-features)
-9. [Third-Party Integrations](#9-third-party-integrations)
-10. [Background Jobs & Scheduling](#10-background-jobs--scheduling)
-11. [Environment Configuration](#11-environment-configuration)
-12. [Performance Optimizations](#12-performance-optimizations)
+2. [Technology Stack](#2-technology-stack)
+3. [Project Structure](#3-project-structure)
+4. [Database Schema Implementation](#4-database-schema-implementation)
+5. [Dual-Collection Architecture](#5-dual-collection-architecture)
+6. [User Generation Service](#6-user-generation-service)
+7. [Segmentation Engine](#7-segmentation-engine)
+8. [Campaign Orchestration](#8-campaign-orchestration)
+9. [Background Jobs & Scheduling](#9-background-jobs--scheduling)
+10. [API Implementation](#10-api-implementation)
+11. [Frontend Implementation](#11-frontend-implementation)
+12. [Third-Party Integrations](#12-third-party-integrations)
+13. [Environment Configuration](#13-environment-configuration)
 
 ---
 
 ## 1. Executive Summary
 
 ### 1.1 Purpose
-The Customer Data Platform (CDP) Admin is a full-stack web application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It provides a unified interface for customer data management with advanced segmentation, event tracking, purchase monitoring, and email campaign orchestration.
+The Customer Data Platform (CDP) Admin is a full-stack web application for managing ~560,000 customer profiles from two data sources (Sitefinity CRM and Newsletter subscriptions), performing advanced segmentation, and executing email campaigns.
 
-### 1.2 Target Users
-- Marketing administrators managing customer databases
-- Data analysts performing segmentation and analysis
-- Campaign managers executing email marketing campaigns
-
-### 1.3 Key Capabilities
-- Unified customer data management with 500k+ users
-- Dual-collection architecture (loyalty + newsletter users)
-- Rule-based dynamic segmentation
-- Email campaign orchestration via SendGrid
-- ActiveCampaign CRM export integration
-- Real-time webhook processing for email events
-- Scheduled automated data synchronization
+### 1.2 Core Capabilities
+- Dual-collection user architecture (loyalty + newsletter)
+- Rule-based dynamic segmentation engine
+- SendGrid email campaign orchestration
+- ActiveCampaign CRM export
+- Scheduled background jobs for data refresh
+- Real-time webhook processing
 
 ---
 
-## 2. Product Overview
+## 2. Technology Stack
 
-### 2.1 Core Value Proposition
-A centralized platform that aggregates customer data from multiple sources (Sitefinity CRM, newsletter subscriptions) into a unified view, enabling advanced segmentation and multi-channel marketing campaigns.
+### 2.1 Complete Dependency List
 
-### 2.2 Data Sources
-1. **Sitefinity (SF) Users**: ~110,000 loyalty/CRM users with rich profile data, purchase history, and consent information
-2. **Newsletter Subscribers**: ~450,000 email subscribers with basic profile and subscription data
+```json
+{
+  "dependencies": {
+    "@hookform/resolvers": "^3.x",
+    "@neondatabase/serverless": "^0.9.x",
+    "@radix-ui/react-*": "^1.x",
+    "@sendgrid/mail": "^8.x",
+    "@tanstack/react-query": "^5.x",
+    "axios": "^1.x",
+    "class-variance-authority": "^0.x",
+    "clsx": "^2.x",
+    "connect-pg-simple": "^9.x",
+    "date-fns": "^3.x",
+    "drizzle-orm": "^0.30.x",
+    "drizzle-zod": "^0.5.x",
+    "express": "^4.x",
+    "express-session": "^1.x",
+    "framer-motion": "^11.x",
+    "lucide-react": "^0.x",
+    "mongoose": "^8.x",
+    "nanoid": "^5.x",
+    "node-cron": "^3.x",
+    "passport": "^0.7.x",
+    "passport-local": "^1.x",
+    "react": "^18.x",
+    "react-dom": "^18.x",
+    "react-hook-form": "^7.x",
+    "recharts": "^2.x",
+    "tailwind-merge": "^2.x",
+    "tailwindcss": "^3.x",
+    "tsx": "^4.x",
+    "typescript": "^5.x",
+    "vite": "^5.x",
+    "wouter": "^3.x",
+    "zod": "^3.x"
+  }
+}
+```
 
-### 2.3 User Scale
-- **Total Users**: ~560,000 combined users
-- **Loyalty Users**: ~121,000 (with full profile data)
-- **Newsletter Users**: ~438,000 (email-focused data)
+### 2.2 Database Configuration
+
+**MongoDB Atlas** is the primary database. Connect using:
+
+```typescript
+// server/services/mongodb.ts
+import mongoose from 'mongoose';
+
+let isConnected = false;
+
+export async function connectToMongoDB() {
+  if (isConnected) return;
+  
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('MONGODB_URI not set');
+  
+  await mongoose.connect(uri, {
+    maxPoolSize: 10,
+    minPoolSize: 2,
+    maxIdleTimeMS: 30000,
+    serverSelectionTimeoutMS: 30000,
+    socketTimeoutMS: 45000,
+    retryWrites: true,
+    retryReads: true
+  });
+  
+  isConnected = true;
+  console.log('✅ Connected to MongoDB');
+}
+```
 
 ---
 
-## 3. Technical Architecture
-
-### 3.1 Technology Stack
-
-#### Frontend
-| Technology | Purpose |
-|------------|---------|
-| React 18 | UI framework |
-| TypeScript | Type safety |
-| Wouter | Client-side routing |
-| TanStack Query v5 | Server state management |
-| shadcn/ui | Component library |
-| Radix UI | Accessible primitives |
-| Tailwind CSS | Styling |
-| Vite | Build tool |
-| Lucide React | Icons |
-
-#### Backend
-| Technology | Purpose |
-|------------|---------|
-| Express.js | HTTP server |
-| TypeScript | Type safety |
-| Mongoose ODM | MongoDB object modeling |
-| Zod | Schema validation |
-| node-cron | Job scheduling |
-| express-session | Session management |
-
-#### Database
-| Technology | Purpose |
-|------------|---------|
-| MongoDB Atlas | Primary database |
-| PostgreSQL (Neon) | Available but not primary |
-
-### 3.2 Application Structure
+## 3. Project Structure
 
 ```
-├── client/                    # Frontend React application
+├── client/
 │   ├── src/
-│   │   ├── components/        # Reusable UI components
-│   │   ├── pages/            # Page components
-│   │   ├── hooks/            # Custom React hooks
-│   │   ├── lib/              # Utilities and helpers
-│   │   └── App.tsx           # Main application entry
-├── server/                    # Backend Express application
-│   ├── models/               # Mongoose schemas
-│   ├── routes/               # API route handlers
-│   ├── services/             # Business logic services
-│   ├── routes.ts             # Main route registration
-│   └── index.ts              # Server entry point
-└── shared/                    # Shared types and schemas
-    └── schema.ts             # Drizzle/Zod schemas
+│   │   ├── components/
+│   │   │   └── ui/           # shadcn/ui components
+│   │   ├── hooks/
+│   │   │   └── use-toast.ts
+│   │   ├── lib/
+│   │   │   └── queryClient.ts
+│   │   ├── pages/
+│   │   │   ├── Dashboard.tsx
+│   │   │   ├── UserProfiles.tsx
+│   │   │   ├── Segments.tsx
+│   │   │   ├── RuleEngine.tsx
+│   │   │   ├── Campaigns.tsx
+│   │   │   ├── CreateCampaign.tsx
+│   │   │   ├── CampaignDetails.tsx
+│   │   │   ├── Jobs.tsx
+│   │   │   ├── ExportJobs.tsx
+│   │   │   └── Settings.tsx
+│   │   └── App.tsx
+├── server/
+│   ├── models/
+│   │   ├── User.ts
+│   │   ├── Segment.ts
+│   │   ├── Campaign.ts
+│   │   ├── Recipient.ts
+│   │   ├── CampaignEvent.ts
+│   │   ├── SystemJob.ts
+│   │   ├── ExportJob.ts
+│   │   └── UserEmailInteraction.ts
+│   ├── routes/
+│   │   ├── campaigns.ts
+│   │   ├── system-jobs.ts
+│   │   ├── activecampaign-export.ts
+│   │   └── segment-fields.ts
+│   ├── services/
+│   │   ├── unified-builder-service.ts
+│   │   ├── mongo-segmentation-service.ts
+│   │   ├── campaign-service.ts
+│   │   ├── sendgrid-service.ts
+│   │   ├── activecampaign-service.ts
+│   │   ├── scheduled-jobs-service.ts
+│   │   ├── enhanced-user-aggregation-service.ts
+│   │   └── user-email-interaction-service.ts
+│   ├── routes.ts
+│   ├── storage.ts
+│   └── index.ts
+├── shared/
+│   ├── schema.ts
+│   └── campaign-schema.ts
+└── replit.md
 ```
 
-### 3.3 Dual-Collection Architecture
+---
 
-The system uses a split collection architecture for optimal performance:
+## 4. Database Schema Implementation
+
+### 4.1 Mongoose Models
+
+#### User Model (Legacy)
+```typescript
+// server/models/User.ts
+import mongoose, { Schema, Document } from 'mongoose';
+
+const UserSchema: Schema = new Schema({
+  username: { type: String, required: true },
+  email: { type: String, required: true },
+  firstName: { type: String },
+  lastName: { type: String },
+  phone: { type: String },
+  dateOfBirth: { type: Date },
+  address: {
+    street: { type: String },
+    city: { type: String },
+    state: { type: String },
+    zipCode: { type: String },
+    country: { type: String },
+  },
+  preferences: {
+    categories: [{ type: String }],
+    newsletter: { type: Boolean, default: true },
+    marketing: { type: Boolean, default: false },
+  },
+  profile: {
+    company: { type: String },
+    jobTitle: { type: String },
+    industry: { type: String },
+    language: { type: String, default: 'en' },
+    bio: { type: String }
+  },
+  metadata: {
+    originalSFId: { type: String },
+    syncedAt: { type: Date },
+    source: { type: String },
+    dataCompleteness: {
+      hasPhone: { type: Boolean, default: false },
+      hasName: { type: Boolean, default: false },
+      hasCompany: { type: Boolean, default: false },
+      hasJobTitle: { type: Boolean, default: false }
+    }
+  },
+  rawSFData: {
+    sfUser: { type: Object },
+    sitefinityProfile: { type: Object },
+    userProfile: { type: Object }
+  }
+}, { timestamps: true });
+
+UserSchema.index({ email: 1 });
+UserSchema.index({ username: 1 });
+
+export const User = mongoose.model('User', UserSchema);
+```
+
+#### Segment Model
+```typescript
+// server/models/Segment.ts
+import mongoose, { Schema } from 'mongoose';
+
+const SegmentSchema: Schema = new Schema({
+  name: { type: String, required: true },
+  description: { type: String },
+  rules: [{
+    field: { type: String, required: true },
+    operator: { 
+      type: String, 
+      enum: ['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains', 'between'],
+      required: true 
+    },
+    value: { type: Schema.Types.Mixed, required: true },
+    logicalOperator: { type: String, enum: ['AND', 'OR'] },
+  }],
+  userIds: [{ type: String }],
+  userCount: { type: Number, default: 0 },
+  isActive: { type: Boolean, default: true },
+  lastCalculated: { type: Date },
+}, { timestamps: true });
+
+SegmentSchema.index({ name: 1 });
+SegmentSchema.index({ isActive: 1 });
+
+export const Segment = mongoose.model('Segment', SegmentSchema);
+```
+
+#### Campaign Model
+```typescript
+// server/models/Campaign.ts
+import mongoose from "mongoose";
+
+const CampaignStatsSchema = new mongoose.Schema({
+  processed: { type: Number, default: 0 },
+  delivered: { type: Number, default: 0 },
+  opens: { type: Number, default: 0 },
+  unique_opens: { type: Number, default: 0 },
+  clicks: { type: Number, default: 0 },
+  unique_clicks: { type: Number, default: 0 },
+  bounces: { type: Number, default: 0 },
+  spam: { type: Number, default: 0 },
+  blocks: { type: Number, default: 0 },
+  deferred: { type: Number, default: 0 },
+}, { _id: false });
+
+const CampaignSchema = new mongoose.Schema({
+  _id: { type: String, required: true },  // nanoid
+  name: { type: String, required: true },
+  slug: { type: String, required: true, unique: true },
+  segment_id: { type: String, required: true },
+  sendgrid_template_id: { type: String, required: true },
+  from_email: { type: String, required: true },
+  from_name: { type: String, required: true },
+  subject_override: { type: String, default: null },
+  category: { type: String, default: null },
+  asm_group_id: { type: Number, default: null },
+  ip_pool: { type: String, default: null },
+  send_at: { type: Number, default: null },
+  status: { 
+    type: String, 
+    enum: ["draft", "scheduled", "queued", "sending", "paused", "completed", "failed"],
+    default: "draft"
+  },
+  parent_campaign_id: { type: String, default: null },
+  stats: { type: CampaignStatsSchema, default: () => ({}) },
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now }
+}, { _id: false });
+
+CampaignSchema.index({ segment_id: 1 });
+CampaignSchema.index({ status: 1 });
+CampaignSchema.index({ created_at: -1 });
+
+export const CampaignModel = mongoose.model("Campaign", CampaignSchema);
+```
+
+#### SystemJob Model
+```typescript
+// server/models/SystemJob.ts
+import mongoose, { Schema } from 'mongoose';
+
+const LogEntrySchema = new Schema({
+  timestamp: { type: Date, default: Date.now },
+  level: { type: String, enum: ['info', 'warning', 'error', 'success'], default: 'info' },
+  message: { type: String, required: true }
+}, { _id: false });
+
+const SystemJobSchema = new Schema({
+  jobType: { 
+    type: String, 
+    enum: ['generate_users', 'generate_loyalty_users', 'generate_newsletter_users', 
+           'recalculate_segments', 'rebuild_profile_cache'],
+    required: true 
+  },
+  status: { 
+    type: String, 
+    enum: ['pending', 'processing', 'completed', 'failed', 'cancelled', 'paused'],
+    default: 'pending'
+  },
+  scheduledFor: { type: Date },
+  triggeredBy: { type: String, enum: ['manual', 'scheduled'], default: 'manual' },
+  startedAt: { type: Date },
+  completedAt: { type: Date },
+  pausedAt: { type: Date },
+  cancelledAt: { type: Date },
+  progress: { type: Number, default: 0, min: 0, max: 100 },
+  logs: [LogEntrySchema],
+  result: {
+    executionTimeMs: { type: Number },
+    totalProcessed: { type: Number },
+    successCount: { type: Number },
+    errorCount: { type: Number },
+    details: { type: Schema.Types.Mixed }
+  },
+  error: { type: String },
+  checkpoint: { type: Schema.Types.Mixed }
+}, { timestamps: true });
+
+SystemJobSchema.index({ jobType: 1, status: 1 });
+SystemJobSchema.index({ createdAt: -1 });
+
+export const SystemJob = mongoose.model('SystemJob', SystemJobSchema);
+```
+
+#### UserEmailInteraction Model
+```typescript
+// server/models/UserEmailInteraction.ts
+import mongoose, { Schema } from 'mongoose';
+
+const UserEmailInteractionSchema = new Schema({
+  email: { type: String, required: true },
+  emailLower: { type: String, required: true, unique: true, index: true },
+  stats: {
+    totalSent: { type: Number, default: 0 },
+    totalDelivered: { type: Number, default: 0 },
+    totalOpens: { type: Number, default: 0 },
+    totalClicks: { type: Number, default: 0 },
+    totalBounces: { type: Number, default: 0 },
+    totalSpamReports: { type: Number, default: 0 },
+    uniqueOpens: { type: Number, default: 0 },
+    uniqueClicks: { type: Number, default: 0 }
+  },
+  engagement: {
+    openRate: { type: Number, default: 0 },
+    clickRate: { type: Number, default: 0 },
+    avgOpensPerEmail: { type: Number, default: 0 },
+    avgClicksPerEmail: { type: Number, default: 0 }
+  },
+  campaigns: {
+    sent: [{ type: String }],
+    opened: [{ type: String }],
+    clicked: [{ type: String }],
+    bounced: [{ type: String }],
+    spamReported: [{ type: String }]
+  },
+  recentEvents: [{
+    type: { type: String },
+    campaign_id: { type: String },
+    timestamp: { type: Date },
+    url: { type: String }
+  }],
+  metadata: {
+    firstSeen: { type: Date },
+    lastSeen: { type: Date },
+    lastUpdated: { type: Date }
+  }
+});
+
+export const UserEmailInteraction = mongoose.model('UserEmailInteraction', UserEmailInteractionSchema);
+```
+
+---
+
+## 5. Dual-Collection Architecture
+
+### 5.1 Architecture Overview
+
+The system uses two separate MongoDB collections for optimal query performance:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    MongoDB 'users' Database                  │
-├─────────────────────────────────────────────────────────────┤
-│  all_users_v2           │  all_users_newsletter             │
-│  ─────────────          │  ─────────────────────            │
-│  ~110k loyalty users    │  ~450k newsletter users           │
-│  • Rich SF-linked data  │  • Email-focused data             │
-│  • Purchase history     │  • Basic profile info             │
-│  • Profile history      │  • Subscription status            │
-│  • userType: 'loyalty'  │  • userType: 'newsletter'         │
-├─────────────────────────────────────────────────────────────┤
-│  DEDUPLICATION RULE: Loyalty users take priority when       │
-│  the same email exists in both collections                   │
+├──────────────────────────┬──────────────────────────────────┤
+│     all_users_v2         │     all_users_newsletter         │
+│     (Loyalty Users)      │     (Newsletter Users)           │
+├──────────────────────────┼──────────────────────────────────┤
+│  ~110,000 users          │  ~450,000 users                  │
+│  Rich Sitefinity data    │  Email-focused data              │
+│  Purchase history        │  Subscription status             │
+│  Profile enrichment      │  Basic profile                   │
+│  userType: 'loyalty'     │  userType: 'newsletter'          │
+├──────────────────────────┴──────────────────────────────────┤
+│  DEDUPLICATION: If email exists in both, loyalty wins       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
----
-
-## 4. Data Model & Database Schema
-
-### 4.1 MongoDB Collections
-
-#### 4.1.1 all_users_v2 (Loyalty Users)
-Primary collection for enriched Sitefinity users.
+### 5.2 EnhancedUserV2 Interface
 
 ```typescript
-{
-  _id: ObjectId,
-  email: string (required, unique),
-  username: string (required),
-  firstName: string,
-  lastName: string,
-  nickname: string,
-  phone: string,
-  birthday: string,
-  gender: string,
-  country: string,
-  about: string,
-  preferred_language: string,
-  interesta: string,
-  posts_count: number,
-  is_profile_public: boolean,
+// server/services/unified-builder-service.ts
+interface EnhancedUserV2 {
+  _id: string;                    // nanoid
+  userId: string;
+  email: string;
+  emailLower: string;             // lowercase for dedup
+  userType: 'loyalty' | 'newsletter';
   
-  // Consent fields
-  consent_email: boolean,
-  consent_sms: boolean,
-  consent_promocija_email: boolean,
-  consent_promocija_sms: boolean,
-  consent_ponuda_email: boolean,
-  consent_ponuda_sms: boolean,
-  
-  // Nested consent structure (alternative)
-  consents: {
-    consent_email: boolean,
-    consent_sms: boolean,
-    new_consent: boolean,
-    kviz_consent: boolean
-  },
-  
-  preferences: {
-    newsletter: boolean,
-    sms: boolean
-  },
-  
-  // Metadata
-  userType: 'loyalty' | 'newsletter',
-  _source: 'loyalty' | 'newsletter',
-  createdAt: Date,
-  lastModified: Date,
-  lastLogin: Date,
-  
-  // SF linkage data
-  sfUserId: string,
-  sfProfileId: string,
-  
-  // Email engagement (enriched)
-  emailEngagement: {
-    level: 'high' | 'medium' | 'low' | 'none',
-    openRate: number,
-    clickRate: number,
-    totalOpens: number,
-    totalClicks: number,
-    lastEngagement: Date
-  }
-}
-```
-
-**Indexes:**
-- `email` (unique)
-- `userType`
-- `country`
-- `createdAt`
-- `source`
-- `{ userType: 1, email: 1 }` (compound)
-- `{ email: "text", firstName: "text", lastName: "text" }` (text search)
-
-#### 4.1.2 all_users_newsletter (Newsletter Users)
-Collection for newsletter-only subscribers.
-
-```typescript
-{
-  _id: ObjectId,
-  email: string (required, unique),
-  firstName: string,
-  lastName: string,
-  phone: string,
-  country: string,
-  
-  consents: {
-    consent_email: boolean,
-    consent_sms: boolean
-  },
-  
-  preferences: {
-    newsletter: boolean
-  },
-  
-  userType: 'newsletter',
-  _source: 'newsletter',
-  createdAt: Date,
-  lastModified: Date
-}
-```
-
-#### 4.1.3 User (Legacy Model)
-```typescript
-{
-  _id: ObjectId,
-  username: string (required),
-  email: string (required),
-  firstName: string,
-  lastName: string,
-  phone: string,
-  dateOfBirth: Date,
-  address: {
-    street: string,
-    city: string,
-    state: string,
-    zipCode: string,
-    country: string
-  },
-  preferences: {
-    categories: [string],
-    newsletter: boolean (default: true),
-    marketing: boolean (default: false)
-  },
   profile: {
-    company: string,
-    jobTitle: string,
-    industry: string,
-    language: string (default: 'en'),
-    bio: string
-  },
+    firstName: string;
+    lastName: string;
+    displayName: string;
+    dateOfBirth?: string;
+    gender?: string;
+    title?: string;
+    preferredLanguage?: string;
+    avatar?: { url?: string; uploadedAt?: string; };
+  };
+  
+  contact: {
+    phone?: string;
+    phoneNormalized?: string;     // digits only
+    alternativeEmail?: string;
+    socialProfiles?: { platform: string; profileId: string; url?: string; }[];
+  };
+  
+  address: {
+    street?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postalCode?: string;
+    region?: string;
+  };
+  
+  security: {
+    emailVerified: boolean;
+    phoneVerified: boolean;
+    twoFactorEnabled: boolean;
+    lastLoginAt?: string;
+    registrationDate?: string;
+    accountStatus: 'active' | 'inactive' | 'suspended';
+  };
+  
+  preferences: { interests?: string; };
+  
+  consents: {
+    consent_sms?: boolean;
+    consent_email?: boolean;
+    consent?: boolean;
+    request_delete?: boolean;
+    detailed?: any[];
+  };
+  
+  activity: {
+    totalPurchases: number;
+    lastPurchaseDate?: string;
+    totalSpent: number;
+    averageOrderValue: number;
+    loyaltyPoints?: number;
+    engagementScore: number;
+    lastActivityDate?: string;
+    eventsCount: number;
+    favoriteCategories: string[];
+  };
+  
+  emailEngagement?: {
+    totalOpens: number;
+    totalClicks: number;
+    uniqueOpens: number;
+    uniqueClicks: number;
+    bounces: number;
+    spamReports: number;
+    totalDelivered: number;
+    openRate: number;
+    clickRate: number;
+    lastOpenedAt?: string;
+    lastClickedAt?: string;
+    engagementLevel: 'high' | 'medium' | 'low' | 'none';
+    campaignsOpened: string[];
+    campaignsClicked: string[];
+  };
+  
   metadata: {
-    originalSFId: string,
-    syncedAt: Date,
-    source: string,
-    dataCompleteness: {
-      hasPhone: boolean,
-      hasName: boolean,
-      hasCompany: boolean,
-      hasJobTitle: boolean
+    source: 'sf' | 'newsletter' | 'manual';
+    createdAt: string;
+    updatedAt: string;
+    version: string;
+    tags: string[];
+    notes?: string;
+    customFields: Record<string, any>;
+    rawSFData?: Record<string, any>;
+    enrichmentStatus: 'pending' | 'complete' | 'partial' | 'failed';
+  };
+  
+  rawSFData?: any;
+}
+```
+
+### 5.3 Collection Indexes
+
+```typescript
+// Create indexes for all_users_v2
+await collection.createIndex({ emailLower: 1 }, { unique: true });
+await collection.createIndex({ userType: 1 });
+await collection.createIndex({ 'address.country': 1 });
+await collection.createIndex({ 'profile.email': 1 });
+await collection.createIndex({ 'security.createdAt': -1 });
+await collection.createIndex({ 'preferences.newsletter': 1 });
+await collection.createIndex({ source: 1 });
+await collection.createIndex({ email: 'text', firstName: 'text', lastName: 'text' });
+
+// Same indexes for all_users_newsletter
+await newsletterCol.createIndex({ emailLower: 1 }, { unique: true });
+await newsletterCol.createIndex({ userType: 1 });
+await newsletterCol.createIndex({ 'address.country': 1 });
+await newsletterCol.createIndex({ 'security.createdAt': -1 });
+```
+
+---
+
+## 6. User Generation Service
+
+### 6.1 UnifiedBuilderService Implementation
+
+```typescript
+// server/services/unified-builder-service.ts
+import { MongoClient, Collection, Db } from 'mongodb';
+import { nanoid } from 'nanoid';
+
+const BATCH_SIZE = 10000;
+const WRITE_BATCH_SIZE = 5000;
+
+export class UnifiedBuilderService {
+  private db!: Db;
+  private client: MongoClient;
+  private mongoUri: string;
+  private cachedProfileMap: Map<string, any> | null = null;
+  private profileMapLastBuilt: Date | null = null;
+  
+  constructor(mongoUri: string) {
+    this.mongoUri = mongoUri;
+    this.client = new MongoClient(mongoUri, {
+      serverSelectionTimeoutMS: 60000,
+      socketTimeoutMS: 0,
+      maxPoolSize: 20,
+      minPoolSize: 5,
+      maxIdleTimeMS: 300000,
+      connectTimeoutMS: 30000,
+      retryWrites: true,
+      retryReads: true,
+      heartbeatFrequencyMS: 10000,
+    });
+  }
+
+  async connect(): Promise<void> {
+    await this.client.connect();
+    this.db = this.client.db('users');
+  }
+
+  // Retry wrapper for resilience
+  private async withRetry<T>(
+    fn: () => Promise<T>,
+    name: string,
+    maxRetries = 3
+  ): Promise<T> {
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        return await fn();
+      } catch (error: any) {
+        if (attempt === maxRetries) throw error;
+        const delay = Math.min(1000 * Math.pow(2, attempt), 10000);
+        console.warn(`${name} failed (attempt ${attempt}), retrying in ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
     }
-  },
-  rawSFData: {
-    sfUser: Object,
-    sitefinityProfile: Object,
-    userProfile: Object
+    throw new Error(`${name} failed after ${maxRetries} attempts`);
   }
-}
-```
 
-#### 4.1.4 Segment
-```typescript
-{
-  _id: ObjectId,
-  name: string (required),
-  description: string,
-  rules: [{
-    field: string (required),
-    operator: '=' | '!=' | '>' | '>=' | '<' | '<=' | 'in' | 'not_in' | 'contains' | 'not_contains' | 'between',
-    value: Mixed (required),
-    logicalOperator: 'AND' | 'OR'
-  }],
-  userIds: [string],
-  userCount: number,
-  isActive: boolean (default: true),
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-#### 4.1.5 Campaign
-```typescript
-{
-  _id: string (nanoid),
-  name: string (required),
-  slug: string (required, unique),
-  segment_id: string (required),
-  sendgrid_template_id: string (required),
-  from_email: string (required),
-  from_name: string (required),
-  subject_override: string,
-  category: string,
-  asm_group_id: number,
-  ip_pool: string,
-  send_at: number (Unix timestamp),
-  status: 'draft' | 'scheduled' | 'queued' | 'sending' | 'paused' | 'completed' | 'failed',
-  parent_campaign_id: string,
-  stats: {
-    total_recipients: number,
-    sent: number,
-    delivered: number,
-    opened: number,
-    clicked: number,
-    bounced: number,
-    spam_reports: number
-  },
-  created_at: Date,
-  updated_at: Date
-}
-```
-
-#### 4.1.6 Recipient
-```typescript
-{
-  _id: string (nanoid),
-  campaign_id: string (required, indexed),
-  user_id: string (indexed),
-  email: string (required, indexed),
-  personalization: Mixed,
-  status: 'queued' | 'sent' | 'failed' (default: 'queued', indexed),
-  error: string
-}
-```
-
-#### 4.1.7 CampaignEvent
-```typescript
-{
-  _id: string (required),
-  campaign_id: string (required, indexed),
-  recipient_id: string (indexed),
-  type: 'processed' | 'delivered' | 'open' | 'click' | 'bounce' | 'spamreport' | 'blocked' | 'deferred' | 'dropped',
-  email: string (required, indexed),
-  ts: Date (required, indexed),
-  payload: Mixed,
-  sg_event_id: string (required, unique)
-}
-```
-
-#### 4.1.8 UserEmailInteraction
-Aggregated email engagement per user.
-
-```typescript
-{
-  _id: ObjectId,
-  email: string (required),
-  emailLower: string (required, unique, indexed),
-  stats: {
-    totalSent: number,
-    totalDelivered: number,
-    totalOpens: number,
-    totalClicks: number,
-    totalBounces: number,
-    totalSpamReports: number,
-    uniqueOpens: number,
-    uniqueClicks: number
-  },
-  engagement: {
-    openRate: number,
-    clickRate: number,
-    avgOpensPerEmail: number,
-    avgClicksPerEmail: number
-  },
-  campaigns: {
-    sent: [string],
-    opened: [string],
-    clicked: [string],
-    bounced: [string],
-    spamReported: [string]
-  },
-  recentEvents: [{
-    type: string,
-    campaign_id: string,
-    timestamp: Date,
-    url: string
-  }],
-  metadata: {
-    firstSeen: Date,
-    lastSeen: Date,
-    lastUpdated: Date
-  }
-}
-```
-
-#### 4.1.9 SystemJob
-```typescript
-{
-  _id: ObjectId,
-  jobType: 'generate_users' | 'generate_loyalty_users' | 'generate_newsletter_users' | 'recalculate_segments' | 'rebuild_profile_cache',
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'paused',
-  scheduledFor: Date,
-  triggeredBy: 'manual' | 'scheduled',
-  startedAt: Date,
-  completedAt: Date,
-  pausedAt: Date,
-  cancelledAt: Date,
-  progress: number (0-100),
-  logs: [{
-    timestamp: Date,
-    level: 'info' | 'warning' | 'error' | 'success',
-    message: string
-  }],
-  result: {
-    executionTimeMs: number,
-    totalProcessed: number,
-    successCount: number,
-    errorCount: number
-  },
-  error: string,
-  checkpoint: Mixed
-}
-```
-
-#### 4.1.10 ExportJob (ActiveCampaign)
-```typescript
-{
-  _id: ObjectId,
-  segmentId: string (required),
-  segmentName: string (required),
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'paused',
-  currentPhase: 'fetching_users' | 'preparing_batch' | 'syncing' | 'completed',
-  totalContacts: number,
-  processedContacts: number,
-  successfulContacts: number,
-  failedContacts: number,
-  progress: number (0-100),
-  syncedContactIds: [number],
-  logs: [{
-    timestamp: Date,
-    level: string,
-    message: string,
-    details: Mixed
-  }],
-  failedContactDetails: [{
-    email: string,
-    error: string,
-    timestamp: Date
-  }],
-  startedAt: Date,
-  completedAt: Date,
-  pausedAt: Date,
-  cancelledAt: Date
-}
-```
-
-#### 4.1.11 Event
-```typescript
-{
-  _id: ObjectId,
-  userId: ObjectId (ref: User, required),
-  eventType: string (required),
-  eventName: string (required),
-  properties: Mixed,
-  timestamp: Date (required, default: now),
-  sessionId: string,
-  source: string
-}
-```
-
-#### 4.1.12 Purchase
-```typescript
-{
-  _id: ObjectId,
-  userId: ObjectId (ref: User, required),
-  orderId: string (required),
-  products: [{
-    productId: string (required),
-    name: string (required),
-    category: string (required),
-    price: number (required),
-    quantity: number (required)
-  }],
-  totalAmount: number (required),
-  currency: string (default: 'USD'),
-  status: 'pending' | 'completed' | 'cancelled' | 'refunded',
-  paymentMethod: string,
-  shippingAddress: {
-    street: string,
-    city: string,
-    state: string,
-    zipCode: string,
-    country: string
-  },
-  purchaseDate: Date (required)
-}
-```
-
-#### 4.1.13 Product
-```typescript
-{
-  _id: ObjectId,
-  productId: string (required),
-  name: string (required),
-  description: string,
-  category: string (required),
-  brand: string,
-  price: number (required),
-  currency: string (default: 'USD'),
-  inStock: boolean (default: true),
-  tags: [string]
-}
-```
-
-#### 4.1.14 Financial
-```typescript
-{
-  _id: ObjectId,
-  userId: ObjectId (ref: User, required, unique),
-  totalSpent: number (default: 0),
-  averageOrderValue: number (default: 0),
-  orderCount: number (default: 0),
-  lastPurchaseDate: Date,
-  firstPurchaseDate: Date,
-  lifetimeValue: number (default: 0),
-  currency: string (default: 'USD')
-}
-```
-
-#### 4.1.15 ProfileHistory
-```typescript
-{
-  _id: ObjectId,
-  userId: ObjectId (ref: User, required),
-  field: string (required),
-  oldValue: Mixed,
-  newValue: Mixed,
-  changeType: 'create' | 'update' | 'delete',
-  timestamp: Date (required, default: now),
-  source: string
-}
-```
-
-#### 4.1.16 NewsletterUser (Legacy)
-```typescript
-{
-  _id: ObjectId,
-  email: string (required, unique),
-  firstName: string,
-  lastName: string,
-  phone: string,
-  source: string (default: 'web'),
-  status: 'active' | 'unsubscribed' | 'bounced' | 'complained',
-  tags: [string],
-  customFields: Map,
-  subscriptionDate: Date,
-  unsubscribeDate: Date,
-  doubleOptIn: boolean (default: false)
-}
-```
-
-#### 4.1.17 PlatformUser
-```typescript
-{
-  _id: ObjectId,
-  username: string (required, unique),
-  password: string (required, hashed),
-  email: string,
-  role: 'admin' | 'editor' | 'viewer' (default: 'viewer'),
-  createdAt: Date,
-  lastLogin: Date
-}
-```
-
-#### 4.1.18 ActivityLog
-```typescript
-{
-  _id: ObjectId,
-  timestamp: Date (required),
-  userId: string,
-  username: string,
-  action: string (required),
-  entityType: string,
-  entityId: string,
-  entityName: string,
-  details: string,
-  metadata: Mixed
-}
-```
-
-#### 4.1.19 WebhookConfig
-```typescript
-{
-  _id: ObjectId,
-  enabled: boolean (default: true),
-  lastToggled: Date,
-  processedCount: number (default: 0),
-  skippedCount: number (default: 0),
-  updatedAt: Date
-}
-```
-
-### 4.2 Source Data Collections (Read-Only)
-
-These collections contain raw data from Sitefinity/Airbyte sync:
-
-| Collection | Description |
-|------------|-------------|
-| `airbyte_raw_sf_users` | Raw Sitefinity user records |
-| `airbyte_raw_sf_sitefinity_profile` | SF profile data (phone, consent) |
-| `airbyte_raw_sf_user_profile` | User-to-profile GUID mappings |
-| `sf_profiles_map_cached` | Cached profile lookup map (24h validity) |
-| `newsletter_raw` | Raw newsletter subscription data |
-| `manual_raw_contacts` | Manually uploaded contact data |
-
----
-
-## 5. User Authentication & Authorization
-
-### 5.1 Authentication System
-- Session-based authentication using `express-session`
-- MongoDB session store
-- Password hashing (plaintext comparison for demo - should use bcrypt in production)
-
-### 5.2 Admin Credentials
-```
-Username: admin    | Password: supersecrettt
-Username: bruno    | Password: bruno123
-```
-
-### 5.3 Login Flow
-1. User submits credentials to `POST /api/auth/login`
-2. Server validates against `PlatformUser` collection
-3. Session created and stored in MongoDB
-4. Session cookie returned to client
-5. Subsequent requests include session cookie for authentication
-
-### 5.4 Session Configuration
-```typescript
-{
-  secret: process.env.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  store: MongoStore,
-  cookie: {
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 24 * 60 * 60 * 1000 // 24 hours
-  }
-}
-```
-
----
-
-## 6. Frontend Application
-
-### 6.1 Page Routes
-
-| Route | Component | Description |
-|-------|-----------|-------------|
-| `/` | Dashboard | Main activity log and stats overview |
-| `/users` | UserProfiles | Unified customer data management |
-| `/rules` | RuleEngine | Segment rule builder |
-| `/segments` | Segments | Segment list and management |
-| `/campaigns` | Campaigns | Campaign list view |
-| `/campaigns/new` | CreateCampaign | New campaign creation |
-| `/campaigns/:id` | CampaignDetails | Campaign details and analytics |
-| `/campaigns/:id/edit` | EditCampaign | Campaign editing |
-| `/sendgrid` | SendGrid | SendGrid integration management |
-| `/exports` | Exports | Data export functionality |
-| `/export-jobs` | ExportJobs | ActiveCampaign export monitoring |
-| `/jobs` | Jobs | Unified jobs dashboard |
-| `/sheets` | SheetsEnrichment | Google Sheets data enrichment |
-| `/settings` | Settings | Application configuration |
-| `/login` | Login | Authentication page |
-
-### 6.2 Page Specifications
-
-#### 6.2.1 Dashboard (`/`)
-**Purpose:** Overview of platform activity and key metrics
-
-**Features:**
-- Total Users stat card with Loyalty/Newsletter breakdown
-- Progress bar showing Loyalty vs Newsletter ratio
-- Phone coverage percentage
-- Email consent percentage
-- SMS consent percentage
-- Recent activity timeline
-- Top performing segments
-
-**Stats Displayed:**
-- Total Users (formatted as XXX.XK)
-- Loyalty Users badge (indigo)
-- Newsletter Users badge (green)
-- Visual ratio bar
-- Phone coverage %
-- Email consent %
-- SMS consent %
-
-#### 6.2.2 Customer Data / Users (`/users`)
-**Purpose:** Search, filter, and manage customer profiles
-
-**Features:**
-- Unified stats header with Loyalty/Newsletter breakdown
-- Search bar with 500ms debounce
-- Advanced filters panel (slide-out sheet)
-- User list with pagination
-- User detail dialog with:
-  - Profile information
-  - Consent status
-  - Email engagement metrics
-  - Activity history
-- CSV export functionality
-- Source filter (All/Loyalty/Newsletter)
-
-**Filter Options:**
-| Filter | Type | Options |
-|--------|------|---------|
-| Phone Number | boolean | Has/Doesn't have |
-| Name | boolean | Has/Doesn't have |
-| Email Consent | boolean | Yes/No |
-| SMS Consent | boolean | Yes/No |
-| Country | select | All countries |
-| Gender | select | Male/Female/Other |
-| Profile Public | boolean | Public/Private |
-| Source | select | All/Loyalty/Newsletter |
-
-**Sorting Options:**
-- Last Modified (default)
-- Created Date
-- Email
-- Name
-
-#### 6.2.3 Rule Engine (`/rules`)
-**Purpose:** Build segment rules with visual rule builder
-
-**Features:**
-- Rule group creation with AND/OR logic
-- Field selection dropdown
-- Operator selection based on field type
-- Value input (text, number, select, date)
-- Rule preview with user count
-- Save as new segment
-- Edit existing segment
-
-**Supported Fields for Segmentation:**
-| Field | Type | Operators |
-|-------|------|-----------|
-| email | string | =, !=, contains, not_contains |
-| firstName | string | =, !=, contains, not_contains |
-| lastName | string | =, !=, contains, not_contains |
-| phone | string | =, !=, contains, exists |
-| country | string | =, !=, in, not_in |
-| gender | string | =, != |
-| consent_email | boolean | =, != |
-| consent_sms | boolean | =, != |
-| new_consent | boolean | =, != |
-| kviz_consent | boolean | =, != |
-| userType | string | =, in |
-| createdAt | date | >, <, >=, <=, between |
-| birthday | date | >, <, >=, <=, between |
-
-**Operators:**
-- `=` Equal
-- `!=` Not equal
-- `>` Greater than
-- `>=` Greater than or equal
-- `<` Less than
-- `<=` Less than or equal
-- `in` In list
-- `not_in` Not in list
-- `contains` Contains substring
-- `not_contains` Does not contain
-- `between` Between two values
-
-#### 6.2.4 Segments (`/segments`)
-**Purpose:** View and manage saved segments
-
-**Features:**
-- Segment list with search
-- User count per segment
-- Active/Inactive toggle
-- Edit segment (redirects to Rule Engine)
-- Delete segment with confirmation
-- Recalculate individual segment
-- Recalculate all segments
-- Export to ActiveCampaign
-- Export as JSON/CSV
-
-#### 6.2.5 Campaigns (`/campaigns`)
-**Purpose:** Email campaign management
-
-**Features:**
-- Campaign list with status badges
-- Filter by status
-- Create new campaign
-- Clone existing campaign
-- View campaign details
-- Campaign analytics
-
-**Campaign Statuses:**
-- Draft
-- Scheduled
-- Queued
-- Sending
-- Paused
-- Completed
-- Failed
-
-#### 6.2.6 Create/Edit Campaign (`/campaigns/new`, `/campaigns/:id/edit`)
-**Purpose:** Campaign creation and editing form
-
-**Form Fields:**
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| Name | text | Yes | Campaign name |
-| Segment | select | Yes | Target segment |
-| SendGrid Template | text | Yes | Template ID |
-| From Email | email | Yes | Sender email |
-| From Name | text | Yes | Sender name |
-| Subject Override | text | No | Override template subject |
-| Category | text | No | Email category |
-| ASM Group ID | number | No | Unsubscribe group |
-| IP Pool | text | No | SendGrid IP pool |
-| Schedule | datetime | No | Send time |
-
-#### 6.2.7 Campaign Details (`/campaigns/:id`)
-**Purpose:** Campaign analytics and recipient status
-
-**Features:**
-- Campaign metadata
-- Delivery statistics
-- Recipient list with status
-- Event timeline
-- Retry failed sends
-
-**Stats Displayed:**
-- Total recipients
-- Sent count
-- Delivered count
-- Opened count (with rate)
-- Clicked count (with rate)
-- Bounced count
-- Spam reports
-
-#### 6.2.8 SendGrid Integration (`/sendgrid`)
-**Purpose:** Manage SendGrid connection and lists
-
-**Features:**
-- Connection status indicator
-- Contact lists view
-- Create new contact list
-- Link list to segment
-
-#### 6.2.9 Exports (`/exports`)
-**Purpose:** Export data in various formats
-
-**Features:**
-- Export format selection (JSON/CSV)
-- Export all users
-- Export by segment
-- Download progress
-
-#### 6.2.10 Export Jobs (`/export-jobs`)
-**Purpose:** Monitor ActiveCampaign export jobs
-
-**Features:**
-- Job list with status filter
-- Real-time progress updates
-- Job logs viewer
-- Retry failed contacts
-- Cancel running jobs
-- Download failed contacts CSV
-
-#### 6.2.11 Jobs Dashboard (`/jobs`)
-**Purpose:** Unified monitoring for all background jobs
-
-**Tabs:**
-1. **Export Jobs** - ActiveCampaign exports
-2. **Sending Jobs** - Email sending jobs (placeholder)
-3. **Campaign Jobs** - Campaign execution (placeholder)
-4. **System Jobs** - User generation, segment recalculation
-
-**System Jobs Features:**
-- Trigger "Generate Loyalty Users" job
-- Trigger "Generate Newsletter Users" job
-- Trigger "Recalculate Segments" job
-- View job progress in real-time
-- View detailed job logs
-- Job history with metrics
-
-#### 6.2.12 Google Sheets Enrichment (`/sheets`)
-**Purpose:** Enrich user data from Google Sheets
-
-**Features:**
-- Sheet URL configuration
-- Column mapping
-- Override existing data toggle
-- Enrichment progress
-- CSV download
-
-**Mapping Fields:**
-- Email Column
-- Phone Column
-- First Name Column
-- Last Name Column
-- Country Column
-- Interest Column
-- SMS Consent Column
-- GDPR Consent Column
-- Unsubscribed Column
-
-#### 6.2.13 Settings (`/settings`)
-**Purpose:** Application configuration
-
-**Sections:**
-- Database Configuration
-- SendGrid API Configuration
-- Notification Settings
-- Data Retention Settings
-- Security Settings
-
----
-
-## 7. Backend API Specification
-
-### 7.1 Dashboard Endpoints
-
-#### GET `/api/dashboard/stats`
-Returns aggregated platform statistics.
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "totalUsers": 558447,
-    "loyaltyUsers": 120990,
-    "newsletterUsers": 437457,
-    "totalEvents": 0,
-    "totalPurchases": 0,
-    "totalRevenue": 0,
-    "activeSegments": 8,
-    "userGrowth": 0,
-    "purchaseGrowth": 0,
-    "revenueGrowth": 0,
-    "usersWithPhone": 558447,
-    "emailConsentCount": 535330,
-    "smsConsentCount": 88576,
-    "phoneCoverage": 100,
-    "nameCoverage": 85
-  }
-}
-```
-
-#### GET `/api/dashboard/activities`
-Returns recent platform activities.
-
-#### GET `/api/dashboard/top-segments`
-Returns top performing segments.
-
-### 7.2 User Endpoints
-
-#### GET `/api/users`
-Fetch users with filtering and pagination.
-
-**Query Parameters:**
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| page | number | 0 | Page number |
-| limit | number | 10 | Items per page |
-| search | string | "" | Search term |
-| sortBy | string | "createdAt" | Sort field |
-| sortOrder | string | "desc" | Sort direction |
-| hasPhone | boolean | - | Filter by phone |
-| hasName | boolean | - | Filter by name |
-| emailConsent | boolean | - | Filter by email consent |
-| smsConsent | boolean | - | Filter by SMS consent |
-| country | string | - | Filter by country |
-| source | string | - | Filter by source (loyalty/newsletter) |
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": [...users],
-  "pagination": {
-    "total": 558447,
-    "totalPages": 27923,
-    "page": 0,
-    "limit": 20
-  }
-}
-```
-
-#### GET `/api/users/:id`
-Get single user details.
-
-#### POST `/api/users`
-Create new user.
-
-#### PUT `/api/users/:id`
-Update user.
-
-#### POST `/api/users/export`
-Export users to CSV.
-
-**Request Body:**
-```json
-{
-  "search": "optional search term",
-  "filters": {
-    "source": "all|loyalty|newsletter"
-  }
-}
-```
-
-**Response:** CSV file download
-
-#### GET `/api/users/:id/history`
-Get user profile change history.
-
-#### GET `/api/users/:id/events`
-Get user events.
-
-#### GET `/api/users/:id/purchases`
-Get user purchases.
-
-#### GET `/api/users/:id/financial`
-Get user financial summary.
-
-#### GET `/api/users/:id/email-interactions`
-Get user email engagement data.
-
-### 7.3 Segment Endpoints
-
-#### GET `/api/segments`
-List all segments.
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "_id": "segment_id",
-      "name": "Active Customers",
-      "description": "Customers with email consent",
-      "rules": [...],
-      "userCount": 45000,
-      "isActive": true,
-      "createdAt": "2025-01-01T00:00:00Z"
+  // ============================================
+  // PROFILE CACHE - Build once, reuse
+  // ============================================
+  
+  async buildAndCacheProfileMap(forceRebuild = false): Promise<number> {
+    const cacheCol = this.db.collection('sf_profiles_map_cached');
+    
+    // Check if cache is still valid (24 hours)
+    if (!forceRebuild) {
+      const cacheInfo = await cacheCol.findOne({ _id: '_cache_metadata' } as any);
+      if (cacheInfo && cacheInfo.builtAt) {
+        const ageHours = (Date.now() - new Date(cacheInfo.builtAt).getTime()) / (1000 * 60 * 60);
+        if (ageHours < 24) {
+          console.log(`📋 Using cached profile map (built ${ageHours.toFixed(1)}h ago)`);
+          return cacheInfo.totalProfiles || 0;
+        }
+      }
     }
-  ]
-}
-```
 
-#### POST `/api/segments`
-Create new segment.
-
-**Request Body:**
-```json
-{
-  "name": "Segment Name",
-  "description": "Description",
-  "rules": [
-    {
-      "field": "consent_email",
-      "operator": "=",
-      "value": true,
-      "logicalOperator": "AND"
+    console.log('🔧 Building fresh SF profile map cache...');
+    const startTime = Date.now();
+    
+    // Step 1: Load linking table (user_id → profile_id)
+    const linkingMap = new Map<string, string>();
+    let skip = 0;
+    
+    while (true) {
+      const batch = await this.db.collection('airbyte_raw_sf_user_profile')
+        .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (batch.length === 0) break;
+      
+      for (const doc of batch) {
+        const data = doc._airbyte_data || doc;
+        if (data.user_id && data.id) {
+          linkingMap.set(
+            this.normalizeGuid(data.id),      // profile_id
+            this.normalizeGuid(data.user_id)  // user_id
+          );
+        }
+      }
+      skip += BATCH_SIZE;
     }
-  ],
-  "isActive": true
-}
-```
+    console.log(`✅ Loaded ${linkingMap.size} profile-to-user mappings`);
 
-#### GET `/api/segments/:id`
-Get segment details.
+    // Step 2: Process profiles and save to cache
+    let profilesLinked = 0;
+    let batch: any[] = [];
+    skip = 0;
+    
+    while (true) {
+      const profiles = await this.db.collection('airbyte_raw_sf_sitefinity_profile')
+        .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (profiles.length === 0) break;
+      
+      for (const doc of profiles) {
+        const data = doc._airbyte_data || doc;
+        const profileId = this.normalizeGuid(data.id);
+        const userId = linkingMap.get(profileId);
+        
+        if (userId) {
+          profilesLinked++;
+          batch.push({
+            updateOne: {
+              filter: { _id: profileId },
+              update: { $set: { profileId, userId, profileData: data } },
+              upsert: true
+            }
+          });
+          
+          if (batch.length >= WRITE_BATCH_SIZE) {
+            await cacheCol.bulkWrite(batch, { ordered: false });
+            batch = [];
+          }
+        }
+      }
+      skip += BATCH_SIZE;
+    }
+    
+    if (batch.length > 0) {
+      await cacheCol.bulkWrite(batch, { ordered: false });
+    }
+    
+    // Store cache metadata
+    await cacheCol.updateOne(
+      { _id: '_cache_metadata' } as any,
+      { $set: { builtAt: new Date(), totalProfiles: profilesLinked } },
+      { upsert: true }
+    );
+    
+    await cacheCol.createIndex({ userId: 1 });
+    
+    console.log(`✅ Profile map cached: ${profilesLinked} profiles`);
+    return profilesLinked;
+  }
 
-#### PUT `/api/segments/:id`
-Update segment.
+  private async loadCachedProfileMap(): Promise<Map<string, any>> {
+    // Use in-memory cache if recent
+    if (this.cachedProfileMap && this.profileMapLastBuilt) {
+      const ageMinutes = (Date.now() - this.profileMapLastBuilt.getTime()) / (1000 * 60);
+      if (ageMinutes < 60) {
+        return this.cachedProfileMap;
+      }
+    }
 
-#### DELETE `/api/segments/:id`
-Delete segment.
+    console.log('📋 Loading profile map from cache...');
+    const profileMap = new Map<string, any>();
+    const cacheCol = this.db.collection('sf_profiles_map_cached');
+    let skip = 0;
+    
+    while (true) {
+      const batch = await cacheCol.find({ _id: { $ne: '_cache_metadata' } } as any)
+        .skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (batch.length === 0) break;
+      for (const doc of batch) {
+        if (doc.userId) profileMap.set(doc.userId, doc);
+      }
+      skip += BATCH_SIZE;
+    }
+    
+    this.cachedProfileMap = profileMap;
+    this.profileMapLastBuilt = new Date();
+    
+    console.log(`✅ Loaded ${profileMap.size} profiles from cache`);
+    return profileMap;
+  }
 
-#### POST `/api/segments/preview`
-Preview segment rules without saving.
+  // ============================================
+  // LOYALTY USERS GENERATION
+  // ============================================
+  
+  async generateLoyaltyUsers(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting Loyalty Users generation`);
+    const startTime = Date.now();
+    
+    // Load caches
+    await this.buildAndCacheProfileMap(false);
+    const profileMap = await this.loadCachedProfileMap();
+    const emailInteractionsMap = await this.loadEmailInteractions();
+    
+    const allUsersCol = this.db.collection('all_users_v2');
+    
+    // Clear existing loyalty users
+    await allUsersCol.deleteMany({ userType: 'loyalty' });
+    
+    let processed = 0, enriched = 0, errors = 0;
+    let skip = 0;
+    let batch: any[] = [];
+    
+    // Stream SF users and transform
+    while (true) {
+      const sfBatch = await this.db.collection('airbyte_raw_sf_users')
+        .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (sfBatch.length === 0) break;
+      
+      for (const rawSF of sfBatch) {
+        try {
+          const user = this.transformSFUserToV2(rawSF, profileMap);
+          
+          // Enrich with email engagement
+          const emailData = emailInteractionsMap.get(user.emailLower);
+          if (emailData) {
+            user.emailEngagement = this.buildEmailEngagement(emailData);
+          }
+          
+          batch.push(user);
+          if (user.metadata.enrichmentStatus === 'complete') enriched++;
+          
+          if (batch.length >= WRITE_BATCH_SIZE) {
+            await this.insertUserBatch(allUsersCol, batch);
+            processed += batch.length;
+            batch = [];
+          }
+        } catch (e) {
+          errors++;
+        }
+      }
+      
+      skip += BATCH_SIZE;
+    }
+    
+    // Insert remaining
+    if (batch.length > 0) {
+      await this.insertUserBatch(allUsersCol, batch);
+      processed += batch.length;
+    }
+    
+    const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
+    console.log(`✅ Loyalty generation complete: ${processed} users in ${duration} min`);
+    
+    return {
+      success: true,
+      stats: { loyaltyUsers: processed, enriched, errors, durationMinutes: parseFloat(duration) }
+    };
+  }
 
-**Request Body:**
-```json
-{
-  "rules": [...]
-}
-```
+  // ============================================
+  // NEWSLETTER USERS GENERATION
+  // ============================================
+  
+  async generateNewsletterUsers(jobId: string): Promise<{ success: boolean; stats: any }> {
+    console.log(`🚀 Starting Newsletter Users generation`);
+    const startTime = Date.now();
+    
+    const loyaltyCol = this.db.collection('all_users_v2');
+    const newsletterCol = this.db.collection('all_users_newsletter');
+    
+    // Load loyalty emails for deduplication
+    console.log('📋 Loading loyalty emails for deduplication...');
+    const existingEmails = new Set<string>();
+    let skip = 0;
+    
+    while (true) {
+      const batch = await loyaltyCol.find(
+        { userType: 'loyalty' }, 
+        { projection: { emailLower: 1 } }
+      ).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (batch.length === 0) break;
+      for (const doc of batch) existingEmails.add(doc.emailLower);
+      skip += BATCH_SIZE;
+    }
+    console.log(`✅ Loaded ${existingEmails.size} loyalty emails`);
+    
+    // Clear newsletter collection
+    await newsletterCol.deleteMany({});
+    
+    let processed = 0, duplicatesSkipped = 0, errors = 0;
+    skip = 0;
+    let batch: any[] = [];
+    
+    // Process newsletter users
+    while (true) {
+      const nlBatch = await this.db.collection('manual_raw_contacts')
+        .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (nlBatch.length === 0) break;
+      
+      for (const rawNL of nlBatch) {
+        try {
+          const user = this.transformNewsletterUserToV2(rawNL);
+          
+          // Skip if loyalty user exists
+          if (existingEmails.has(user.emailLower)) {
+            duplicatesSkipped++;
+            continue;
+          }
+          
+          batch.push(user);
+          
+          if (batch.length >= WRITE_BATCH_SIZE) {
+            await newsletterCol.bulkWrite(
+              batch.map(u => ({ insertOne: { document: u } })),
+              { ordered: false }
+            );
+            processed += batch.length;
+            batch = [];
+          }
+        } catch (e) {
+          errors++;
+        }
+      }
+      
+      skip += BATCH_SIZE;
+    }
+    
+    if (batch.length > 0) {
+      await newsletterCol.bulkWrite(
+        batch.map(u => ({ insertOne: { document: u } })),
+        { ordered: false }
+      );
+      processed += batch.length;
+    }
+    
+    const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
+    console.log(`✅ Newsletter generation complete: ${processed} users`);
+    
+    return {
+      success: true,
+      stats: { newsletterUsers: processed, duplicatesSkipped, errors, durationMinutes: parseFloat(duration) }
+    };
+  }
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "users": [...first 50 users],
-    "count": 45000
+  // ============================================
+  // TRANSFORMATION METHODS
+  // ============================================
+
+  private transformSFUserToV2(rawSF: any, profileMap: Map<string, any>): EnhancedUserV2 {
+    const data = rawSF._airbyte_data || rawSF;
+    const email = data.email || data.Email || data.user_name || '';
+    const emailLower = email.toLowerCase().trim();
+    const normalizedUserId = this.normalizeGuid(data.id);
+    const profile = profileMap.get(normalizedUserId);
+    const profileData = profile?.profileData || {};
+    
+    return {
+      _id: nanoid(),
+      userId: data.UserId || data.Id || nanoid(),
+      email,
+      emailLower,
+      userType: 'loyalty',
+      profile: {
+        firstName: data.FirstName || profileData.FirstName || '',
+        lastName: data.LastName || profileData.LastName || '',
+        displayName: `${data.FirstName || ''} ${data.LastName || ''}`.trim(),
+        dateOfBirth: profileData.DateOfBirth || profileData.birthday,
+        gender: profileData.Gender,
+        preferredLanguage: data.Language || 'en',
+      },
+      contact: {
+        phone: data.Phone || profileData.Phone,
+        phoneNormalized: (data.Phone || profileData.Phone || '').replace(/\D/g, ''),
+      },
+      address: {
+        country: data.Country || profileData.Country,
+        city: data.City || profileData.City,
+      },
+      security: {
+        emailVerified: Boolean(data.EmailVerified),
+        phoneVerified: false,
+        twoFactorEnabled: false,
+        lastLoginAt: data.LastLoginDate,
+        registrationDate: data.RegistrationDate,
+        accountStatus: data.IsActive === false ? 'inactive' : 'active'
+      },
+      preferences: { interests: profileData.interest },
+      consents: {
+        consent_sms: profileData.consent_sms,
+        consent_email: profileData.consent_email,
+        consent: profileData.consent,
+      },
+      activity: {
+        totalPurchases: parseInt(data.TotalOrders || '0'),
+        totalSpent: parseFloat(data.TotalSpent || '0'),
+        averageOrderValue: 0,
+        engagementScore: 0,
+        eventsCount: 0,
+        favoriteCategories: []
+      },
+      metadata: {
+        source: 'sf',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        version: '2.0',
+        tags: [],
+        customFields: profileData,
+        rawSFData: { sfUser: data, sitefinityProfile: profile },
+        enrichmentStatus: profile ? 'complete' : 'partial'
+      },
+      rawSFData: { sfUser: data, sitefinityProfile: profile }
+    };
+  }
+
+  private transformNewsletterUserToV2(rawNL: any): EnhancedUserV2 {
+    const data = rawNL._airbyte_data || rawNL;
+    const email = data.email || data.Email || '';
+    
+    return {
+      _id: nanoid(),
+      userId: nanoid(),
+      email,
+      emailLower: email.toLowerCase().trim(),
+      userType: 'newsletter',
+      profile: {
+        firstName: data.first_name || '',
+        lastName: data.last_name || '',
+        displayName: `${data.first_name || ''} ${data.last_name || ''}`.trim() || email.split('@')[0],
+        preferredLanguage: 'en'
+      },
+      contact: {
+        phone: data.phone,
+        phoneNormalized: (data.phone || '').replace(/\D/g, ''),
+      },
+      address: { country: data.country, city: data.city },
+      security: {
+        emailVerified: Boolean(data.confirmed),
+        phoneVerified: false,
+        twoFactorEnabled: false,
+        registrationDate: data.created_at,
+        accountStatus: data.status === 'unsubscribed' ? 'inactive' : 'active'
+      },
+      preferences: { interests: data.interests },
+      consents: {
+        consent_sms: Boolean(data.sms_consent),
+        consent_email: data.status !== 'unsubscribed',
+      },
+      activity: {
+        totalPurchases: 0,
+        totalSpent: 0,
+        averageOrderValue: 0,
+        engagementScore: 0,
+        eventsCount: 0,
+        favoriteCategories: []
+      },
+      metadata: {
+        source: 'newsletter',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        version: '2.0',
+        tags: [],
+        customFields: data,
+        enrichmentStatus: 'complete'
+      }
+    };
+  }
+
+  private normalizeGuid(guid: string): string {
+    return (guid || '').toLowerCase().replace(/-/g, '');
+  }
+
+  private async insertUserBatch(collection: Collection, users: any[]): Promise<void> {
+    await collection.bulkWrite(
+      users.map(user => ({ insertOne: { document: user } })),
+      { ordered: false }
+    );
+  }
+
+  private async loadEmailInteractions(): Promise<Map<string, any>> {
+    const map = new Map<string, any>();
+    let skip = 0;
+    
+    while (true) {
+      const batch = await this.db.collection('user_email_interactions')
+        .find({}).skip(skip).limit(BATCH_SIZE).toArray();
+      
+      if (batch.length === 0) break;
+      for (const doc of batch) map.set(doc.emailLower, doc);
+      skip += BATCH_SIZE;
+    }
+    
+    return map;
+  }
+
+  private buildEmailEngagement(data: any): any {
+    const stats = data.stats || {};
+    const engagement = data.engagement || {};
+    
+    let engagementLevel: 'high' | 'medium' | 'low' | 'none' = 'none';
+    const openRate = engagement.openRate || 0;
+    if (openRate >= 0.3) engagementLevel = 'high';
+    else if (openRate >= 0.15) engagementLevel = 'medium';
+    else if (openRate > 0) engagementLevel = 'low';
+    
+    return {
+      totalOpens: stats.totalOpens || 0,
+      totalClicks: stats.totalClicks || 0,
+      openRate: engagement.openRate || 0,
+      clickRate: engagement.clickRate || 0,
+      engagementLevel,
+    };
   }
 }
+
+// Export singleton
+export const unifiedBuilderService = new UnifiedBuilderService(process.env.MONGODB_URI!);
 ```
-
-#### POST `/api/segments/:id/recalculate`
-Recalculate single segment user count.
-
-#### POST `/api/segments/recalculate`
-Recalculate all segments.
-
-### 7.4 Campaign Endpoints
-
-#### GET `/api/campaigns`
-List all campaigns.
-
-#### POST `/api/campaigns`
-Create new campaign.
-
-**Request Body:**
-```json
-{
-  "name": "Campaign Name",
-  "segment_id": "segment_id",
-  "sendgrid_template_id": "d-xxx",
-  "from_email": "noreply@example.com",
-  "from_name": "Company Name",
-  "subject_override": null,
-  "category": "newsletter",
-  "asm_group_id": 12345,
-  "ip_pool": null,
-  "send_at": null
-}
-```
-
-#### GET `/api/campaigns/:id`
-Get campaign details.
-
-#### PUT `/api/campaigns/:id`
-Update campaign.
-
-#### DELETE `/api/campaigns/:id`
-Delete campaign.
-
-#### POST `/api/campaigns/:id/send`
-Trigger campaign sending.
-
-#### POST `/api/campaigns/:id/pause`
-Pause sending campaign.
-
-#### POST `/api/campaigns/:id/resume`
-Resume paused campaign.
-
-#### POST `/api/campaigns/:id/clone`
-Clone campaign.
-
-#### GET `/api/campaigns/:id/recipients`
-Get campaign recipients.
-
-#### GET `/api/campaigns/:id/events`
-Get campaign events.
-
-### 7.5 SendGrid Webhook
-
-#### POST `/api/sendgrid/webhook`
-Receives SendGrid event webhooks.
-
-**Event Types Handled:**
-- processed
-- delivered
-- open
-- click
-- bounce
-- spamreport
-- blocked
-- deferred
-- dropped
-
-**Processing Logic:**
-1. Validate webhook signature (optional)
-2. Parse event batch
-3. For each event:
-   - Store in CampaignEvent collection
-   - Update campaign stats
-   - Update UserEmailInteraction
-
-### 7.6 ActiveCampaign Export Endpoints
-
-#### POST `/api/export/activecampaign/segment/:id`
-Start segment export to ActiveCampaign.
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "jobId": "job_id",
-    "message": "Export started"
-  }
-}
-```
-
-#### GET `/api/export/activecampaign/jobs`
-List export jobs.
-
-#### GET `/api/export/activecampaign/job/:id`
-Get job status.
-
-#### GET `/api/export/activecampaign/job/:id/logs`
-Get job logs.
-
-#### POST `/api/export/activecampaign/job/:id/retry`
-Retry failed contacts.
-
-#### POST `/api/export/activecampaign/job/:id/cancel`
-Cancel running job.
-
-#### GET `/api/export/activecampaign/job/:id/failed-csv`
-Download failed contacts as CSV.
-
-### 7.7 System Job Endpoints
-
-#### POST `/api/system-jobs/trigger`
-Trigger a system job.
-
-**Request Body:**
-```json
-{
-  "jobType": "generate_loyalty_users" | "generate_newsletter_users" | "recalculate_segments" | "rebuild_profile_cache"
-}
-```
-
-#### GET `/api/system-jobs`
-List system jobs with pagination and filtering.
-
-#### GET `/api/system-jobs/:id`
-Get job details.
-
-#### GET `/api/system-jobs/:id/logs`
-Get job logs.
-
-### 7.8 Email Interaction Endpoints
-
-#### GET `/api/email-interactions/stats`
-Get overall email engagement statistics.
-
-#### GET `/api/email-interactions/top-engaged`
-Get most engaged users.
-
-#### GET `/api/email-interactions/bounced`
-Get bounced emails.
-
-#### GET `/api/email-interactions/spam-reporters`
-Get spam reporters.
-
-#### GET `/api/email-interactions/lookup`
-Lookup engagement by email.
-
-### 7.9 Aggregation Endpoints
-
-#### POST `/api/aggregation/create-enhanced`
-Trigger user aggregation job (legacy).
-
-#### GET `/api/aggregation/job-status/:jobId?`
-Get aggregation job status.
-
-#### GET `/api/aggregation/stats`
-Get aggregation statistics.
-
-### 7.10 Export Endpoints
-
-#### GET `/api/export/users`
-Export all users.
-
-#### GET `/api/export/segments/:id`
-Export segment users.
-
-### 7.11 Authentication Endpoints
-
-#### POST `/api/auth/login`
-Authenticate user.
-
-**Request Body:**
-```json
-{
-  "username": "admin",
-  "password": "password"
-}
-```
-
-#### POST `/api/auth/logout`
-End session.
-
-#### GET `/api/auth/session`
-Get current session.
 
 ---
 
-## 8. Core Features
+## 7. Segmentation Engine
 
-### 8.1 Unified Customer Data Management
+### 7.1 MongoSegmentationService Implementation
 
-**Description:** Single interface for viewing and managing all customer data from multiple sources.
-
-**Functional Requirements:**
-1. Display unified user list with pagination (20 items per page)
-2. Search across email, firstName, lastName fields
-3. Filter by:
-   - Phone presence
-   - Name presence
-   - Email consent
-   - SMS consent
-   - Country
-   - Source (loyalty/newsletter)
-4. Sort by lastModified, createdAt, email
-5. Show user source badge (Loyalty/Newsletter)
-6. Display user detail dialog with:
-   - Profile information
-   - Consent status matrix
-   - Email engagement metrics
-   - Activity history
-7. Export filtered users as CSV
-
-**Technical Implementation:**
-- Uses `enhancedUserAggregationService.getAggregatedUsers()`
-- Queries `all_users_v2` collection with MongoDB aggregation
-- Handles source filtering via `userType` field
-- Real-time stats from dashboard API
-
-### 8.2 Dynamic Segmentation Engine
-
-**Description:** Rule-based user segmentation with complex logical operators.
-
-**Functional Requirements:**
-1. Create segments with multiple rules
-2. Support AND/OR logic between rules
-3. Support operators: =, !=, >, >=, <, <=, in, not_in, contains, not_contains, between
-4. Preview segment before saving (show count + sample users)
-5. Edit existing segments
-6. Recalculate segment user counts on demand
-7. Automated daily recalculation at 06:00 UTC
-8. Consent filtering treats null as false
-
-**Supported Segment Fields:**
 ```typescript
+// server/services/mongo-segmentation-service.ts
+import { MongoClient } from 'mongodb';
+import type { SegmentRule } from '@shared/schema';
+
+const LOYALTY_COLLECTION = 'all_users_v2';
+const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+
+export class MongoSegmentationService {
+  
+  /**
+   * Calculate segment from BOTH collections with deduplication
+   */
+  async calculateSegment(rules: SegmentRule[]): Promise<{
+    userIds: string[];
+    userCount: number;
+    loyaltyCount: number;
+    newsletterCount: number;
+  }> {
+    if (rules.length === 0) {
+      return { userIds: [], userCount: 0, loyaltyCount: 0, newsletterCount: 0 };
+    }
+
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const db = client.db('users');
+    
+    // Build MongoDB match conditions
+    const matchConditions = this.buildMongoConditions(rules);
+    
+    // Query LOYALTY users
+    const loyaltyPipeline = [
+      { $match: matchConditions },
+      { $project: { _id: 1, email: 1, emailLower: 1 } }
+    ];
+    const loyaltyUsers = await db.collection(LOYALTY_COLLECTION)
+      .aggregate(loyaltyPipeline).toArray();
+    
+    // Query NEWSLETTER users
+    const newsletterUsers = await db.collection(NEWSLETTER_COLLECTION)
+      .aggregate(loyaltyPipeline).toArray();
+    
+    await client.close();
+    
+    // Combine with loyalty priority
+    const allUsers = [
+      ...loyaltyUsers.map(u => ({ ...u, userType: 'loyalty' })),
+      ...newsletterUsers.map(u => ({ ...u, userType: 'newsletter' }))
+    ];
+    
+    const uniqueUsers = this.removeDuplicatesByEmail(allUsers);
+    
+    return {
+      userIds: uniqueUsers.map(u => u._id.toString()),
+      userCount: uniqueUsers.length,
+      loyaltyCount: loyaltyUsers.length,
+      newsletterCount: newsletterUsers.length
+    };
+  }
+
+  /**
+   * Build MongoDB match conditions from segment rules
+   */
+  private buildMongoConditions(rules: SegmentRule[]): any {
+    if (rules.length === 1) {
+      return this.buildSingleCondition(rules[0]) || {};
+    }
+    
+    // Build with AND/OR logic
+    const orGroups: any[] = [];
+    let currentAndGroup: any[] = [];
+    
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      const condition = this.buildSingleCondition(rule);
+      if (!condition) continue;
+      
+      if (i === 0 || !rule.logicalOperator || rule.logicalOperator === 'AND') {
+        currentAndGroup.push(condition);
+      } else if (rule.logicalOperator === 'OR') {
+        if (currentAndGroup.length > 0) {
+          orGroups.push(currentAndGroup.length === 1 ? currentAndGroup[0] : { $and: currentAndGroup });
+          currentAndGroup = [];
+        }
+        currentAndGroup.push(condition);
+      }
+    }
+    
+    if (currentAndGroup.length > 0) {
+      orGroups.push(currentAndGroup.length === 1 ? currentAndGroup[0] : { $and: currentAndGroup });
+    }
+    
+    if (orGroups.length === 0) return {};
+    if (orGroups.length === 1) return orGroups[0];
+    return { $or: orGroups };
+  }
+
+  /**
+   * Build single MongoDB condition from a rule
+   */
+  private buildSingleCondition(rule: SegmentRule): any {
+    const { field, operator, value } = rule;
+    
+    switch (field) {
+      case 'email':
+      case 'firstName':
+      case 'lastName':
+        return this.buildStringCondition(field, operator, value);
+        
+      case 'phone':
+        return this.buildStringCondition('contact.phone', operator, value);
+        
+      case 'country':
+        return this.buildStringCondition('address.country', operator, value);
+        
+      case 'consent_email':
+        return this.buildConsentCondition('consents.consent_email', operator, value);
+        
+      case 'consent_sms':
+        return this.buildConsentCondition('consents.consent_sms', operator, value);
+        
+      case 'consent':
+        return this.buildConsentCondition('rawSFData.sitefinityProfile.profileData.consent', operator, value);
+        
+      case 'newConsent':
+        return this.buildConsentCondition('rawSFData.sitefinityProfile.profileData.NewConsent', operator, value);
+        
+      case 'kvizConsent':
+        return this.buildConsentCondition('rawSFData.sitefinityProfile.profileData.KvizConsent', operator, value);
+        
+      case 'createdAt':
+        return this.buildDateCondition('rawSFData.sfUser.creation_date', operator, value);
+        
+      default:
+        console.warn(`Unknown segment field: ${field}`);
+        return null;
+    }
+  }
+
+  private buildStringCondition(fieldPath: string, operator: string, value: any): any {
+    switch (operator) {
+      case 'equals':
+        return { [fieldPath]: value };
+      case 'not_equals':
+        return { [fieldPath]: { $ne: value } };
+      case 'contains':
+        return { [fieldPath]: { $regex: value, $options: 'i' } };
+      case 'not_contains':
+        return { [fieldPath]: { $not: { $regex: value, $options: 'i' } } };
+      case 'is_empty':
+        return { $or: [
+          { [fieldPath]: { $exists: false } },
+          { [fieldPath]: null },
+          { [fieldPath]: '' }
+        ]};
+      case 'is_not_empty':
+        return { $and: [
+          { [fieldPath]: { $exists: true } },
+          { [fieldPath]: { $ne: null } },
+          { [fieldPath]: { $ne: '' } }
+        ]};
+      default:
+        return { [fieldPath]: value };
+    }
+  }
+
+  /**
+   * Consent condition - treats null as false (no consent)
+   */
+  private buildConsentCondition(fieldPath: string, operator: string, value: any): any {
+    const boolValue = value === '0' || value === 0 || value === false ? false : Boolean(value);
+    
+    if (operator === 'equals' && boolValue === false) {
+      // Match false OR null (only for users with SF profiles)
+      return {
+        $and: [
+          { 'rawSFData.sitefinityProfile.profileData': { $exists: true } },
+          { $or: [{ [fieldPath]: false }, { [fieldPath]: null }] }
+        ]
+      };
+    } else if (operator === 'equals') {
+      return { [fieldPath]: true };
+    }
+    
+    return { [fieldPath]: boolValue };
+  }
+
+  private buildDateCondition(fieldPath: string, operator: string, value: any): any {
+    if (operator === 'between' && typeof value === 'object') {
+      return { [fieldPath]: { $gte: value.from, $lte: value.to } };
+    }
+    
+    const dateValue = new Date(value);
+    switch (operator) {
+      case 'after': return { [fieldPath]: { $gt: dateValue } };
+      case 'before': return { [fieldPath]: { $lt: dateValue } };
+      case 'on_or_after': return { [fieldPath]: { $gte: dateValue } };
+      case 'on_or_before': return { [fieldPath]: { $lte: dateValue } };
+      default: return { [fieldPath]: dateValue };
+    }
+  }
+
+  /**
+   * Remove duplicates by email - loyalty users take priority
+   */
+  private removeDuplicatesByEmail(users: any[]): any[] {
+    const emailMap = new Map<string, any>();
+    
+    for (const user of users) {
+      const email = (user.emailLower || user.email || '').toLowerCase();
+      if (!email) continue;
+      
+      const existing = emailMap.get(email);
+      // Loyalty takes priority over newsletter
+      if (!existing || user.userType === 'loyalty') {
+        emailMap.set(email, user);
+      }
+    }
+    
+    return Array.from(emailMap.values());
+  }
+}
+
+export const mongoSegmentationService = new MongoSegmentationService();
+```
+
+### 7.2 Segment Fields Configuration
+
+```typescript
+// Supported fields for segmentation UI
 const segmentFields = [
   { id: 'email', label: 'Email', type: 'string' },
   { id: 'firstName', label: 'First Name', type: 'string' },
@@ -1374,435 +1319,1106 @@ const segmentFields = [
   { id: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other'] },
   { id: 'consent_email', label: 'Email Consent', type: 'boolean' },
   { id: 'consent_sms', label: 'SMS Consent', type: 'boolean' },
-  { id: 'consents.new_consent', label: 'New Consent', type: 'boolean' },
-  { id: 'consents.kviz_consent', label: 'Kviz Consent', type: 'boolean' },
+  { id: 'consent', label: 'Consent', type: 'boolean' },
+  { id: 'newConsent', label: 'New Consent', type: 'boolean' },
+  { id: 'kvizConsent', label: 'Kviz Consent', type: 'boolean' },
   { id: 'userType', label: 'User Type', type: 'select', options: ['loyalty', 'newsletter'] },
-  { id: 'createdAt', label: 'Created Date', type: 'date' },
-  { id: 'birthday', label: 'Birthday', type: 'date' }
+  { id: 'createdAt', label: 'Created Date', type: 'date' }
 ];
-```
 
-**Technical Implementation:**
-- Uses `mongoSegmentationService` for rule evaluation
-- Stores user IDs in segment document
-- MongoDB query building from rule definitions
-
-### 8.3 Email Campaign Orchestration
-
-**Description:** Create, schedule, and send email campaigns via SendGrid.
-
-**Functional Requirements:**
-1. Create campaigns with:
-   - Name and slug
-   - Target segment
-   - SendGrid template ID
-   - Sender email/name
-   - Optional subject override
-   - Optional scheduling
-2. Materialize recipients from segment
-3. Send emails in batches (1000/batch)
-4. Track delivery status per recipient
-5. Process webhook events in real-time
-6. Display campaign analytics
-7. Support campaign cloning
-8. Handle retries for failed sends
-
-**Campaign Workflow:**
-```
-Draft → Scheduled (optional) → Queued → Sending → Completed/Failed
-                                  ↓
-                               Paused
-```
-
-**Technical Implementation:**
-- Uses `sendgridCampaignService`
-- Webhook processing at `/api/sendgrid/webhook`
-- Stats updated in real-time via webhooks
-- Campaign events stored in `CampaignEvent` collection
-
-### 8.4 ActiveCampaign Export
-
-**Description:** Export segments to ActiveCampaign CRM with batch processing.
-
-**Functional Requirements:**
-1. Export segment users to ActiveCampaign
-2. Batch processing (100 contacts/batch)
-3. Rate limiting (1 request/second)
-4. Map custom fields:
-   - Language (Country)
-   - GDPR Consent
-   - SMS Consent
-   - Interest (with gender-specific mapping)
-5. Progress tracking with detailed logs
-6. Retry failed contacts
-7. Download failed contacts as CSV
-8. Cancel running exports
-
-**Export Workflow:**
-```
-Pending → Processing (fetching_users → preparing_batch → syncing) → Completed/Failed
-                                           ↓
-                                        Paused/Cancelled
-```
-
-**Technical Implementation:**
-- Uses `activeCampaignExportService`
-- Implements Bulk Import API
-- Stores job state in `ExportJob` collection
-- Real-time progress via polling
-
-### 8.5 Dual-Collection User Generation
-
-**Description:** Generate unified user collections from source data.
-
-**Functional Requirements:**
-1. Generate Loyalty Users:
-   - Source: `airbyte_raw_sf_users` + enrichment from `airbyte_raw_sf_sitefinity_profile`
-   - Target: `all_users_v2` with `userType: 'loyalty'`
-   - Batch size: 10,000 documents
-   - Enrichment via cached profile map
-2. Generate Newsletter Users:
-   - Source: `newsletter_raw`
-   - Target: `all_users_newsletter` with `userType: 'newsletter'`
-   - Deduplicate against loyalty user emails
-3. Both support:
-   - Real-time progress reporting
-   - Detailed logging
-   - Pause/Resume capability
-   - Checkpoint-based recovery
-
-**Technical Implementation:**
-- Uses `UnifiedBuilderService`
-- In-memory Maps for instant enrichment lookups
-- MongoDB bulk operations for performance
-- Profile cache stored in `sf_profiles_map_cached`
-
-### 8.6 Email Engagement Tracking
-
-**Description:** Track and aggregate per-user email engagement.
-
-**Functional Requirements:**
-1. Aggregate email events per user:
-   - Total sent, delivered, opens, clicks
-   - Bounce and spam report counts
-2. Calculate engagement metrics:
-   - Open rate
-   - Click rate
-   - Average opens/clicks per email
-3. Track campaign attribution
-4. Store recent events (last 100)
-5. Display in user detail dialog:
-   - Stats cards
-   - Progress bars
-   - Engagement level badge
-   - Recent activity timeline
-
-**Engagement Levels:**
-- High: Open rate > 50%
-- Medium: Open rate 20-50%
-- Low: Open rate < 20%
-- None: No engagement data
-
-**Technical Implementation:**
-- Uses `UserEmailInteraction` collection
-- Updated via SendGrid webhooks
-- Enriched into user documents during generation
-
-### 8.7 Google Sheets Enrichment
-
-**Description:** Enrich user data from external Google Sheets.
-
-**Functional Requirements:**
-1. Configure sheet URL and column mappings
-2. Match users by email
-3. Enrich fields:
-   - Phone
-   - First/Last Name
-   - Country
-   - Interest
-   - SMS Consent
-   - GDPR Consent
-4. Optional override of existing data
-5. Track enrichment statistics
-
-**Technical Implementation:**
-- CSV parsing from Google Sheets export URL
-- Bulk update via MongoDB operations
-- Progress reporting
-
----
-
-## 9. Third-Party Integrations
-
-### 9.1 SendGrid Integration
-
-**Purpose:** Email delivery and engagement tracking
-
-**Configuration:**
-```
-Environment Variable: SENDGRID_API_KEY
-```
-
-**Features Used:**
-- Send email with dynamic templates
-- Contact lists management
-- Webhook event processing
-
-**Webhook Events:**
-| Event | Description |
-|-------|-------------|
-| processed | Email accepted by SendGrid |
-| delivered | Email delivered to recipient |
-| open | Email opened |
-| click | Link clicked |
-| bounce | Email bounced |
-| spamreport | Marked as spam |
-| blocked | Blocked by recipient server |
-| deferred | Temporarily deferred |
-| dropped | Dropped by SendGrid |
-
-**Webhook URL:** `https://[your-domain]/api/sendgrid/webhook`
-
-### 9.2 ActiveCampaign Integration
-
-**Purpose:** CRM contact synchronization
-
-**Configuration:**
-```
-Environment Variables:
-- ACTIVECAMPAIGN_API_KEY
-- ACTIVECAMPAIGN_API_URL
-```
-
-**API Used:**
-- Bulk Import API (POST /api/3/import/bulk_import)
-- Contact sync with custom fields
-
-**Custom Field Mappings:**
-| CDP Field | ActiveCampaign Field |
-|-----------|---------------------|
-| country | Language |
-| consent_email | GDPR Consent |
-| consent_sms | SMS Consent |
-| interesta + gender | Interest (derived) |
-
----
-
-## 10. Background Jobs & Scheduling
-
-### 10.1 Scheduled Jobs Overview
-
-| Job | Schedule | Description |
-|-----|----------|-------------|
-| Profile Cache Rebuild | 02:00 UTC daily | Rebuild SF profile lookup cache |
-| Segment Recalculation | 06:00 UTC daily | Recalculate all active segments |
-| Loyalty Users Generation | 07:00 UTC daily | Generate `all_users_v2` from SF data |
-| Newsletter Users Generation | 07:20 UTC every 5 days | Generate `all_users_newsletter` with deduplication |
-
-### 10.2 Job Types
-
-#### 10.2.1 Generate Loyalty Users
-**Trigger:** Manual or scheduled (07:00 UTC daily)
-
-**Process:**
-1. Load profile cache (or rebuild if stale)
-2. Drop existing loyalty users from `all_users_v2`
-3. Stream SF users from `airbyte_raw_sf_users`
-4. Enrich with profile data via in-memory Map lookup
-5. Insert in batches of 10,000
-6. Create indexes
-7. Log progress and metrics
-
-**Expected Duration:** 15-25 minutes
-**Expected Output:** ~110,000 loyalty users
-
-#### 10.2.2 Generate Newsletter Users
-**Trigger:** Manual or scheduled (07:20 UTC every 5 days)
-
-**Process:**
-1. Load loyalty emails for deduplication
-2. Drop existing `all_users_newsletter` collection
-3. Stream from `newsletter_raw`
-4. Skip users with matching loyalty emails
-5. Insert in batches of 10,000
-6. Create indexes
-7. Log progress and metrics
-
-**Expected Duration:** 20-30 minutes
-**Expected Output:** ~350,000-400,000 newsletter users
-
-#### 10.2.3 Recalculate Segments
-**Trigger:** Manual or scheduled (06:00 UTC daily)
-
-**Process:**
-1. Fetch all active segments
-2. For each segment:
-   - Build MongoDB query from rules
-   - Execute query to get matching user IDs
-   - Update segment userIds and userCount
-3. Log results
-
-#### 10.2.4 Rebuild Profile Cache
-**Trigger:** Scheduled (02:00 UTC daily)
-
-**Process:**
-1. Drop existing `sf_profiles_map_cached`
-2. Load user→profile mappings from `airbyte_raw_sf_user_profile`
-3. Load profile data from `airbyte_raw_sf_sitefinity_profile`
-4. Store in cache collection with timestamp
-
-**Cache Validity:** 24 hours
-
-### 10.3 Job Monitoring
-
-**SystemJob Document Structure:**
-```typescript
-{
-  jobType: string,
-  status: 'pending' | 'processing' | 'completed' | 'failed',
-  progress: number (0-100),
-  logs: Array<{timestamp, level, message}>,
-  result: Object,
-  startedAt: Date,
-  completedAt: Date
-}
-```
-
-**Polling Interval:** 2 seconds during active jobs
-
----
-
-## 11. Environment Configuration
-
-### 11.1 Required Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| MONGODB_URI | Yes | MongoDB Atlas connection string |
-| SESSION_SECRET | Yes | Express session secret |
-| SENDGRID_API_KEY | Yes | SendGrid API key |
-| ACTIVECAMPAIGN_API_KEY | Yes | ActiveCampaign API key |
-| ACTIVECAMPAIGN_API_URL | Yes | ActiveCampaign API URL |
-| NODE_ENV | No | Environment (development/production) |
-| PORT | No | Server port (default: 5000) |
-
-### 11.2 MongoDB Connection
-
-```typescript
-const mongoOptions = {
-  maxPoolSize: 10,
-  minPoolSize: 2,
-  maxIdleTimeMS: 30000,
-  serverSelectionTimeoutMS: 30000,
-  socketTimeoutMS: 45000,
-  retryWrites: true,
-  retryReads: true
+// Supported operators by type
+const operatorsByType = {
+  string: ['equals', 'not_equals', 'contains', 'not_contains', 'is_empty', 'is_not_empty'],
+  boolean: ['equals', 'not_equals'],
+  date: ['after', 'before', 'on_or_after', 'on_or_before', 'between'],
+  select: ['equals', 'not_equals', 'in']
 };
 ```
 
 ---
 
-## 12. Performance Optimizations
+## 8. Campaign Orchestration
 
-### 12.1 Database Indexes
+### 8.1 Campaign Service Implementation
 
-**all_users_v2 Indexes:**
-```javascript
-{ email: 1 } // unique
-{ userType: 1 }
-{ country: 1 }
-{ createdAt: 1 }
-{ source: 1 }
-{ userType: 1, email: 1 } // compound
-{ email: "text", firstName: "text", lastName: "text" } // text search
+```typescript
+// server/services/campaign-service.ts
+import { nanoid } from 'nanoid';
+import { CampaignModel } from '../models/Campaign';
+import { Recipient } from '../models/Recipient';
+import { Segment } from '../models/Segment';
+import { sendGridService } from './sendgrid-service';
+
+class CampaignService {
+  
+  async createCampaign(data: any) {
+    const id = nanoid();
+    const slug = `${data.name.toLowerCase().replace(/\s+/g, '-')}-${id.slice(0, 6)}`;
+    
+    const campaign = new CampaignModel({
+      _id: id,
+      ...data,
+      slug,
+      status: 'draft',
+      stats: {}
+    });
+    
+    await campaign.save();
+    return campaign;
+  }
+
+  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[] }> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) throw new Error('Campaign not found');
+    
+    const segment = await Segment.findById(campaign.segment_id);
+    if (!segment || !segment.userIds?.length) {
+      throw new Error('Segment contains no users');
+    }
+    
+    // Clear existing recipients
+    await Recipient.deleteMany({ campaign_id: campaignId });
+    
+    // Create recipients from segment userIds
+    const recipients = segment.userIds.map(userId => ({
+      _id: nanoid(),
+      campaign_id: campaignId,
+      user_id: userId,
+      email: '', // Will be populated from user lookup
+      status: 'queued',
+      personalization: {}
+    }));
+    
+    // Batch insert
+    const BATCH_SIZE = 1000;
+    for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
+      const batch = recipients.slice(i, i + BATCH_SIZE);
+      await Recipient.insertMany(batch);
+    }
+    
+    return {
+      count: recipients.length,
+      sample: recipients.slice(0, 5)
+    };
+  }
+
+  async queueCampaign(campaignId: string) {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) throw new Error('Campaign not found');
+    if (campaign.status !== 'draft') {
+      throw new Error('Only draft campaigns can be queued');
+    }
+    
+    const recipientCount = await Recipient.countDocuments({ campaign_id: campaignId });
+    if (recipientCount === 0) {
+      throw new Error('No recipients. Materialize first.');
+    }
+    
+    campaign.status = 'queued';
+    await campaign.save();
+    
+    // Start sending asynchronously
+    this.processCampaignSending(campaignId).catch(console.error);
+    
+    return campaign;
+  }
+
+  private async processCampaignSending(campaignId: string) {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) return;
+    
+    campaign.status = 'sending';
+    await campaign.save();
+    
+    const BATCH_SIZE = 1000;
+    let processed = 0;
+    
+    try {
+      while (true) {
+        const recipients = await Recipient.find({
+          campaign_id: campaignId,
+          status: 'queued'
+        }).limit(BATCH_SIZE);
+        
+        if (recipients.length === 0) break;
+        
+        // Send emails via SendGrid
+        for (const recipient of recipients) {
+          try {
+            await sendGridService.sendEmail({
+              to: recipient.email,
+              templateId: campaign.sendgrid_template_id,
+              from: { email: campaign.from_email, name: campaign.from_name },
+              subject: campaign.subject_override,
+              dynamicTemplateData: recipient.personalization,
+              customArgs: {
+                campaign_id: campaignId,
+                recipient_id: recipient._id
+              }
+            });
+            
+            recipient.status = 'sent';
+            await recipient.save();
+            
+            // Update campaign stats
+            await CampaignModel.updateOne(
+              { _id: campaignId },
+              { $inc: { 'stats.processed': 1 } }
+            );
+            
+          } catch (error) {
+            recipient.status = 'failed';
+            recipient.error = error instanceof Error ? error.message : String(error);
+            await recipient.save();
+          }
+        }
+        
+        processed += recipients.length;
+      }
+      
+      campaign.status = 'completed';
+      await campaign.save();
+      
+    } catch (error) {
+      campaign.status = 'failed';
+      await campaign.save();
+      throw error;
+    }
+  }
+
+  async cloneCampaign(campaignId: string, overrides: any) {
+    const parent = await CampaignModel.findById(campaignId);
+    if (!parent) throw new Error('Parent campaign not found');
+    
+    const newId = nanoid();
+    const newName = overrides.name || `${parent.name} (Copy)`;
+    const newSlug = `${newName.toLowerCase().replace(/\s+/g, '-')}-${newId.slice(0, 6)}`;
+    
+    const cloned = new CampaignModel({
+      _id: newId,
+      name: newName,
+      slug: newSlug,
+      segment_id: overrides.segment_id || parent.segment_id,
+      sendgrid_template_id: parent.sendgrid_template_id,
+      from_email: parent.from_email,
+      from_name: parent.from_name,
+      subject_override: parent.subject_override,
+      category: parent.category,
+      asm_group_id: parent.asm_group_id,
+      parent_campaign_id: campaignId,
+      status: 'draft',
+      stats: {}
+    });
+    
+    await cloned.save();
+    return cloned;
+  }
+}
+
+export const campaignService = new CampaignService();
 ```
 
-**all_users_newsletter Indexes:**
-```javascript
-{ email: 1 } // unique
-{ userType: 1 }
-{ createdAt: 1 }
+### 8.2 SendGrid Webhook Processing
+
+```typescript
+// server/routes.ts - Webhook endpoint
+app.post('/api/sendgrid/webhook', async (req, res) => {
+  const events = req.body;
+  
+  for (const event of events) {
+    try {
+      const campaignId = event.campaign_id || 
+        (event.marketing_campaign_id ? String(event.marketing_campaign_id) : null);
+      
+      if (!campaignId) continue;
+      
+      // Store event
+      const campaignEvent = new CampaignEvent({
+        _id: nanoid(),
+        campaign_id: campaignId,
+        recipient_id: event.recipient_id,
+        type: event.event,
+        email: event.email,
+        ts: new Date(event.timestamp * 1000),
+        payload: event,
+        sg_event_id: event.sg_event_id
+      });
+      
+      await campaignEvent.save().catch(() => {}); // Ignore duplicates
+      
+      // Update campaign stats
+      const statsField = {
+        'delivered': 'stats.delivered',
+        'open': 'stats.opens',
+        'click': 'stats.clicks',
+        'bounce': 'stats.bounces',
+        'spamreport': 'stats.spam'
+      }[event.event];
+      
+      if (statsField) {
+        await CampaignModel.updateOne(
+          { _id: campaignId },
+          { $inc: { [statsField]: 1 } }
+        );
+      }
+      
+      // Update user email interactions
+      await userEmailInteractionService.processEvent(event);
+      
+    } catch (error) {
+      console.error('Webhook processing error:', error);
+    }
+  }
+  
+  res.status(200).send('OK');
+});
 ```
 
-### 12.2 Query Optimizations
+---
 
-1. **Stats Caching:** Dashboard stats cached for 60 seconds
-2. **Debounced Search:** 500ms delay on user search
-3. **Pagination:** Server-side pagination with MongoDB skip/limit
-4. **Aggregation Pipeline:** Single query for multiple stats
-5. **In-Memory Lookups:** Profile enrichment uses Maps instead of DB queries
+## 9. Background Jobs & Scheduling
 
-### 12.3 Batch Processing
+### 9.1 ScheduledJobsService Implementation
 
-| Operation | Batch Size |
-|-----------|------------|
-| User generation | 10,000 documents |
-| Email sending | 1,000 recipients |
-| ActiveCampaign export | 100 contacts |
-| CSV export | Stream-based |
+```typescript
+// server/services/scheduled-jobs-service.ts
+import * as cron from 'node-cron';
+import { SystemJob } from '../models/SystemJob';
+import { mongoSegmentationService } from './mongo-segmentation-service';
+import { unifiedBuilderService } from './unified-builder-service';
+import type { ScheduledTask } from 'node-cron';
+
+class ScheduledJobsService {
+  private jobs: Map<string, ScheduledTask> = new Map();
+
+  init() {
+    console.log('🕐 Initializing scheduled jobs...');
+    
+    // Schedule segment recalculation - 06:00 UTC daily
+    const segmentTask = cron.schedule('0 6 * * *', async () => {
+      await this.runSegmentRecalculation('scheduled');
+    }, { timezone: 'UTC' });
+    this.jobs.set('segment_recalculation', segmentTask);
+    
+    // Profile cache rebuild - 02:00 UTC daily
+    const cacheTask = cron.schedule('0 2 * * *', async () => {
+      await this.runRebuildProfileCache('scheduled');
+    }, { timezone: 'UTC' });
+    this.jobs.set('nightly_cache_rebuild', cacheTask);
+    
+    // Loyalty users generation - 07:00 UTC daily
+    const loyaltyTask = cron.schedule('0 7 * * *', async () => {
+      await this.runGenerateLoyaltyUsers('scheduled');
+    }, { timezone: 'UTC' });
+    this.jobs.set('nightly_loyalty_users', loyaltyTask);
+    
+    // Newsletter users generation - 07:20 UTC every 5 days
+    const newsletterTask = cron.schedule('20 7 */5 * *', async () => {
+      await this.runGenerateNewsletterUsers('scheduled');
+    }, { timezone: 'UTC' });
+    this.jobs.set('nightly_newsletter_users', newsletterTask);
+    
+    console.log('✅ Scheduled jobs initialized');
+  }
+
+  async runGenerateLoyaltyUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'generate_loyalty_users',
+      status: 'pending',
+      triggeredBy,
+      progress: 0,
+      logs: []
+    });
+    await job.save();
+    const jobId = job._id.toString();
+
+    this.executeGenerateLoyaltyUsers(jobId).catch(console.error);
+    return jobId;
+  }
+
+  private async executeGenerateLoyaltyUsers(jobId: string) {
+    const startTime = Date.now();
+    
+    try {
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'processing',
+        startedAt: new Date(),
+        $push: { logs: { level: 'info', message: 'Starting loyalty users generation...' } }
+      });
+      
+      await unifiedBuilderService.connect();
+      const result = await unifiedBuilderService.generateLoyaltyUsers(jobId);
+      
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        result: {
+          executionTimeMs: Date.now() - startTime,
+          totalProcessed: result.stats.loyaltyUsers,
+          successCount: result.stats.loyaltyUsers,
+          errorCount: result.stats.errors,
+          details: result.stats
+        },
+        $push: { logs: { level: 'success', message: `Completed: ${result.stats.loyaltyUsers} users` } }
+      });
+      
+    } catch (error) {
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: error instanceof Error ? error.message : String(error),
+        $push: { logs: { level: 'error', message: `Failed: ${error}` } }
+      });
+    }
+  }
+
+  async runSegmentRecalculation(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'recalculate_segments',
+      status: 'pending',
+      triggeredBy,
+      progress: 0,
+      logs: []
+    });
+    await job.save();
+    const jobId = job._id.toString();
+
+    this.executeSegmentRecalculation(jobId).catch(console.error);
+    return jobId;
+  }
+
+  private async executeSegmentRecalculation(jobId: string) {
+    const startTime = Date.now();
+    
+    try {
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'processing',
+        startedAt: new Date()
+      });
+      
+      const { Segment } = await import('../models/Segment');
+      const segments = await Segment.find({ isActive: true });
+      
+      let processed = 0;
+      for (const segment of segments) {
+        if (segment.rules?.length > 0) {
+          const result = await mongoSegmentationService.calculateSegment(segment.rules);
+          
+          await Segment.updateOne(
+            { _id: segment._id },
+            {
+              userIds: result.userIds,
+              userCount: result.userCount,
+              lastCalculated: new Date()
+            }
+          );
+        }
+        
+        processed++;
+        const progress = Math.round((processed / segments.length) * 100);
+        await SystemJob.updateOne({ _id: jobId }, { progress });
+      }
+      
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        result: {
+          executionTimeMs: Date.now() - startTime,
+          totalProcessed: segments.length
+        }
+      });
+      
+    } catch (error) {
+      await SystemJob.updateOne({ _id: jobId }, {
+        status: 'failed',
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+}
+
+export const scheduledJobsService = new ScheduledJobsService();
+```
+
+### 9.2 Cron Schedule Reference
+
+| Job | Cron Expression | Time (UTC) | Frequency |
+|-----|-----------------|------------|-----------|
+| Profile Cache Rebuild | `0 2 * * *` | 02:00 | Daily |
+| Segment Recalculation | `0 6 * * *` | 06:00 | Daily |
+| Loyalty Users | `0 7 * * *` | 07:00 | Daily |
+| Newsletter Users | `20 7 */5 * *` | 07:20 | Every 5 days |
 
 ---
 
-## Appendix A: Cron Schedule Reference
+## 10. API Implementation
 
-| Expression | Description |
-|------------|-------------|
-| `0 2 * * *` | Daily at 02:00 UTC |
-| `0 6 * * *` | Daily at 06:00 UTC |
-| `0 7 * * *` | Daily at 07:00 UTC |
-| `20 7 */5 * *` | Every 5 days at 07:20 UTC |
+### 10.1 Route Registration
 
----
+```typescript
+// server/routes.ts
+import type { Express } from 'express';
+import { connectToMongoDB } from './services/mongodb';
+import { registerCampaignRoutes } from './routes/campaigns';
+import { setupActiveCampaignExportRoutes } from './routes/activecampaign-export';
+import systemJobsRouter from './routes/system-jobs';
 
-## Appendix B: Status Enumerations
-
-### Campaign Status
-- `draft` - Not yet scheduled
-- `scheduled` - Scheduled for future send
-- `queued` - Ready to send
-- `sending` - Currently sending
-- `paused` - Temporarily paused
-- `completed` - All emails sent
-- `failed` - Sending failed
-
-### Export Job Status
-- `pending` - Job created, not started
-- `processing` - Currently running
-- `completed` - Successfully finished
-- `failed` - Encountered error
-- `cancelled` - User cancelled
-- `paused` - User paused
-
-### System Job Status
-- `pending` - Waiting to start
-- `processing` - Currently running
-- `completed` - Successfully finished
-- `failed` - Encountered error
-- `cancelled` - User cancelled
-- `paused` - User paused
-
----
-
-## Appendix C: Error Handling
-
-### API Error Response Format
-```json
-{
-  "success": false,
-  "error": "Human-readable error message",
-  "details": "Technical details (optional)"
+export async function registerRoutes(app: Express) {
+  // CRITICAL: Connect to MongoDB before registering routes
+  await connectToMongoDB();
+  
+  // Dashboard stats with caching
+  let statsCache: { data: any; timestamp: number } | null = null;
+  const STATS_CACHE_TTL = 30000; // 30 seconds
+  
+  app.get('/api/dashboard/stats', async (req, res) => {
+    const now = Date.now();
+    if (statsCache && (now - statsCache.timestamp) < STATS_CACHE_TTL) {
+      return res.json({ success: true, data: statsCache.data });
+    }
+    
+    const stats = await enhancedUserAggregationService.getOptimizedDashboardStats();
+    statsCache = { data: stats, timestamp: now };
+    res.json({ success: true, data: stats });
+  });
+  
+  // Users endpoint with filtering
+  app.get('/api/users', async (req, res) => {
+    const { page = 0, limit = 20, search, sortBy, sortOrder, source, ...filters } = req.query;
+    
+    const result = await enhancedUserAggregationService.getAggregatedUsers({
+      page: Number(page),
+      limit: Number(limit),
+      search: search as string,
+      sortBy: sortBy as string,
+      sortOrder: sortOrder as 'asc' | 'desc',
+      source: source as 'all' | 'loyalty' | 'newsletter',
+      filters
+    });
+    
+    res.json({
+      success: true,
+      data: result.users,
+      pagination: {
+        total: result.total,
+        totalPages: Math.ceil(result.total / Number(limit)),
+        page: Number(page),
+        limit: Number(limit)
+      }
+    });
+  });
+  
+  // Segment endpoints
+  app.get('/api/segments', async (req, res) => {
+    const segments = await Segment.find().sort({ createdAt: -1 });
+    res.json({ success: true, data: segments });
+  });
+  
+  app.post('/api/segments', async (req, res) => {
+    const { name, description, rules, isActive } = req.body;
+    
+    // Calculate segment
+    const result = await mongoSegmentationService.calculateSegment(rules);
+    
+    const segment = new Segment({
+      name,
+      description,
+      rules,
+      userIds: result.userIds,
+      userCount: result.userCount,
+      isActive: isActive ?? true,
+      lastCalculated: new Date()
+    });
+    
+    await segment.save();
+    res.status(201).json({ success: true, data: segment });
+  });
+  
+  app.post('/api/segments/preview', async (req, res) => {
+    const { rules } = req.body;
+    const result = await mongoSegmentationService.calculateSegment(rules);
+    res.json({
+      success: true,
+      data: {
+        count: result.userCount,
+        preview: result.preview
+      }
+    });
+  });
+  
+  app.post('/api/segments/:id/recalculate', async (req, res) => {
+    const segment = await Segment.findById(req.params.id);
+    if (!segment) return res.status(404).json({ error: 'Segment not found' });
+    
+    const result = await mongoSegmentationService.calculateSegment(segment.rules);
+    
+    segment.userIds = result.userIds;
+    segment.userCount = result.userCount;
+    segment.lastCalculated = new Date();
+    await segment.save();
+    
+    res.json({ success: true, data: segment });
+  });
+  
+  // Register sub-routers
+  registerCampaignRoutes(app);
+  setupActiveCampaignExportRoutes(app);
+  app.use('/api/system-jobs', systemJobsRouter);
 }
 ```
 
-### HTTP Status Codes
-| Code | Usage |
-|------|-------|
-| 200 | Success |
-| 201 | Created |
-| 400 | Bad Request |
-| 401 | Unauthorized |
-| 404 | Not Found |
-| 500 | Internal Server Error |
+### 10.2 System Jobs Router
+
+```typescript
+// server/routes/system-jobs.ts
+import { Router } from 'express';
+import { SystemJob } from '../models/SystemJob';
+import { scheduledJobsService } from '../services/scheduled-jobs-service';
+
+const router = Router();
+
+// Trigger a system job
+router.post('/trigger', async (req, res) => {
+  const { jobType } = req.body;
+  
+  let jobId: string;
+  switch (jobType) {
+    case 'generate_loyalty_users':
+      jobId = await scheduledJobsService.runGenerateLoyaltyUsers('manual');
+      break;
+    case 'generate_newsletter_users':
+      jobId = await scheduledJobsService.runGenerateNewsletterUsers('manual');
+      break;
+    case 'recalculate_segments':
+      jobId = await scheduledJobsService.runSegmentRecalculation('manual');
+      break;
+    case 'rebuild_profile_cache':
+      jobId = await scheduledJobsService.runRebuildProfileCache('manual');
+      break;
+    default:
+      return res.status(400).json({ error: 'Invalid job type' });
+  }
+  
+  res.json({ success: true, jobId });
+});
+
+// List system jobs
+router.get('/', async (req, res) => {
+  const { jobType, status, limit = 20, page = 0 } = req.query;
+  
+  const filter: any = {};
+  if (jobType) filter.jobType = jobType;
+  if (status) filter.status = status;
+  
+  const jobs = await SystemJob.find(filter)
+    .sort({ createdAt: -1 })
+    .skip(Number(page) * Number(limit))
+    .limit(Number(limit));
+  
+  const total = await SystemJob.countDocuments(filter);
+  
+  res.json({ success: true, data: jobs, total });
+});
+
+// Get job details
+router.get('/:id', async (req, res) => {
+  const job = await SystemJob.findById(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+  res.json({ success: true, data: job });
+});
+
+// Get job logs
+router.get('/:id/logs', async (req, res) => {
+  const job = await SystemJob.findById(req.params.id).select('logs');
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+  res.json({ success: true, data: job.logs });
+});
+
+export default router;
+```
+
+---
+
+## 11. Frontend Implementation
+
+### 11.1 Query Client Setup
+
+```typescript
+// client/src/lib/queryClient.ts
+import { QueryClient } from '@tanstack/react-query';
+
+async function defaultQueryFn({ queryKey }: { queryKey: readonly unknown[] }) {
+  const url = queryKey[0] as string;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`API error: ${response.status}`);
+  return response.json();
+}
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      queryFn: defaultQueryFn,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+      retry: 1,
+    },
+  },
+});
+
+export async function apiRequest(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string,
+  body?: any
+) {
+  const response = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `API error: ${response.status}`);
+  }
+  
+  return response.json();
+}
+```
+
+### 11.2 User Profiles Page Pattern
+
+```typescript
+// client/src/pages/UserProfiles.tsx
+import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from '@/lib/queryClient';
+
+interface FilterState {
+  hasPhone: boolean | null;
+  hasName: boolean | null;
+  emailConsent: boolean | null;
+  smsConsent: boolean | null;
+  country: string;
+  source: 'all' | 'loyalty' | 'newsletter';
+}
+
+export default function UserProfiles() {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState<FilterState>({
+    hasPhone: null,
+    hasName: null,
+    emailConsent: null,
+    smsConsent: null,
+    country: 'all',
+    source: 'all'
+  });
+
+  // Debounce search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      setPage(0);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Build query params
+  const queryParams = new URLSearchParams({
+    page: page.toString(),
+    limit: '20',
+    sortBy: 'createdAt',
+    sortOrder: 'desc'
+  });
+  
+  if (debouncedSearch) queryParams.append('search', debouncedSearch);
+  if (filters.hasPhone !== null) queryParams.append('hasPhone', String(filters.hasPhone));
+  if (filters.source !== 'all') queryParams.append('source', filters.source);
+
+  // Fetch users
+  const { data, isLoading } = useQuery({
+    queryKey: [`/api/users?${queryParams}`],
+    enabled: true
+  });
+
+  // Fetch stats
+  const { data: statsData } = useQuery({
+    queryKey: ['/api/dashboard/stats'],
+    staleTime: 30000
+  });
+
+  const users = data?.data || [];
+  const pagination = data?.pagination || { total: 0 };
+  const stats = statsData?.data || {};
+
+  return (
+    <div className="p-6">
+      {/* Stats Header */}
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-2xl font-bold">{stats.totalUsers?.toLocaleString()}</div>
+            <div className="flex gap-2">
+              <Badge variant="outline" className="bg-indigo-100">
+                Loyalty: {stats.loyaltyUsers?.toLocaleString()}
+              </Badge>
+              <Badge variant="outline" className="bg-green-100">
+                Newsletter: {stats.newsletterUsers?.toLocaleString()}
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Search & Filters */}
+      <div className="flex gap-4 mb-4">
+        <Input
+          placeholder="Search by email, name..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="max-w-sm"
+        />
+        <Select
+          value={filters.source}
+          onValueChange={(v) => setFilters(f => ({ ...f, source: v as any }))}
+        >
+          <SelectTrigger className="w-40">
+            <SelectValue placeholder="Source" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Sources</SelectItem>
+            <SelectItem value="loyalty">Loyalty</SelectItem>
+            <SelectItem value="newsletter">Newsletter</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* User List */}
+      {isLoading ? (
+        <div>Loading...</div>
+      ) : (
+        <div className="space-y-2">
+          {users.map((user: any) => (
+            <Card key={user._id} className="p-4">
+              <div className="flex items-center gap-4">
+                <Avatar>
+                  <AvatarFallback>
+                    {user.firstName?.[0]}{user.lastName?.[0]}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <div className="font-medium">{user.email}</div>
+                  <div className="text-sm text-gray-500">
+                    {user.firstName} {user.lastName}
+                  </div>
+                </div>
+                <Badge variant={user.userType === 'loyalty' ? 'default' : 'secondary'}>
+                  {user.userType}
+                </Badge>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      <div className="flex justify-between mt-4">
+        <Button
+          disabled={page === 0}
+          onClick={() => setPage(p => p - 1)}
+        >
+          Previous
+        </Button>
+        <span>Page {page + 1} of {Math.ceil(pagination.total / 20)}</span>
+        <Button
+          disabled={(page + 1) * 20 >= pagination.total}
+          onClick={() => setPage(p => p + 1)}
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  );
+}
+```
+
+### 11.3 App Router Setup
+
+```typescript
+// client/src/App.tsx
+import { Switch, Route } from 'wouter';
+import Dashboard from './pages/Dashboard';
+import UserProfiles from './pages/UserProfiles';
+import Segments from './pages/Segments';
+import RuleEngine from './pages/RuleEngine';
+import Campaigns from './pages/Campaigns';
+import CreateCampaign from './pages/CreateCampaign';
+import CampaignDetails from './pages/CampaignDetails';
+import Jobs from './pages/Jobs';
+import ExportJobs from './pages/ExportJobs';
+import Settings from './pages/Settings';
+import Login from './pages/Login';
+
+function App() {
+  return (
+    <Switch>
+      <Route path="/" component={Dashboard} />
+      <Route path="/users" component={UserProfiles} />
+      <Route path="/segments" component={Segments} />
+      <Route path="/rules" component={RuleEngine} />
+      <Route path="/campaigns" component={Campaigns} />
+      <Route path="/campaigns/new" component={CreateCampaign} />
+      <Route path="/campaigns/:id" component={CampaignDetails} />
+      <Route path="/jobs" component={Jobs} />
+      <Route path="/export-jobs" component={ExportJobs} />
+      <Route path="/settings" component={Settings} />
+      <Route path="/login" component={Login} />
+    </Switch>
+  );
+}
+
+export default App;
+```
+
+---
+
+## 12. Third-Party Integrations
+
+### 12.1 SendGrid Service
+
+```typescript
+// server/services/sendgrid-service.ts
+import sgMail from '@sendgrid/mail';
+
+class SendGridService {
+  constructor() {
+    const apiKey = process.env.SENDGRID_API_KEY;
+    if (apiKey) {
+      sgMail.setApiKey(apiKey);
+    }
+  }
+
+  async sendEmail(options: {
+    to: string;
+    templateId: string;
+    from: { email: string; name: string };
+    subject?: string;
+    dynamicTemplateData?: Record<string, any>;
+    customArgs?: Record<string, string>;
+  }) {
+    const msg = {
+      to: options.to,
+      from: options.from,
+      templateId: options.templateId,
+      dynamicTemplateData: options.dynamicTemplateData || {},
+      customArgs: options.customArgs,
+      subject: options.subject
+    };
+    
+    await sgMail.send(msg);
+  }
+
+  async getTemplates() {
+    const response = await sgMail.request({
+      method: 'GET',
+      url: '/v3/templates',
+      qs: { generations: 'dynamic', page_size: 100 }
+    });
+    return response[1].result || [];
+  }
+}
+
+export const sendGridService = new SendGridService();
+```
+
+### 12.2 ActiveCampaign Export Service
+
+```typescript
+// server/services/activecampaign-service.ts
+import axios, { AxiosInstance } from 'axios';
+import { ExportJob } from '../models/ExportJob';
+
+export class ActiveCampaignService {
+  private client: AxiosInstance;
+  private bulkBatchSize = 250;
+  private fieldIdMap: Map<string, string> = new Map();
+
+  constructor() {
+    this.client = axios.create({
+      baseURL: process.env.ACTIVECAMPAIGN_API_URL,
+      headers: {
+        'Api-Token': process.env.ACTIVECAMPAIGN_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      timeout: 30000
+    });
+  }
+
+  async exportSegment(segmentId: string, segmentName: string): Promise<string> {
+    const job = new ExportJob({
+      segmentId,
+      segmentName,
+      status: 'pending',
+      currentPhase: 'fetching_users',
+      totalContacts: 0,
+      processedContacts: 0,
+      progress: 0,
+      logs: []
+    });
+    await job.save();
+    
+    this.processExport(job._id.toString()).catch(console.error);
+    return job._id.toString();
+  }
+
+  private async processExport(jobId: string) {
+    const job = await ExportJob.findById(jobId);
+    if (!job) return;
+
+    try {
+      job.status = 'processing';
+      job.startedAt = new Date();
+      await job.save();
+
+      // Fetch segment users
+      const Segment = (await import('../models/Segment')).Segment;
+      const segment = await Segment.findById(job.segmentId);
+      
+      if (!segment || !segment.userIds?.length) {
+        throw new Error('Segment has no users');
+      }
+
+      job.totalContacts = segment.userIds.length;
+      job.currentPhase = 'syncing';
+      await job.save();
+
+      // Process in batches of 250
+      for (let i = 0; i < segment.userIds.length; i += this.bulkBatchSize) {
+        const batch = segment.userIds.slice(i, i + this.bulkBatchSize);
+        
+        // Fetch user data and build payload
+        const contacts = await this.fetchUserData(batch);
+        const payload = await this.buildBulkImportPayload(contacts);
+        
+        // Send to ActiveCampaign
+        await this.client.post('/api/3/import/bulk_import', payload);
+        
+        job.processedContacts = Math.min(i + this.bulkBatchSize, segment.userIds.length);
+        job.progress = Math.round((job.processedContacts / job.totalContacts) * 100);
+        await job.save();
+        
+        // Rate limiting
+        await new Promise(resolve => setTimeout(resolve, 600));
+      }
+
+      job.status = 'completed';
+      job.completedAt = new Date();
+      job.progress = 100;
+      await job.save();
+
+    } catch (error) {
+      job.status = 'failed';
+      job.error = error instanceof Error ? error.message : String(error);
+      await job.save();
+    }
+  }
+
+  private async buildBulkImportPayload(contacts: any[]) {
+    return {
+      contacts: contacts.map(c => ({
+        email: c.email,
+        first_name: c.firstName,
+        last_name: c.lastName,
+        phone: c.phone,
+        fieldValues: [
+          { field: 'Language', value: c.country },
+          { field: 'GDPR Consent', value: c.consent_email ? '1' : '0' },
+          { field: 'SMS Consent', value: c.consent_sms ? '1' : '0' }
+        ]
+      }))
+    };
+  }
+}
+
+export const activeCampaignService = new ActiveCampaignService();
+```
+
+---
+
+## 13. Environment Configuration
+
+### 13.1 Required Environment Variables
+
+```bash
+# MongoDB
+MONGODB_URI=mongodb+srv://...
+
+# Session
+SESSION_SECRET=your-secret-key
+
+# SendGrid
+SENDGRID_API_KEY=SG.xxx
+
+# ActiveCampaign
+ACTIVECAMPAIGN_API_KEY=xxx
+ACTIVECAMPAIGN_API_URL=https://account.api-us1.com
+
+# Optional
+NODE_ENV=production
+PORT=5000
+```
+
+### 13.2 Server Entry Point
+
+```typescript
+// server/index.ts
+import express from 'express';
+import session from 'express-session';
+import { registerRoutes } from './routes';
+import { scheduledJobsService } from './services/scheduled-jobs-service';
+
+const app = express();
+
+app.use(express.json({ limit: '10mb' }));
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'fallback-secret',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: process.env.NODE_ENV === 'production', maxAge: 24 * 60 * 60 * 1000 }
+}));
+
+registerRoutes(app).then(() => {
+  // Initialize scheduled jobs
+  scheduledJobsService.init();
+  
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+});
+```
+
+---
+
+## Appendix A: Admin Credentials
+
+```
+Username: admin    | Password: supersecrettt
+Username: bruno    | Password: bruno123
+```
+
+---
+
+## Appendix B: Key Performance Optimizations
+
+1. **In-Memory Profile Map**: Load ~100k profile mappings into memory for instant lookups during user generation
+2. **Batch Processing**: 10,000 documents per batch for user generation, 1,000 for email sending
+3. **Dashboard Stats Caching**: 30-second TTL cache for dashboard API
+4. **Debounced Search**: 500ms delay on frontend search inputs
+5. **MongoDB Indexes**: Comprehensive indexes on frequently queried fields
+6. **Profile Cache**: 24-hour validity with `sf_profiles_map_cached` collection
 
 ---
 
