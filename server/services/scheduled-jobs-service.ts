@@ -40,7 +40,6 @@ class ScheduledJobsService {
    * Can be triggered manually or by scheduler
    */
   async runGenerateUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
-    // Create job record
     const job = new SystemJob({
       jobType: 'generate_users',
       status: 'pending',
@@ -53,9 +52,77 @@ class ScheduledJobsService {
     await job.save();
     const jobId = (job._id as any).toString();
 
-    // Run job asynchronously
     this.executeGenerateUsers(jobId).catch(error => {
       console.error('Error in generate users:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Run loyalty users generation only (Phase 1)
+   */
+  async runGenerateLoyaltyUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'generate_loyalty_users',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    this.executeGenerateLoyaltyUsers(jobId).catch(error => {
+      console.error('Error in generate loyalty users:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Run newsletter users generation only (Phase 2)
+   */
+  async runGenerateNewsletterUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'generate_newsletter_users',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    this.executeGenerateNewsletterUsers(jobId).catch(error => {
+      console.error('Error in generate newsletter users:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Rebuild SF profile cache only
+   */
+  async runRebuildProfileCache(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'rebuild_profile_cache',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    this.executeRebuildProfileCache(jobId).catch(error => {
+      console.error('Error in rebuild profile cache:', error);
     });
 
     return jobId;
@@ -163,10 +230,203 @@ class ScheduledJobsService {
 
       console.error(`❌ Generate users job ${jobId} failed:`, error);
     } finally {
-      // Always disconnect the service
       if (builderService) {
         await builderService.disconnect();
       }
+    }
+  }
+
+  private async executeGenerateLoyaltyUsers(jobId: string) {
+    const startTime = Date.now();
+    let builderService: any = null;
+
+    try {
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 5
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting LOYALTY users generation (optimized)...'
+      });
+
+      const { UnifiedBuilderService } = await import('./unified-builder-service');
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) throw new Error('MONGODB_URI environment variable is not set');
+
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: 'Connected. Processing loyalty users with 10k batch size...'
+      });
+
+      const result = await builderService.generateLoyaltyUsers(jobId);
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeMin = (executionTimeMs / 1000 / 60).toFixed(1);
+
+      if (result.success) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'success',
+          message: `✅ Loyalty generation complete: ${result.stats.loyaltyUsers} users, ${result.stats.enriched} enriched in ${executionTimeMin} minutes`
+        });
+
+        await SystemJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          completedAt: new Date(),
+          progress: 100,
+          result: { executionTimeMs, ...result.stats }
+        });
+      } else {
+        throw new Error('Loyalty generation failed');
+      }
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Loyalty generation failed: ${error.message}`
+      });
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: error.message,
+        result: { executionTimeMs }
+      });
+    } finally {
+      if (builderService) await builderService.disconnect();
+    }
+  }
+
+  private async executeGenerateNewsletterUsers(jobId: string) {
+    const startTime = Date.now();
+    let builderService: any = null;
+
+    try {
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 5
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting NEWSLETTER users generation (optimized)...'
+      });
+
+      const { UnifiedBuilderService } = await import('./unified-builder-service');
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) throw new Error('MONGODB_URI environment variable is not set');
+
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: 'Connected. Processing newsletter users with deduplication...'
+      });
+
+      const result = await builderService.generateNewsletterUsers(jobId);
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeMin = (executionTimeMs / 1000 / 60).toFixed(1);
+
+      if (result.success) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'success',
+          message: `✅ Newsletter generation complete: ${result.stats.newsletterUsers} users, ${result.stats.duplicatesSkipped} skipped in ${executionTimeMin} minutes`
+        });
+
+        await SystemJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          completedAt: new Date(),
+          progress: 100,
+          result: { executionTimeMs, ...result.stats }
+        });
+      } else {
+        throw new Error('Newsletter generation failed');
+      }
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Newsletter generation failed: ${error.message}`
+      });
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: error.message,
+        result: { executionTimeMs }
+      });
+    } finally {
+      if (builderService) await builderService.disconnect();
+    }
+  }
+
+  private async executeRebuildProfileCache(jobId: string) {
+    const startTime = Date.now();
+    let builderService: any = null;
+
+    try {
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 5
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting SF profile cache rebuild...'
+      });
+
+      const { UnifiedBuilderService } = await import('./unified-builder-service');
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) throw new Error('MONGODB_URI environment variable is not set');
+
+      builderService = new UnifiedBuilderService(mongoUri);
+      await builderService.connect();
+
+      const profileCount = await builderService.rebuildProfileCache();
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeSec = Math.round(executionTimeMs / 1000);
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'success',
+        message: `✅ Profile cache rebuilt: ${profileCount} profiles cached in ${executionTimeSec}s`
+      });
+
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        result: { executionTimeMs, profileCount }
+      });
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Profile cache rebuild failed: ${error.message}`
+      });
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: error.message,
+        result: { executionTimeMs }
+      });
+    } finally {
+      if (builderService) await builderService.disconnect();
     }
   }
 

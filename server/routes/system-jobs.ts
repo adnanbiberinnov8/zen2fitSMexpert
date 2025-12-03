@@ -134,7 +134,13 @@ router.post('/trigger', async (req, res) => {
     }
 
     // Validate jobType against allowed values
-    const allowedJobTypes = ['segment_recalculation', 'generate_users'];
+    const allowedJobTypes = [
+      'segment_recalculation', 
+      'generate_users', 
+      'generate_loyalty_users',
+      'generate_newsletter_users',
+      'rebuild_profile_cache'
+    ];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
         success: false,
@@ -148,6 +154,12 @@ router.post('/trigger', async (req, res) => {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
     } else if (jobType === 'generate_users') {
       jobId = await scheduledJobsService.runGenerateUsers('manual');
+    } else if (jobType === 'generate_loyalty_users') {
+      jobId = await scheduledJobsService.runGenerateLoyaltyUsers('manual');
+    } else if (jobType === 'generate_newsletter_users') {
+      jobId = await scheduledJobsService.runGenerateNewsletterUsers('manual');
+    } else if (jobType === 'rebuild_profile_cache') {
+      jobId = await scheduledJobsService.runRebuildProfileCache('manual');
     } else {
       return res.status(400).json({
         success: false,
@@ -291,6 +303,18 @@ router.post('/:id/resume', async (req, res) => {
     } else if (job.jobType === 'generate_users') {
       scheduledJobsService.runGenerateUsers('manual').catch((err: any) => {
         console.error('Error resuming generate users:', err);
+      });
+    } else if (job.jobType === 'generate_loyalty_users') {
+      scheduledJobsService.runGenerateLoyaltyUsers('manual').catch((err: any) => {
+        console.error('Error resuming loyalty users:', err);
+      });
+    } else if (job.jobType === 'generate_newsletter_users') {
+      scheduledJobsService.runGenerateNewsletterUsers('manual').catch((err: any) => {
+        console.error('Error resuming newsletter users:', err);
+      });
+    } else if (job.jobType === 'rebuild_profile_cache') {
+      scheduledJobsService.runRebuildProfileCache('manual').catch((err: any) => {
+        console.error('Error resuming profile cache rebuild:', err);
       });
     }
 
