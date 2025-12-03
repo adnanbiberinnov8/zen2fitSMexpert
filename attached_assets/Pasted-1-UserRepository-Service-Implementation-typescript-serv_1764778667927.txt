@@ -1,0 +1,56 @@
+1. UserRepository Service Implementation
+typescript// server/services/user-repository.ts
+// Need complete implementation with:
+// - findUsersByIds(ids: string[], source: 'all' | 'loyalty' | 'newsletter'): Promise<EnhancedUserV2[]>
+// - findByEmail(email: string): Promise<EnhancedUserV2 | null>
+// - findByEmailLower(emailLower: string): Promise<EnhancedUserV2 | null>
+
+2. Campaign Routes File
+typescript// server/routes/campaigns.ts
+// Need the full registerCampaignRoutes(app) function showing:
+// - POST /api/campaigns (create)
+// - GET /api/campaigns (list)
+// - GET /api/campaigns/:id (details)
+// - POST /api/campaigns/:id/materialize (create recipients)
+// - POST /api/campaigns/:id/queue (start sending)
+// - POST /api/campaigns/:id/clone (duplicate)
+// - GET /api/campaigns/:id/recipients (list recipients)
+// - GET /api/campaigns/:id/events (list events)
+
+3. ActiveCampaign Export Routes File
+typescript// server/routes/activecampaign-export.ts
+// Need setupActiveCampaignExportRoutes(app) showing:
+// - POST /api/activecampaign/export (start export)
+// - GET /api/activecampaign/export-jobs (list jobs)
+// - GET /api/activecampaign/export-jobs/:id (job details)
+// - POST /api/activecampaign/export-jobs/:id/cancel (cancel job)
+
+4. ActiveCampaignService.fetchUserData Method
+typescript// Inside server/services/activecampaign-service.ts
+// Need implementation of:
+private async fetchUserData(userIds: string[]): Promise<Array<{
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone?: string;
+  country?: string;
+  consent_email?: boolean;
+  consent_sms?: boolean;
+}>>
+
+5. Two Missing ScheduledJobsService Methods
+typescript// server/services/scheduled-jobs-service.ts
+// Need complete implementations for:
+async runGenerateNewsletterUsers(triggeredBy: 'scheduled' | 'manual'): Promise<string>
+async runRebuildProfileCache(triggeredBy: 'scheduled' | 'manual'): Promise<string>
+
+6. Frontend Pages (9 pages)
+Need implementation for each page. Minimum required per page:
+PageRequired ElementsDashboard.tsxStats cards layout, which stats to show, any charts (recharts config)Segments.tsxSegment list table columns, create/edit modal fieldsRuleEngine.tsxRule builder UI component structure, how rules are added/removed/reorderedCampaigns.tsxCampaign list table columns, status badges, action buttonsCampaignCreate.tsxForm fields, segment selector, template selector, validation rulesCampaignDetails.tsxStats display, recipient table, event timelineJobs.tsxJob list columns, status indicators, trigger buttonsExportJobs.tsxExport job list, progress display, log viewerSettings.tsxWhat settings are configurable, any import functionalityLogin.tsxForm layout, error handling
+
+7. Vite/Express Static Serving Configuration
+typescript// server/index.ts or server/vite.ts
+// Need the Vite dev middleware setup and production static file serving
+
+Summary
+Add these 7 sections (approximately 400-500 additional lines of code/specification) and the PRD becomes a copy-paste implementation guide with zero ambiguity.

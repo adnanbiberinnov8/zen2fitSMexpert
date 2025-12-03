@@ -2402,13 +2402,6 @@ registerRoutes(app).then(() => {
 
 ---
 
-## Appendix A: Admin Credentials
-
-```
-Username: admin    | Password: supersecrettt
-Username: bruno    | Password: bruno123
-```
-
 ---
 
 ## Appendix B: Key Performance Optimizations
@@ -3299,6 +3292,908 @@ interface SendGridWebhookEvent {
   reason?: string;                  // For bounce/drop events
   bounce_classification?: string;   // Bounce type
 }
+```
+
+---
+
+### 14.9 UserRepository Service (Complete Implementation)
+
+```typescript
+// server/services/user-repository.ts
+import { MongoClient, Db } from 'mongodb';
+
+export type UserSource = 'loyalty' | 'newsletter' | 'all';
+
+export interface UserQueryOptions {
+  source?: UserSource;
+  page?: number;
+  limit?: number;
+  searchTerm?: string;
+  filters?: Record<string, any>;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  projection?: Record<string, number>;
+}
+
+export interface UserQueryResult {
+  users: any[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+const LOYALTY_COLLECTION = 'all_users_v2';
+const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+
+export class UserRepository {
+  private client: MongoClient | null = null;
+  private db: Db | null = null;
+
+  private async getDb(): Promise<Db> {
+    if (!this.db) {
+      this.client = new MongoClient(process.env.MONGODB_URI!, {
+        serverSelectionTimeoutMS: 30000,
+        socketTimeoutMS: 0,
+        maxPoolSize: 10,
+      });
+      await this.client.connect();
+      this.db = this.client.db('users');
+    }
+    return this.db;
+  }
+
+  async getUserCounts(): Promise<{ total: number; loyalty: number; newsletter: number }> {
+    const db = await this.getDb();
+    const [loyaltyCount, newsletterCount] = await Promise.all([
+      db.collection(LOYALTY_COLLECTION).countDocuments(),
+      db.collection(NEWSLETTER_COLLECTION).countDocuments()
+    ]);
+    return { total: loyaltyCount + newsletterCount, loyalty: loyaltyCount, newsletter: newsletterCount };
+  }
+
+  async findUsersByIds(userIds: string[], source: UserSource = 'all'): Promise<any[]> {
+    const db = await this.getDb();
+    const users: any[] = [];
+    
+    if (source === 'loyalty' || source === 'all') {
+      const loyaltyUsers = await db.collection(LOYALTY_COLLECTION)
+        .find({ _id: { $in: userIds } }).toArray();
+      users.push(...loyaltyUsers.map(u => ({ ...u, _source: 'loyalty' })));
+    }
+    
+    if (source === 'newsletter' || source === 'all') {
+      const newsletterUsers = await db.collection(NEWSLETTER_COLLECTION)
+        .find({ _id: { $in: userIds } }).toArray();
+      users.push(...newsletterUsers.map(u => ({ ...u, _source: 'newsletter' })));
+    }
+    
+    return users;
+  }
+
+  async getUserByEmail(email: string): Promise<any | null> {
+    const db = await this.getDb();
+    const emailLower = email.toLowerCase().trim();
+    
+    // Loyalty users take priority
+    let user = await db.collection(LOYALTY_COLLECTION).findOne({ emailLower });
+    if (user) return { ...user, _source: 'loyalty' };
+    
+    user = await db.collection(NEWSLETTER_COLLECTION).findOne({ emailLower });
+    if (user) return { ...user, _source: 'newsletter' };
+    
+    return null;
+  }
+
+  async findUsers(options: UserQueryOptions = {}): Promise<UserQueryResult> {
+    const { source = 'all', page = 1, limit = 50, searchTerm = '', filters = {}, sortBy = 'createdAt', sortOrder = 'desc' } = options;
+    const db = await this.getDb();
+    const matchConditions = this.buildMatchConditions(searchTerm, filters);
+    const sortSpec: any = { [sortBy === 'createdAt' ? 'metadata.createdAt' : sortBy]: sortOrder === 'asc' ? 1 : -1 };
+    const skip = (page - 1) * limit;
+
+    if (source === 'loyalty') {
+      const [users, total] = await Promise.all([
+        db.collection(LOYALTY_COLLECTION).find(matchConditions).sort(sortSpec).skip(skip).limit(limit).toArray(),
+        db.collection(LOYALTY_COLLECTION).countDocuments(matchConditions)
+      ]);
+      return { users: users.map(u => ({ ...u, _source: 'loyalty' })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    } else if (source === 'newsletter') {
+      const [users, total] = await Promise.all([
+        db.collection(NEWSLETTER_COLLECTION).find(matchConditions).sort(sortSpec).skip(skip).limit(limit).toArray(),
+        db.collection(NEWSLETTER_COLLECTION).countDocuments(matchConditions)
+      ]);
+      return { users: users.map(u => ({ ...u, _source: 'newsletter' })), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    } else {
+      // Combined query with pagination across both collections
+      const [loyaltyCount, newsletterCount] = await Promise.all([
+        db.collection(LOYALTY_COLLECTION).countDocuments(matchConditions),
+        db.collection(NEWSLETTER_COLLECTION).countDocuments(matchConditions)
+      ]);
+      const total = loyaltyCount + newsletterCount;
+      let users: any[] = [];
+      let remainingSkip = skip;
+      let remainingLimit = limit;
+
+      if (remainingSkip < loyaltyCount) {
+        const loyaltyUsers = await db.collection(LOYALTY_COLLECTION)
+          .find(matchConditions).sort(sortSpec).skip(remainingSkip).limit(remainingLimit).toArray();
+        users = loyaltyUsers.map(u => ({ ...u, _source: 'loyalty' }));
+        remainingLimit -= loyaltyUsers.length;
+      } else {
+        remainingSkip -= loyaltyCount;
+      }
+
+      if (remainingLimit > 0) {
+        const newsletterUsers = await db.collection(NEWSLETTER_COLLECTION)
+          .find(matchConditions).sort(sortSpec).skip(Math.max(0, remainingSkip)).limit(remainingLimit).toArray();
+        users = [...users, ...newsletterUsers.map(u => ({ ...u, _source: 'newsletter' }))];
+      }
+
+      return { users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    }
+  }
+
+  private buildMatchConditions(searchTerm: string, filters: Record<string, any>): any {
+    const conditions: any = {};
+    if (searchTerm) {
+      conditions.$or = [
+        { email: { $regex: searchTerm, $options: 'i' } },
+        { emailLower: { $regex: searchTerm.toLowerCase(), $options: 'i' } },
+        { 'profile.firstName': { $regex: searchTerm, $options: 'i' } },
+        { 'profile.lastName': { $regex: searchTerm, $options: 'i' } }
+      ];
+    }
+    if (filters.hasPhone) conditions['contact.phone'] = { $exists: true, $nin: [null, ''] };
+    if (filters.emailConsent !== undefined) conditions['consents.consent_email'] = filters.emailConsent;
+    if (filters.smsConsent !== undefined) conditions['consents.consent_sms'] = filters.smsConsent;
+    if (filters.userIds?.length > 0) conditions._id = { $in: filters.userIds };
+    return conditions;
+  }
+}
+
+export const userRepository = new UserRepository();
+```
+
+---
+
+### 14.10 Campaign Routes (Complete Implementation)
+
+```typescript
+// server/routes/campaigns.ts
+import { Express } from "express";
+import { campaignService } from "../services/campaign-service.js";
+import { sendGridService } from "../services/sendgrid-service.js";
+import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
+import { ZodError } from "zod";
+
+export function registerCampaignRoutes(app: Express) {
+  
+  // Get SendGrid templates
+  app.get("/api/sendgrid/templates", async (req, res) => {
+    try {
+      const templates = await sendGridService.getTemplates();
+      res.json({ success: true, data: templates });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: "Failed to fetch templates", message: error.message });
+    }
+  });
+
+  // List campaigns with pagination and filters
+  app.get("/api/campaigns", async (req, res) => {
+    try {
+      const filters = {
+        status: req.query.status as string,
+        segment_id: req.query.segment_id as string,
+        page: parseInt(req.query.page as string) || 0,
+        limit: parseInt(req.query.limit as string) || 20,
+      };
+      const result = await campaignService.getCampaigns(filters);
+      res.json({ 
+        success: true, 
+        data: result.campaigns,
+        pagination: { page: filters.page, limit: filters.limit, total: result.total, totalPages: Math.ceil(result.total / filters.limit) }
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: "Failed to list campaigns" });
+    }
+  });
+
+  // Create campaign
+  app.post("/api/campaigns", async (req, res) => {
+    try {
+      const validatedData = CampaignCreateSchema.parse(req.body);
+      const campaign = await campaignService.createCampaign(validatedData);
+      res.status(201).json({ success: true, data: campaign });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ success: false, error: "Validation failed", details: error.errors });
+      }
+      res.status(500).json({ success: false, error: error.message || "Failed to create campaign" });
+    }
+  });
+
+  // Get campaign details
+  app.get("/api/campaigns/:id", async (req, res) => {
+    try {
+      const campaign = await campaignService.getCampaign(req.params.id);
+      if (!campaign) return res.status(404).json({ success: false, error: "Campaign not found" });
+      res.json({ success: true, data: campaign });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: "Failed to get campaign" });
+    }
+  });
+
+  // Clone campaign
+  app.post("/api/campaigns/:id/clone", async (req, res) => {
+    try {
+      const overrides = CampaignCloneSchema.parse(req.body);
+      const clonedCampaign = await campaignService.cloneCampaign(req.params.id, overrides);
+      res.status(201).json({ success: true, data: clonedCampaign });
+    } catch (error: any) {
+      if (error.message === 'Parent campaign not found') {
+        return res.status(404).json({ success: false, error: "Parent campaign not found" });
+      }
+      res.status(500).json({ success: false, error: error.message || "Failed to clone campaign" });
+    }
+  });
+
+  // Materialize recipients (create recipient records from segment)
+  app.post("/api/campaigns/:id/materialize", async (req, res) => {
+    try {
+      const result = await campaignService.materializeRecipients(req.params.id);
+      res.json({ success: true, data: { count: result.count, sample: result.sample } });
+    } catch (error: any) {
+      if (error.message === 'Campaign not found') return res.status(404).json({ success: false, error: "Campaign not found" });
+      if (error.message === 'Segment contains no users') return res.status(422).json({ success: false, error: "Segment is empty" });
+      res.status(500).json({ success: false, error: error.message || "Failed to materialize recipients" });
+    }
+  });
+
+  // Queue campaign for sending
+  app.post("/api/campaigns/:id/queue", async (req, res) => {
+    try {
+      const campaign = await campaignService.queueCampaign(req.params.id);
+      res.json({ success: true, data: campaign });
+    } catch (error: any) {
+      if (error.message === 'Campaign not found') return res.status(404).json({ success: false, error: "Campaign not found" });
+      if (error.message.includes('Only draft campaigns')) return res.status(400).json({ success: false, error: error.message });
+      if (error.message.includes('No recipients')) return res.status(422).json({ success: false, error: error.message });
+      res.status(500).json({ success: false, error: error.message || "Failed to queue campaign" });
+    }
+  });
+
+  // Pause campaign
+  app.post("/api/campaigns/:id/pause", async (req, res) => {
+    try {
+      const campaign = await campaignService.pauseCampaign(req.params.id);
+      res.json({ success: true, data: campaign });
+    } catch (error: any) {
+      res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  // Resume campaign
+  app.post("/api/campaigns/:id/resume", async (req, res) => {
+    try {
+      const campaign = await campaignService.resumeCampaign(req.params.id);
+      res.json({ success: true, data: campaign });
+    } catch (error: any) {
+      res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  // Get campaign report with metrics
+  app.get("/api/campaigns/:id/report", async (req, res) => {
+    try {
+      const [campaign, metrics] = await Promise.all([
+        campaignService.getCampaign(req.params.id),
+        campaignService.getCampaignMetrics(req.params.id)
+      ]);
+      if (!campaign) return res.status(404).json({ success: false, error: "Campaign not found" });
+      
+      const reportData = {
+        campaign: { id: campaign._id, name: campaign.name, status: campaign.status, recipient_count: (campaign as any).recipient_count || 0 },
+        stats: campaign.stats,
+        metrics: {
+          open_rate: Math.round(metrics.open_rate * 100 * 100) / 100,
+          unique_open_rate: Math.round(metrics.unique_open_rate * 100 * 100) / 100,
+          ctr: Math.round(metrics.ctr * 100 * 100) / 100,
+          bounce_rate: Math.round(metrics.bounce_rate * 100 * 100) / 100,
+        }
+      };
+      res.json({ success: true, data: reportData });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: "Failed to generate campaign report" });
+    }
+  });
+
+  // SendGrid webhook endpoint
+  app.post("/webhooks/sendgrid", async (req, res) => {
+    try {
+      const events = Array.isArray(req.body) ? req.body : [req.body];
+      await campaignService.processWebhookEvent(events);
+      res.status(200).json({ success: true });
+    } catch (error: any) {
+      console.error("Error processing SendGrid webhook:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+}
+```
+
+---
+
+### 14.11 ActiveCampaign Export Routes (Complete)
+
+```typescript
+// server/routes/activecampaign-export.ts
+import type { Express } from "express";
+import { ExportJob } from "../models/ExportJob";
+import { Segment } from "../models/Segment";
+import { activeCampaignService } from "../services/activecampaign-service";
+import { enhancedUserAggregationService } from "../services/enhanced-user-aggregation-service";
+
+export function setupActiveCampaignExportRoutes(app: Express) {
+  
+  // Start export job for a segment
+  app.post("/api/export/activecampaign/:segmentId", async (req, res) => {
+    try {
+      const { segmentId } = req.params;
+      const segment = await Segment.findById(segmentId);
+      if (!segment) return res.status(404).json({ success: false, error: "Segment not found" });
+
+      // Create export job
+      const job = new ExportJob({
+        segmentId: (segment as any)._id.toString(),
+        segmentName: segment.name,
+        status: 'pending',
+        totalContacts: 0,
+        processedContacts: 0,
+        progress: 0,
+        logs: [{ timestamp: new Date(), level: 'info', message: 'Export job created' }],
+        failedContactDetails: []
+      });
+      await job.save();
+
+      // Start export in background (async)
+      activeCampaignService.exportSegmentContacts((job as any)._id.toString(), segment).catch(console.error);
+
+      res.json({ success: true, data: { job }, message: 'Export job started successfully' });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Failed to start export' });
+    }
+  });
+
+  // List all export jobs
+  app.get("/api/export/activecampaign/jobs", async (req, res) => {
+    try {
+      const { limit = 50, skip = 0, status } = req.query;
+      const filter: any = {};
+      if (status) filter.status = status;
+
+      const jobs = await ExportJob.find(filter).sort({ createdAt: -1 }).limit(Number(limit)).skip(Number(skip)).lean();
+      const total = await ExportJob.countDocuments(filter);
+
+      res.json({ success: true, data: { jobs, total, limit: Number(limit), skip: Number(skip) } });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Failed to fetch export jobs' });
+    }
+  });
+
+  // Get export job status
+  app.get("/api/export/activecampaign/jobs/:jobId", async (req, res) => {
+    try {
+      const job = await ExportJob.findById(req.params.jobId);
+      if (!job) return res.status(404).json({ success: false, error: "Export job not found" });
+      res.json({ success: true, data: { job } });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Failed to get export job' });
+    }
+  });
+
+  // Get export job logs
+  app.get("/api/export/activecampaign/jobs/:jobId/logs", async (req, res) => {
+    try {
+      const job = await ExportJob.findById(req.params.jobId);
+      if (!job) return res.status(404).json({ success: false, error: "Export job not found" });
+      
+      let logs = job.logs;
+      const { level, limit = 100 } = req.query;
+      if (level) logs = logs.filter(log => log.level === level);
+      logs = logs.slice(-parseInt(limit as string, 10));
+
+      res.json({ success: true, data: { logs } });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Failed to get export job logs' });
+    }
+  });
+
+  // Cancel export job
+  app.post("/api/export/activecampaign/jobs/:jobId/cancel", async (req, res) => {
+    try {
+      const job = await ExportJob.findById(req.params.jobId);
+      if (!job) return res.status(404).json({ success: false, error: "Export job not found" });
+      if (job.status !== 'pending' && job.status !== 'processing') {
+        return res.status(400).json({ success: false, error: `Cannot cancel job with status: ${job.status}` });
+      }
+
+      const updatedJob = await ExportJob.findByIdAndUpdate(req.params.jobId, {
+        status: 'cancelled',
+        completedAt: new Date(),
+        $push: { logs: { timestamp: new Date(), level: 'warning', message: 'Export job cancelled by user' } }
+      }, { new: true });
+
+      res.json({ success: true, data: { job: updatedJob }, message: "Export job cancelled successfully" });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || "Failed to cancel export job" });
+    }
+  });
+
+  // Retry failed contacts
+  app.post("/api/export/activecampaign/jobs/:jobId/retry", async (req, res) => {
+    try {
+      const job = await ExportJob.findById(req.params.jobId);
+      if (!job) return res.status(404).json({ success: false, error: "Export job not found" });
+      if (job.failedContacts === 0) return res.status(400).json({ success: false, error: "No failed contacts to retry" });
+
+      await ExportJob.findByIdAndUpdate(req.params.jobId, { status: 'processing' });
+      const retryJobId = await activeCampaignService.retryFailedContacts(req.params.jobId);
+
+      res.json({ success: true, data: { retryJobId }, message: 'Retry job started successfully' });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Failed to retry export' });
+    }
+  });
+
+  // Download failed contacts as CSV
+  app.get("/api/export/activecampaign/jobs/:jobId/failed-contacts", async (req, res) => {
+    try {
+      const job = await ExportJob.findById(req.params.jobId);
+      if (!job) return res.status(404).json({ success: false, error: "Export job not found" });
+      if (!job.failedContactDetails?.length) return res.status(404).json({ success: false, error: "No failed contacts" });
+
+      const csvHeaders = 'Email,User ID,Failure Reason\n';
+      const csvRows = job.failedContactDetails.map(c => `${c.email},${c.userId},"${c.error.replace(/"/g, '""')}"`).join('\n');
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="failed-contacts-${job.segmentName}.csv"`);
+      res.send(csvHeaders + csvRows);
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+}
+```
+
+---
+
+### 14.12 ScheduledJobsService Methods (Complete)
+
+```typescript
+// server/services/scheduled-jobs-service.ts
+
+async runGenerateNewsletterUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+  const job = new SystemJob({
+    jobType: 'generate_newsletter_users',
+    status: 'pending',
+    triggeredBy,
+    scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+    progress: 0,
+    logs: []
+  });
+
+  await job.save();
+  const jobId = (job._id as any).toString();
+
+  // Execute asynchronously
+  this.executeGenerateNewsletterUsers(jobId).catch(error => {
+    console.error('Error in generate newsletter users:', error);
+  });
+
+  return jobId;
+}
+
+private async executeGenerateNewsletterUsers(jobId: string) {
+  const startTime = Date.now();
+  let builderService: any = null;
+
+  try {
+    await SystemJob.findByIdAndUpdate(jobId, { status: 'processing', startedAt: new Date(), progress: 5 });
+    await this.addJobLog(jobId, { timestamp: new Date(), level: 'info', message: 'Starting NEWSLETTER users generation...' });
+
+    const { UnifiedBuilderService } = await import('./unified-builder-service');
+    builderService = new UnifiedBuilderService(process.env.MONGODB_URI!);
+    await builderService.connect();
+
+    const result = await builderService.generateNewsletterUsers(jobId);
+    const executionTimeMs = Date.now() - startTime;
+
+    if (result.success) {
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'success',
+        message: `Newsletter generation complete: ${result.stats.newsletterUsers} users, ${result.stats.duplicatesSkipped} skipped`
+      });
+      await SystemJob.findByIdAndUpdate(jobId, { status: 'completed', completedAt: new Date(), progress: 100, result: { executionTimeMs, ...result.stats } });
+    } else {
+      throw new Error('Newsletter generation failed');
+    }
+  } catch (error: any) {
+    await this.addJobLog(jobId, { timestamp: new Date(), level: 'error', message: `Newsletter generation failed: ${error.message}` });
+    await SystemJob.findByIdAndUpdate(jobId, { status: 'failed', completedAt: new Date(), error: error.message });
+  } finally {
+    if (builderService) await builderService.disconnect();
+  }
+}
+
+async runRebuildProfileCache(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+  const job = new SystemJob({
+    jobType: 'rebuild_profile_cache',
+    status: 'pending',
+    triggeredBy,
+    scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+    progress: 0,
+    logs: []
+  });
+
+  await job.save();
+  const jobId = (job._id as any).toString();
+
+  this.executeRebuildProfileCache(jobId).catch(error => {
+    console.error('Error in rebuild profile cache:', error);
+  });
+
+  return jobId;
+}
+
+private async executeRebuildProfileCache(jobId: string) {
+  const startTime = Date.now();
+  let builderService: any = null;
+
+  try {
+    await SystemJob.findByIdAndUpdate(jobId, { status: 'processing', startedAt: new Date(), progress: 5 });
+    await this.addJobLog(jobId, { timestamp: new Date(), level: 'info', message: 'Starting SF profile cache rebuild...' });
+
+    const { UnifiedBuilderService } = await import('./unified-builder-service');
+    builderService = new UnifiedBuilderService(process.env.MONGODB_URI!);
+    await builderService.connect();
+
+    // Force rebuild of cache
+    await builderService.buildAndCacheProfileMap(true);
+    const executionTimeMs = Date.now() - startTime;
+
+    await this.addJobLog(jobId, {
+      timestamp: new Date(),
+      level: 'success',
+      message: `Profile cache rebuilt successfully in ${Math.round(executionTimeMs / 1000)}s`
+    });
+    await SystemJob.findByIdAndUpdate(jobId, { status: 'completed', completedAt: new Date(), progress: 100, result: { executionTimeMs } });
+  } catch (error: any) {
+    await this.addJobLog(jobId, { timestamp: new Date(), level: 'error', message: `Cache rebuild failed: ${error.message}` });
+    await SystemJob.findByIdAndUpdate(jobId, { status: 'failed', completedAt: new Date(), error: error.message });
+  } finally {
+    if (builderService) await builderService.disconnect();
+  }
+}
+```
+
+---
+
+### 14.13 Frontend Pages Structure
+
+#### 14.13.1 Dashboard.tsx
+
+```typescript
+// Key structure elements:
+// - Stats cards: Total Users (with loyalty/newsletter breakdown), Active Segments, Total Events, Total Purchases
+// - Uses TanStack Query with 30-second refresh interval
+// - Recent Activities section with timeline
+// - Top Campaigns table
+
+const { data: statsResponse } = useQuery({
+  queryKey: ["/api/dashboard/stats"],
+  refetchInterval: 30000,
+  staleTime: 10000,
+});
+
+// Stats cards layout
+<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+  {/* Total Users card with loyalty/newsletter badges */}
+  <div className="modern-card">
+    <div className="text-2xl font-bold">{(stats.totalUsers / 1000).toFixed(0)}K</div>
+    <Badge>Loyalty: {stats.loyaltyUsers}</Badge>
+    <Badge>Newsletter: {stats.newsletterUsers}</Badge>
+  </div>
+  {/* Active Segments, Total Events, Total Purchases cards */}
+</div>
+```
+
+#### 14.13.2 Segments.tsx
+
+```typescript
+// Table columns: Name, Description, User Count, Status, Last Calculated, Actions
+// Actions: Recalculate, Export (JSON/CSV), Export to ActiveCampaign, Edit, Delete
+
+// Key features:
+// - Search/filter segments
+// - Recalculate all segments button
+// - Individual segment recalculation
+// - Export progress dialog for ActiveCampaign exports
+
+const columns = ['Name', 'Description', 'User Count', 'Status', 'Last Calculated', 'Actions'];
+
+// Create segment modal fields: name, description, rules (via RuleBuilder)
+```
+
+#### 14.13.3 RuleEngine.tsx
+
+```typescript
+// Uses RuleBuilder component for visual rule construction
+// Form fields: Segment Name, Description, Rules array
+// Actions: Preview (shows matching users count), Save/Update
+
+// Rule structure:
+interface SegmentRule {
+  field: string;      // email, firstName, country, consent_email, etc.
+  operator: string;   // equals, not_equals, contains, is_empty, etc.
+  value: any;         // string, number, or date
+  logicalOperator?: 'AND' | 'OR';
+}
+
+// RuleBuilder allows adding/removing/reordering rules with drag-and-drop
+```
+
+#### 14.13.4 Campaigns.tsx
+
+```typescript
+// Table columns: Name, Status, Segment, Recipients, Delivered, Opens, Clicks, Created, Actions
+// Status badges: draft (gray), scheduled (purple), sending (blue), completed (green), failed (red)
+
+// Action buttons per campaign:
+// - View Details, Edit, Clone, Delete
+// - Queue (for draft), Pause/Resume (for sending)
+
+const statusColors = {
+  completed: "bg-green-500/10 text-green-700",
+  failed: "bg-red-500/10 text-red-700",
+  sending: "bg-blue-500/10 text-blue-700",
+  draft: "bg-gray-500/10 text-gray-700",
+};
+```
+
+#### 14.13.5 CampaignCreate.tsx
+
+```typescript
+// Form fields with validation:
+const campaignCreateSchema = z.object({
+  name: z.string().min(1, "Campaign name is required"),
+  segment_id: z.string().min(1, "Please select a segment"),
+  sendgrid_template_id: z.string().min(1, "Please select a template"),
+  from_email: z.string().email("Invalid email address"),
+  from_name: z.string().min(1, "Sender name is required"),
+  subject_override: z.string().optional(),
+  category: z.string().optional(),
+  schedule_enabled: z.boolean().optional(),
+  schedule_date: z.string().optional(),
+  schedule_time: z.string().optional(),
+});
+
+// Segment selector: shows segment name and user count
+// Template selector: fetches from /api/sendgrid/templates
+// Schedule section: toggle to enable scheduling with date/time pickers
+```
+
+#### 14.13.6 CampaignDetails.tsx
+
+```typescript
+// Stats display cards: Processed, Delivered, Opens, Unique Opens, Clicks, Bounces
+// Metrics: Open Rate, CTR, Bounce Rate (calculated)
+
+// Action buttons based on status:
+// - Draft: Materialize Recipients, Queue
+// - Queued/Sending: Pause
+// - Paused: Resume
+// - Any: Clone, Delete, Download Report (CSV)
+
+// Recipient table: email, personalization, status (queued/sent/failed), error message
+```
+
+#### 14.13.7 Jobs.tsx
+
+```typescript
+// Tab-based layout with 4 tabs:
+// - Export Jobs (ActiveCampaign exports)
+// - Sending Jobs (email sending - placeholder)
+// - Campaign Jobs (placeholder)
+// - System Jobs (Generate Users, Recalculate Segments)
+
+<Tabs>
+  <TabsList className="grid w-full grid-cols-4">
+    <TabsTrigger value="export">Export Jobs</TabsTrigger>
+    <TabsTrigger value="sending">Sending Jobs</TabsTrigger>
+    <TabsTrigger value="campaigns">Campaign Jobs</TabsTrigger>
+    <TabsTrigger value="system">System Jobs</TabsTrigger>
+  </TabsList>
+  <TabsContent value="export"><ExportJobsTab /></TabsContent>
+  <TabsContent value="system"><SystemJobsTab /></TabsContent>
+</Tabs>
+```
+
+#### 14.13.8 UserProfiles.tsx
+
+```typescript
+// Key features:
+// - Debounced search (500ms delay)
+// - Filters: hasPhone, hasName, emailConsent, smsConsent, country, gender, source (all/loyalty/newsletter)
+// - Pagination with total count
+// - User detail dialog with all profile fields
+
+// Source filter options:
+<Select value={filters.source} onValueChange={(v) => setFilters({ ...filters, source: v })}>
+  <SelectItem value="all">All Sources</SelectItem>
+  <SelectItem value="loyalty">Loyalty Only</SelectItem>
+  <SelectItem value="newsletter">Newsletter Only</SelectItem>
+</Select>
+
+// Source badges in user list:
+<Badge className={user._source === 'loyalty' ? 'bg-indigo-100' : 'bg-green-100'}>
+  {user._source}
+</Badge>
+```
+
+---
+
+### 14.14 Vite/Express Static Serving Configuration
+
+```typescript
+// server/vite.ts - Complete implementation
+
+import express, { type Express } from "express";
+import fs from "fs";
+import path from "path";
+import { createServer as createViteServer, createLogger } from "vite";
+import { type Server } from "http";
+import viteConfig from "../vite.config";
+import { nanoid } from "nanoid";
+
+const viteLogger = createLogger();
+
+// Development: Vite middleware for HMR
+export async function setupVite(app: Express, server: Server) {
+  const serverOptions = {
+    middlewareMode: true,
+    hmr: { server },
+    allowedHosts: true as const,
+  };
+
+  const vite = await createViteServer({
+    ...viteConfig,
+    configFile: false,
+    customLogger: {
+      ...viteLogger,
+      error: (msg, options) => {
+        viteLogger.error(msg, options);
+        process.exit(1);
+      },
+    },
+    server: serverOptions,
+    appType: "custom",
+  });
+
+  app.use(vite.middlewares);
+  
+  // Serve index.html for all routes (SPA fallback)
+  app.use("*", async (req, res, next) => {
+    const url = req.originalUrl;
+    try {
+      const clientTemplate = path.resolve(import.meta.dirname, "..", "client", "index.html");
+      let template = await fs.promises.readFile(clientTemplate, "utf-8");
+      template = template.replace(`src="/src/main.tsx"`, `src="/src/main.tsx?v=${nanoid()}"`);
+      const page = await vite.transformIndexHtml(url, template);
+      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+    } catch (e) {
+      vite.ssrFixStacktrace(e as Error);
+      next(e);
+    }
+  });
+}
+
+// Production: Static file serving
+export function serveStatic(app: Express) {
+  const distPath = path.resolve(import.meta.dirname, "public");
+
+  if (!fs.existsSync(distPath)) {
+    throw new Error(`Could not find the build directory: ${distPath}, make sure to build the client first`);
+  }
+
+  app.use(express.static(distPath));
+
+  // SPA fallback for client-side routing
+  app.use("*", (_req, res) => {
+    res.sendFile(path.resolve(distPath, "index.html"));
+  });
+}
+```
+
+```typescript
+// server/index.ts - Main entry point
+
+import express from 'express';
+import { createServer } from 'http';
+import { registerRoutes } from './routes';
+import { setupVite, serveStatic } from './vite';
+import { scheduledJobsService } from './services/scheduled-jobs-service';
+
+const app = express();
+const server = createServer(app);
+
+app.use(express.json({ limit: '10mb' }));
+
+// Register API routes first
+registerRoutes(app).then(async () => {
+  // Setup frontend serving based on environment
+  if (process.env.NODE_ENV === 'development') {
+    await setupVite(app, server);
+  } else {
+    serveStatic(app);
+  }
+
+  // Initialize scheduled jobs (segment recalculation, user generation)
+  scheduledJobsService.init();
+
+  const PORT = process.env.PORT || 5000;
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+});
+```
+
+---
+
+### 14.15 SystemJob Model
+
+```typescript
+// server/models/SystemJob.ts
+import mongoose, { Schema } from 'mongoose';
+
+const SystemJobLogSchema = new Schema({
+  timestamp: { type: Date, required: true, default: Date.now },
+  level: { type: String, enum: ['info', 'success', 'warning', 'error'], required: true },
+  message: { type: String, required: true },
+  metadata: { type: Schema.Types.Mixed },
+}, { _id: false });
+
+const SystemJobSchema = new Schema({
+  jobType: { 
+    type: String, 
+    enum: ['generate_users', 'generate_loyalty_users', 'generate_newsletter_users', 'rebuild_profile_cache', 'recalculate_segments'],
+    required: true 
+  },
+  status: { 
+    type: String, 
+    enum: ['pending', 'processing', 'completed', 'failed', 'paused', 'cancelled'],
+    required: true,
+    default: 'pending'
+  },
+  triggeredBy: { type: String, enum: ['scheduled', 'manual'], required: true },
+  scheduledFor: { type: Date },
+  startedAt: { type: Date },
+  completedAt: { type: Date },
+  pausedAt: { type: Date },
+  progress: { type: Number, default: 0, min: 0, max: 100 },
+  result: { type: Schema.Types.Mixed },
+  error: { type: String },
+  logs: { type: [SystemJobLogSchema], default: [] },
+}, { timestamps: true });
+
+SystemJobSchema.index({ jobType: 1 });
+SystemJobSchema.index({ status: 1 });
+SystemJobSchema.index({ createdAt: -1 });
+
+export const SystemJob = mongoose.model('SystemJob', SystemJobSchema);
 ```
 
 ---
