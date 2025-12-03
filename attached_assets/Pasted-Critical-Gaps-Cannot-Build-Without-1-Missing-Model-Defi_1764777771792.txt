@@ -1,0 +1,79 @@
+Critical Gaps (Cannot Build Without)
+1. Missing Model Definitions
+These models are referenced but never defined:
+typescript// Recipient Model - used in campaign materialization
+// CampaignEvent Model - used in webhook processing  
+// ExportJob Model - partially referenced in ActiveCampaign service
+2. Missing Service Implementations
+typescript// server/services/enhanced-user-aggregation-service.ts
+// - Referenced in /api/dashboard/stats and /api/users
+// - getOptimizedDashboardStats() and getAggregatedUsers() not shown
+
+// server/services/user-email-interaction-service.ts  
+// - processEvent() called in webhook handler
+// - loadEmailInteractions() referenced but implementation incomplete
+```
+
+### 3. Authentication System
+
+The PRD mentions passport and express-session but provides no implementation:
+- Login/logout endpoints
+- Session middleware configuration
+- Route protection/middleware
+- User model for admin authentication (separate from customer User model)
+
+### 4. Shared Schema Files
+
+Referenced but not provided:
+```
+shared/schema.ts      → SegmentRule type definition
+shared/campaign-schema.ts → Campaign validation schemas
+5. Frontend Pages (9 of 10 missing)
+Only UserProfiles.tsx is shown. Missing implementations:
+
+Dashboard.tsx
+Segments.tsx
+RuleEngine.tsx
+Campaigns.tsx
+CreateCampaign.tsx
+CampaignDetails.tsx
+Jobs.tsx
+ExportJobs.tsx
+Settings.tsx
+Login.tsx
+
+6. Frontend Layout/Navigation
+No sidebar, header, or layout wrapper shown. How do users navigate between pages?
+
+Ambiguities Requiring Clarification
+Campaign Recipient Email Population
+typescript// In materializeRecipients():
+const recipients = segment.userIds.map(userId => ({
+  // ...
+  email: '', // "Will be populated from user lookup" - HOW?
+}));
+Where does the actual user lookup happen to get emails?
+Segment Rule Types
+The SegmentRule interface is referenced but never defined. What's the exact structure?
+typescriptinterface SegmentRule {
+  field: string;
+  operator: string;
+  value: any;
+  logicalOperator?: 'AND' | 'OR';
+}
+Is this correct?
+SendGrid Template Data
+What personalization fields are expected in templates? The dynamicTemplateData is passed but structure undefined.
+ActiveCampaign Field Mapping
+typescriptprivate fieldIdMap: Map<string, string> = new Map();
+This is initialized empty but never populated. How are AC custom field IDs resolved?
+Newsletter Source Collection
+typescriptawait this.db.collection('manual_raw_contacts')
+Where does this collection come from? Is there an import process? Airbyte? Manual upload?
+
+Minor Gaps (Can Work Around)
+
+CORS configuration - Can add standard setup
+Error handling middleware - Can implement standard Express error handler
+Vite static file serving - Standard Vite + Express integration
+UI components - Can use shadcn/ui CLI to generate

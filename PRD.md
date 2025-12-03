@@ -2422,4 +2422,885 @@ Username: bruno    | Password: bruno123
 
 ---
 
+## Section 14: Implementation Q&A - Critical Gaps Answered
+
+This section provides comprehensive answers to all critical gaps and ambiguities that would prevent rebuilding the system.
+
+---
+
+### 14.1 Missing Model Definitions
+
+#### 14.1.1 Recipient Model (Complete)
+
+```typescript
+// server/models/Recipient.ts
+import mongoose from "mongoose";
+import { Recipient } from "../../shared/campaign-schema.js";
+
+const RecipientSchema = new mongoose.Schema<Recipient>({
+  _id: { type: String, required: true },  // nanoid
+  campaign_id: { type: String, required: true, index: true },
+  user_id: { type: String, default: null, index: true },
+  email: { type: String, required: true, index: true },
+  personalization: { type: mongoose.Schema.Types.Mixed, default: {} },
+  status: { 
+    type: String, 
+    enum: ["queued", "sent", "failed"],
+    default: "queued",
+    index: true
+  },
+  error: { type: String, default: null }
+}, { _id: false });
+
+// Compound indexes for efficient queries
+RecipientSchema.index({ campaign_id: 1, status: 1 });
+RecipientSchema.index({ campaign_id: 1, email: 1 }, { unique: true });
+
+export const RecipientModel = mongoose.model<Recipient>("Recipient", RecipientSchema);
+```
+
+#### 14.1.2 CampaignEvent Model (Complete)
+
+```typescript
+// server/models/CampaignEvent.ts
+import mongoose from "mongoose";
+import { CampaignEvent } from "../../shared/campaign-schema.js";
+
+const CampaignEventSchema = new mongoose.Schema<CampaignEvent>({
+  _id: { type: String, required: true },  // nanoid
+  campaign_id: { type: String, required: true, index: true },
+  recipient_id: { type: String, default: null, index: true },
+  type: { 
+    type: String, 
+    enum: ["processed", "delivered", "open", "click", "bounce", "spamreport", "blocked", "deferred", "dropped"],
+    required: true,
+    index: true
+  },
+  email: { type: String, required: true, index: true },
+  ts: { type: Date, required: true, index: true },
+  payload: { type: mongoose.Schema.Types.Mixed, default: {} },
+  sg_event_id: { type: String, required: true, unique: true }  // Prevents duplicates
+}, { _id: false });
+
+// Compound indexes for analytics
+CampaignEventSchema.index({ campaign_id: 1, type: 1 });
+CampaignEventSchema.index({ campaign_id: 1, email: 1, type: 1 });
+CampaignEventSchema.index({ ts: -1 });
+
+export const CampaignEventModel = mongoose.model<CampaignEvent>("CampaignEvent", CampaignEventSchema);
+```
+
+#### 14.1.3 ExportJob Model (Complete)
+
+```typescript
+// server/models/ExportJob.ts
+import mongoose, { Schema, Document } from 'mongoose';
+
+const ExportJobLogSchema = new Schema({
+  timestamp: { type: Date, required: true, default: Date.now },
+  level: { type: String, enum: ['info', 'success', 'warning', 'error'], required: true },
+  message: { type: String, required: true },
+  contactEmail: { type: String },
+  contactId: { type: String },
+  error: { type: String },
+}, { _id: false });
+
+const FailedContactSchema = new Schema({
+  userId: { type: String, required: true },
+  email: { type: String, required: true },
+  error: { type: String, required: true },
+}, { _id: false });
+
+const ExportJobSchema = new Schema({
+  segmentId: { type: String, required: true },
+  segmentName: { type: String, required: true },
+  status: { 
+    type: String, 
+    enum: ['pending', 'processing', 'completed', 'failed', 'partial', 'paused', 'cancelled'],
+    required: true,
+    default: 'pending'
+  },
+  currentPhase: {
+    type: String,
+    enum: ['sync', 'tag', 'completed'],
+    default: 'sync'
+  },
+  totalContacts: { type: Number, default: 0 },
+  processedContacts: { type: Number, default: 0 },
+  successfulContacts: { type: Number, default: 0 },
+  failedContacts: { type: Number, default: 0 },
+  progress: { type: Number, default: 0, min: 0, max: 100 },
+  syncedContactIds: { type: [String], default: [] },
+  logs: { type: [ExportJobLogSchema], default: [] },
+  failedContactDetails: { type: [FailedContactSchema], default: [] },
+  startedAt: { type: Date },
+  completedAt: { type: Date },
+  pausedAt: { type: Date },
+  cancelledAt: { type: Date },
+  checkpoint: { type: Schema.Types.Mixed },  // For resumable jobs
+}, { timestamps: true });
+
+ExportJobSchema.index({ segmentId: 1 });
+ExportJobSchema.index({ status: 1 });
+ExportJobSchema.index({ createdAt: -1 });
+
+export const ExportJob = mongoose.model('ExportJob', ExportJobSchema);
+```
+
+---
+
+### 14.2 Missing Service Implementations
+
+#### 14.2.1 EnhancedUserAggregationService (Key Methods)
+
+```typescript
+// server/services/enhanced-user-aggregation-service.ts
+
+export class EnhancedUserAggregationService {
+  
+  /**
+   * Get optimized dashboard stats with caching
+   */
+  async getOptimizedDashboardStats(): Promise<{
+    totalUsers: number;
+    loyaltyUsers: number;
+    newsletterUsers: number;
+    usersWithPhone: number;
+    emailConsentCount: number;
+    smsConsentCount: number;
+  }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      // Count loyalty users
+      const loyaltyCount = await usersDB.collection('all_users_v2')
+        .countDocuments({ userType: 'loyalty' });
+      
+      // Count newsletter users
+      const newsletterCount = await usersDB.collection('all_users_newsletter')
+        .countDocuments({});
+      
+      // Aggregation for additional stats on loyalty collection
+      const statsResult = await usersDB.collection('all_users_v2').aggregate([
+        {
+          $group: {
+            _id: null,
+            usersWithPhone: { 
+              $sum: { 
+                $cond: [{ $and: [
+                  { $ne: ['$contact.phone', null] },
+                  { $ne: ['$contact.phone', ''] }
+                ]}, 1, 0] 
+              }
+            },
+            emailConsentCount: { 
+              $sum: { $cond: ['$consents.consent_email', 1, 0] }
+            },
+            smsConsentCount: { 
+              $sum: { $cond: ['$consents.consent_sms', 1, 0] }
+            }
+          }
+        }
+      ]).toArray();
+      
+      const stats = statsResult[0] || {};
+      
+      return {
+        totalUsers: loyaltyCount + newsletterCount,
+        loyaltyUsers: loyaltyCount,
+        newsletterUsers: newsletterCount,
+        usersWithPhone: stats.usersWithPhone || 0,
+        emailConsentCount: stats.emailConsentCount || 0,
+        smsConsentCount: stats.smsConsentCount || 0
+      };
+    } finally {
+      await client.close();
+    }
+  }
+
+  /**
+   * Get aggregated users with filtering, pagination, and source selection
+   */
+  async getAggregatedUsers(options: {
+    page: number;
+    limit: number;
+    search?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+    source?: 'all' | 'loyalty' | 'newsletter';
+    filters?: Record<string, any>;
+  }): Promise<{ users: any[]; total: number }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    
+    try {
+      const { page, limit, search, sortBy, sortOrder, source, filters } = options;
+      
+      // Build match query
+      const matchQuery: any = {};
+      
+      if (search) {
+        matchQuery.$or = [
+          { email: { $regex: search, $options: 'i' } },
+          { firstName: { $regex: search, $options: 'i' } },
+          { lastName: { $regex: search, $options: 'i' } },
+          { 'profile.firstName': { $regex: search, $options: 'i' } },
+          { 'profile.lastName': { $regex: search, $options: 'i' } }
+        ];
+      }
+      
+      // Apply filters
+      if (filters?.hasPhone === true) {
+        matchQuery['contact.phone'] = { $exists: true, $ne: null, $ne: '' };
+      }
+      if (filters?.emailConsent === true) {
+        matchQuery['consents.consent_email'] = true;
+      }
+      
+      // Determine which collections to query
+      let users: any[] = [];
+      let total = 0;
+      
+      if (source === 'loyalty' || source === 'all') {
+        const loyaltyUsers = await usersDB.collection('all_users_v2')
+          .find(matchQuery)
+          .sort({ [sortBy || 'createdAt']: sortOrder === 'asc' ? 1 : -1 })
+          .skip(page * limit)
+          .limit(limit)
+          .toArray();
+        
+        users = loyaltyUsers.map(u => ({ ...u, _source: 'loyalty' }));
+        total += await usersDB.collection('all_users_v2').countDocuments(matchQuery);
+      }
+      
+      if (source === 'newsletter' || source === 'all') {
+        const newsletterUsers = await usersDB.collection('all_users_newsletter')
+          .find(matchQuery)
+          .sort({ [sortBy || 'createdAt']: sortOrder === 'asc' ? 1 : -1 })
+          .skip(page * limit)
+          .limit(limit)
+          .toArray();
+        
+        users = [...users, ...newsletterUsers.map(u => ({ ...u, _source: 'newsletter' }))];
+        total += await usersDB.collection('all_users_newsletter').countDocuments(matchQuery);
+      }
+      
+      return { users, total };
+    } finally {
+      await client.close();
+    }
+  }
+}
+
+export const enhancedUserAggregationService = new EnhancedUserAggregationService();
+```
+
+#### 14.2.2 UserEmailInteractionService (Complete)
+
+```typescript
+// server/services/user-email-interaction-service.ts
+import { nanoid } from 'nanoid';
+import { UserEmailInteractionModel } from '../models/UserEmailInteraction';
+import { CampaignModel } from '../models/Campaign';
+
+const MAX_RECENT_EVENTS = 50;
+
+export class UserEmailInteractionService {
+  
+  /**
+   * Process a webhook event and update user email interactions
+   */
+  async processWebhookEvent(event: any, campaignId?: string): Promise<void> {
+    const email = event.email;
+    if (!email) return;
+    
+    const emailLower = email.toLowerCase().trim();
+    const eventType = event.event?.toLowerCase();
+    const timestamp = new Date(event.timestamp * 1000);
+    const sgEventId = event.sg_event_id || `${email}-${event.event}-${event.timestamp}`;
+    
+    // Check for duplicate event using sg_event_id
+    const existingInteraction = await UserEmailInteractionModel.findOne({
+      emailLower,
+      'recentEvents.sgEventId': sgEventId
+    });
+    
+    if (existingInteraction) return;  // Duplicate event
+    
+    // Get campaign info if available
+    let campaignName: string | undefined;
+    if (campaignId) {
+      const campaign = await CampaignModel.findById(campaignId).select('name');
+      campaignName = campaign?.name;
+    }
+    
+    // Build update operations based on event type
+    const updateOps: any = {
+      $set: {
+        email,
+        emailLower,
+        'metadata.updatedAt': new Date()
+      },
+      $setOnInsert: {
+        _id: nanoid(),
+        'metadata.createdAt': new Date()
+      },
+      $push: {
+        recentEvents: {
+          $each: [{ campaignId, campaignName, eventType, timestamp, sgEventId }],
+          $slice: -MAX_RECENT_EVENTS
+        }
+      }
+    };
+    
+    // Increment appropriate stats based on event type
+    switch (eventType) {
+      case 'processed':
+        updateOps.$inc = { 'stats.totalSent': 1 };
+        break;
+      case 'delivered':
+        updateOps.$inc = { 'stats.totalDelivered': 1 };
+        break;
+      case 'open':
+        updateOps.$inc = { 'stats.totalOpens': 1 };
+        if (campaignId) updateOps.$addToSet = { 'campaigns.opened': campaignId };
+        break;
+      case 'click':
+        updateOps.$inc = { 'stats.totalClicks': 1 };
+        if (campaignId) updateOps.$addToSet = { 'campaigns.clicked': campaignId };
+        break;
+      case 'bounce':
+        updateOps.$inc = { 'stats.bounces': 1 };
+        break;
+      case 'spamreport':
+        updateOps.$inc = { 'stats.spamReports': 1 };
+        break;
+    }
+    
+    await UserEmailInteractionModel.updateOne(
+      { emailLower },
+      updateOps,
+      { upsert: true }
+    );
+    
+    // Recalculate rates after update
+    await this.updateEngagementRates(emailLower);
+  }
+
+  private async updateEngagementRates(emailLower: string): Promise<void> {
+    const interaction = await UserEmailInteractionModel.findOne({ emailLower });
+    if (!interaction) return;
+    
+    const delivered = interaction.stats?.totalDelivered || 0;
+    const opens = interaction.stats?.totalOpens || 0;
+    const clicks = interaction.stats?.totalClicks || 0;
+    
+    const openRate = delivered > 0 ? opens / delivered : 0;
+    const clickRate = delivered > 0 ? clicks / delivered : 0;
+    
+    await UserEmailInteractionModel.updateOne(
+      { emailLower },
+      { 
+        $set: {
+          'engagement.openRate': openRate,
+          'engagement.clickRate': clickRate
+        }
+      }
+    );
+  }
+}
+
+export const userEmailInteractionService = new UserEmailInteractionService();
+```
+
+---
+
+### 14.3 Authentication System
+
+The authentication system is **client-side only** using React Context with localStorage persistence.
+
+#### 14.3.1 AuthContext Implementation
+
+```typescript
+// client/src/contexts/AuthContext.tsx
+import React, { createContext, useContext, useState, useEffect } from 'react';
+
+interface AuthContextType {
+  isAuthenticated: boolean;
+  login: (username: string, password: string) => boolean;
+  logout: () => void;
+}
+
+const AuthContext = createContext<AuthContextType | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  // Check localStorage on app start
+  useEffect(() => {
+    const authStatus = localStorage.getItem('cdp-auth');
+    if (authStatus === 'authenticated') {
+      setIsAuthenticated(true);
+    }
+  }, []);
+
+  const login = (username: string, password: string): boolean => {
+    // Hardcoded admin credentials
+    const validCredentials = [
+      { username: 'admin', password: 'supersecrettt' },
+      { username: 'bruno', password: 'bruno123' }
+    ];
+    
+    const isValid = validCredentials.some(
+      cred => cred.username === username && cred.password === password
+    );
+    
+    if (isValid) {
+      setIsAuthenticated(true);
+      localStorage.setItem('cdp-auth', 'authenticated');
+      localStorage.setItem('cdp-username', username);
+      return true;
+    }
+    return false;
+  };
+
+  const logout = () => {
+    setIsAuthenticated(false);
+    localStorage.removeItem('cdp-auth');
+    localStorage.removeItem('cdp-username');
+  };
+
+  return (
+    <AuthContext.Provider value={{ isAuthenticated, login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
+  return context;
+}
+```
+
+**Note**: Backend APIs are NOT protected - this is an internal admin tool. Authentication is purely for UI access control.
+
+---
+
+### 14.4 Shared Schema Files
+
+#### 14.4.1 SegmentRule Type (shared/schema.ts)
+
+```typescript
+// shared/schema.ts
+import { z } from 'zod';
+
+export const segmentRuleSchema = z.object({
+  field: z.string(),
+  operator: z.enum(["=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "not_contains", "between"]),
+  value: z.union([
+    z.string(), 
+    z.number(), 
+    z.array(z.string()),
+    z.object({ from: z.string(), to: z.string() })  // For date range "between" operator
+  ]),
+  logicalOperator: z.enum(["AND", "OR"]).optional(),
+});
+
+export type SegmentRule = z.infer<typeof segmentRuleSchema>;
+```
+
+#### 14.4.2 Campaign Schema (shared/campaign-schema.ts)
+
+```typescript
+// shared/campaign-schema.ts
+import { z } from "zod";
+
+export const CampaignStatus = z.enum([
+  "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"
+]);
+
+export const RecipientStatus = z.enum(["queued", "sent", "failed"]);
+
+export const CampaignEventType = z.enum([
+  "processed", "delivered", "open", "click", "bounce", "spamreport", "blocked", "deferred", "dropped"
+]);
+
+export const CampaignStatsSchema = z.object({
+  processed: z.number().default(0),
+  delivered: z.number().default(0),
+  opens: z.number().default(0),
+  unique_opens: z.number().default(0),
+  clicks: z.number().default(0),
+  unique_clicks: z.number().default(0),
+  bounces: z.number().default(0),
+  spam: z.number().default(0),
+  blocks: z.number().default(0),
+  deferred: z.number().default(0),
+});
+
+export const RecipientSchema = z.object({
+  _id: z.string(),
+  campaign_id: z.string(),
+  user_id: z.string().nullable().optional(),
+  email: z.string().email(),
+  personalization: z.record(z.any()),
+  status: RecipientStatus,
+  error: z.string().nullable().optional(),
+});
+
+export const CampaignEventSchema = z.object({
+  _id: z.string(),
+  campaign_id: z.string(),
+  recipient_id: z.string().nullable().optional(),
+  type: CampaignEventType,
+  email: z.string().email(),
+  ts: z.date(),
+  payload: z.record(z.any()),
+  sg_event_id: z.string(),  // Unique identifier from SendGrid
+});
+
+export type Recipient = z.infer<typeof RecipientSchema>;
+export type CampaignEvent = z.infer<typeof CampaignEventSchema>;
+```
+
+---
+
+### 14.5 Frontend Layout/Navigation
+
+#### 14.5.1 App.tsx with Router and Sidebar
+
+```typescript
+// client/src/App.tsx
+import { Switch, Route } from "wouter";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import Sidebar from "@/components/Sidebar";
+import Login from "@/pages/Login";
+
+// Import all pages
+import Dashboard from "@/pages/Dashboard";
+import UserProfiles from "@/pages/UserProfiles";
+import Segments from "@/pages/Segments";
+import RuleEngine from "@/pages/RuleEngine";
+import Campaigns from "@/pages/Campaigns";
+import CampaignCreate from "@/pages/CampaignCreate";
+import CampaignDetails from "@/pages/CampaignDetails";
+import Jobs from "@/pages/Jobs";
+import ExportJobs from "@/pages/ExportJobs";
+import Settings from "@/pages/Settings";
+
+function Router() {
+  const { isAuthenticated } = useAuth();
+
+  // Show login if not authenticated
+  if (!isAuthenticated) {
+    return <Login />;
+  }
+
+  return (
+    <div className="flex h-screen bg-gray-50">
+      <Sidebar />
+      <div className="flex-1 overflow-auto">
+        <Switch>
+          <Route path="/" component={Dashboard} />
+          <Route path="/users" component={UserProfiles} />
+          <Route path="/rules" component={RuleEngine} />
+          <Route path="/segments" component={Segments} />
+          <Route path="/campaigns" component={Campaigns} />
+          <Route path="/campaigns/new" component={CampaignCreate} />
+          <Route path="/campaigns/:id" component={CampaignDetails} />
+          <Route path="/jobs" component={Jobs} />
+          <Route path="/export-jobs" component={ExportJobs} />
+          <Route path="/settings" component={Settings} />
+        </Switch>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Router />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;
+```
+
+#### 14.5.2 Sidebar Component
+
+```typescript
+// client/src/components/Sidebar.tsx
+import { Link, useLocation } from "wouter";
+import { 
+  BarChart3, Users, Settings2, Layers, Mail, 
+  Download, Settings, Database, LogOut, Briefcase
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+
+export default function Sidebar() {
+  const [location] = useLocation();
+  const { logout } = useAuth();
+
+  const navigation = [
+    { name: "Dashboard", href: "/", icon: BarChart3 },
+    { name: "Customer Data", href: "/users", icon: Database },
+    { name: "Rule Engine", href: "/rules", icon: Settings2 },
+    { name: "Segments", href: "/segments", icon: Layers },
+    { name: "Campaigns", href: "/campaigns", icon: Mail },
+    { name: "Jobs", href: "/jobs", icon: Briefcase },
+    { name: "Exports", href: "/exports", icon: Download },
+    { name: "Settings", href: "/settings", icon: Settings },
+  ];
+
+  return (
+    <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
+      <div className="p-6 border-b border-gray-200">
+        <h1 className="text-xl font-medium text-gray-900">CDP Admin</h1>
+        <p className="text-sm text-gray-500">Customer Data Platform</p>
+      </div>
+      
+      <nav className="flex-1 p-4">
+        <ul className="space-y-2">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const isActive = location === item.href;
+            
+            return (
+              <li key={item.name}>
+                <Link href={item.href} className={cn(
+                  "flex items-center px-4 py-3 rounded-lg transition-colors",
+                  isActive 
+                    ? "bg-blue-600 bg-opacity-10 text-blue-600" 
+                    : "text-gray-700 hover:bg-gray-100"
+                )}>
+                  <Icon className="w-5 h-5 mr-3" />
+                  {item.name}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      
+      <div className="p-4 border-t border-gray-200">
+        <Button onClick={logout} variant="outline" size="sm" className="w-full">
+          <LogOut className="w-4 h-4 mr-2" />
+          Sign Out
+        </Button>
+      </div>
+    </div>
+  );
+}
+```
+
+---
+
+### 14.6 Ambiguities Clarified
+
+#### 14.6.1 Campaign Recipient Email Population
+
+**Question**: In `materializeRecipients()`, recipients have `email: ''` - how is it populated?
+
+**Answer**: The email is populated by querying full user data from BOTH collections using `UserRepository`:
+
+```typescript
+// In materializeRecipients():
+async materializeRecipients(campaignId: string) {
+  // ... get segment userIds
+  
+  // Get full user data from BOTH collections
+  const { userRepository } = await import('./user-repository');
+  const users = await userRepository.findUsersByIds(
+    segmentResult.userIds.slice(0, 10000),  // Limit to 10k
+    'all'  // Query both collections
+  );
+
+  // Create recipient records with real email and personalization
+  for (const [email, user] of uniqueEmails.entries()) {
+    recipients.push({
+      _id: nanoid(),
+      campaign_id: campaignId,
+      user_id: user._id || null,
+      email: user.email || email,  // Email from user document
+      personalization: {
+        firstName: user.profile?.firstName || user.firstName || '',
+        lastName: user.profile?.lastName || user.lastName || '',
+        email: user.email || email,
+        source: user._source
+      },
+      status: 'queued'
+    });
+  }
+}
+```
+
+#### 14.6.2 SendGrid Personalization Fields
+
+**Question**: What personalization fields are expected in SendGrid templates?
+
+**Answer**: The `dynamicTemplateData` contains:
+
+```typescript
+personalization: {
+  firstName: string;   // User's first name
+  lastName: string;    // User's last name
+  email: string;       // User's email
+  source: 'loyalty' | 'newsletter';  // User source for conditional content
+}
+```
+
+SendGrid templates should use these Handlebars variables:
+- `{{firstName}}` - First name
+- `{{lastName}}` - Last name
+- `{{email}}` - Email address
+
+#### 14.6.3 ActiveCampaign Field Mapping
+
+**Question**: How are AC custom field IDs resolved from names?
+
+**Answer**: The service fetches field mappings on initialization:
+
+```typescript
+// server/services/activecampaign-service.ts
+private fieldIdMap: Map<string, string> = new Map();
+
+private async initializeFieldMapping(): Promise<void> {
+  if (this.fieldIdMap.size > 0) return;  // Already initialized
+  
+  // Fetch all custom fields from ActiveCampaign
+  const response = await this.client.get('/api/3/fields');
+  const fields = response.data.fields || [];
+  
+  // Build name → ID mapping
+  for (const field of fields) {
+    this.fieldIdMap.set(field.title.toLowerCase(), field.id);
+  }
+  
+  console.log(`📋 Loaded ${this.fieldIdMap.size} AC field mappings`);
+}
+
+private convertFieldNamesToIds(fieldValues: Array<{ field: string; value: string }>) {
+  return fieldValues.map(fv => {
+    const fieldId = this.fieldIdMap.get(fv.field.toLowerCase());
+    return { field: fieldId || fv.field, value: fv.value };
+  }).filter(fv => fv.field);  // Remove unmapped fields
+}
+```
+
+#### 14.6.4 Newsletter Source Collection
+
+**Question**: Where does `manual_raw_contacts` come from?
+
+**Answer**: This collection contains newsletter subscription data. It is:
+- **NOT from Airbyte** - manually imported CSV/Excel data
+- Contains ~450,000 newsletter subscriber records
+- Structure matches this schema:
+
+```typescript
+interface ManualRawContact {
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  country?: string;
+  status: 'active' | 'unsubscribed';
+  sms_consent?: boolean;
+  created_at?: string;
+  source?: string;
+  tags?: string[];
+}
+```
+
+Import process: Admin uploads CSV via Settings page or direct MongoDB import.
+
+---
+
+### 14.7 Error Handling Specifications
+
+#### 14.7.1 SendGrid API Failures
+
+```typescript
+// In campaign-service.ts processCampaignSending():
+for (const recipient of recipients) {
+  try {
+    await sendGridService.sendEmail({...});
+    recipient.status = 'sent';
+    await recipient.save();
+  } catch (error) {
+    // Mark recipient as failed but CONTINUE processing others
+    recipient.status = 'failed';
+    recipient.error = error instanceof Error ? error.message : String(error);
+    await recipient.save();
+    
+    // Do NOT throw - continue with next recipient
+  }
+}
+```
+
+#### 14.7.2 Duplicate Webhook Prevention
+
+```typescript
+// CampaignEvent has unique index on sg_event_id
+CampaignEventSchema.index({ sg_event_id: 1 }, { unique: true });
+
+// In webhook handler:
+await campaignEvent.save().catch(() => {});  // Ignore duplicate key errors
+```
+
+#### 14.7.3 Retry Logic
+
+**There is NO automatic retry**. Failed sends can be retried by:
+1. Re-queuing the campaign (resets all recipients to 'queued')
+2. Manually via admin UI
+
+#### 14.7.4 Partial Failures in Bulk Operations
+
+```typescript
+// Use ordered: false to continue on errors
+await collection.insertMany(batch, { ordered: false });
+// OR
+await collection.bulkWrite(operations, { ordered: false });
+```
+
+---
+
+### 14.8 SendGrid Webhook Payload Structure
+
+```typescript
+// Expected webhook event structure:
+interface SendGridWebhookEvent {
+  email: string;                    // Recipient email
+  event: 'processed' | 'delivered' | 'open' | 'click' | 'bounce' | 'spamreport' | 'dropped' | 'deferred' | 'blocked';
+  timestamp: number;                // Unix timestamp
+  sg_event_id: string;              // Unique event ID
+  sg_message_id: string;            // Message ID
+  
+  // Custom args passed during send
+  campaign_id?: string;
+  recipient_id?: string;
+  
+  // Event-specific fields
+  url?: string;                     // For click events
+  useragent?: string;               // For open/click events
+  ip?: string;                      // Client IP
+  reason?: string;                  // For bounce/drop events
+  bounce_classification?: string;   // Bounce type
+}
+```
+
+---
+
 **End of Document**
