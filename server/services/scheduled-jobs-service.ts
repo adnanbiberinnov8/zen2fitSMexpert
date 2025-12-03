@@ -46,13 +46,13 @@ class ScheduledJobsService {
     this.jobs.set('nightly_loyalty_users', loyaltyTask);
     console.log('✅ Scheduled loyalty users generation for 07:00 UTC daily');
     
-    // 07:20 UTC - Generate newsletter users (after loyalty)
-    const newsletterTask = cron.schedule('20 7 * * *', async () => {
-      console.log('🕐 Scheduled newsletter users generation starting at 07:20 UTC...');
+    // 07:20 UTC - Generate newsletter users (every 5 days after loyalty generation)
+    const newsletterTask = cron.schedule('20 7 */5 * *', async () => {
+      console.log('🕐 Scheduled newsletter users generation starting at 07:20 UTC (every 5 days)...');
       await this.runGenerateNewsletterUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_newsletter_users', newsletterTask);
-    console.log('✅ Scheduled newsletter users generation for 07:20 UTC daily');
+    console.log('✅ Scheduled newsletter users generation for 07:20 UTC every 5 days');
   }
 
   /**

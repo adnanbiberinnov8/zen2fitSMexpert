@@ -15,7 +15,7 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
   - 02:00 UTC - Rebuild SF profile cache
   - 06:00 UTC - Recalculate all segments
   - 07:00 UTC - Generate loyalty users (7am daily)
-  - 07:20 UTC - Generate newsletter users
+  - 07:20 UTC - Generate newsletter users (every 5 days)
 - **OPTIMIZED: Index Management**: Fixed duplicate index warnings, added comprehensive indexes to both collections for query performance
 - **IMPROVED: User Generation Performance**: Complete rewrite of unified-builder-service.ts:
   - **Cached Profile Map**: SF profile linkage data cached in `sf_profiles_map_cached` collection (24-hour validity)
