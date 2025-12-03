@@ -913,9 +913,24 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
               </AvatarFallback>
             </Avatar>
             <div className="flex-1">
-              <DialogTitle className="text-2xl font-semibold mb-1">
-                {getUserDisplayName(user)}
-              </DialogTitle>
+              <div className="flex items-center gap-2 mb-1">
+                <DialogTitle className="text-2xl font-semibold">
+                  {getUserDisplayName(user)}
+                </DialogTitle>
+                {/* User Source Badge */}
+                <Badge 
+                  className={`text-xs ${
+                    (user._source === 'loyalty' || user.userType === 'loyalty' || user.source === 'SF')
+                      ? 'bg-indigo-100 text-indigo-700'
+                      : 'bg-green-100 text-green-700'
+                  }`}
+                  data-testid="badge-user-source"
+                >
+                  {(user._source === 'loyalty' || user.userType === 'loyalty' || user.source === 'SF')
+                    ? 'Loyalty User'
+                    : 'Newsletter User'}
+                </Badge>
+              </div>
               <p className="text-sm text-gray-600">{user.email}</p>
               <p className="text-xs text-gray-500 mt-1">Complete user profile information, consents, and activity history</p>
             </div>
