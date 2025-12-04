@@ -816,8 +816,37 @@ export class UnifiedBuilderService {
 
   private transformNewsletterUserToV2(rawNL: any): EnhancedUserV2 {
     const data = rawNL._airbyte_data || rawNL;
-    const email = data.email || data.Email || '';
+    
+    // Handle both formats: CSV import (with spaces) and legacy formats
+    const email = data.Email || data.email || '';
     const emailLower = this.normalizeEmail(email);
+    
+    // Map field names - CSV import uses "First Name", "Last Name", etc.
+    const firstName = data['First Name'] || data.first_name || data.firstName || '';
+    const lastName = data['Last Name'] || data.last_name || data.lastName || '';
+    const phone = data['Phone Number'] || data.phone || '';
+    const dateCreated = data['Date Created'] || data.created_at || data.subscribed_at || '';
+    
+    // Consent fields from CSV use "*" prefix
+    const gdprConsent = data['*GDPR Consent'] ?? data.gdpr_consent ?? 0;
+    const smsConsent = data['*SMS Consent'] ?? data.sms_consent ?? 0;
+    const interest = data['*Interest'] || data.interest || data.interests || '';
+    const language = data['*Language'] || data.language || '';
+    
+    // Map language code to country
+    let country = '';
+    if (language) {
+      const langUpper = language.toUpperCase();
+      if (langUpper === 'SR' || langUpper === 'RS') country = 'RS';
+      else if (langUpper === 'HR') country = 'HR';
+      else if (langUpper === 'SI') country = 'SI';
+      else if (langUpper === 'BG') country = 'BG';
+      else if (langUpper === 'EN') country = 'EN';
+      else country = langUpper;
+    }
+    
+    // Tags field
+    const tags = data.Tags || data.tags || '';
     
     return {
       _id: nanoid(),
@@ -826,18 +855,18 @@ export class UnifiedBuilderService {
       emailLower,
       userType: 'newsletter',
       profile: {
-        firstName: data.first_name || data.firstName || '',
-        lastName: data.last_name || data.lastName || '',
-        displayName: `${data.first_name || ''} ${data.last_name || ''}`.trim() || email.split('@')[0],
-        preferredLanguage: 'en'
+        firstName,
+        lastName,
+        displayName: `${firstName} ${lastName}`.trim() || email.split('@')[0],
+        preferredLanguage: language || 'en'
       },
       contact: {
-        phone: data.phone,
-        phoneNormalized: this.normalizePhone(data.phone || ''),
+        phone: phone ? String(phone) : undefined,
+        phoneNormalized: this.normalizePhone(String(phone || '')),
         socialProfiles: []
       },
       address: {
-        country: data.country,
+        country,
         city: data.city,
         region: data.region
       },
@@ -845,16 +874,16 @@ export class UnifiedBuilderService {
         emailVerified: Boolean(data.email_verified || data.confirmed),
         phoneVerified: false,
         twoFactorEnabled: false,
-        registrationDate: data.created_at || data.subscribed_at,
-        accountStatus: data.status === 'unsubscribed' ? 'inactive' : 'active'
+        registrationDate: dateCreated,
+        accountStatus: gdprConsent === 0 ? 'inactive' : 'active'
       },
       preferences: {
-        interests: data.interests || data.interest
+        interests: interest
       },
       consents: {
-        consent_sms: Boolean(data.sms_consent),
-        consent_email: data.status !== 'unsubscribed',
-        consent: data.status !== 'unsubscribed',
+        consent_sms: smsConsent === 1,
+        consent_email: gdprConsent === 1,
+        consent: gdprConsent === 1,
         request_delete: Boolean(data.request_delete)
       },
       activity: {
@@ -867,10 +896,10 @@ export class UnifiedBuilderService {
       },
       metadata: {
         source: 'newsletter',
-        createdAt: new Date().toISOString(),
+        createdAt: dateCreated || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         version: '2.0',
-        tags: data.tags ? data.tags.split(',').map((t: string) => t.trim()) : [],
+        tags: tags ? tags.split(',').map((t: string) => t.trim()) : [],
         customFields: data,
         enrichmentStatus: 'complete'
       }
