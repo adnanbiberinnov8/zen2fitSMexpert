@@ -1,6 +1,5 @@
 import { Link, useLocation } from "wouter";
 import { 
-  BarChart3, 
   Users, 
   Settings2, 
   Layers, 
@@ -9,7 +8,6 @@ import {
   Settings,
   Database,
   LogOut,
-  FileSpreadsheet,
   Briefcase
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,15 +21,12 @@ export default function Sidebar() {
   const { logout } = useAuth();
 
   const navigation = [
-    { name: "Dashboard", href: "/", icon: BarChart3 },
-    { name: "Customer Data", href: "/users", icon: Database },
+    { name: "Customer Data", href: "/", icon: Database },
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },
     { name: "Jobs", href: "/jobs", icon: Briefcase },
-    { name: "SendGrid", href: "/sendgrid", icon: Mail },
     { name: "Exports", href: "/exports", icon: Download },
-    { name: "Sheets Enrichment", href: "/sheets", icon: FileSpreadsheet },
     { name: "Settings", href: "/settings", icon: Settings },
   ];
 

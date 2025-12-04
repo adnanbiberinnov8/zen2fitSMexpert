@@ -33,8 +33,9 @@ function Router() {
       <Sidebar />
       <div className="flex-1 overflow-auto">
         <Switch>
-          <Route path="/" component={Dashboard} />
+          <Route path="/" component={UserProfiles} />
           <Route path="/users" component={UserProfiles} />
+          <Route path="/dashboard" component={Dashboard} />
           <Route path="/rules" component={RuleEngine} />
           <Route path="/segments" component={Segments} />
           <Route path="/campaigns" component={Campaigns} />
