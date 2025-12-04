@@ -4,7 +4,6 @@ import {
   Settings2, 
   Layers, 
   Mail, 
-  Download, 
   Settings,
   Database,
   LogOut,
@@ -26,7 +25,6 @@ export default function Sidebar() {
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },
     { name: "Jobs", href: "/jobs", icon: Briefcase },
-    { name: "Exports", href: "/exports", icon: Download },
     { name: "Settings", href: "/settings", icon: Settings },
   ];
 
