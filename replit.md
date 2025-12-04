@@ -3,6 +3,21 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
+## Recent Updates (Dec 04, 2025)
+- **FIXED: Newsletter User Generation Field Mappings**: Updated `transformNewsletterUserToV2()` to correctly map CSV field names from `manual_raw_contacts` collection:
+  - Fixed field names: `Email`, `First Name`, `Last Name`, `Phone Number`, `Date Created`
+  - Fixed consent fields: `*GDPR Consent`, `*SMS Consent`, `*Interest`, `*Language`
+  - Added language-to-country mapping (sr→RS, hr→HR, si→SI, bg→BG)
+- **NEW: Rule Engine Source Filter**: Added Source (Loyalty/Newsletter) filter to Rule Engine for creating segments by user source
+- **NEW: Rule Engine Creation Date Filter**: Added Creation Date filter that works correctly for both loyalty and newsletter users:
+  - Loyalty users: Queries `rawSFData.sfUser.creation_date` (ISO date string)
+  - Newsletter users: Queries `security.registrationDate` (date string from "Date Created" CSV field)
+- **IMPROVED: Segmentation Service Dual-Collection Support**: Updated `mongo-segmentation-service.ts` to properly handle:
+  - Source filter by conditionally querying one or both collections
+  - Different date field paths for loyalty vs newsletter users
+  - Operator standardization (= and != now work correctly alongside equals/not_equals)
+- **Navigation Simplified**: Removed Dashboard, SendGrid, Sheets Enrichment from sidebar (still accessible via URLs: /dashboard, /sendgrid, /sheets). Customer Data is now the default landing page.
+
 ## Recent Updates (Dec 03, 2025)
 - **NEW: Dual-Collection Architecture**: Implemented split architecture for better performance and scalability:
   - **all_users_v2**: ~110k loyalty users with rich SF-linked data (purchases, profile history)

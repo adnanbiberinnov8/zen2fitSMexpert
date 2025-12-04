@@ -15,6 +15,8 @@ interface RuleBuilderProps {
 }
 
 const FIELDS = [
+  { value: "source", label: "Source (Loyalty/Newsletter)", type: "source" },
+  { value: "createdAt", label: "Creation Date", type: "date" },
   { value: "totalSpent", label: "Total Spent", type: "number" },
   { value: "purchaseCount", label: "Purchase Count", type: "number" },
   { value: "lastPurchaseDate", label: "Last Purchase Date", type: "date" },
@@ -32,7 +34,6 @@ const FIELDS = [
   { value: "newConsent", label: "New Consent", type: "boolean" },
   { value: "kvizConsent", label: "Kviz Consent", type: "boolean" },
   { value: "active", label: "Active Status (Aktiv)", type: "boolean" },
-  { value: "createdAt", label: "Registration Date", type: "date" },
 ];
 
 const OPERATORS = [
@@ -100,6 +101,11 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
     if (fieldType === 'number') {
       return OPERATORS.filter(op => 
         ['=', '!=', '>', '>=', '<', '<='].includes(op.value)
+      );
+    }
+    if (fieldType === 'source') {
+      return OPERATORS.filter(op => 
+        ['=', '!='].includes(op.value)
       );
     }
     return OPERATORS.filter(op => 
@@ -184,6 +190,19 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                     data-testid={`input-date-to-${index}`}
                   />
                 </div>
+              ) : getFieldType(rule.field) === 'source' ? (
+                <Select
+                  value={String(rule.value)}
+                  onValueChange={(value) => updateRule(index, { value })}
+                >
+                  <SelectTrigger className="w-40" data-testid={`select-source-${index}`}>
+                    <SelectValue placeholder="Select source..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="loyalty">Loyalty</SelectItem>
+                    <SelectItem value="newsletter">Newsletter</SelectItem>
+                  </SelectContent>
+                </Select>
               ) : getFieldType(rule.field) === 'date' ? (
                 <Input
                   type="date"

@@ -33,45 +33,82 @@ export class MongoSegmentationService {
       await client.connect();
       const usersDB = client.db('users');
       
-      // Build match conditions from rules
-      const matchConditions = this.buildMongoConditions(rules);
-      console.log('📋 Match conditions:', JSON.stringify(matchConditions).substring(0, 200));
+      // Check if there's a source filter to limit which collection(s) to query
+      // Only handle = and != operators for source filter
+      const sourceRule = rules.find(r => r.field === 'source');
+      let queryLoyalty = true;
+      let queryNewsletter = true;
+      
+      if (sourceRule) {
+        const op = sourceRule.operator;
+        const val = sourceRule.value;
+        
+        // Handle both symbol operators (=, !=) and word operators (equals, not_equals)
+        if (op === '=' || op === 'equals') {
+          // Equals: only query the specified source
+          queryLoyalty = val === 'loyalty';
+          queryNewsletter = val === 'newsletter';
+        } else if (op === '!=' || op === 'not_equals') {
+          // Not equals: exclude the specified source
+          queryLoyalty = val !== 'loyalty';
+          queryNewsletter = val !== 'newsletter';
+        }
+        // For any other operators, query both collections (default)
+      }
+      
+      // Filter out source rules from conditions (handled by collection selection)
+      const nonSourceRules = rules.filter(r => r.field !== 'source');
+      
+      // Build match conditions (separate for loyalty/newsletter due to different field paths)
+      const loyaltyConditions = this.buildMongoConditions(nonSourceRules, 'loyalty');
+      const newsletterConditions = this.buildMongoConditions(nonSourceRules, 'newsletter');
+      
+      console.log('📋 Loyalty conditions:', JSON.stringify(loyaltyConditions).substring(0, 200));
+      console.log('📋 Newsletter conditions:', JSON.stringify(newsletterConditions).substring(0, 200));
+      console.log(`📋 Query loyalty: ${queryLoyalty}, Query newsletter: ${queryNewsletter}`);
+      
+      let loyaltyUsers: any[] = [];
+      let newsletterUsers: any[] = [];
       
       // Query LOYALTY users from all_users_v2
-      const loyaltyPipeline: any[] = [];
-      if (Object.keys(matchConditions).length > 0) {
-        loyaltyPipeline.push({ $match: matchConditions });
-      }
-      loyaltyPipeline.push({
-        $project: {
-          _id: 1, email: 1, emailLower: 1,
-          firstName: '$profile.firstName', lastName: '$profile.lastName',
-          phone: '$contact.phone', country: '$address.country',
-          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+      if (queryLoyalty) {
+        const loyaltyPipeline: any[] = [];
+        if (Object.keys(loyaltyConditions).length > 0) {
+          loyaltyPipeline.push({ $match: loyaltyConditions });
         }
-      });
-      
-      const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
-        .aggregate(loyaltyPipeline).toArray();
-      console.log(`✅ Found ${loyaltyUsers.length} LOYALTY users matching segment criteria`);
+        loyaltyPipeline.push({
+          $project: {
+            _id: 1, email: 1, emailLower: 1,
+            firstName: '$profile.firstName', lastName: '$profile.lastName',
+            phone: '$contact.phone', country: '$address.country',
+            consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+          }
+        });
+        
+        loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
+          .aggregate(loyaltyPipeline).toArray();
+        console.log(`✅ Found ${loyaltyUsers.length} LOYALTY users matching segment criteria`);
+      }
       
       // Query NEWSLETTER users from all_users_newsletter
-      const newsletterPipeline: any[] = [];
-      if (Object.keys(matchConditions).length > 0) {
-        newsletterPipeline.push({ $match: matchConditions });
-      }
-      newsletterPipeline.push({
-        $project: {
-          _id: 1, email: 1, emailLower: 1,
-          firstName: '$profile.firstName', lastName: '$profile.lastName',
-          phone: '$contact.phone', country: '$address.country',
-          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+      if (queryNewsletter) {
+        const newsletterPipeline: any[] = [];
+        if (Object.keys(newsletterConditions).length > 0) {
+          newsletterPipeline.push({ $match: newsletterConditions });
         }
-      });
-      
-      const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
-        .aggregate(newsletterPipeline).toArray();
-      console.log(`✅ Found ${newsletterUsers.length} NEWSLETTER users matching segment criteria`);
+        newsletterPipeline.push({
+          $project: {
+            _id: 1, email: 1, emailLower: 1,
+            firstName: '$profile.firstName', lastName: '$profile.lastName',
+            phone: '$contact.phone', country: '$address.country',
+            consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+          }
+        });
+        
+        newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
+          .aggregate(newsletterPipeline).toArray();
+        console.log(`✅ Found ${newsletterUsers.length} NEWSLETTER users matching segment criteria`);
+      }
       
       await client.close();
       
@@ -116,14 +153,16 @@ export class MongoSegmentationService {
 
   /**
    * Build MongoDB match conditions from segment rules
+   * @param rules The segment rules to build conditions from
+   * @param collectionType 'loyalty' or 'newsletter' - affects field path mapping
    */
-  private buildMongoConditions(rules: SegmentRule[]): any {
+  private buildMongoConditions(rules: SegmentRule[], collectionType: 'loyalty' | 'newsletter' = 'loyalty'): any {
     if (rules.length === 0) {
       return {};
     }
     
     if (rules.length === 1) {
-      const condition = this.buildSingleCondition(rules[0]);
+      const condition = this.buildSingleCondition(rules[0], collectionType);
       return condition || {};
     }
     
@@ -134,7 +173,7 @@ export class MongoSegmentationService {
     
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i];
-      const condition = this.buildSingleCondition(rule);
+      const condition = this.buildSingleCondition(rule, collectionType);
       
       if (!condition) continue;
       
@@ -176,20 +215,26 @@ export class MongoSegmentationService {
 
   /**
    * Build single condition from a rule
+   * @param rule The segment rule
+   * @param collectionType 'loyalty' or 'newsletter' - affects field path mapping for createdAt
    */
-  private buildSingleCondition(rule: SegmentRule): any {
+  private buildSingleCondition(rule: SegmentRule, collectionType: 'loyalty' | 'newsletter' = 'loyalty'): any {
     const { field, operator, value } = rule;
     
     try {
       switch (field) {
+        case "source":
+          // Source filter is handled at the collection selection level, skip here
+          return null;
+          
         case "email":
           return this.buildStringCondition("email", operator, value);
           
         case "firstName":
-          return this.buildStringCondition("firstName", operator, value);
+          return this.buildStringCondition("profile.firstName", operator, value);
           
         case "lastName":
-          return this.buildStringCondition("lastName", operator, value);
+          return this.buildStringCondition("profile.lastName", operator, value);
           
         case "phone":
           return this.buildPhoneCondition(operator, value);
@@ -226,8 +271,13 @@ export class MongoSegmentationService {
           
         case "registeredAt":
         case "createdAt":
-          // Use the actual registration date field: rawSFData.sfUser.creation_date
-          // This field is stored as an ISO string in the all_users_v2 collection
+          // Different field paths for loyalty vs newsletter users
+          // Loyalty: rawSFData.sfUser.creation_date (ISO string)
+          // Newsletter: security.registrationDate or metadata.createdAt (from "Date Created" CSV field)
+          if (collectionType === 'newsletter') {
+            // Newsletter uses security.registrationDate which comes from "Date Created" field
+            return this.buildNewsletterDateCondition(operator, value);
+          }
           return this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
           
         // Enriched profile fields from Sitefinity (flattened in all_users)
@@ -272,8 +322,10 @@ export class MongoSegmentationService {
 
   private buildStringCondition(fieldPath: string, operator: string, value: any): any {
     switch (operator) {
+      case "=":
       case "equals":
         return { [fieldPath]: value };
+      case "!=":
       case "not_equals":
         return { [fieldPath]: { $ne: value } };
       case "contains":
@@ -308,21 +360,54 @@ export class MongoSegmentationService {
   private buildNumberCondition(fieldPath: string, operator: string, value: any): any {
     const numValue = Number(value);
     switch (operator) {
+      case "=":
       case "equals":
         return { [fieldPath]: numValue };
+      case "!=":
       case "not_equals":
         return { [fieldPath]: { $ne: numValue } };
+      case ">":
       case "greater_than":
         return { [fieldPath]: { $gt: numValue } };
+      case ">=":
       case "greater_than_or_equal":
         return { [fieldPath]: { $gte: numValue } };
+      case "<":
       case "less_than":
         return { [fieldPath]: { $lt: numValue } };
+      case "<=":
       case "less_than_or_equal":
         return { [fieldPath]: { $lte: numValue } };
       default:
         return { [fieldPath]: numValue };
     }
+  }
+
+  /**
+   * Normalize a date value to YYYY-MM-DD format
+   * Handles ISO timestamps, Date objects, and plain date strings
+   */
+  private normalizeDateToYYYYMMDD(value: any): string | null {
+    if (!value) return null;
+    
+    if (value instanceof Date) {
+      return value.toISOString().split('T')[0];
+    }
+    
+    if (typeof value === 'string') {
+      // If it's an ISO timestamp like "2023-11-20T12:03:59.000Z", extract just the date
+      if (value.includes('T')) {
+        return value.split('T')[0];
+      }
+      // If it's a YYYY-MM-DD HH:MM:SS format, extract just the date
+      if (value.includes(' ')) {
+        return value.split(' ')[0];
+      }
+      // Assume it's already YYYY-MM-DD
+      return value;
+    }
+    
+    return null;
   }
 
   private buildDateCondition(fieldPath: string, operator: string, value: any): any {
@@ -337,33 +422,44 @@ export class MongoSegmentationService {
         return null;
       }
       
+      // Normalize dates to YYYY-MM-DD
+      const fromDate = this.normalizeDateToYYYYMMDD(value.from);
+      const toDate = this.normalizeDateToYYYYMMDD(value.to);
+      
+      if (!fromDate || !toDate) {
+        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        return null;
+      }
+      
       if (isRawSFData) {
         // For rawSFData, use string comparison (ISO date strings compare correctly)
+        // The dates are stored as ISO strings like "2023-11-20T12:03:59.000Z"
         return {
           [fieldPath]: {
-            $gte: value.from,
-            $lte: value.to
+            $gte: fromDate + 'T00:00:00.000Z',
+            $lte: toDate + 'T23:59:59.999Z'
           }
         };
       }
       
-      const fromDate = new Date(value.from);
-      const toDate = new Date(value.to);
+      // For regular Date fields
+      const fromDateObj = new Date(value.from);
+      const toDateObj = new Date(value.to);
       
       // Validate dates are valid
-      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+      if (isNaN(fromDateObj.getTime()) || isNaN(toDateObj.getTime())) {
         console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
         return null;
       }
       
       // Set time to start of day for fromDate and end of day for toDate
-      fromDate.setHours(0, 0, 0, 0);
-      toDate.setHours(23, 59, 59, 999);
+      fromDateObj.setHours(0, 0, 0, 0);
+      toDateObj.setHours(23, 59, 59, 999);
       
       return {
         [fieldPath]: {
-          $gte: fromDate,
-          $lte: toDate
+          $gte: fromDateObj,
+          $lte: toDateObj
         }
       };
     }
@@ -375,6 +471,41 @@ export class MongoSegmentationService {
       return null;
     }
 
+    // Normalize to YYYY-MM-DD format, handling ISO timestamps and other formats
+    const dateStr = this.normalizeDateToYYYYMMDD(value);
+    if (!dateStr) {
+      console.warn(`Unable to normalize date value: ${value}`);
+      return null;
+    }
+    
+    // For rawSFData fields stored as ISO strings, use string comparison
+    if (isRawSFData) {
+      switch (operator) {
+        case "=":
+        case "equals":
+          // Match any time on that day using string prefix
+          return { [fieldPath]: { $regex: `^${dateStr}` } };
+        case "!=":
+        case "not_equals":
+          return { [fieldPath]: { $not: { $regex: `^${dateStr}` } } };
+        case ">":
+        case "after":
+          return { [fieldPath]: { $gt: dateStr + 'T23:59:59.999Z' } };
+        case "<":
+        case "before":
+          return { [fieldPath]: { $lt: dateStr + 'T00:00:00.000Z' } };
+        case ">=":
+        case "on_or_after":
+          return { [fieldPath]: { $gte: dateStr + 'T00:00:00.000Z' } };
+        case "<=":
+        case "on_or_before":
+          return { [fieldPath]: { $lte: dateStr + 'T23:59:59.999Z' } };
+        default:
+          return { [fieldPath]: { $regex: `^${dateStr}` } };
+      }
+    }
+
+    // For regular Date fields, use Date objects
     let dateValue: Date;
     if (typeof value === 'string') {
       dateValue = new Date(value);
@@ -394,6 +525,9 @@ export class MongoSegmentationService {
       case "=":
       case "equals":
         return { [fieldPath]: dateValue };
+      case "!=":
+      case "not_equals":
+        return { [fieldPath]: { $ne: dateValue } };
       case ">":
       case "after":
         return { [fieldPath]: { $gt: dateValue } };
@@ -411,11 +545,89 @@ export class MongoSegmentationService {
     }
   }
 
-  private buildBooleanCondition(fieldPath: string, operator: string, value: any): any {
-    const boolValue = Boolean(value);
+  /**
+   * Build date condition for newsletter users
+   * Newsletter dates are stored in "security.registrationDate" as strings like "2023-11-20 12:03:59"
+   */
+  private buildNewsletterDateCondition(operator: string, value: any): any {
+    // Newsletter dates use security.registrationDate field
+    const fieldPath = 'security.registrationDate';
+    
+    // Handle "between" operator for date ranges
+    if (operator === 'between') {
+      if (typeof value !== 'object' || !value.from || !value.to) {
+        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, value);
+        return null;
+      }
+      
+      // Normalize dates to YYYY-MM-DD
+      const fromDate = this.normalizeDateToYYYYMMDD(value.from);
+      const toDate = this.normalizeDateToYYYYMMDD(value.to);
+      
+      if (!fromDate || !toDate) {
+        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        return null;
+      }
+      
+      // For newsletter, use string comparison on the date part (YYYY-MM-DD)
+      // The dates are stored as "YYYY-MM-DD HH:MM:SS" so we can do string comparison
+      return {
+        [fieldPath]: {
+          $gte: fromDate,
+          $lte: toDate + ' 23:59:59'
+        }
+      };
+    }
+    
+    // For non-between operators
+    if (typeof value === 'object' && !(value instanceof Date)) {
+      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, value);
+      return null;
+    }
+    
+    // Normalize to YYYY-MM-DD format, handling ISO timestamps and other formats
+    const dateStr = this.normalizeDateToYYYYMMDD(value);
+    if (!dateStr) {
+      console.warn(`Unable to normalize newsletter date value: ${value}`);
+      return null;
+    }
+    
+    // Newsletter dates are stored as "YYYY-MM-DD HH:MM:SS" format
+    // For equality, use regex to match the date part
     switch (operator) {
+      case "=":
+      case "equals":
+        // Match any time on that day using regex
+        return { [fieldPath]: { $regex: `^${dateStr}` } };
+      case "!=":
+      case "not_equals":
+        // Not equal: exclude any time on that day
+        return { [fieldPath]: { $not: { $regex: `^${dateStr}` } } };
+      case ">":
+      case "after":
+        return { [fieldPath]: { $gt: dateStr + ' 23:59:59' } };
+      case "<":
+      case "before":
+        return { [fieldPath]: { $lt: dateStr + ' 00:00:00' } };
+      case ">=":
+      case "on_or_after":
+        return { [fieldPath]: { $gte: dateStr + ' 00:00:00' } };
+      case "<=":
+      case "on_or_before":
+        return { [fieldPath]: { $lte: dateStr + ' 23:59:59' } };
+      default:
+        return { [fieldPath]: { $regex: `^${dateStr}` } };
+    }
+  }
+
+  private buildBooleanCondition(fieldPath: string, operator: string, value: any): any {
+    // Convert value to boolean properly (0/"0"/false → false, 1/"1"/true → true)
+    const boolValue = value === "0" || value === 0 || value === false || value === "false" ? false : Boolean(value);
+    switch (operator) {
+      case "=":
       case "equals":
         return { [fieldPath]: boolValue };
+      case "!=":
       case "not_equals":
         return { [fieldPath]: { $ne: boolValue } };
       default:
