@@ -59,11 +59,7 @@ export class UserEmailInteractionService {
         _id: nanoid(),
         'metadata.createdAt': new Date(),
         'engagement.openRate': 0,
-        'engagement.clickRate': 0,
-        'campaigns.opened': [],
-        'campaigns.clicked': [],
-        'campaigns.bounced': [],
-        'campaigns.spamReported': []
+        'engagement.clickRate': 0
       },
       $push: {
         recentEvents: {
