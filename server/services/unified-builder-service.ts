@@ -205,6 +205,18 @@ export class UnifiedBuilderService {
     return (guid || '').toLowerCase().replace(/-/g, '');
   }
 
+  private normalizeCountryCode(value: string | undefined): string | undefined {
+    if (!value) return undefined;
+    const upper = value.toUpperCase();
+    // Map language codes to ISO country codes
+    if (upper === 'SR') return 'RS'; // Serbian -> Serbia
+    if (upper === 'HR') return 'HR'; // Croatian -> Croatia
+    if (upper === 'SI') return 'SI'; // Slovenian -> Slovenia
+    if (upper === 'BG') return 'BG'; // Bulgarian -> Bulgaria
+    if (upper === 'EN') return 'EN'; // English
+    return upper;
+  }
+
   private normalizePhone(phone: string): string {
     return (phone || '').replace(/\D/g, '');
   }
@@ -787,7 +799,7 @@ export class UnifiedBuilderService {
         street: data.Address || profileData.Address || profileData.address,
         city: data.City || profileData.City || profileData.city,
         state: data.State || profileData.State || profileData.state,
-        country: data.Country || profileData.Country || profileData.country || profileData.Drzava || profileData.drzava,
+        country: this.normalizeCountryCode(data.Country || profileData.Country || profileData.country || profileData.Drzava || profileData.drzava),
         postalCode: data.PostalCode || profileData.PostalCode || profileData.postalCode,
         region: data.Region || profileData.Region || profileData.region
       },
@@ -800,7 +812,7 @@ export class UnifiedBuilderService {
         accountStatus: (data.IsActive === false || profileData.Active === false) ? 'inactive' : 'active'
       },
       preferences: {
-        interests: profileData.interest || profileData.Interest || profileData.interests || profileData.Interests || profileData.Interes || profileData.interes
+        interests: profileData.Interests || profileData.interests || profileData.Interest || profileData.interest || profileData.Interes || profileData.interes
       },
       consents: {
         consent_sms: profileData.consent_sms,
