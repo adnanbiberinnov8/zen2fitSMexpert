@@ -245,6 +245,9 @@ export class MongoSegmentationService {
         case "city":
           return this.buildStringCondition("address.city", operator, value);
           
+        case "state":
+          return this.buildStringCondition("address.state", operator, value);
+          
         case "country":
           return this.buildCountryCondition(operator, value);
           
@@ -708,8 +711,8 @@ export class MongoSegmentationService {
   }
 
   private buildCountryCondition(operator: string, value: any): any {
-    // In all_users collection, country is already flattened at the top level
-    return this.buildStringCondition("country", operator, value);
+    // Country is stored in address.country in the user data structure
+    return this.buildStringCondition("address.country", operator, value);
   }
 
   private buildAgeCondition(operator: string, value: any): any {
