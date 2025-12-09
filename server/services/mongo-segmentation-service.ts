@@ -712,7 +712,14 @@ export class MongoSegmentationService {
 
   private buildCountryCondition(operator: string, value: any): any {
     // Country is stored in address.country in the user data structure
-    return this.buildStringCondition("address.country", operator, value);
+    // Handle common language/country code mappings (e.g., 'SR' -> 'RS' for Serbia)
+    let normalizedValue = value;
+    if (typeof value === 'string') {
+      const upper = value.toUpperCase();
+      // Map language codes to country codes if needed
+      if (upper === 'SR') normalizedValue = 'RS'; // Serbian language -> Serbia country
+    }
+    return this.buildStringCondition("address.country", operator, normalizedValue);
   }
 
   private buildAgeCondition(operator: string, value: any): any {
