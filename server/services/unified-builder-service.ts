@@ -109,6 +109,7 @@ export class UnifiedBuilderService {
   private isConnected = false;
   private cachedProfileMap: Map<string, any> | null = null;
   private profileMapLastBuilt: Date | null = null;
+  private debugProfileLogged = false;
   
   constructor(mongoUri: string) {
     this.mongoUri = mongoUri;
@@ -741,6 +742,24 @@ export class UnifiedBuilderService {
     const profile = profileMap.get(normalizedUserId);
     const profileData = profile?.profileData || {};
     
+    // Debug: Log first user's profile fields to identify correct field names
+    if (!this.debugProfileLogged && Object.keys(profileData).length > 0) {
+      console.log('🔍 DEBUG: Sample profileData fields:', Object.keys(profileData).join(', '));
+      console.log('🔍 DEBUG: Sample profileData values for country/interest:', {
+        Country: profileData.Country,
+        country: profileData.country,
+        Interest: profileData.Interest,
+        interest: profileData.interest,
+        allKeys: Object.keys(profileData).filter(k => 
+          k.toLowerCase().includes('country') || 
+          k.toLowerCase().includes('interest') ||
+          k.toLowerCase().includes('drzava') ||
+          k.toLowerCase().includes('interes')
+        )
+      });
+      this.debugProfileLogged = true;
+    }
+    
     return {
       _id: nanoid(),
       userId: data.UserId || data.Id || nanoid(),
@@ -765,12 +784,12 @@ export class UnifiedBuilderService {
         socialProfiles: []
       },
       address: {
-        street: data.Address || profileData.Address,
-        city: data.City || profileData.City,
-        state: data.State || profileData.State,
-        country: data.Country || profileData.Country,
-        postalCode: data.PostalCode || profileData.PostalCode,
-        region: data.Region || profileData.Region
+        street: data.Address || profileData.Address || profileData.address,
+        city: data.City || profileData.City || profileData.city,
+        state: data.State || profileData.State || profileData.state,
+        country: data.Country || profileData.Country || profileData.country || profileData.Drzava || profileData.drzava,
+        postalCode: data.PostalCode || profileData.PostalCode || profileData.postalCode,
+        region: data.Region || profileData.Region || profileData.region
       },
       security: {
         emailVerified: Boolean(data.EmailVerified || profileData.IsEmailVerified),
@@ -781,7 +800,7 @@ export class UnifiedBuilderService {
         accountStatus: (data.IsActive === false || profileData.Active === false) ? 'inactive' : 'active'
       },
       preferences: {
-        interests: profileData.interest || profileData.Interest
+        interests: profileData.interest || profileData.Interest || profileData.interests || profileData.Interests || profileData.Interes || profileData.interes
       },
       consents: {
         consent_sms: profileData.consent_sms,
