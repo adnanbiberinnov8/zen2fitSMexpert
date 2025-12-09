@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Settings2, Save, Eye, Plus } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { Settings2, Save, Eye, Plus, FolderPlus, Folder } from "lucide-react";
 import { useLocation } from "wouter";
 import Header from "@/components/Header";
 import RuleBuilder from "@/components/RuleBuilder";
@@ -10,20 +10,38 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { previewSegment, createSegment, updateSegment } from "@/lib/api";
-import type { SegmentRule, User } from "@shared/schema";
+import type { SegmentRule, User, Segment } from "@shared/schema";
 
 export default function RuleEngine() {
   const [rules, setRules] = useState<SegmentRule[]>([]);
   const [segmentName, setSegmentName] = useState("");
   const [segmentDescription, setSegmentDescription] = useState("");
+  const [segmentFolder, setSegmentFolder] = useState("");
+  const [newFolderName, setNewFolderName] = useState("");
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [previewData, setPreviewData] = useState<{ users: User[]; count: number } | null>(null);
   const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [location] = useLocation();
+
+  // Fetch existing segments to get folder list
+  const { data: segmentsResponse } = useQuery<{ success: boolean; data: Segment[] }>({
+    queryKey: ["/api/segments"],
+  });
+
+  // Extract unique folders from existing segments
+  const existingFolders = useMemo(() => {
+    if (!segmentsResponse?.data) return [];
+    const folders = segmentsResponse.data
+      .map((s: Segment) => s.folder)
+      .filter((f): f is string => Boolean(f));
+    return [...new Set(folders)].sort();
+  }, [segmentsResponse]);
 
   // Parse URL parameters for edit mode
   useEffect(() => {
@@ -38,6 +56,7 @@ export default function RuleEngine() {
         setEditingSegmentId(segmentData.id);
         setSegmentName(segmentData.name || '');
         setSegmentDescription(segmentData.description || '');
+        setSegmentFolder(segmentData.folder || '');
         setRules(segmentData.rules || []);
         toast({
           title: "Edit Mode",
@@ -57,6 +76,7 @@ export default function RuleEngine() {
       setEditingSegmentId(null);
       setSegmentName('');
       setSegmentDescription('');
+      setSegmentFolder('');
       setRules([]);
     }
   }, [location, toast]);
@@ -89,16 +109,19 @@ export default function RuleEngine() {
 
   const createMutation = useMutation({
     mutationFn: () => {
+      const folderToUse = isCreatingFolder && newFolderName.trim() ? newFolderName.trim() : segmentFolder;
       if (isEditMode && editingSegmentId) {
         return updateSegment(editingSegmentId, {
           name: segmentName,
           description: segmentDescription,
+          folder: folderToUse,
           rules,
         });
       } else {
         return createSegment({
           name: segmentName,
           description: segmentDescription,
+          folder: folderToUse,
           rules,
         });
       }
@@ -113,6 +136,9 @@ export default function RuleEngine() {
         setRules([]);
         setSegmentName("");
         setSegmentDescription("");
+        setSegmentFolder("");
+        setNewFolderName("");
+        setIsCreatingFolder(false);
         setPreviewData(null);
         setIsEditMode(false);
         setEditingSegmentId(null);
@@ -289,6 +315,63 @@ export default function RuleEngine() {
                       onChange={(e) => setSegmentDescription(e.target.value)}
                       rows={3}
                     />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="segmentFolder">Folder</Label>
+                    {isCreatingFolder ? (
+                      <div className="flex gap-2">
+                        <Input
+                          id="newFolderName"
+                          placeholder="New folder name..."
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          className="flex-1"
+                          data-testid="input-new-folder"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setIsCreatingFolder(false);
+                            setNewFolderName("");
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Select
+                          value={segmentFolder}
+                          onValueChange={setSegmentFolder}
+                        >
+                          <SelectTrigger className="flex-1" data-testid="select-folder">
+                            <SelectValue placeholder="No folder (root)" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="">No folder (root)</SelectItem>
+                            {existingFolders.map((folder) => (
+                              <SelectItem key={folder} value={folder}>
+                                <div className="flex items-center gap-2">
+                                  <Folder className="h-4 w-4" />
+                                  {folder}
+                                </div>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setIsCreatingFolder(true)}
+                          title="Create new folder"
+                          data-testid="button-new-folder"
+                        >
+                          <FolderPlus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-3 pt-4">

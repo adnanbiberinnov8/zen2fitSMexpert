@@ -216,6 +216,7 @@ export const segmentSchema = z.object({
   _id: z.string().optional(),
   name: z.string(),
   description: z.string().optional(),
+  folder: z.string().optional(),
   rules: z.array(segmentRuleSchema),
   userIds: z.array(z.string()).optional(),
   userCount: z.number().default(0),

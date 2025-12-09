@@ -6,6 +6,7 @@ export interface ISegment extends Omit<SegmentType, '_id'>, Document {}
 const SegmentSchema: Schema = new Schema({
   name: { type: String, required: true },
   description: { type: String },
+  folder: { type: String, default: '' },
   rules: [{
     field: { type: String, required: true },
     operator: { 
@@ -26,5 +27,6 @@ const SegmentSchema: Schema = new Schema({
 
 SegmentSchema.index({ name: 1 });
 SegmentSchema.index({ isActive: 1 });
+SegmentSchema.index({ folder: 1 });
 
 export const Segment = mongoose.model<ISegment>('Segment', SegmentSchema);
