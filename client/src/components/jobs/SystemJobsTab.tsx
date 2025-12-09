@@ -371,37 +371,35 @@ export default function SystemJobsTab() {
                       <Badge variant="outline" className="capitalize">{job.triggeredBy}</Badge>
                     </div>
                     
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-muted-foreground mb-2">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm text-muted-foreground mb-2">
+                      <div>
+                        <div className="font-medium text-foreground">
+                          {new Date(job.createdAt).toLocaleString()}
+                        </div>
+                        <div>Triggered</div>
+                      </div>
+                      <div>
+                        <div className="font-medium text-foreground">
+                          {job.startedAt ? new Date(job.startedAt).toLocaleString() : "—"}
+                        </div>
+                        <div>Started</div>
+                      </div>
+                      <div>
+                        <div className="font-medium text-foreground">
+                          {job.completedAt ? new Date(job.completedAt).toLocaleString() : "—"}
+                        </div>
+                        <div>Completed</div>
+                      </div>
                       {job.result?.totalUsers !== undefined && (
                         <div>
                           <div className="font-medium text-foreground">{job.result.totalUsers.toLocaleString()}</div>
                           <div>Total Users</div>
                         </div>
                       )}
-                      {job.result?.sfUsers !== undefined && (
-                        <div>
-                          <div className="font-medium text-blue-600">{job.result.sfUsers.toLocaleString()}</div>
-                          <div>SF Users</div>
-                        </div>
-                      )}
-                      {job.result?.newsletterUsers !== undefined && (
-                        <div>
-                          <div className="font-medium text-purple-600">{job.result.newsletterUsers.toLocaleString()}</div>
-                          <div>Newsletter Users</div>
-                        </div>
-                      )}
                       {job.result?.executionTimeMs !== undefined && (
                         <div>
                           <div className="font-medium text-foreground">{formatDuration(job.result.executionTimeMs)}</div>
-                          <div>Execution Time</div>
-                        </div>
-                      )}
-                      {!job.result && (
-                        <div>
-                          <div className="font-medium text-foreground">
-                            {job.startedAt ? new Date(job.startedAt).toLocaleString() : "Not started"}
-                          </div>
-                          <div>Started At</div>
+                          <div>Duration</div>
                         </div>
                       )}
                     </div>
@@ -472,7 +470,7 @@ export default function SystemJobsTab() {
 
           {selectedJob && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Card className="p-4">
                   <div className="text-sm text-muted-foreground">Status</div>
                   <div className="flex items-center gap-2 mt-1">
@@ -484,6 +482,20 @@ export default function SystemJobsTab() {
                   <div className="text-sm text-muted-foreground">Progress</div>
                   <div className="text-2xl font-bold mt-1">{selectedJob.progress || 0}%</div>
                   <Progress value={selectedJob.progress || 0} className="mt-2" />
+                </Card>
+                <Card className="p-4">
+                  <div className="text-sm text-muted-foreground">Triggered</div>
+                  <div className="text-sm font-medium mt-1">{new Date(selectedJob.createdAt).toLocaleString()}</div>
+                  <div className="text-xs text-muted-foreground capitalize">{selectedJob.triggeredBy}</div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-sm text-muted-foreground">Started / Completed</div>
+                  <div className="text-sm font-medium mt-1">
+                    {selectedJob.startedAt ? new Date(selectedJob.startedAt).toLocaleString() : "—"}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {selectedJob.completedAt ? new Date(selectedJob.completedAt).toLocaleString() : "In progress..."}
+                  </div>
                 </Card>
                 {selectedJob.result?.totalUsers !== undefined && (
                   <>
