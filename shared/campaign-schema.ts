@@ -61,9 +61,30 @@ export const CampaignSchema = z.object({
   send_at: z.number().nullable().optional(),
   status: CampaignStatus,
   parent_campaign_id: z.string().nullable().optional(),
+  template_config: z.object({
+    variableMappings: z.array(z.object({
+      variable: z.string(),
+      fieldPath: z.string(),
+      fallback: z.string().optional(),
+    })).optional(),
+    defaultData: z.record(z.string()).optional(),
+  }).nullable().optional(),
   stats: CampaignStatsSchema,
   created_at: z.date(),
   updated_at: z.date(),
+});
+
+// Variable Mapping Schema
+export const VariableMappingSchema = z.object({
+  variable: z.string(),
+  fieldPath: z.string(),
+  fallback: z.string().optional(),
+});
+
+// Template Config Schema
+export const TemplateConfigSchema = z.object({
+  variableMappings: z.array(VariableMappingSchema).optional(),
+  defaultData: z.record(z.string()).optional(),
 });
 
 // Campaign Create Schema
@@ -78,7 +99,11 @@ export const CampaignCreateSchema = z.object({
   asm_group_id: z.number().optional(),
   ip_pool: z.string().optional(),
   send_at: z.number().optional(), // Unix timestamp for scheduled sending
+  template_config: TemplateConfigSchema.optional(),
 });
+
+export type VariableMapping = z.infer<typeof VariableMappingSchema>;
+export type TemplateConfig = z.infer<typeof TemplateConfigSchema>;
 
 // Campaign Clone Schema
 export const CampaignCloneSchema = z.object({

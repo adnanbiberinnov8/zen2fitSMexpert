@@ -22,6 +22,58 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
+  // Get template variables for a specific template
+  app.get("/api/sendgrid/templates/:id/variables", async (req, res) => {
+    try {
+      const templateId = req.params.id;
+      const result = await sendGridService.getTemplateVariables(templateId);
+      res.json({ success: true, data: result });
+    } catch (error: any) {
+      console.error("Error fetching template variables:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch template variables",
+        message: error.message 
+      });
+    }
+  });
+
+  // Get available user fields for template variable mapping
+  app.get("/api/user-fields", async (req, res) => {
+    try {
+      // Define the available user fields from our unified user model
+      const userFields = [
+        { path: 'email', label: 'Email', type: 'string', required: true },
+        { path: 'firstName', label: 'First Name', type: 'string' },
+        { path: 'lastName', label: 'Last Name', type: 'string' },
+        { path: 'phone', label: 'Phone', type: 'string' },
+        { path: 'address.country', label: 'Country', type: 'string' },
+        { path: 'address.city', label: 'City', type: 'string' },
+        { path: 'address.street', label: 'Street', type: 'string' },
+        { path: 'address.postalCode', label: 'Postal Code', type: 'string' },
+        { path: 'preferences.language', label: 'Language', type: 'string' },
+        { path: 'preferences.interests', label: 'Interest', type: 'string' },
+        { path: 'consent.gdpr', label: 'GDPR Consent', type: 'boolean' },
+        { path: 'consent.sms', label: 'SMS Consent', type: 'boolean' },
+        { path: 'consent.email', label: 'Email Consent', type: 'boolean' },
+        { path: 'loyalty.tier', label: 'Loyalty Tier', type: 'string' },
+        { path: 'loyalty.points', label: 'Loyalty Points', type: 'number' },
+        { path: 'userType', label: 'User Type', type: 'string' },
+        { path: 'source', label: 'Source', type: 'string' },
+        { path: 'stats.totalOrders', label: 'Total Orders', type: 'number' },
+        { path: 'stats.totalSpent', label: 'Total Spent', type: 'number' },
+        { path: 'stats.lastPurchaseDate', label: 'Last Purchase Date', type: 'date' },
+      ];
+      res.json({ success: true, data: userFields });
+    } catch (error: any) {
+      console.error("Error fetching user fields:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Failed to fetch user fields"
+      });
+    }
+  });
+
   // List campaigns
   app.get("/api/campaigns", async (req, res) => {
     try {

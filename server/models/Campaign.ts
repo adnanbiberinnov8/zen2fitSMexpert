@@ -14,6 +14,17 @@ const CampaignStatsSchema = new mongoose.Schema({
   deferred: { type: Number, default: 0 },
 }, { _id: false });
 
+const VariableMappingSchema = new mongoose.Schema({
+  variable: { type: String, required: true },
+  fieldPath: { type: String, required: true },
+  fallback: { type: String, default: null },
+}, { _id: false });
+
+const TemplateConfigSchema = new mongoose.Schema({
+  variableMappings: { type: [VariableMappingSchema], default: [] },
+  defaultData: { type: mongoose.Schema.Types.Mixed, default: {} },
+}, { _id: false });
+
 const CampaignSchema = new mongoose.Schema<Campaign>({
   _id: { type: String, required: true },
   name: { type: String, required: true },
@@ -33,6 +44,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
     default: "draft"
   },
   parent_campaign_id: { type: String, default: null },
+  template_config: { type: TemplateConfigSchema, default: null },
   stats: { type: CampaignStatsSchema, default: () => ({}) },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }
