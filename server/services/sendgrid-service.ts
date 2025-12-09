@@ -186,6 +186,109 @@ export class SendGridService {
       return false;
     }
   }
+
+  /**
+   * Fetch a specific template version and parse its variables
+   */
+  async getTemplateVariables(templateId: string): Promise<{ variables: string[], rawHtml?: string }> {
+    if (!this.isConfigured()) {
+      // Return mock variables for testing
+      return {
+        variables: ['first_name', 'last_name', 'email', 'unsubscribe_url']
+      };
+    }
+
+    try {
+      // First get the template to find the active version
+      const templateResponse = await fetch(`${this.baseUrl}/templates/${templateId}`, {
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!templateResponse.ok) {
+        throw new Error(`Failed to fetch template: ${templateResponse.status}`);
+      }
+
+      const templateData = await templateResponse.json();
+      
+      // Find the active version
+      const activeVersion = templateData.versions?.find((v: any) => v.active === 1);
+      if (!activeVersion) {
+        return { variables: [] };
+      }
+
+      // Fetch the full version content
+      const versionResponse = await fetch(`${this.baseUrl}/templates/${templateId}/versions/${activeVersion.id}`, {
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!versionResponse.ok) {
+        throw new Error(`Failed to fetch template version: ${versionResponse.status}`);
+      }
+
+      const versionData = await versionResponse.json();
+      
+      // Parse Handlebars variables from HTML content, plain content, and subject
+      const variables = new Set<string>();
+      
+      const parseHandlebars = (content: string) => {
+        if (!content) return;
+        
+        // Match {{variable}}, {{#if variable}}, {{#each variable}}, {{variable.nested}}
+        const patterns = [
+          /\{\{\s*([a-zA-Z_][a-zA-Z0-9_\.]*)\s*\}\}/g,  // {{variable}}
+          /\{\{#(?:if|each|unless)\s+([a-zA-Z_][a-zA-Z0-9_\.]*)/g,  // {{#if variable}}
+          /\{\{[/>]?\s*([a-zA-Z_][a-zA-Z0-9_\.]*)\s*\}\}/g  // {{/variable}} or {{>partial}}
+        ];
+        
+        for (const pattern of patterns) {
+          let match;
+          while ((match = pattern.exec(content)) !== null) {
+            const varName = match[1];
+            // Skip Handlebars built-in helpers
+            if (!['if', 'each', 'unless', 'else', 'this', 'with'].includes(varName)) {
+              // Extract the root variable name (before any dots)
+              const rootVar = varName.split('.')[0];
+              variables.add(rootVar);
+              // Also add the full path for nested variables
+              if (varName.includes('.')) {
+                variables.add(varName);
+              }
+            }
+          }
+        }
+      };
+      
+      parseHandlebars(versionData.html_content || '');
+      parseHandlebars(versionData.plain_content || '');
+      parseHandlebars(versionData.subject || '');
+      
+      // Also check test_data if available for additional hints
+      if (versionData.test_data) {
+        try {
+          const testData = typeof versionData.test_data === 'string' 
+            ? JSON.parse(versionData.test_data) 
+            : versionData.test_data;
+          Object.keys(testData).forEach(key => variables.add(key));
+        } catch (e) {
+          // Ignore parse errors
+        }
+      }
+      
+      return {
+        variables: Array.from(variables).sort(),
+        rawHtml: versionData.html_content
+      };
+    } catch (error) {
+      console.error('Error fetching template variables:', error);
+      throw error;
+    }
+  }
 }
 
 export const sendGridService = new SendGridService();
