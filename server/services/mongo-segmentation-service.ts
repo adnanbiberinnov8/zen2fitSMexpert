@@ -249,7 +249,7 @@ export class MongoSegmentationService {
           return this.buildStringCondition("address.state", operator, value);
           
         case "country":
-          return this.buildCountryCondition(operator, value);
+          return this.buildCountryCondition(operator, value, collectionType);
           
         case "newsletter":
           return this.buildBooleanCondition("preferences.newsletter", operator, value);
@@ -710,8 +710,11 @@ export class MongoSegmentationService {
     return this.buildStringCondition("phone", operator, value);
   }
 
-  private buildCountryCondition(operator: string, value: any): any {
-    // Country is stored in address.country in the user data structure
+  private buildCountryCondition(operator: string, value: any, forCollection?: 'loyalty' | 'newsletter'): any {
+    // Country data is stored differently in each collection:
+    // - Loyalty: rawSFData.sitefinityProfile.profileData.Country OR address.country
+    // - Newsletter: metadata.customFields.*Language (language code) OR address.country
+    
     // Handle common language/country code mappings (e.g., 'SR' -> 'RS' for Serbia)
     let normalizedValue = value;
     if (typeof value === 'string') {
@@ -719,6 +722,27 @@ export class MongoSegmentationService {
       // Map language codes to country codes if needed
       if (upper === 'SR') normalizedValue = 'RS'; // Serbian language -> Serbia country
     }
+    
+    if (forCollection === 'loyalty') {
+      // For loyalty users, check both the mapped field and raw SF data
+      const conditions = [
+        this.buildStringCondition("address.country", operator, normalizedValue),
+        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Country", operator, normalizedValue)
+      ];
+      return { $or: conditions };
+    } else if (forCollection === 'newsletter') {
+      // For newsletter users, check both address.country and the raw language field
+      // Also need to check for the original language code (sr, hr, si, bg)
+      const langCode = typeof value === 'string' ? value.toLowerCase() : value;
+      const conditions = [
+        this.buildStringCondition("address.country", operator, normalizedValue),
+        this.buildStringCondition("metadata.customFields.*Language", operator, langCode),
+        this.buildStringCondition("metadata.customFields.*Language", operator, value)
+      ];
+      return { $or: conditions };
+    }
+    
+    // Default: check address.country (used when source filter is applied before this)
     return this.buildStringCondition("address.country", operator, normalizedValue);
   }
 
