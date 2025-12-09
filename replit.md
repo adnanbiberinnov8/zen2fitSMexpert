@@ -4,6 +4,7 @@
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
 ## Recent Updates (Dec 09, 2025)
+- **FIXED: Interest Segmentation Not Finding Users**: The segmentation service now checks for BOTH text values ("Women", "Men") AND numeric codes ("2", "3") when filtering by interest. This fixes segments that were only finding 8 users instead of thousands because the database has mixed data formats (some users have "2" while others have "Women").
 - **NEW: Segment Folder Organization**: Added folder support for organizing segments:
   - Segments can now be assigned to folders when creating/editing in Rule Engine
   - Folder dropdown allows selecting existing folders or creating new ones

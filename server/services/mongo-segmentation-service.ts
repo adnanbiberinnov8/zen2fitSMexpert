@@ -717,24 +717,64 @@ export class MongoSegmentationService {
     // Interest data is stored differently in each collection:
     // - Loyalty: preferences.interests OR rawSFData.sitefinityProfile.profileData.Interest
     // - Newsletter: preferences.interests OR metadata.customFields.*Interest
+    // 
+    // ALSO need to check for BOTH the text values AND numeric codes:
+    // - "Women and Men" = codes "0", "1"
+    // - "Women" = code "2"
+    // - "Men" = code "3"
     
-    if (forCollection === 'loyalty') {
-      const conditions = [
-        this.buildStringCondition("preferences.interests", operator, value),
-        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Interest", operator, value),
-        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.interest", operator, value)
-      ];
-      return { $or: conditions };
-    } else if (forCollection === 'newsletter') {
-      const conditions = [
-        this.buildStringCondition("preferences.interests", operator, value),
-        this.buildStringCondition("metadata.customFields.*Interest", operator, value)
-      ];
-      return { $or: conditions };
+    // Build array of values to check based on the input value
+    const valuesToCheck: string[] = [];
+    const strValue = String(value).toLowerCase();
+    
+    // Add the original value
+    valuesToCheck.push(String(value));
+    
+    // Add corresponding numeric codes if searching for text values
+    if (strValue.includes('women') && strValue.includes('men')) {
+      // "Women and Men" - check for codes 0, 1
+      valuesToCheck.push('0', '1', 'Women and Men', 'Woman and Man');
+    } else if (strValue.includes('women') || strValue === '2') {
+      // "Women" - check for code 2
+      valuesToCheck.push('2', 'Women', 'Woman', 'women', 'woman');
+    } else if (strValue.includes('men') || strValue === '3') {
+      // "Men" - check for code 3
+      valuesToCheck.push('3', 'Men', 'Man', 'men', 'man');
     }
     
-    // Default: check preferences.interests
-    return this.buildStringCondition("preferences.interests", operator, value);
+    // Remove duplicates
+    const uniqueValues = Array.from(new Set(valuesToCheck));
+    
+    if (forCollection === 'loyalty') {
+      // Build conditions for each possible value
+      const allConditions: any[] = [];
+      for (const val of uniqueValues) {
+        allConditions.push(
+          this.buildStringCondition("preferences.interests", operator, val),
+          this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Interest", operator, val),
+          this.buildStringCondition("rawSFData.sitefinityProfile.profileData.interest", operator, val),
+          this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Interests", operator, val),
+          this.buildStringCondition("rawSFData.sitefinityProfile.profileData.interests", operator, val)
+        );
+      }
+      return { $or: allConditions };
+    } else if (forCollection === 'newsletter') {
+      const allConditions: any[] = [];
+      for (const val of uniqueValues) {
+        allConditions.push(
+          this.buildStringCondition("preferences.interests", operator, val),
+          this.buildStringCondition("metadata.customFields.*Interest", operator, val)
+        );
+      }
+      return { $or: allConditions };
+    }
+    
+    // Default: check preferences.interests with all possible values
+    const conditions: any[] = [];
+    for (const val of uniqueValues) {
+      conditions.push(this.buildStringCondition("preferences.interests", operator, val));
+    }
+    return { $or: conditions };
   }
 
   private buildCountryCondition(operator: string, value: any, forCollection?: 'loyalty' | 'newsletter'): any {
