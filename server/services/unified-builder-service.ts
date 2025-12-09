@@ -207,14 +207,45 @@ export class UnifiedBuilderService {
 
   private normalizeCountryCode(value: string | undefined): string | undefined {
     if (!value) return undefined;
-    const upper = value.toUpperCase();
+    const upper = value.toUpperCase().trim();
     // Map language codes to ISO country codes
-    if (upper === 'SR') return 'RS'; // Serbian -> Serbia
+    // Handle all variants: sr, SR, rs, RS -> RS (Serbia)
+    if (upper === 'SR' || upper === 'RS') return 'RS'; // Serbian -> Serbia
     if (upper === 'HR') return 'HR'; // Croatian -> Croatia
     if (upper === 'SI') return 'SI'; // Slovenian -> Slovenia
     if (upper === 'BG') return 'BG'; // Bulgarian -> Bulgaria
     if (upper === 'EN') return 'EN'; // English
+    if (upper === 'ME') return 'ME'; // Montenegro
+    if (upper === 'BA') return 'BA'; // Bosnia
+    if (upper === 'MK') return 'MK'; // North Macedonia
+    if (upper === 'XK') return 'XK'; // Kosovo
     return upper;
+  }
+
+  private normalizeInterest(value: string | number | null | undefined): string {
+    // Map interest codes to readable values
+    // 0 or 1 = Women and Men (both)
+    // 2 = Women only
+    // 3 = Men only
+    // null/undefined = Women and Men (default)
+    if (value === null || value === undefined || value === '') {
+      return 'Women and Men';
+    }
+    
+    const strValue = String(value).trim();
+    
+    if (strValue === '0' || strValue === '1') return 'Women and Men';
+    if (strValue === '2') return 'Women';
+    if (strValue === '3') return 'Men';
+    
+    // If it's already a readable value, normalize it
+    const lower = strValue.toLowerCase();
+    if (lower.includes('woman') && lower.includes('man')) return 'Women and Men';
+    if (lower.includes('woman') || lower.includes('women') || lower.includes('female')) return 'Women';
+    if (lower.includes('man') || lower.includes('men') || lower.includes('male')) return 'Men';
+    
+    // Return original if no mapping found
+    return strValue || 'Women and Men';
   }
 
   private normalizePhone(phone: string): string {
@@ -812,7 +843,7 @@ export class UnifiedBuilderService {
         accountStatus: (data.IsActive === false || profileData.Active === false) ? 'inactive' : 'active'
       },
       preferences: {
-        interests: profileData.Interests || profileData.interests || profileData.Interest || profileData.interest || profileData.Interes || profileData.interes
+        interests: this.normalizeInterest(profileData.Interests ?? profileData.interests ?? profileData.Interest ?? profileData.interest ?? profileData.Interes ?? profileData.interes)
       },
       consents: {
         consent_sms: profileData.consent_sms,
@@ -864,17 +895,8 @@ export class UnifiedBuilderService {
     const interest = data['*Interest'] || data.interest || data.interests || '';
     const language = data['*Language'] || data.language || '';
     
-    // Map language code to country
-    let country = '';
-    if (language) {
-      const langUpper = language.toUpperCase();
-      if (langUpper === 'SR' || langUpper === 'RS') country = 'RS';
-      else if (langUpper === 'HR') country = 'HR';
-      else if (langUpper === 'SI') country = 'SI';
-      else if (langUpper === 'BG') country = 'BG';
-      else if (langUpper === 'EN') country = 'EN';
-      else country = langUpper;
-    }
+    // Map language code to country using normalization
+    const country = this.normalizeCountryCode(language) || '';
     
     // Tags field
     const tags = data.Tags || data.tags || '';
@@ -909,7 +931,7 @@ export class UnifiedBuilderService {
         accountStatus: gdprConsent === 0 ? 'inactive' : 'active'
       },
       preferences: {
-        interests: interest
+        interests: this.normalizeInterest(interest)
       },
       consents: {
         consent_sms: smsConsent === 1,
