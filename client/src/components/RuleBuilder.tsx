@@ -20,8 +20,8 @@ const FIELDS = [
   { value: "firstName", label: "First Name", type: "text" },
   { value: "lastName", label: "Last Name", type: "text" },
   { value: "email", label: "Email", type: "text" },
-  { value: "country", label: "Country", type: "text" },
-  { value: "interest", label: "Interest", type: "text" },
+  { value: "country", label: "Country", type: "country" },
+  { value: "interest", label: "Interest", type: "interest" },
   { value: "consent", label: "Consent", type: "boolean" },
   { value: "newConsent", label: "New Consent", type: "boolean" },
   { value: "kvizConsent", label: "Kviz Consent", type: "boolean" },
@@ -95,7 +95,7 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
         ['=', '!=', '>', '>=', '<', '<='].includes(op.value)
       );
     }
-    if (fieldType === 'source') {
+    if (fieldType === 'source' || fieldType === 'interest' || fieldType === 'country' || fieldType === 'boolean') {
       return OPERATORS.filter(op => 
         ['=', '!='].includes(op.value)
       );
@@ -215,6 +215,38 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                   <SelectContent>
                     <SelectItem value="1">Yes (1)</SelectItem>
                     <SelectItem value="0">No (0)</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : getFieldType(rule.field) === 'interest' ? (
+                <Select
+                  value={String(rule.value)}
+                  onValueChange={(value) => updateRule(index, { value })}
+                >
+                  <SelectTrigger className="w-40" data-testid={`select-interest-${index}`}>
+                    <SelectValue placeholder="Select interest..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Women">Women</SelectItem>
+                    <SelectItem value="Men">Men</SelectItem>
+                    <SelectItem value="Women and Men">Women and Men</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : getFieldType(rule.field) === 'country' ? (
+                <Select
+                  value={String(rule.value)}
+                  onValueChange={(value) => updateRule(index, { value })}
+                >
+                  <SelectTrigger className="w-40" data-testid={`select-country-${index}`}>
+                    <SelectValue placeholder="Select country..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="RS">Serbia (RS)</SelectItem>
+                    <SelectItem value="HR">Croatia (HR)</SelectItem>
+                    <SelectItem value="SI">Slovenia (SI)</SelectItem>
+                    <SelectItem value="BG">Bulgaria (BG)</SelectItem>
+                    <SelectItem value="ME">Montenegro (ME)</SelectItem>
+                    <SelectItem value="BA">Bosnia (BA)</SelectItem>
+                    <SelectItem value="MK">North Macedonia (MK)</SelectItem>
                   </SelectContent>
                 </Select>
               ) : (
