@@ -38,6 +38,61 @@ export class CampaignService {
     return slug;
   }
 
+  // Get nested value from an object using dot notation (e.g., "address.country")
+  private getNestedValue(obj: any, path: string): any {
+    if (!obj || !path) return undefined;
+    return path.split('.').reduce((current, key) => 
+      current && current[key] !== undefined ? current[key] : undefined, obj
+    );
+  }
+
+  // Build personalization data from user based on variable mappings
+  private buildPersonalization(user: any, variableMappings?: Array<{variable: string; fieldPath: string; fallback?: string}>): Record<string, any> {
+    const personalization: Record<string, any> = {};
+
+    // If variable mappings are provided, use them exclusively
+    if (variableMappings && variableMappings.length > 0) {
+      for (const mapping of variableMappings) {
+        // Validate mapping structure
+        if (!mapping.variable || typeof mapping.variable !== 'string') continue;
+        if (!mapping.fieldPath || typeof mapping.fieldPath !== 'string') continue;
+        
+        // Sanitize variable name (alphanumeric, underscore, dots only)
+        const sanitizedVariable = mapping.variable.replace(/[^a-zA-Z0-9_\.]/g, '');
+        if (!sanitizedVariable) continue;
+        
+        // Get value from user data using the field path
+        let value = this.getNestedValue(user, mapping.fieldPath);
+        
+        // Also check common alternative paths for user-friendly fields
+        if (value === undefined && mapping.fieldPath === 'firstName') {
+          value = user.profile?.firstName || user.firstName;
+        }
+        if (value === undefined && mapping.fieldPath === 'lastName') {
+          value = user.profile?.lastName || user.lastName;
+        }
+        
+        // Use fallback if value is empty/undefined
+        if (value === undefined || value === null || value === '') {
+          value = typeof mapping.fallback === 'string' ? mapping.fallback : '';
+        }
+        
+        // Ensure value is a string for email templates
+        personalization[sanitizedVariable] = String(value);
+      }
+    } else {
+      // Fallback: if no mappings configured, provide basic user data
+      personalization.firstName = user.profile?.firstName || user.firstName || '';
+      personalization.lastName = user.profile?.lastName || user.lastName || '';
+    }
+
+    // Always ensure email and source are available for tracking purposes
+    personalization.email = user.email || '';
+    personalization.source = user._source || user.userType || 'unknown';
+
+    return personalization;
+  }
+
   async createCampaign(data: CampaignCreate): Promise<Campaign> {
     const slug = await this.generateUniqueSlug(data.name);
     
@@ -55,6 +110,7 @@ export class CampaignService {
       ip_pool: data.ip_pool || process.env.IP_POOL || null,
       send_at: data.send_at || null,
       status: 'draft',
+      template_config: data.template_config || null,
       stats: {},
     });
 
@@ -136,6 +192,9 @@ export class CampaignService {
       }
     });
 
+    // Get variable mappings from campaign template_config
+    const variableMappings = (campaign as any).template_config?.variableMappings;
+
     // Create recipient records with source tracking
     const recipients: Recipient[] = [];
     let loyaltyRecipients = 0;
@@ -145,17 +204,16 @@ export class CampaignService {
       if (user._source === 'loyalty') loyaltyRecipients++;
       else newsletterRecipients++;
       
+      // Build personalization using variable mappings if available
+      const personalization = this.buildPersonalization(user, variableMappings);
+      personalization.email = user.email || email; // Ensure email is always set
+      
       recipients.push({
         _id: nanoid(),
         campaign_id: campaignId,
         user_id: user._id || null,
         email: user.email || email,
-        personalization: {
-          firstName: user.profile?.firstName || user.firstName || '',
-          lastName: user.profile?.lastName || user.lastName || '',
-          email: user.email || email,
-          source: user._source
-        },
+        personalization,
         status: 'queued'
       });
     }

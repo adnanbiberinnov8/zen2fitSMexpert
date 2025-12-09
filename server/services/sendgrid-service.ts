@@ -280,8 +280,15 @@ export class SendGridService {
         }
       }
       
+      // Sanitize and limit variables
+      const sanitizedVariables = Array.from(variables)
+        .filter(v => /^[a-zA-Z_][a-zA-Z0-9_\.]*$/.test(v)) // Valid Handlebars variable names
+        .filter(v => v.length <= 64) // Limit variable name length
+        .slice(0, 50) // Limit to 50 variables max
+        .sort();
+      
       return {
-        variables: Array.from(variables).sort(),
+        variables: sanitizedVariables,
         rawHtml: versionData.html_content
       };
     } catch (error) {
