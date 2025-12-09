@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X } from "lucide-react";
+import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X, Folder, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,16 +29,31 @@ export default function Segments() {
     queryKey: ["/api/segments"],
   });
 
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set(["_root"]));
+
   const handleEditSegment = (segment: Segment) => {
     // Navigate to rule engine with segment data for editing
     const segmentData = encodeURIComponent(JSON.stringify({
       id: segment._id,
       name: segment.name,
       description: segment.description,
+      folder: segment.folder,
       rules: segment.rules,
       isActive: segment.isActive
     }));
     window.location.href = `/rules?edit=${segmentData}`;
+  };
+
+  const toggleFolder = (folderName: string) => {
+    setExpandedFolders(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(folderName)) {
+        newSet.delete(folderName);
+      } else {
+        newSet.add(folderName);
+      }
+      return newSet;
+    });
   };
 
   const deleteMutation = useMutation({
@@ -245,11 +260,34 @@ export default function Segments() {
     .filter((segment) => {
       const matchesSearch = searchTerm === "" || 
         segment.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        segment.description?.toLowerCase().includes(searchTerm.toLowerCase());
+        segment.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        segment.folder?.toLowerCase().includes(searchTerm.toLowerCase());
       
       return matchesSearch;
     })
     .reverse(); // Show newest segments first
+
+  // Group segments by folder
+  const segmentsByFolder = useMemo(() => {
+    const groups: Record<string, Segment[]> = { "_root": [] };
+    
+    filteredSegments.forEach(segment => {
+      const folder = segment.folder || "_root";
+      if (!groups[folder]) {
+        groups[folder] = [];
+      }
+      groups[folder].push(segment);
+    });
+    
+    // Sort folders alphabetically, but keep _root first
+    const sortedFolders = Object.keys(groups).sort((a, b) => {
+      if (a === "_root") return -1;
+      if (b === "_root") return 1;
+      return a.localeCompare(b);
+    });
+    
+    return { groups, sortedFolders };
+  }, [filteredSegments]);
 
   return (
     <div className="flex-1 overflow-y-auto dashboard-bg">
@@ -340,160 +378,207 @@ export default function Segments() {
             )}
           </div>
         ) : (
-          <div className="space-y-2">
-            {/* Table Header */}
-            <div className="modern-card border border-gray-200 bg-gradient-to-r from-purple-50 to-pink-50">
-              <div className="grid grid-cols-12 gap-4 p-4 text-sm font-semibold text-gray-700">
-                <div className="col-span-2">Segment Name</div>
-                <div className="col-span-4">Conditions</div>
-                <div className="col-span-1 text-center">Users</div>
-                <div className="col-span-2 text-center">Last Calculated</div>
-                <div className="col-span-3 text-right">Actions</div>
-              </div>
-            </div>
+          <div className="space-y-4">
+            {/* Folder-based segment list */}
+            {segmentsByFolder.sortedFolders.map((folderName) => {
+              const folderSegments = segmentsByFolder.groups[folderName];
+              if (!folderSegments || folderSegments.length === 0) return null;
+              
+              const isRoot = folderName === "_root";
+              const isExpanded = expandedFolders.has(folderName);
+              const totalUsers = folderSegments.reduce((sum, s) => sum + (s.userCount || 0), 0);
+              
+              return (
+                <div key={folderName} className="space-y-2">
+                  {/* Folder Header (only show for non-root folders) */}
+                  {!isRoot && (
+                    <button
+                      onClick={() => toggleFolder(folderName)}
+                      className="w-full modern-card border border-gray-200 hover:shadow-md transition-shadow bg-gradient-to-r from-amber-50 to-orange-50 p-3 flex items-center gap-3"
+                      data-testid={`folder-${folderName}`}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-5 w-5 text-amber-600" />
+                      ) : (
+                        <ChevronRight className="h-5 w-5 text-amber-600" />
+                      )}
+                      {isExpanded ? (
+                        <FolderOpen className="h-5 w-5 text-amber-600" />
+                      ) : (
+                        <Folder className="h-5 w-5 text-amber-600" />
+                      )}
+                      <span className="font-semibold text-gray-800">{folderName}</span>
+                      <Badge variant="outline" className="ml-2">
+                        {folderSegments.length} segment{folderSegments.length !== 1 ? 's' : ''}
+                      </Badge>
+                      <Badge variant="secondary" className="ml-1">
+                        <Users className="h-3 w-3 mr-1" />
+                        {totalUsers.toLocaleString()} users
+                      </Badge>
+                    </button>
+                  )}
 
-            {/* Table Rows */}
-            {filteredSegments.map((segment, index) => (
-              <div 
-                key={segment._id}
-                className={`modern-card border border-gray-200 hover:shadow-md transition-shadow ${index % 2 === 1 ? 'bg-gray-50' : 'bg-white'}`}
-                data-testid={`segment-row-${segment._id}`}
-              >
-                <div className="grid grid-cols-12 gap-4 p-4 items-center">
-                  {/* Name & Description */}
-                  <div className="col-span-2">
-                    <h3 className="font-semibold text-gray-800 mb-1" data-testid={`text-segment-name-${segment._id}`}>
-                      {segment.name}
-                    </h3>
-                    {segment.description && (
-                      <p className="text-xs text-gray-600 line-clamp-1" data-testid={`text-segment-description-${segment._id}`}>
-                        {segment.description}
-                      </p>
-                    )}
-                  </div>
+                  {/* Segments in folder (show if expanded or root) */}
+                  {(isRoot || isExpanded) && (
+                    <div className={`space-y-2 ${!isRoot ? 'ml-6' : ''}`}>
+                      {/* Table Header */}
+                      <div className="modern-card border border-gray-200 bg-gradient-to-r from-purple-50 to-pink-50">
+                        <div className="grid grid-cols-12 gap-4 p-4 text-sm font-semibold text-gray-700">
+                          <div className="col-span-2">Segment Name</div>
+                          <div className="col-span-4">Conditions</div>
+                          <div className="col-span-1 text-center">Users</div>
+                          <div className="col-span-2 text-center">Last Calculated</div>
+                          <div className="col-span-3 text-right">Actions</div>
+                        </div>
+                      </div>
 
-                  {/* Conditions */}
-                  <div className="col-span-4">
-                    <div className="space-y-1">
-                      {segment.rules.map((rule, index) => (
-                        <div key={index} className="text-xs bg-gradient-to-r from-gray-50 to-white p-2 rounded border border-gray-100">
-                          {index > 0 && (
-                            <span className="text-purple-600 font-medium mr-1">
-                              {rule.logicalOperator || "AND"}
-                            </span>
-                          )}
-                          <span className="font-medium">{rule.field}</span>
-                          <span className="mx-1 text-gray-500">{rule.operator}</span>
-                          <span className="text-gray-600">
-                            {typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
-                              ? `${rule.value.from} to ${rule.value.to}`
-                              : String(rule.value)}
-                          </span>
+                      {/* Table Rows */}
+                      {folderSegments.map((segment, index) => (
+                        <div 
+                          key={segment._id}
+                          className={`modern-card border border-gray-200 hover:shadow-md transition-shadow ${index % 2 === 1 ? 'bg-gray-50' : 'bg-white'}`}
+                          data-testid={`segment-row-${segment._id}`}
+                        >
+                          <div className="grid grid-cols-12 gap-4 p-4 items-center">
+                            {/* Name & Description */}
+                            <div className="col-span-2">
+                              <h3 className="font-semibold text-gray-800 mb-1" data-testid={`text-segment-name-${segment._id}`}>
+                                {segment.name}
+                              </h3>
+                              {segment.description && (
+                                <p className="text-xs text-gray-600 line-clamp-1" data-testid={`text-segment-description-${segment._id}`}>
+                                  {segment.description}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Conditions */}
+                            <div className="col-span-4">
+                              <div className="space-y-1">
+                                {segment.rules.map((rule, ruleIndex) => (
+                                  <div key={ruleIndex} className="text-xs bg-gradient-to-r from-gray-50 to-white p-2 rounded border border-gray-100">
+                                    {ruleIndex > 0 && (
+                                      <span className="text-purple-600 font-medium mr-1">
+                                        {rule.logicalOperator || "AND"}
+                                      </span>
+                                    )}
+                                    <span className="font-medium">{rule.field}</span>
+                                    <span className="mx-1 text-gray-500">{rule.operator}</span>
+                                    <span className="text-gray-600">
+                                      {typeof rule.value === 'object' && rule.value !== null && 'from' in rule.value
+                                        ? `${rule.value.from} to ${rule.value.to}`
+                                        : String(rule.value)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* User Count */}
+                            <div className="col-span-1 text-center">
+                              <div className="flex items-center justify-center">
+                                <Users className="h-4 w-4 text-blue-600 mr-1" />
+                                <span className="font-bold text-gray-900" data-testid={`text-user-count-${segment._id}`}>
+                                  {segment.userCount?.toLocaleString() || 0}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Last Calculated */}
+                            <div className="col-span-2 text-center">
+                              <div className="flex items-center justify-center text-sm text-gray-600">
+                                <Calendar className="h-4 w-4 mr-1" />
+                                <span data-testid={`text-last-calculated-${segment._id}`}>
+                                  {segment.lastCalculated 
+                                    ? new Date(segment.lastCalculated).toLocaleDateString()
+                                    : 'Never'
+                                  }
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="col-span-3 flex items-center justify-end space-x-2">
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="border-purple-500 text-purple-600 hover:bg-purple-50"
+                                onClick={() => handleEditSegment(segment)}
+                                data-testid={`button-edit-segment-${segment._id}`}
+                                title="Edit segment"
+                              >
+                                <Edit className="h-3 w-3" />
+                              </Button>
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                onClick={() => recalculateSingleMutation.mutate(segment._id!)}
+                                className="border-orange-500 text-orange-600 hover:bg-orange-50"
+                                title="Recalculate segment users"
+                                disabled={recalculateSingleMutation.isPending}
+                                data-testid={`button-recalculate-segment-${segment._id}`}
+                              >
+                                <RefreshCw className={`h-3 w-3 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
+                              </Button>
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                onClick={() => handleExport(segment, 'csv')}
+                                className="border-blue-500 text-blue-600 hover:bg-blue-50"
+                                data-testid={`button-export-csv-${segment._id}`}
+                                title="Export as CSV"
+                              >
+                                <Download className="h-3 w-3" />
+                              </Button>
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                onClick={() => handleActiveCampaignExport(segment)}
+                                className="border-green-500 text-green-600 hover:bg-green-50"
+                                title="Export to ActiveCampaign"
+                                data-testid={`button-export-activecampaign-${segment._id}`}
+                              >
+                                <Send className="h-3 w-3" />
+                              </Button>
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="border-red-500 text-red-600 hover:bg-red-50"
+                                    data-testid={`button-delete-segment-${segment._id}`}
+                                    title="Delete segment"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete Segment</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      Are you sure you want to delete "{segment.name}"? This action cannot be undone.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction
+                                      onClick={() => deleteMutation.mutate(segment._id!)}
+                                      className="bg-red-600 hover:bg-red-700"
+                                    >
+                                      Delete
+                                    </AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
-                  </div>
-
-                  {/* User Count */}
-                  <div className="col-span-1 text-center">
-                    <div className="flex items-center justify-center">
-                      <Users className="h-4 w-4 text-blue-600 mr-1" />
-                      <span className="font-bold text-gray-900" data-testid={`text-user-count-${segment._id}`}>
-                        {segment.userCount?.toLocaleString() || 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Last Calculated */}
-                  <div className="col-span-2 text-center">
-                    <div className="flex items-center justify-center text-sm text-gray-600">
-                      <Calendar className="h-4 w-4 mr-1" />
-                      <span data-testid={`text-last-calculated-${segment._id}`}>
-                        {segment.lastCalculated 
-                          ? new Date(segment.lastCalculated).toLocaleDateString()
-                          : 'Never'
-                        }
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="col-span-3 flex items-center justify-end space-x-2">
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="border-purple-500 text-purple-600 hover:bg-purple-50"
-                      onClick={() => handleEditSegment(segment)}
-                      data-testid={`button-edit-segment-${segment._id}`}
-                      title="Edit segment"
-                    >
-                      <Edit className="h-3 w-3" />
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => recalculateSingleMutation.mutate(segment._id!)}
-                      className="border-orange-500 text-orange-600 hover:bg-orange-50"
-                      title="Recalculate segment users"
-                      disabled={recalculateSingleMutation.isPending}
-                      data-testid={`button-recalculate-segment-${segment._id}`}
-                    >
-                      <RefreshCw className={`h-3 w-3 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => handleExport(segment, 'csv')}
-                      className="border-blue-500 text-blue-600 hover:bg-blue-50"
-                      data-testid={`button-export-csv-${segment._id}`}
-                      title="Export as CSV"
-                    >
-                      <Download className="h-3 w-3" />
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => handleActiveCampaignExport(segment)}
-                      className="border-green-500 text-green-600 hover:bg-green-50"
-                      title="Export to ActiveCampaign"
-                      data-testid={`button-export-activecampaign-${segment._id}`}
-                    >
-                      <Send className="h-3 w-3" />
-                    </Button>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="border-red-500 text-red-600 hover:bg-red-50"
-                          data-testid={`button-delete-segment-${segment._id}`}
-                          title="Delete segment"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Segment</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to delete "{segment.name}"? This action cannot be undone.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => deleteMutation.mutate(segment._id!)}
-                            className="bg-red-600 hover:bg-red-700"
-                          >
-                            Delete
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

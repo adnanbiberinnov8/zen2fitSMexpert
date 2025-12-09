@@ -343,14 +343,14 @@ export default function RuleEngine() {
                     ) : (
                       <div className="flex gap-2">
                         <Select
-                          value={segmentFolder}
-                          onValueChange={setSegmentFolder}
+                          value={segmentFolder || "_none"}
+                          onValueChange={(val) => setSegmentFolder(val === "_none" ? "" : val)}
                         >
                           <SelectTrigger className="flex-1" data-testid="select-folder">
                             <SelectValue placeholder="No folder (root)" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="">No folder (root)</SelectItem>
+                            <SelectItem value="_none">No folder (root)</SelectItem>
                             {existingFolders.map((folder) => (
                               <SelectItem key={folder} value={folder}>
                                 <div className="flex items-center gap-2">
