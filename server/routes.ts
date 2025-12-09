@@ -20,7 +20,7 @@ import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichme
 import { MongoClient } from "mongodb";
 import { registerCampaignRoutes } from "./routes/campaigns.js";
 import newsletterUsersRouter from "./routes/newsletter-users";
-import { connectToMongoDB } from "./services/mongodb";
+import { connectToMongoDB, ensureMongoConnection, isMongoConnected } from "./services/mongodb";
 import mongoose from 'mongoose';
 import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
 import { unifiedBuilderService } from "./services/unified-builder-service";
@@ -51,6 +51,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // This ensures the connection is ready when route handlers execute
   await connectToMongoDB();
   console.log('✅ MongoDB connection established before route registration');
+  
+  // Middleware to ensure MongoDB is connected before processing API requests
+  // This handles cold start scenarios in production
+  app.use('/api', async (req, res, next) => {
+    if (!isMongoConnected()) {
+      try {
+        console.log('⏳ Waiting for MongoDB connection on API request...');
+        await ensureMongoConnection();
+        console.log('✅ MongoDB connection restored');
+      } catch (error) {
+        console.error('❌ MongoDB connection failed:', error);
+        return res.status(503).json({ 
+          success: false, 
+          error: 'Database temporarily unavailable. Please retry.' 
+        });
+      }
+    }
+    next();
+  });
   
   // Dashboard stats endpoint (MongoDB primary)
   app.get("/api/dashboard/stats", async (req, res) => {

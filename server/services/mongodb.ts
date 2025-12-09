@@ -17,28 +17,52 @@ if (MONGODB_URI.includes('mongodb')) {
 }
 
 let isConnected = false;
+let connectionPromise: Promise<void> | null = null;
+
+export function isMongoConnected(): boolean {
+  return isConnected && mongoose.connection.readyState === 1;
+}
+
+export async function ensureMongoConnection(): Promise<void> {
+  if (isMongoConnected()) {
+    return;
+  }
+  
+  // If connection is in progress, wait for it
+  if (connectionPromise) {
+    await connectionPromise;
+    return;
+  }
+  
+  // Start a new connection
+  await connectToMongoDB();
+}
 
 export async function connectToMongoDB(): Promise<void> {
-  if (isConnected) {
+  if (isConnected && mongoose.connection.readyState === 1) {
     return;
   }
 
   try {
-    await mongoose.connect(MONGODB_URI, {
-      // Optimized connection settings to reduce usage warnings
-      maxPoolSize: 5, // Reduced from 10 to minimize connections
-      minPoolSize: 1, // Maintain minimum connections
-      maxIdleTimeMS: 30000, // Close idle connections after 30s
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-      // Enable connection pooling optimizations
-      bufferCommands: false, // Disable mongoose buffering
-      // Optimize for performance
-      heartbeatFrequencyMS: 10000, // Check connection every 10s
-      retryWrites: true,
-    });
+    connectionPromise = (async () => {
+      await mongoose.connect(MONGODB_URI, {
+        // Optimized connection settings to reduce usage warnings
+        maxPoolSize: 5, // Reduced from 10 to minimize connections
+        minPoolSize: 1, // Maintain minimum connections
+        maxIdleTimeMS: 30000, // Close idle connections after 30s
+        serverSelectionTimeoutMS: 10000, // Increased for cold starts
+        socketTimeoutMS: 45000,
+        // Enable connection pooling optimizations
+        bufferCommands: false, // Disable mongoose buffering
+        // Optimize for performance
+        heartbeatFrequencyMS: 10000, // Check connection every 10s
+        retryWrites: true,
+      });
+    })();
     
+    await connectionPromise;
     isConnected = true;
+    connectionPromise = null;
     console.log('Connected to MongoDB Atlas with optimized settings');
     
     // Handle connection events
