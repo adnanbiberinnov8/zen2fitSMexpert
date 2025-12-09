@@ -3,6 +3,15 @@
 ## Overview
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
+## Recent Updates (Dec 09, 2025)
+- **NEW: Segment Folder Organization**: Added folder support for organizing segments:
+  - Segments can now be assigned to folders when creating/editing in Rule Engine
+  - Folder dropdown allows selecting existing folders or creating new ones
+  - Segments page displays segments organized by folders with expandable/collapsible folder headers
+  - Root segments (no folder) displayed without folder header
+  - Folder headers show segment count and total user count
+  - Added `folder` field to segment schema
+
 ## Recent Updates (Dec 04, 2025)
 - **FIXED: Newsletter User Generation Field Mappings**: Updated `transformNewsletterUserToV2()` to correctly map CSV field names from `manual_raw_contacts` collection:
   - Fixed field names: `Email`, `First Name`, `Last Name`, `Phone Number`, `Date Created`
