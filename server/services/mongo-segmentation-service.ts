@@ -33,117 +33,89 @@ export class MongoSegmentationService {
       await client.connect();
       const usersDB = client.db('users');
       
-      // Check if there's a source filter to limit which collection(s) to query
-      // Only handle = and != operators for source filter
+      // Check if there's a source filter to limit which user types to query
+      // Since ALL users are now in all_users_v2 with a userType field, we filter by userType
       const sourceRule = rules.find(r => r.field === 'source');
-      let queryLoyalty = true;
-      let queryNewsletter = true;
+      let userTypeFilter: any = null; // null = query all types
       
       if (sourceRule) {
-        const op = sourceRule.operator;
+        const op = sourceRule.operator as string;
         const val = sourceRule.value;
         
         // Handle both symbol operators (=, !=) and word operators (equals, not_equals)
         if (op === '=' || op === 'equals') {
-          // Equals: only query the specified source
-          queryLoyalty = val === 'loyalty';
-          queryNewsletter = val === 'newsletter';
+          // Equals: only query the specified userType
+          userTypeFilter = { userType: val };
         } else if (op === '!=' || op === 'not_equals') {
-          // Not equals: exclude the specified source
-          queryLoyalty = val !== 'loyalty';
-          queryNewsletter = val !== 'newsletter';
+          // Not equals: exclude the specified userType
+          userTypeFilter = { userType: { $ne: val } };
         }
-        // For any other operators, query both collections (default)
       }
       
-      // Filter out source rules from conditions (handled by collection selection)
+      // Filter out source rules from conditions (handled by userType filter)
       const nonSourceRules = rules.filter(r => r.field !== 'source');
       
-      // Build match conditions (separate for loyalty/newsletter due to different field paths)
-      const loyaltyConditions = this.buildMongoConditions(nonSourceRules, 'loyalty');
-      const newsletterConditions = this.buildMongoConditions(nonSourceRules, 'newsletter');
+      // Build match conditions - now using single collection approach
+      // Since all users are in all_users_v2, we just need one set of conditions
+      const baseConditions = this.buildMongoConditions(nonSourceRules, 'loyalty');
       
-      console.log('📋 Loyalty conditions:', JSON.stringify(loyaltyConditions).substring(0, 200));
-      console.log('📋 Newsletter conditions:', JSON.stringify(newsletterConditions).substring(0, 200));
-      console.log(`📋 Query loyalty: ${queryLoyalty}, Query newsletter: ${queryNewsletter}`);
-      
-      let loyaltyUsers: any[] = [];
-      let newsletterUsers: any[] = [];
-      
-      // Query LOYALTY users from all_users_v2
-      if (queryLoyalty) {
-        const loyaltyPipeline: any[] = [];
-        if (Object.keys(loyaltyConditions).length > 0) {
-          loyaltyPipeline.push({ $match: loyaltyConditions });
+      // Combine base conditions with userType filter
+      let finalConditions: any = baseConditions;
+      if (userTypeFilter) {
+        if (Object.keys(baseConditions).length > 0) {
+          finalConditions = { $and: [userTypeFilter, baseConditions] };
+        } else {
+          finalConditions = userTypeFilter;
         }
-        loyaltyPipeline.push({
-          $project: {
-            _id: 1, email: 1, emailLower: 1,
-            firstName: '$profile.firstName', lastName: '$profile.lastName',
-            phone: '$contact.phone', country: '$address.country',
-            consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
-          }
-        });
-        
-        loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION)
-          .aggregate(loyaltyPipeline).toArray();
-        console.log(`✅ Found ${loyaltyUsers.length} LOYALTY users matching segment criteria`);
       }
       
-      // Query NEWSLETTER users from all_users_newsletter
-      if (queryNewsletter) {
-        const newsletterPipeline: any[] = [];
-        if (Object.keys(newsletterConditions).length > 0) {
-          newsletterPipeline.push({ $match: newsletterConditions });
-        }
-        newsletterPipeline.push({
-          $project: {
-            _id: 1, email: 1, emailLower: 1,
-            firstName: '$profile.firstName', lastName: '$profile.lastName',
-            phone: '$contact.phone', country: '$address.country',
-            consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
-          }
-        });
-        
-        newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION)
-          .aggregate(newsletterPipeline).toArray();
-        console.log(`✅ Found ${newsletterUsers.length} NEWSLETTER users matching segment criteria`);
+      console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 300));
+      console.log(`📋 UserType filter: ${userTypeFilter ? JSON.stringify(userTypeFilter) : 'none (all users)'}`);
+      
+      // Build aggregation pipeline - query all_users_v2 which contains ALL users
+      const pipeline: any[] = [];
+      if (Object.keys(finalConditions).length > 0) {
+        pipeline.push({ $match: finalConditions });
       }
+      pipeline.push({
+        $project: {
+          _id: 1, email: 1, emailLower: 1, userType: 1,
+          firstName: '$profile.firstName', lastName: '$profile.lastName',
+          phone: '$contact.phone', country: '$address.country',
+          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+        }
+      });
+      
+      const matchingUsers = await usersDB.collection(LOYALTY_COLLECTION)
+        .aggregate(pipeline).toArray();
+      
+      // Count by userType
+      const loyaltyCount = matchingUsers.filter(u => u.userType === 'loyalty').length;
+      const newsletterCount = matchingUsers.filter(u => u.userType === 'newsletter').length;
+      
+      console.log(`✅ Found ${matchingUsers.length} users (${loyaltyCount} loyalty + ${newsletterCount} newsletter)`);
       
       await client.close();
       
-      // Combine both user types with source indicator
-      const allMatchingUsers = [
-        ...loyaltyUsers.map(user => ({
-          ...user,
-          _id: typeof user._id === 'string' ? user._id : user._id?.toString(),
-          userType: 'loyalty' as const,
-          _source: 'loyalty'
-        })),
-        ...newsletterUsers.map(user => ({
-          ...user,
-          _id: typeof user._id === 'string' ? user._id : user._id?.toString(),
-          userType: 'newsletter' as const,
-          _source: 'newsletter'
-        }))
-      ];
+      // Add _source field for compatibility
+      const usersWithSource = matchingUsers.map((user: any) => ({
+        ...user,
+        _id: typeof user._id === 'string' ? user._id : user._id?.toString(),
+        _source: user.userType
+      }));
       
-      // Remove duplicates by email (loyalty users take priority - already deduplicated during generation)
-      const uniqueUsers = this.removeDuplicatesByEmail(allMatchingUsers);
-      
-      console.log(`✅ Total unique users: ${uniqueUsers.length} (${loyaltyUsers.length} loyalty + ${newsletterUsers.length} newsletter)`);
-      if (uniqueUsers.length > 0) {
-        console.log('Sample matched users:', uniqueUsers.slice(0, 3).map(u => ({ 
+      if (usersWithSource.length > 0) {
+        console.log('Sample matched users:', usersWithSource.slice(0, 3).map((u: any) => ({ 
           _id: u._id, email: u.email, userType: u.userType 
         })));
       }
       
       return {
-        userIds: uniqueUsers.map(user => user._id?.toString() || user._id),
-        userCount: uniqueUsers.length,
-        loyaltyCount: loyaltyUsers.length,
-        newsletterCount: newsletterUsers.length,
-        preview: uniqueUsers.slice(0, 10)
+        userIds: usersWithSource.map(user => user._id?.toString() || user._id),
+        userCount: usersWithSource.length,
+        loyaltyCount,
+        newsletterCount,
+        preview: usersWithSource.slice(0, 10)
       };
     } catch (error) {
       console.error('Error calculating segment from dual collections:', error);
