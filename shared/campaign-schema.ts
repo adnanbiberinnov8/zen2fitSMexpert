@@ -64,8 +64,10 @@ export const CampaignSchema = z.object({
   template_config: z.object({
     variableMappings: z.array(z.object({
       variable: z.string(),
-      fieldPath: z.string(),
+      fieldPaths: z.array(z.string()).optional(),
+      fieldPath: z.string().optional(),
       fallback: z.string().optional(),
+      separator: z.string().optional(),
     })).optional(),
     defaultData: z.record(z.string()).optional(),
   }).nullable().optional(),
@@ -74,11 +76,13 @@ export const CampaignSchema = z.object({
   updated_at: z.date(),
 });
 
-// Variable Mapping Schema
+// Variable Mapping Schema (supports multi-select with fieldPaths array)
 export const VariableMappingSchema = z.object({
   variable: z.string(),
-  fieldPath: z.string(),
+  fieldPaths: z.array(z.string()).optional(), // New: multiple fields to combine
+  fieldPath: z.string().optional(), // Legacy: single field (for backwards compat)
   fallback: z.string().optional(),
+  separator: z.string().optional(), // Character to join multiple fields (default: space)
 });
 
 // Template Config Schema

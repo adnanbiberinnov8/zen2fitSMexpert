@@ -4,9 +4,10 @@
 This project is a full-stack Customer Data Platform (CDP) admin application for managing customer profiles, tracking engagement, and executing targeted marketing campaigns. It offers comprehensive customer data management, including event tracking, purchase monitoring, and advanced user segmentation. The platform aims to provide businesses with a unified tool to understand customer behavior and enhance marketing effectiveness.
 
 ## Recent Updates (Dec 09, 2025)
-- **NEW: SendGrid Template Variable Mapping**: When creating campaigns, users can now:
+- **NEW: SendGrid Template Variable Mapping with Multi-Select**: When creating campaigns, users can now:
   - Select a SendGrid template and see all its Handlebars variables automatically detected
-  - Map each template variable to a user data field (firstName, lastName, country, interests, etc.)
+  - Map each template variable to **multiple** user data fields (e.g., map `{{customername}}` to firstName + lastName)
+  - Set a separator character (default: space) for joining multiple field values
   - Set fallback values for when user data is missing
   - Variable mappings are stored in the campaign's `template_config` and applied during recipient materialization
   - API endpoints: `GET /api/sendgrid/templates/:id/variables`, `GET /api/user-fields`

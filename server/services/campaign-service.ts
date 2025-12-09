@@ -47,7 +47,7 @@ export class CampaignService {
   }
 
   // Build personalization data from user based on variable mappings
-  private buildPersonalization(user: any, variableMappings?: Array<{variable: string; fieldPath: string; fallback?: string}>): Record<string, any> {
+  private buildPersonalization(user: any, variableMappings?: Array<{variable: string; fieldPaths?: string[]; fieldPath?: string; fallback?: string; separator?: string}>): Record<string, any> {
     const personalization: Record<string, any> = {};
 
     // If variable mappings are provided, use them exclusively
@@ -55,30 +55,44 @@ export class CampaignService {
       for (const mapping of variableMappings) {
         // Validate mapping structure
         if (!mapping.variable || typeof mapping.variable !== 'string') continue;
-        if (!mapping.fieldPath || typeof mapping.fieldPath !== 'string') continue;
         
         // Sanitize variable name (alphanumeric, underscore, dots only)
         const sanitizedVariable = mapping.variable.replace(/[^a-zA-Z0-9_\.]/g, '');
         if (!sanitizedVariable) continue;
         
-        // Get value from user data using the field path
-        let value = this.getNestedValue(user, mapping.fieldPath);
+        // Handle both new multi-select format (fieldPaths) and legacy single format (fieldPath)
+        const fieldPaths = mapping.fieldPaths || (mapping.fieldPath ? [mapping.fieldPath] : []);
+        if (fieldPaths.length === 0) continue;
         
-        // Also check common alternative paths for user-friendly fields
-        if (value === undefined && mapping.fieldPath === 'firstName') {
-          value = user.profile?.firstName || user.firstName;
-        }
-        if (value === undefined && mapping.fieldPath === 'lastName') {
-          value = user.profile?.lastName || user.lastName;
+        const separator = mapping.separator ?? ' ';
+        const values: string[] = [];
+        
+        for (const fieldPath of fieldPaths) {
+          if (typeof fieldPath !== 'string') continue;
+          
+          // Get value from user data using the field path
+          let value = this.getNestedValue(user, fieldPath);
+          
+          // Also check common alternative paths for user-friendly fields
+          if (value === undefined && fieldPath === 'firstName') {
+            value = user.profile?.firstName || user.firstName;
+          }
+          if (value === undefined && fieldPath === 'lastName') {
+            value = user.profile?.lastName || user.lastName;
+          }
+          
+          if (value !== undefined && value !== null && value !== '') {
+            values.push(String(value));
+          }
         }
         
-        // Use fallback if value is empty/undefined
-        if (value === undefined || value === null || value === '') {
-          value = typeof mapping.fallback === 'string' ? mapping.fallback : '';
+        // Combine values with separator, or use fallback if all are empty
+        let finalValue = values.join(separator);
+        if (!finalValue) {
+          finalValue = typeof mapping.fallback === 'string' ? mapping.fallback : '';
         }
         
-        // Ensure value is a string for email templates
-        personalization[sanitizedVariable] = String(value);
+        personalization[sanitizedVariable] = finalValue;
       }
     } else {
       // Fallback: if no mappings configured, provide basic user data

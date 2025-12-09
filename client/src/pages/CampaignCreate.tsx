@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
   ArrowLeft,
   Mail,
@@ -25,14 +27,17 @@ import {
   Clock,
   Variable,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  ChevronDown,
+  X
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const variableMappingSchema = z.object({
   variable: z.string(),
-  fieldPath: z.string(),
+  fieldPaths: z.array(z.string()),
   fallback: z.string().optional(),
+  separator: z.string().optional(),
 });
 
 const campaignCreateSchema = z.object({
@@ -67,8 +72,9 @@ type CampaignCreateForm = z.infer<typeof campaignCreateSchema>;
 
 interface VariableMapping {
   variable: string;
-  fieldPath: string;
+  fieldPaths: string[];
   fallback: string;
+  separator: string;
 }
 
 interface UserField {
@@ -154,8 +160,9 @@ export default function CampaignCreate() {
       const vars = templateVariables.data.variables as string[];
       setVariableMappings(vars.map((v: string) => ({
         variable: v,
-        fieldPath: "",
+        fieldPaths: [],
         fallback: "",
+        separator: " ",
       })));
     }
   }, [templateVariables]);
@@ -184,10 +191,24 @@ export default function CampaignCreate() {
 
 
 
-  const updateMapping = (index: number, field: keyof VariableMapping, value: string) => {
+  const updateMapping = (index: number, field: keyof VariableMapping, value: string | string[]) => {
     setVariableMappings(prev => prev.map((m, i) => 
       i === index ? { ...m, [field]: value } : m
     ));
+  };
+
+  const toggleFieldPath = (index: number, path: string) => {
+    setVariableMappings(prev => prev.map((m, i) => {
+      if (i !== index) return m;
+      const currentPaths = m.fieldPaths || [];
+      const isSelected = currentPaths.includes(path);
+      return {
+        ...m,
+        fieldPaths: isSelected 
+          ? currentPaths.filter(p => p !== path)
+          : [...currentPaths, path]
+      };
+    }));
   };
 
   const onSubmit = async (data: CampaignCreateForm) => {
@@ -379,9 +400,10 @@ export default function CampaignCreate() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="w-[200px]">Template Variable</TableHead>
-                        <TableHead>Map to User Field</TableHead>
-                        <TableHead className="w-[200px]">Fallback Value</TableHead>
+                        <TableHead className="w-[180px]">Template Variable</TableHead>
+                        <TableHead>Map to User Fields</TableHead>
+                        <TableHead className="w-[100px]">Separator</TableHead>
+                        <TableHead className="w-[150px]">Fallback Value</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -393,26 +415,88 @@ export default function CampaignCreate() {
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            <Select 
-                              value={mapping.fieldPath || "none"} 
-                              onValueChange={(value) => updateMapping(index, 'fieldPath', value === 'none' ? '' : value)}
-                            >
-                              <SelectTrigger data-testid={`select-mapping-${mapping.variable}`}>
-                                <SelectValue placeholder="Select a field" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="none">-- No mapping --</SelectItem>
-                                {userFieldOptions.map((field: UserField) => (
-                                  <SelectItem key={field.path} value={field.path}>
-                                    {field.label} ({field.path})
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button 
+                                  variant="outline" 
+                                  className="w-full justify-between"
+                                  data-testid={`select-mapping-${mapping.variable}`}
+                                >
+                                  {mapping.fieldPaths.length === 0 ? (
+                                    <span className="text-muted-foreground">Select fields...</span>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-1 max-w-[280px] overflow-hidden">
+                                      {mapping.fieldPaths.slice(0, 3).map(path => {
+                                        const field = userFieldOptions.find((f: UserField) => f.path === path);
+                                        return (
+                                          <Badge key={path} variant="secondary" className="text-xs">
+                                            {field?.label || path}
+                                          </Badge>
+                                        );
+                                      })}
+                                      {mapping.fieldPaths.length > 3 && (
+                                        <Badge variant="outline" className="text-xs">
+                                          +{mapping.fieldPaths.length - 3} more
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  )}
+                                  <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[300px] p-0" align="start">
+                                <div className="p-2 border-b">
+                                  <p className="text-sm font-medium">Select fields to combine</p>
+                                  <p className="text-xs text-muted-foreground">Fields will be joined with the separator</p>
+                                </div>
+                                <ScrollArea className="h-[250px]">
+                                  <div className="p-2 space-y-1">
+                                    {userFieldOptions.map((field: UserField) => (
+                                      <div 
+                                        key={field.path}
+                                        className="flex items-center space-x-2 p-2 rounded hover:bg-accent cursor-pointer"
+                                        onClick={() => toggleFieldPath(index, field.path)}
+                                      >
+                                        <Checkbox 
+                                          checked={mapping.fieldPaths.includes(field.path)}
+                                          data-testid={`checkbox-${mapping.variable}-${field.path}`}
+                                        />
+                                        <div className="flex-1">
+                                          <p className="text-sm font-medium">{field.label}</p>
+                                          <p className="text-xs text-muted-foreground font-mono">{field.path}</p>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </ScrollArea>
+                                {mapping.fieldPaths.length > 0 && (
+                                  <div className="p-2 border-t">
+                                    <Button 
+                                      variant="ghost" 
+                                      size="sm" 
+                                      className="w-full text-red-600 hover:text-red-700"
+                                      onClick={() => updateMapping(index, 'fieldPaths', [])}
+                                    >
+                                      <X className="h-4 w-4 mr-1" />
+                                      Clear all
+                                    </Button>
+                                  </div>
+                                )}
+                              </PopoverContent>
+                            </Popover>
                           </TableCell>
                           <TableCell>
                             <Input
-                              placeholder="Fallback if empty"
+                              placeholder=" "
+                              value={mapping.separator}
+                              onChange={(e) => updateMapping(index, 'separator', e.target.value)}
+                              className="w-[80px] text-center"
+                              data-testid={`input-separator-${mapping.variable}`}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              placeholder="Fallback"
                               value={mapping.fallback}
                               onChange={(e) => updateMapping(index, 'fallback', e.target.value)}
                               data-testid={`input-fallback-${mapping.variable}`}
