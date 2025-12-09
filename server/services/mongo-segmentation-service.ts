@@ -251,6 +251,9 @@ export class MongoSegmentationService {
         case "country":
           return this.buildCountryCondition(operator, value, collectionType);
           
+        case "interest":
+          return this.buildInterestCondition(operator, value, collectionType);
+          
         case "newsletter":
           return this.buildBooleanCondition("preferences.newsletter", operator, value);
           
@@ -708,6 +711,30 @@ export class MongoSegmentationService {
   private buildPhoneCondition(operator: string, value: any): any {
     // In all_users collection, phone is already flattened at the top level
     return this.buildStringCondition("phone", operator, value);
+  }
+
+  private buildInterestCondition(operator: string, value: any, forCollection?: 'loyalty' | 'newsletter'): any {
+    // Interest data is stored differently in each collection:
+    // - Loyalty: preferences.interests OR rawSFData.sitefinityProfile.profileData.Interest
+    // - Newsletter: preferences.interests OR metadata.customFields.*Interest
+    
+    if (forCollection === 'loyalty') {
+      const conditions = [
+        this.buildStringCondition("preferences.interests", operator, value),
+        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Interest", operator, value),
+        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.interest", operator, value)
+      ];
+      return { $or: conditions };
+    } else if (forCollection === 'newsletter') {
+      const conditions = [
+        this.buildStringCondition("preferences.interests", operator, value),
+        this.buildStringCondition("metadata.customFields.*Interest", operator, value)
+      ];
+      return { $or: conditions };
+    }
+    
+    // Default: check preferences.interests
+    return this.buildStringCondition("preferences.interests", operator, value);
   }
 
   private buildCountryCondition(operator: string, value: any, forCollection?: 'loyalty' | 'newsletter'): any {

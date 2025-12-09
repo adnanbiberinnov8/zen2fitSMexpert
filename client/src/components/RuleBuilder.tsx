@@ -28,6 +28,7 @@ const FIELDS = [
   { value: "city", label: "City", type: "text" },
   { value: "state", label: "State", type: "text" },
   { value: "country", label: "Country", type: "text" },
+  { value: "interest", label: "Interest", type: "text" },
   { value: "newsletter", label: "Newsletter Subscription", type: "boolean" },
   { value: "marketing", label: "Marketing Subscription", type: "boolean" },
   { value: "consent", label: "Consent", type: "boolean" },
