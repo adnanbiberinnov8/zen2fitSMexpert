@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
@@ -13,6 +13,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { 
   ArrowLeft,
   Mail,
@@ -20,9 +22,18 @@ import {
   FileText,
   Settings,
   Calendar,
-  Clock
+  Clock,
+  Variable,
+  Loader2,
+  AlertCircle
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+const variableMappingSchema = z.object({
+  variable: z.string(),
+  fieldPath: z.string(),
+  fallback: z.string().optional(),
+});
 
 const campaignCreateSchema = z.object({
   name: z.string().min(1, "Campaign name is required"),
@@ -38,6 +49,10 @@ const campaignCreateSchema = z.object({
   schedule_enabled: z.boolean().optional(),
   schedule_date: z.string().optional(),
   schedule_time: z.string().optional(),
+  template_config: z.object({
+    variableMappings: z.array(variableMappingSchema).optional(),
+    defaultData: z.record(z.string()).optional(),
+  }).optional(),
 }).refine(data => {
   if (data.schedule_enabled && (!data.schedule_date || !data.schedule_time)) {
     return false;
@@ -49,6 +64,19 @@ const campaignCreateSchema = z.object({
 });
 
 type CampaignCreateForm = z.infer<typeof campaignCreateSchema>;
+
+interface VariableMapping {
+  variable: string;
+  fieldPath: string;
+  fallback: string;
+}
+
+interface UserField {
+  path: string;
+  label: string;
+  type: string;
+  required?: boolean;
+}
 
 interface SendGridTemplate {
   id: string;
@@ -74,6 +102,7 @@ interface Segment {
 export default function CampaignCreate() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [variableMappings, setVariableMappings] = useState<VariableMapping[]>([]);
 
   const form = useForm<CampaignCreateForm>({
     resolver: zodResolver(campaignCreateSchema),
@@ -91,6 +120,8 @@ export default function CampaignCreate() {
     }
   });
 
+  const selectedTemplateId = form.watch("sendgrid_template_id");
+
   const { data: templates, isLoading: templatesLoading } = useQuery({
     queryKey: ["/api/sendgrid/templates"],
     enabled: true,
@@ -100,6 +131,34 @@ export default function CampaignCreate() {
     queryKey: ["/api/segments"],
     enabled: true,
   });
+
+  const { data: userFields } = useQuery({
+    queryKey: ["/api/user-fields"],
+    enabled: true,
+  });
+
+  const { data: templateVariables, isLoading: variablesLoading, isFetched: variablesFetched } = useQuery({
+    queryKey: ["/api/sendgrid/templates", selectedTemplateId, "variables"],
+    queryFn: async () => {
+      if (!selectedTemplateId) return null;
+      const response = await fetch(`/api/sendgrid/templates/${selectedTemplateId}/variables`);
+      if (!response.ok) throw new Error("Failed to fetch template variables");
+      return response.json();
+    },
+    enabled: !!selectedTemplateId,
+  });
+
+  // Update variable mappings when template variables are loaded
+  useEffect(() => {
+    if (templateVariables?.data?.variables) {
+      const vars = templateVariables.data.variables as string[];
+      setVariableMappings(vars.map((v: string) => ({
+        variable: v,
+        fieldPath: "",
+        fallback: "",
+      })));
+    }
+  }, [templateVariables]);
 
   const createMutation = useMutation({
     mutationFn: async (data: CampaignCreateForm) => {
@@ -125,6 +184,12 @@ export default function CampaignCreate() {
 
 
 
+  const updateMapping = (index: number, field: keyof VariableMapping, value: string) => {
+    setVariableMappings(prev => prev.map((m, i) => 
+      i === index ? { ...m, [field]: value } : m
+    ));
+  };
+
   const onSubmit = async (data: CampaignCreateForm) => {
     // Process scheduling data
     let processedData = { ...data };
@@ -135,6 +200,14 @@ export default function CampaignCreate() {
       processedData.send_at = scheduledDateTime.getTime();
     }
     
+    // Add template config with variable mappings
+    const mappingsWithValues = variableMappings.filter(m => m.fieldPath);
+    if (mappingsWithValues.length > 0) {
+      processedData.template_config = {
+        variableMappings: mappingsWithValues,
+      };
+    }
+    
     // Remove UI-only fields before sending to API
     delete processedData.schedule_enabled;
     delete processedData.schedule_date;
@@ -142,6 +215,8 @@ export default function CampaignCreate() {
     
     createMutation.mutate(processedData);
   };
+
+  const userFieldOptions = (userFields as any)?.data || [];
 
   const templateOptions = (templates as any)?.data || [];
   const segmentOptions = (segments as any)?.data || [];
@@ -276,6 +351,81 @@ export default function CampaignCreate() {
 
             </CardContent>
           </Card>
+
+          {/* Template Variable Mapping */}
+          {selectedTemplateId && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Variable className="h-5 w-5" />
+                  Template Variable Mapping
+                </CardTitle>
+                <CardDescription>
+                  Map template variables to user data fields. Variables without a mapping will use the fallback value.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {variablesLoading ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                    <span className="text-gray-600">Loading template variables...</span>
+                  </div>
+                ) : variableMappings.length === 0 ? (
+                  <div className="flex items-center justify-center py-8 text-gray-500">
+                    <AlertCircle className="h-5 w-5 mr-2" />
+                    No variables found in this template
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[200px]">Template Variable</TableHead>
+                        <TableHead>Map to User Field</TableHead>
+                        <TableHead className="w-[200px]">Fallback Value</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {variableMappings.map((mapping, index) => (
+                        <TableRow key={mapping.variable}>
+                          <TableCell>
+                            <Badge variant="secondary" className="font-mono">
+                              {`{{${mapping.variable}}}`}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Select 
+                              value={mapping.fieldPath || "none"} 
+                              onValueChange={(value) => updateMapping(index, 'fieldPath', value === 'none' ? '' : value)}
+                            >
+                              <SelectTrigger data-testid={`select-mapping-${mapping.variable}`}>
+                                <SelectValue placeholder="Select a field" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">-- No mapping --</SelectItem>
+                                {userFieldOptions.map((field: UserField) => (
+                                  <SelectItem key={field.path} value={field.path}>
+                                    {field.label} ({field.path})
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              placeholder="Fallback if empty"
+                              value={mapping.fallback}
+                              onChange={(e) => updateMapping(index, 'fallback', e.target.value)}
+                              data-testid={`input-fallback-${mapping.variable}`}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Advanced Settings */}
           <Card>
