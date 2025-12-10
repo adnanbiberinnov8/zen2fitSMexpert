@@ -22,6 +22,7 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
   - Filter by country or source
   - Search by email
   - Delete opt-outs
+  - **Automatic Filtering**: Campaign recipient materialization automatically excludes opt-out emails
 - **FIXED: Interest Segmentation Not Finding Users**: The segmentation service now checks for BOTH text values ("Women", "Men") AND numeric codes ("2", "3") when filtering by interest. This fixes segments that were only finding 8 users instead of thousands because the database has mixed data formats (some users have "2" while others have "Women").
 - **NEW: Segment Folder Organization**: Added folder support for organizing segments:
   - Segments can now be assigned to folders when creating/editing in Rule Engine

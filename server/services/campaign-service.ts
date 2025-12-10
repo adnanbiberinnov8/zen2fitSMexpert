@@ -160,7 +160,7 @@ export class CampaignService {
     return await cloned.save();
   }
 
-  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[]; loyaltyCount?: number; newsletterCount?: number }> {
+  async materializeRecipients(campaignId: string): Promise<{ count: number; sample: any[]; loyaltyCount?: number; newsletterCount?: number; optOutCount?: number }> {
     const campaign = await CampaignModel.findById(campaignId);
     if (!campaign) {
       throw new Error('Campaign not found');
@@ -206,6 +206,23 @@ export class CampaignService {
       }
     });
 
+    // Filter out opt-outs - get all opted-out emails and remove them from the recipient list
+    const { OptOut } = await import('../models/OptOut');
+    const optOutEmails = await OptOut.find({}).select('email').lean();
+    const optOutSet = new Set(optOutEmails.map((o: any) => o.email?.toLowerCase()));
+    
+    let optOutCount = 0;
+    for (const email of Array.from(uniqueEmails.keys())) {
+      if (optOutSet.has(email)) {
+        uniqueEmails.delete(email);
+        optOutCount++;
+      }
+    }
+    
+    if (optOutCount > 0) {
+      console.log(`🚫 Filtered out ${optOutCount} opt-out emails from campaign recipients`);
+    }
+
     // Get variable mappings from campaign template_config
     const variableMappings = (campaign as any).template_config?.variableMappings;
 
@@ -237,7 +254,7 @@ export class CampaignService {
       await RecipientModel.insertMany(recipients);
     }
 
-    console.log(`✅ Materialized ${recipients.length} recipients (${loyaltyRecipients} loyalty, ${newsletterRecipients} newsletter)`);
+    console.log(`✅ Materialized ${recipients.length} recipients (${loyaltyRecipients} loyalty, ${newsletterRecipients} newsletter, ${optOutCount} opt-outs filtered)`);
 
     // Return count and sample
     const sample = recipients.slice(0, 50).map(r => ({
@@ -249,7 +266,8 @@ export class CampaignService {
       count: recipients.length, 
       sample,
       loyaltyCount: loyaltyRecipients,
-      newsletterCount: newsletterRecipients
+      newsletterCount: newsletterRecipients,
+      optOutCount
     };
   }
 
