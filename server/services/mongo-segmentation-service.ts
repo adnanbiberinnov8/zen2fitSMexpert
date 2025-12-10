@@ -754,35 +754,47 @@ export class MongoSegmentationService {
     // - Loyalty: rawSFData.sitefinityProfile.profileData.Country OR address.country
     // - Newsletter: metadata.customFields.*Language (language code) OR address.country
     
-    // Handle common language/country code mappings (e.g., 'SR' -> 'RS' for Serbia)
-    let normalizedValue = value;
+    // Build list of all country code variants to search for
+    // This handles database inconsistencies where some users have 'SI', others 'SL', etc.
+    const countryVariants: string[] = [];
     if (typeof value === 'string') {
       const upper = value.toUpperCase();
-      // Map language codes to country codes if needed
-      if (upper === 'SR') normalizedValue = 'RS'; // Serbian language -> Serbia country
+      const lower = value.toLowerCase();
+      
+      // Add the original value and case variants
+      countryVariants.push(upper, lower);
+      
+      // Slovenia: handle SI/SL variants (both directions)
+      if (upper === 'SI' || upper === 'SL') {
+        countryVariants.push('SI', 'SL', 'si', 'sl');
+      }
+      // Serbia: handle SR/RS variants
+      if (upper === 'RS' || upper === 'SR') {
+        countryVariants.push('RS', 'SR', 'rs', 'sr');
+      }
+    } else {
+      countryVariants.push(value);
     }
     
-    if (forCollection === 'loyalty') {
-      // For loyalty users, check both the mapped field and raw SF data
-      const conditions = [
-        this.buildStringCondition("address.country", operator, normalizedValue),
-        this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Country", operator, normalizedValue)
-      ];
-      return { $or: conditions };
-    } else if (forCollection === 'newsletter') {
-      // For newsletter users, check both address.country and the raw language field
-      // Also need to check for the original language code (sr, hr, si, bg)
-      const langCode = typeof value === 'string' ? value.toLowerCase() : value;
-      const conditions = [
-        this.buildStringCondition("address.country", operator, normalizedValue),
-        this.buildStringCondition("metadata.customFields.*Language", operator, langCode),
-        this.buildStringCondition("metadata.customFields.*Language", operator, value)
-      ];
-      return { $or: conditions };
+    // Remove duplicates
+    const uniqueVariants = Array.from(new Set(countryVariants));
+    
+    // Build conditions for all variants
+    const allConditions: any[] = [];
+    
+    for (const variant of uniqueVariants) {
+      // Check address.country for all user types
+      allConditions.push(this.buildStringCondition("address.country", operator, variant));
+      
+      // Also check raw SF data for loyalty users
+      allConditions.push(this.buildStringCondition("rawSFData.sitefinityProfile.profileData.Country", operator, variant));
+      
+      // Also check language field for newsletter users
+      allConditions.push(this.buildStringCondition("metadata.customFields.*Language", operator, variant));
     }
     
-    // Default: check address.country (used when source filter is applied before this)
-    return this.buildStringCondition("address.country", operator, normalizedValue);
+    // Return OR of all conditions
+    return { $or: allConditions };
   }
 
   private buildAgeCondition(operator: string, value: any): any {

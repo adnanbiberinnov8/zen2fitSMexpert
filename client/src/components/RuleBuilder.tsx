@@ -243,6 +243,7 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                     <SelectItem value="RS">Serbia (RS)</SelectItem>
                     <SelectItem value="HR">Croatia (HR)</SelectItem>
                     <SelectItem value="SI">Slovenia (SI)</SelectItem>
+                    <SelectItem value="RO">Romania (RO)</SelectItem>
                     <SelectItem value="BG">Bulgaria (BG)</SelectItem>
                     <SelectItem value="ME">Montenegro (ME)</SelectItem>
                     <SelectItem value="BA">Bosnia (BA)</SelectItem>

@@ -12,6 +12,8 @@ This project is a full-stack Customer Data Platform (CDP) admin application for 
   - Variable mappings are stored in the campaign's `template_config` and applied during recipient materialization
   - API endpoints: `GET /api/sendgrid/templates/:id/variables`, `GET /api/user-fields`
 - **FIXED: Source Filter Not Working in Rule Engine**: The segmentation service was assuming users were split across two collections (all_users_v2 and all_users_newsletter), but actually ALL users (558k) are stored in `all_users_v2` with a `userType` field. Fixed to filter by `userType` field within the single collection instead of choosing which collection to query.
+- **ADDED: Romania (RO) to Country Filter**: Added RO as a country option in the Rule Engine dropdown.
+- **FIXED: Slovenia Country Code Variants**: Country filter now searches for ALL variants (SI, SL, si, sl) when filtering by Slovenia, handling database inconsistencies where some users have different codes stored.
 - **FIXED: Interest Segmentation Not Finding Users**: The segmentation service now checks for BOTH text values ("Women", "Men") AND numeric codes ("2", "3") when filtering by interest. This fixes segments that were only finding 8 users instead of thousands because the database has mixed data formats (some users have "2" while others have "Women").
 - **NEW: Segment Folder Organization**: Added folder support for organizing segments:
   - Segments can now be assigned to folders when creating/editing in Rule Engine
