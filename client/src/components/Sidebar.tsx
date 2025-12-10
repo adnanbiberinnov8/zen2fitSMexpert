@@ -7,7 +7,8 @@ import {
   Settings,
   Database,
   LogOut,
-  Briefcase
+  Briefcase,
+  UserX
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -24,6 +25,7 @@ export default function Sidebar() {
     { name: "Rule Engine", href: "/rules", icon: Settings2 },
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },
+    { name: "Opt Outs", href: "/optouts", icon: UserX },
     { name: "Jobs", href: "/jobs", icon: Briefcase },
     { name: "Settings", href: "/settings", icon: Settings },
   ];

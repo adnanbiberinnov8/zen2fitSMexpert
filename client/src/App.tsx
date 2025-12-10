@@ -20,6 +20,7 @@ import CampaignCreate from "@/pages/CampaignCreate";
 import CampaignDetails from "@/pages/CampaignDetails";
 import CampaignEdit from "@/pages/CampaignEdit";
 import Login from "@/pages/Login";
+import OptOuts from "@/pages/OptOuts";
 import Sidebar from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated } = useAuth();
@@ -47,6 +48,7 @@ function Router() {
           <Route path="/export-jobs" component={ExportJobs} />
           <Route path="/jobs" component={Jobs} />
           <Route path="/sheets" component={SheetsEnrichment} />
+          <Route path="/optouts" component={OptOuts} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>

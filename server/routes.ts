@@ -27,6 +27,7 @@ import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
+import optoutsRouter from "./routes/optouts";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
@@ -1359,6 +1360,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register newsletter users routes
   app.use('/api/newsletter-users', newsletterUsersRouter);
+
+  // Register opt-outs routes
+  app.use('/api/optouts', optoutsRouter);
 
   // Debug collections endpoint
   app.get('/api/debug/collections', requireApiKey, async (req, res) => {

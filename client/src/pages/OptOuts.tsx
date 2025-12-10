@@ -82,7 +82,8 @@ export default function OptOuts() {
 
   const addMutation = useMutation({
     mutationFn: async (optOut: { email: string; country: string; source: string }) => {
-      return apiRequest("/api/optouts", { method: "POST", body: JSON.stringify(optOut) });
+      const res = await apiRequest("/api/optouts", "POST", optOut);
+      return res.json();
     },
     onSuccess: () => {
       toast({ title: "Success", description: "Opt-out added successfully" });
@@ -97,7 +98,8 @@ export default function OptOuts() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      return apiRequest(`/api/optouts/${id}`, { method: "DELETE" });
+      const res = await apiRequest(`/api/optouts/${id}`, "DELETE");
+      return res.json();
     },
     onSuccess: () => {
       toast({ title: "Success", description: "Opt-out removed" });
@@ -110,7 +112,8 @@ export default function OptOuts() {
 
   const importMutation = useMutation({
     mutationFn: async (records: any[]) => {
-      return apiRequest("/api/optouts/import", { method: "POST", body: JSON.stringify({ records }) });
+      const res = await apiRequest("/api/optouts/import", "POST", { records });
+      return res.json();
     },
     onSuccess: (result: any) => {
       toast({
