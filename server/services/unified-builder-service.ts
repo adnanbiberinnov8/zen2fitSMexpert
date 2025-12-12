@@ -73,7 +73,18 @@ interface EnhancedUserV2 {
     lastDeliveredAt?: string;
     engagementLevel: 'high' | 'medium' | 'low' | 'none';
     campaignsOpened: string[];
-    campaignsClicked: string[];
+  };
+  pixelOrders?: {
+    totalOrders: number;
+    totalRevenue: number;
+    totalDiscount: number;
+    totalItems: number;
+    avgOrderValue: number;
+    firstOrderDate?: string;
+    lastOrderDate?: string;
+    currencies: string[];
+    countries: string[];
+    couponsUsed: string[];
   };
   metadata: {
     source: 'sf' | 'newsletter' | 'manual';
@@ -446,6 +457,9 @@ export class UnifiedBuilderService {
       // Load email interactions for enrichment
       const emailInteractionsMap = await this.loadEmailInteractions();
       
+      // Load pixel order stats for enrichment
+      const pixelOrdersMap = await this.loadPixelOrderStats();
+      
       const allUsersCol = this.db.collection('all_users_v2');
       
       // Create comprehensive indexes if they don't exist
@@ -491,6 +505,27 @@ export class UnifiedBuilderService {
             const emailData = emailInteractionsMap.get(user.emailLower);
             if (emailData) {
               user.emailEngagement = this.buildEmailEngagement(emailData);
+            }
+            
+            // Enrich with pixel order stats
+            const orderStats = pixelOrdersMap.get(user.emailLower);
+            if (orderStats) {
+              user.activity.totalPurchases = orderStats.totalOrders;
+              user.activity.totalSpent = orderStats.totalRevenue;
+              user.activity.averageOrderValue = orderStats.avgOrderValue;
+              user.activity.lastPurchaseDate = orderStats.lastOrderDate?.toISOString();
+              user.pixelOrders = {
+                totalOrders: orderStats.totalOrders,
+                totalRevenue: orderStats.totalRevenue,
+                totalDiscount: orderStats.totalDiscount,
+                totalItems: orderStats.totalItems,
+                avgOrderValue: orderStats.avgOrderValue,
+                firstOrderDate: orderStats.firstOrderDate?.toISOString(),
+                lastOrderDate: orderStats.lastOrderDate?.toISOString(),
+                currencies: orderStats.currencies,
+                countries: orderStats.countries,
+                couponsUsed: orderStats.couponsUsed
+              };
             }
             
             batch.push(user);
@@ -734,6 +769,56 @@ export class UnifiedBuilderService {
     }
     
     console.log(`✅ Loaded ${map.size} email interactions`);
+    return map;
+  }
+
+  private async loadPixelOrderStats(): Promise<Map<string, any>> {
+    console.log('📦 Loading pixel order stats...');
+    const map = new Map<string, any>();
+    
+    try {
+      const orderStats = await this.db.collection('orders').aggregate([
+        {
+          $group: {
+            _id: '$emailLower',
+            totalOrders: { $sum: 1 },
+            totalRevenue: { $sum: '$totalPrice' },
+            totalDiscount: { $sum: '$discount' },
+            totalItems: { $sum: '$quantity' },
+            lastOrderDate: { $max: '$dateTime' },
+            firstOrderDate: { $min: '$dateTime' },
+            currencies: { $addToSet: '$currency' },
+            countries: { $addToSet: '$country' },
+            allCoupons: { $push: '$coupons' }
+          }
+        }
+      ]).toArray();
+      
+      for (const stat of orderStats) {
+        if (stat._id) {
+          const flatCoupons = (stat.allCoupons || []).flat().filter((c: string) => c);
+          const uniqueCoupons = Array.from(new Set(flatCoupons)) as string[];
+          
+          map.set(stat._id, {
+            totalOrders: stat.totalOrders || 0,
+            totalRevenue: stat.totalRevenue || 0,
+            totalDiscount: stat.totalDiscount || 0,
+            totalItems: stat.totalItems || 0,
+            avgOrderValue: stat.totalOrders > 0 ? stat.totalRevenue / stat.totalOrders : 0,
+            lastOrderDate: stat.lastOrderDate,
+            firstOrderDate: stat.firstOrderDate,
+            currencies: stat.currencies || [],
+            countries: stat.countries || [],
+            couponsUsed: uniqueCoupons
+          });
+        }
+      }
+      
+      console.log(`✅ Loaded order stats for ${map.size} customers`);
+    } catch (error) {
+      console.log('⚠️ No pixel orders found or error loading:', error);
+    }
+    
     return map;
   }
 
