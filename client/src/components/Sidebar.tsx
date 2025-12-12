@@ -8,7 +8,8 @@ import {
   Database,
   LogOut,
   Briefcase,
-  UserX
+  UserX,
+  ShoppingCart
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +27,7 @@ export default function Sidebar() {
     { name: "Segments", href: "/segments", icon: Layers },
     { name: "Campaigns", href: "/campaigns", icon: Mail },
     { name: "Opt Outs", href: "/optouts", icon: UserX },
+    { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
     { name: "Jobs", href: "/jobs", icon: Briefcase },
     { name: "Settings", href: "/settings", icon: Settings },
   ];

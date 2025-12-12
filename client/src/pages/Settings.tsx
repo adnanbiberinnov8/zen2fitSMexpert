@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,155 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+
+function PixelIntegrationSection() {
+  const [copied, setCopied] = useState<string | null>(null);
+  const baseUrl = window.location.origin;
+  
+  const embedCode = `<!-- E-commerce Tracking Pixel -->
+<script src="${baseUrl}/pixel.js" data-api-key="YOUR_API_KEY"></script>
+<script>
+  // Call this on your order confirmation page
+  TTCDP.trackOrder({
+    email: "customer@example.com",
+    orderId: "ORD-12345",
+    totalPrice: 149.99,
+    discount: 10.00,
+    quantity: 3,
+    currency: "EUR",
+    country: "RS",
+    items: [
+      { sku: "PROD-1", name: "Product Name", price: 49.99, quantity: 2 }
+    ],
+    dateTime: new Date().toISOString(),
+    coupons: ["SAVE10"]
+  });
+</script>`;
+
+  const copyToClipboard = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(id);
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <ShoppingCart className="h-5 w-5 mr-2" />
+          E-commerce Pixel Integration
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h4 className="font-medium text-blue-800 mb-2">What is the Tracking Pixel?</h4>
+          <p className="text-sm text-blue-700">
+            The tracking pixel collects order data from your e-commerce website and automatically 
+            maps orders to loyalty customers using email as the unique identifier.
+          </p>
+        </div>
+
+        <div>
+          <h4 className="font-medium mb-2">Step 1: Set Up API Key</h4>
+          <p className="text-sm text-gray-600 mb-2">
+            Add a secret called <code className="bg-gray-100 px-1 rounded">PIXEL_API_KEY</code> in 
+            Replit's Secrets tab. Generate a random string (e.g., 32 characters) for security.
+          </p>
+          <div className="bg-gray-100 p-3 rounded-lg">
+            <code className="text-sm">PIXEL_API_KEY=your-secret-key-here</code>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="font-medium mb-2">Step 2: Pixel Script URL</h4>
+          <div className="flex items-center gap-2">
+            <Input value={`${baseUrl}/pixel.js`} readOnly className="font-mono text-sm" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => copyToClipboard(`${baseUrl}/pixel.js`, 'url')}
+              data-testid="button-copy-pixel-url"
+            >
+              {copied === 'url' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            </Button>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="font-medium mb-2">Step 3: Embed Code</h4>
+          <p className="text-sm text-gray-600 mb-2">
+            Add this code to your order confirmation page. Replace <code className="bg-gray-100 px-1 rounded">YOUR_API_KEY</code> with 
+            your actual API key and populate the order data dynamically.
+          </p>
+          <div className="relative">
+            <pre className="bg-gray-900 text-green-400 p-4 rounded-lg text-xs overflow-x-auto max-h-64">
+              {embedCode}
+            </pre>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="absolute top-2 right-2"
+              onClick={() => copyToClipboard(embedCode, 'code')}
+              data-testid="button-copy-embed-code"
+            >
+              {copied === 'code' ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
+              {copied === 'code' ? 'Copied!' : 'Copy'}
+            </Button>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="font-medium mb-2">Order Fields Reference</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2 font-medium">Field</th>
+                  <th className="text-left py-2 font-medium">Type</th>
+                  <th className="text-left py-2 font-medium">Required</th>
+                  <th className="text-left py-2 font-medium">Description</th>
+                </tr>
+              </thead>
+              <tbody className="text-gray-600">
+                <tr className="border-b"><td className="py-2 font-mono">email</td><td>string</td><td>Yes</td><td>Customer email (links to loyalty)</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">orderId</td><td>string</td><td>Yes</td><td>Unique order ID from your shop</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">totalPrice</td><td>number</td><td>Yes</td><td>Final order total</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">discount</td><td>number</td><td>No</td><td>Total discount applied</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">quantity</td><td>number</td><td>Yes</td><td>Total items count</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">currency</td><td>string</td><td>No</td><td>3-letter code (EUR, USD)</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">country</td><td>string</td><td>Yes</td><td>2-letter country code</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">items</td><td>array</td><td>No</td><td>Product details</td></tr>
+                <tr className="border-b"><td className="py-2 font-mono">dateTime</td><td>string</td><td>No</td><td>ISO timestamp</td></tr>
+                <tr><td className="py-2 font-mono">coupons</td><td>array</td><td>No</td><td>Applied coupon codes</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="font-medium mb-2">API Endpoint</h4>
+          <p className="text-sm text-gray-600 mb-2">
+            For direct API integration without the pixel, POST orders to:
+          </p>
+          <div className="flex items-center gap-2">
+            <Input value={`${baseUrl}/api/pixel/orders`} readOnly className="font-mono text-sm" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => copyToClipboard(`${baseUrl}/api/pixel/orders`, 'api')}
+              data-testid="button-copy-api-url"
+            >
+              {copied === 'api' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            </Button>
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            Include <code className="bg-gray-100 px-1 rounded">X-API-Key: YOUR_API_KEY</code> header for authentication.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Settings() {
   const [settings, setSettings] = useState({
@@ -136,6 +285,9 @@ export default function Settings() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Pixel Integration */}
+        <PixelIntegrationSection />
 
         {/* Security Settings */}
         <Card className="material-shadow-1 mb-6">

@@ -28,7 +28,10 @@ import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
 import optoutsRouter from "./routes/optouts";
+import pixelRouter from "./routes/pixel";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
+import path from "path";
+import fs from "fs";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -1363,6 +1366,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register opt-outs routes
   app.use('/api/optouts', optoutsRouter);
+
+  // Register pixel/order tracking routes
+  app.use('/api/pixel', pixelRouter);
+  
+  // Serve pixel.js script for e-commerce tracking
+  app.get('/pixel.js', (req, res) => {
+    const pixelPath = path.resolve(process.cwd(), 'public', 'pixel.js');
+    if (fs.existsSync(pixelPath)) {
+      res.setHeader('Content-Type', 'application/javascript');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.sendFile(pixelPath);
+    } else {
+      res.status(404).send('// Pixel script not found');
+    }
+  });
 
   // Debug collections endpoint
   app.get('/api/debug/collections', requireApiKey, async (req, res) => {

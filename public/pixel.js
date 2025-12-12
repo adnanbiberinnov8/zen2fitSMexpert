@@ -1,0 +1,209 @@
+(function() {
+  'use strict';
+  
+  // Prevent multiple initializations
+  if (window.TTCDP && window.TTCDP._initialized) {
+    return;
+  }
+  
+  // Get configuration from script tag
+  var scriptTag = document.currentScript || (function() {
+    var scripts = document.getElementsByTagName('script');
+    for (var i = scripts.length - 1; i >= 0; i--) {
+      if (scripts[i].src && scripts[i].src.indexOf('pixel.js') !== -1) {
+        return scripts[i];
+      }
+    }
+    return null;
+  })();
+  
+  var config = {
+    apiKey: scriptTag ? scriptTag.getAttribute('data-api-key') : null,
+    endpoint: scriptTag ? (scriptTag.getAttribute('data-endpoint') || '') : '',
+    debug: scriptTag ? scriptTag.getAttribute('data-debug') === 'true' : false
+  };
+  
+  // Determine API endpoint
+  var baseUrl = config.endpoint || (scriptTag && scriptTag.src ? 
+    scriptTag.src.replace(/\/pixel\.js.*$/, '') : 
+    window.location.origin);
+  
+  var apiEndpoint = baseUrl + '/api/pixel/orders';
+  
+  // Track sent orders to prevent duplicates
+  var sentOrders = {};
+  
+  // Logging helper
+  function log() {
+    if (config.debug) {
+      console.log.apply(console, ['[TTCDP]'].concat(Array.prototype.slice.call(arguments)));
+    }
+  }
+  
+  function logError() {
+    console.error.apply(console, ['[TTCDP Error]'].concat(Array.prototype.slice.call(arguments)));
+  }
+  
+  // Send order data to API
+  function sendOrder(orderData, callback) {
+    var orderId = orderData.orderId;
+    
+    // Prevent duplicate submissions
+    if (sentOrders[orderId]) {
+      log('Order already sent:', orderId);
+      if (callback) callback(null, { duplicate: true });
+      return;
+    }
+    
+    // Validate required fields
+    if (!orderData.email || !orderData.orderId) {
+      logError('Missing required fields: email and orderId are required');
+      if (callback) callback(new Error('Missing required fields'));
+      return;
+    }
+    
+    // Prepare payload
+    var payload = {
+      email: String(orderData.email).trim(),
+      orderId: String(orderData.orderId),
+      totalPrice: Number(orderData.totalPrice) || 0,
+      discount: Number(orderData.discount) || 0,
+      quantity: Number(orderData.quantity) || 1,
+      currency: String(orderData.currency || 'EUR').toUpperCase(),
+      country: String(orderData.country || '').toUpperCase(),
+      items: Array.isArray(orderData.items) ? orderData.items.map(function(item) {
+        return {
+          sku: String(item.sku || ''),
+          name: String(item.name || ''),
+          price: Number(item.price) || 0,
+          quantity: Number(item.quantity) || 1,
+          category: item.category ? String(item.category) : undefined
+        };
+      }) : [],
+      dateTime: orderData.dateTime || new Date().toISOString(),
+      coupons: Array.isArray(orderData.coupons) ? orderData.coupons.map(String) : []
+    };
+    
+    log('Sending order:', payload);
+    
+    // Mark as sent immediately to prevent race conditions
+    sentOrders[orderId] = true;
+    
+    // Try sendBeacon first (works even during page unload)
+    if (navigator.sendBeacon && !callback) {
+      var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      var headers = config.apiKey ? { 'X-API-Key': config.apiKey } : {};
+      
+      // sendBeacon doesn't support custom headers, so append API key to URL
+      var url = apiEndpoint + (config.apiKey ? '?apiKey=' + encodeURIComponent(config.apiKey) : '');
+      
+      if (navigator.sendBeacon(url, blob)) {
+        log('Order sent via sendBeacon');
+        return;
+      }
+    }
+    
+    // Fallback to fetch/XHR
+    var headers = {
+      'Content-Type': 'application/json'
+    };
+    
+    if (config.apiKey) {
+      headers['X-API-Key'] = config.apiKey;
+    }
+    
+    if (window.fetch) {
+      fetch(apiEndpoint, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+        keepalive: true
+      })
+      .then(function(response) {
+        return response.json();
+      })
+      .then(function(data) {
+        log('Order response:', data);
+        if (callback) callback(null, data);
+      })
+      .catch(function(error) {
+        logError('Failed to send order:', error);
+        // Allow retry on failure
+        delete sentOrders[orderId];
+        if (callback) callback(error);
+      });
+    } else {
+      // XHR fallback for older browsers
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', apiEndpoint, true);
+      
+      for (var key in headers) {
+        xhr.setRequestHeader(key, headers[key]);
+      }
+      
+      xhr.onload = function() {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            log('Order response:', data);
+            if (callback) callback(null, data);
+          } catch (e) {
+            if (callback) callback(null, { success: true });
+          }
+        } else {
+          logError('Server error:', xhr.status);
+          delete sentOrders[orderId];
+          if (callback) callback(new Error('Server error: ' + xhr.status));
+        }
+      };
+      
+      xhr.onerror = function() {
+        logError('Network error');
+        delete sentOrders[orderId];
+        if (callback) callback(new Error('Network error'));
+      };
+      
+      xhr.send(JSON.stringify(payload));
+    }
+  }
+  
+  // Process queued calls
+  function processQueue() {
+    if (window.TTCDP && window.TTCDP._queue) {
+      var queue = window.TTCDP._queue;
+      for (var i = 0; i < queue.length; i++) {
+        var call = queue[i];
+        if (call.method === 'trackOrder' && call.args) {
+          sendOrder(call.args[0], call.args[1]);
+        }
+      }
+    }
+  }
+  
+  // Initialize TTCDP object
+  window.TTCDP = {
+    _initialized: true,
+    _config: config,
+    _queue: window.TTCDP && window.TTCDP._queue ? window.TTCDP._queue : [],
+    
+    trackOrder: function(orderData, callback) {
+      sendOrder(orderData, callback);
+    },
+    
+    // Debug method to check status
+    status: function() {
+      return {
+        initialized: true,
+        apiKey: config.apiKey ? '***' + config.apiKey.slice(-4) : 'not set',
+        endpoint: apiEndpoint,
+        sentOrders: Object.keys(sentOrders).length
+      };
+    }
+  };
+  
+  // Process any queued calls
+  processQueue();
+  
+  log('Pixel initialized', window.TTCDP.status());
+  
+})();

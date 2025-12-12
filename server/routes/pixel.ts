@@ -1,0 +1,309 @@
+import { Router, Request, Response } from 'express';
+import { z } from 'zod';
+import { Order } from '../models/Order';
+import { userRepository } from '../services/user-repository';
+
+const router = Router();
+
+// Validation schema for order items
+const orderItemSchema = z.object({
+  sku: z.string().min(1),
+  name: z.string().min(1),
+  price: z.number().min(0),
+  quantity: z.number().int().min(1),
+  category: z.string().optional()
+});
+
+// Validation schema for incoming pixel order data
+const pixelOrderSchema = z.object({
+  email: z.string().email(),
+  orderId: z.string().min(1),
+  totalPrice: z.number().min(0),
+  discount: z.number().min(0).default(0),
+  quantity: z.number().int().min(1),
+  currency: z.string().length(3).default('EUR'),
+  country: z.string().min(2).max(3),
+  items: z.array(orderItemSchema).max(100).default([]),
+  dateTime: z.string().datetime().optional(),
+  coupons: z.array(z.string()).max(20).default([])
+});
+
+// API key validation middleware for POST (order submission)
+const validateApiKey = (req: Request, res: Response, next: Function) => {
+  const apiKey = req.headers['x-api-key'] || req.query.apiKey;
+  const validApiKey = process.env.PIXEL_API_KEY;
+  
+  // Require API key to be configured for security
+  if (!validApiKey) {
+    console.error('❌ PIXEL_API_KEY not configured - rejecting request. Set PIXEL_API_KEY secret in Replit.');
+    return res.status(500).json({ 
+      error: 'Pixel API key not configured',
+      message: 'Server configuration error. Please set PIXEL_API_KEY secret.' 
+    });
+  }
+  
+  if (!apiKey) {
+    return res.status(401).json({ error: 'API key required' });
+  }
+  
+  if (apiKey !== validApiKey) {
+    return res.status(401).json({ error: 'Invalid API key' });
+  }
+  
+  next();
+};
+
+// POST /api/pixel/orders - Receive order from tracking pixel
+router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
+  try {
+    // Validate incoming data
+    const parseResult = pixelOrderSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: parseResult.error.flatten() 
+      });
+    }
+    
+    const data = parseResult.data;
+    const emailLower = data.email.toLowerCase().trim();
+    const countryNormalized = data.country.toUpperCase().trim();
+    
+    // Additional validation for country
+    if (countryNormalized.length < 2) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: { country: 'Country code must be at least 2 characters' }
+      });
+    }
+    
+    // Check for duplicate order
+    const existingOrder = await Order.findOne({ 
+      orderId: data.orderId, 
+      source: 'pixel' 
+    });
+    
+    if (existingOrder) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Order already exists',
+        orderId: existingOrder._id,
+        duplicate: true
+      });
+    }
+    
+    // Try to match with loyalty user
+    let loyaltyUserId: string | undefined;
+    let loyaltyUserEmail: string | undefined;
+    let status: 'matched' | 'unmatched' = 'unmatched';
+    
+    try {
+      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
+      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
+        loyaltyUserId = loyaltyUser._id;
+        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+        status = 'matched';
+        console.log(`✅ Order ${data.orderId} matched to loyalty user ${loyaltyUserId}`);
+      }
+    } catch (err) {
+      console.log(`ℹ️ No loyalty user found for email: ${emailLower}`);
+    }
+    
+    // Create order record
+    const order = new Order({
+      orderId: data.orderId,
+      email: data.email,
+      emailLower,
+      loyaltyUserId,
+      loyaltyUserEmail,
+      totalPrice: data.totalPrice,
+      discount: data.discount,
+      quantity: data.quantity,
+      currency: data.currency.toUpperCase(),
+      country: countryNormalized,
+      items: data.items,
+      dateTime: data.dateTime ? new Date(data.dateTime) : new Date(),
+      coupons: data.coupons,
+      source: 'pixel',
+      status,
+      metadata: {
+        userAgent: req.headers['user-agent'],
+        ip: req.ip,
+        rawPayload: req.body
+      }
+    });
+    
+    await order.save();
+    
+    console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
+    
+    return res.status(201).json({
+      success: true,
+      orderId: order._id,
+      matched: status === 'matched',
+      loyaltyUserId
+    });
+    
+  } catch (error: any) {
+    // Handle duplicate key error
+    if (error.code === 11000) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Order already exists',
+        duplicate: true
+      });
+    }
+    
+    console.error('❌ Pixel order error:', error);
+    return res.status(500).json({ error: 'Failed to process order' });
+  }
+});
+
+// GET /api/pixel/orders - List all orders (admin only)
+router.get('/orders', async (req: Request, res: Response) => {
+  try {
+    const { 
+      page = '1', 
+      limit = '50',
+      status,
+      country,
+      startDate,
+      endDate,
+      email,
+      loyaltyOnly
+    } = req.query;
+    
+    const pageNum = parseInt(page as string);
+    const limitNum = Math.min(parseInt(limit as string), 100);
+    const skip = (pageNum - 1) * limitNum;
+    
+    // Build query
+    const query: any = {};
+    
+    if (status) {
+      query.status = status;
+    }
+    
+    if (country) {
+      query.country = (country as string).toUpperCase();
+    }
+    
+    if (email) {
+      query.emailLower = { $regex: (email as string).toLowerCase(), $options: 'i' };
+    }
+    
+    if (loyaltyOnly === 'true') {
+      query.loyaltyUserId = { $exists: true, $ne: null };
+    }
+    
+    if (startDate || endDate) {
+      query.dateTime = {};
+      if (startDate) {
+        query.dateTime.$gte = new Date(startDate as string);
+      }
+      if (endDate) {
+        query.dateTime.$lte = new Date(endDate as string);
+      }
+    }
+    
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .sort({ dateTime: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Order.countDocuments(query)
+    ]);
+    
+    // Get aggregate stats
+    const stats = await Order.aggregate([
+      { $match: query },
+      { 
+        $group: {
+          _id: null,
+          totalRevenue: { $sum: '$totalPrice' },
+          totalDiscount: { $sum: '$discount' },
+          totalOrders: { $sum: 1 },
+          matchedOrders: { 
+            $sum: { $cond: [{ $eq: ['$status', 'matched'] }, 1, 0] }
+          },
+          avgOrderValue: { $avg: '$totalPrice' }
+        }
+      }
+    ]);
+    
+    return res.json({
+      orders,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total,
+        pages: Math.ceil(total / limitNum)
+      },
+      stats: stats[0] || {
+        totalRevenue: 0,
+        totalDiscount: 0,
+        totalOrders: 0,
+        matchedOrders: 0,
+        avgOrderValue: 0
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching orders:', error);
+    return res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+});
+
+// GET /api/pixel/orders/by-user/:userId - Get orders for a specific loyalty user
+router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    
+    const orders = await Order.find({ loyaltyUserId: userId })
+      .sort({ dateTime: -1 })
+      .limit(50)
+      .lean();
+    
+    const stats = await Order.aggregate([
+      { $match: { loyaltyUserId: userId } },
+      {
+        $group: {
+          _id: null,
+          totalSpent: { $sum: '$totalPrice' },
+          totalOrders: { $sum: 1 },
+          avgOrderValue: { $avg: '$totalPrice' }
+        }
+      }
+    ]);
+    
+    return res.json({
+      orders,
+      stats: stats[0] || { totalSpent: 0, totalOrders: 0, avgOrderValue: 0 }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching user orders:', error);
+    return res.status(500).json({ error: 'Failed to fetch user orders' });
+  }
+});
+
+// GET /api/pixel/orders/by-email/:email - Get orders by email
+router.get('/orders/by-email/:email', async (req: Request, res: Response) => {
+  try {
+    const emailLower = req.params.email.toLowerCase().trim();
+    
+    const orders = await Order.find({ emailLower })
+      .sort({ dateTime: -1 })
+      .limit(50)
+      .lean();
+    
+    return res.json({ orders });
+    
+  } catch (error) {
+    console.error('❌ Error fetching orders by email:', error);
+    return res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+});
+
+export default router;

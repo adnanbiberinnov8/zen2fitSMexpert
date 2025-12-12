@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity, Database, RefreshCw, CheckCircle, XCircle, MailOpen, MousePointerClick, AlertTriangle, TrendingUp } from "lucide-react";
+import { Search, Filter, Download, Users, Phone, Mail, User as UserIcon, MapPin, Eye, Calendar, Shield, Activity, Database, RefreshCw, CheckCircle, XCircle, MailOpen, MousePointerClick, AlertTriangle, TrendingUp, ShoppingCart } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -836,34 +836,39 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [emailInteractions, setEmailInteractions] = useState<any>(null);
+  const [pixelOrders, setPixelOrders] = useState<{ orders: any[]; stats: any } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const loadUserDetails = async () => {
     setLoading(true);
     try {
-      // Load full user details including purchases, events, and email interactions
-      const [userResponse, purchasesResponse, eventsResponse, emailInteractionsResponse] = await Promise.all([
+      // Load full user details including purchases, events, email interactions, and pixel orders
+      const [userResponse, purchasesResponse, eventsResponse, emailInteractionsResponse, pixelOrdersResponse] = await Promise.all([
         fetch(`/api/users/${user._id}`),
         fetch(`/api/users/${user._id}/purchases`),
         fetch(`/api/users/${user._id}/events`),
-        fetch(`/api/users/${user._id}/email-interactions`)
+        fetch(`/api/users/${user._id}/email-interactions`),
+        fetch(`/api/pixel/orders/by-user/${user._id}`)
       ]);
 
       const userData = await userResponse.json();
       const purchasesData = await purchasesResponse.json();
       const eventsData = await eventsResponse.json();
       const emailInteractionsData = await emailInteractionsResponse.json();
+      const pixelOrdersData = await pixelOrdersResponse.json();
 
       setUserDetails(userData.data || user);
       setPurchases(purchasesData.data || []);
       setEvents(eventsData.data || []);
       setEmailInteractions(emailInteractionsData.data || null);
+      setPixelOrders(pixelOrdersData || null);
     } catch (error) {
       console.error("Error loading user details:", error);
       setUserDetails(user);
       setPurchases([]);
       setEvents([]);
       setEmailInteractions(null);
+      setPixelOrders(null);
     }
     setLoading(false);
   };
@@ -1197,6 +1202,76 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                   )}
                 </CardContent>
               </Card>
+
+              {/* Pixel Orders - Only show for loyalty users */}
+              {(user._source === 'loyalty' || user.userType === 'loyalty') && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center space-x-2">
+                      <ShoppingCart className="h-5 w-5" />
+                      <span>Pixel Orders</span>
+                      {(pixelOrders?.stats?.totalOrders ?? 0) > 0 && (
+                        <Badge variant="secondary">{pixelOrders.stats.totalOrders}</Badge>
+                      )}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {pixelOrders && pixelOrders.orders?.length > 0 ? (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-3 gap-4">
+                          <div className="text-center p-4 bg-green-50 rounded-lg">
+                            <div className="text-2xl font-bold text-green-700">
+                              {formatCurrency(pixelOrders.stats?.totalSpent || 0)}
+                            </div>
+                            <div className="text-xs text-green-600">Total Spent</div>
+                          </div>
+                          <div className="text-center p-4 bg-blue-50 rounded-lg">
+                            <div className="text-2xl font-bold text-blue-700">
+                              {pixelOrders.stats?.totalOrders || 0}
+                            </div>
+                            <div className="text-xs text-blue-600">Orders</div>
+                          </div>
+                          <div className="text-center p-4 bg-purple-50 rounded-lg">
+                            <div className="text-2xl font-bold text-purple-700">
+                              {formatCurrency(pixelOrders.stats?.avgOrderValue || 0)}
+                            </div>
+                            <div className="text-xs text-purple-600">Avg Order Value</div>
+                          </div>
+                        </div>
+
+                        <div className="pt-4 border-t">
+                          <h4 className="text-sm font-medium mb-2">Recent Orders</h4>
+                          <div className="space-y-2 max-h-40 overflow-y-auto">
+                            {pixelOrders.orders.slice(0, 5).map((order: any) => (
+                              <div key={order._id} className="flex items-center justify-between text-xs p-3 bg-gray-50 rounded">
+                                <div className="flex items-center gap-3">
+                                  <ShoppingCart className="h-4 w-4 text-gray-400" />
+                                  <div>
+                                    <span className="font-mono font-medium">{order.orderId}</span>
+                                    {order.coupons?.length > 0 && (
+                                      <Badge variant="outline" className="ml-2 text-xs">{order.coupons[0]}</Badge>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="font-medium">{formatCurrency(order.totalPrice)}</div>
+                                  <div className="text-gray-400">{formatDate(order.dateTime)}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-center text-gray-500 py-8" data-testid="no-pixel-orders">
+                        <ShoppingCart className="h-8 w-8 mx-auto mb-2 text-gray-400" />
+                        <p>No pixel orders found</p>
+                        <p className="text-xs mt-1">Orders from your e-commerce pixel will appear here once collected</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
 
               {/* Consent Management */}
               <Card>
