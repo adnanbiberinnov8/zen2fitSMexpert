@@ -117,7 +117,9 @@
         method: 'POST',
         headers: headers,
         body: JSON.stringify(payload),
-        keepalive: true
+        keepalive: true,
+        credentials: 'omit',
+        mode: 'cors'
       })
       .then(function(response) {
         return response.json();
