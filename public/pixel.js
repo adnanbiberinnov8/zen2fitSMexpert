@@ -1,6 +1,9 @@
 (function() {
   'use strict';
   
+  var PIXEL_VERSION = '1.0.1';
+  console.log('[TTCDP] Pixel version:', PIXEL_VERSION);
+  
   // Prevent multiple initializations
   if (window.TTCDP && window.TTCDP._initialized) {
     return;
@@ -195,6 +198,7 @@
     // Debug method to check status
     status: function() {
       return {
+        version: PIXEL_VERSION,
         initialized: true,
         apiKey: config.apiKey ? '***' + config.apiKey.slice(-4) : 'not set',
         endpoint: apiEndpoint,
