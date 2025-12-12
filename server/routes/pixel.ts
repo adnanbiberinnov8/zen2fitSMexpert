@@ -1,9 +1,26 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Order } from '../models/Order';
 import { userRepository } from '../services/user-repository';
 
 const router = Router();
+
+// CORS middleware for pixel routes - allows cross-origin requests from any domain
+const pixelCors = (req: Request, res: Response, next: NextFunction) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, X-API-Key');
+  
+  // Handle preflight requests
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+  
+  next();
+};
+
+// Apply CORS to all pixel routes
+router.use(pixelCors);
 
 // Validation schema for order items
 const orderItemSchema = z.object({
