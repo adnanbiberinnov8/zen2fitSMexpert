@@ -268,7 +268,7 @@ export default function Orders() {
                     <TableHead>Order ID</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Date</TableHead>
-                    <TableHead>Total</TableHead>
+                    <TableHead>Price</TableHead>
                     <TableHead>Items</TableHead>
                     <TableHead>Country</TableHead>
                     <TableHead>Status</TableHead>
@@ -296,11 +296,19 @@ export default function Orders() {
                         </TableCell>
                         <TableCell>{format(new Date(order.dateTime), "MMM d, yyyy HH:mm")}</TableCell>
                         <TableCell>
-                          <div>
-                            <span className="font-medium">{formatCurrency(order.totalPrice, order.currency)}</span>
-                            {order.discount > 0 && (
-                              <span className="text-xs text-green-600 ml-1">
-                                (-{formatCurrency(order.discount, order.currency)})
+                          <div className="flex flex-col">
+                            {order.discount > 0 ? (
+                              <>
+                                <span className="text-sm text-gray-400 line-through">
+                                  {formatCurrency(order.totalPrice + order.discount, order.currency)}
+                                </span>
+                                <span className="font-medium text-green-600">
+                                  {formatCurrency(order.totalPrice, order.currency)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-medium">
+                                {formatCurrency(order.totalPrice, order.currency)}
                               </span>
                             )}
                           </div>
