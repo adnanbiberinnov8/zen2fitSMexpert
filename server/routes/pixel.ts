@@ -258,19 +258,41 @@ router.get('/orders', async (req: Request, res: Response) => {
       Order.countDocuments(query)
     ]);
     
-    // Get aggregate stats
+    // Get aggregate stats with EUR conversion
     const stats = await Order.aggregate([
       { $match: query },
+      {
+        $addFields: {
+          totalPriceEur: {
+            $multiply: [
+              '$totalPrice',
+              {
+                $switch: {
+                  branches: [
+                    { case: { $eq: ['$currency', 'EUR'] }, then: 1 },
+                    { case: { $eq: ['$currency', 'RON'] }, then: 0.20 },
+                    { case: { $eq: ['$currency', 'RSD'] }, then: 0.0085 },
+                    { case: { $eq: ['$currency', 'HRK'] }, then: 0.13 },
+                    { case: { $eq: ['$currency', 'HUF'] }, then: 0.0025 },
+                    { case: { $eq: ['$currency', 'BGN'] }, then: 0.51 }
+                  ],
+                  default: 1
+                }
+              }
+            ]
+          }
+        }
+      },
       { 
         $group: {
           _id: null,
-          totalRevenue: { $sum: '$totalPrice' },
+          totalRevenue: { $sum: '$totalPriceEur' },
           totalDiscount: { $sum: '$discount' },
           totalOrders: { $sum: 1 },
           matchedOrders: { 
             $sum: { $cond: [{ $eq: ['$status', 'matched'] }, 1, 0] }
           },
-          avgOrderValue: { $avg: '$totalPrice' }
+          avgOrderValue: { $avg: '$totalPriceEur' }
         }
       }
     ]);
