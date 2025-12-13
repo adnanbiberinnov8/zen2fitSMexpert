@@ -288,6 +288,11 @@ export class MongoSegmentationService {
           // Check both security.accountStatus and profileData.Active
           return this.buildActiveStatusCondition(operator, value);
           
+        case "lifetimeValue":
+          // Filter by lifetime value (total spent in EUR from pixel orders)
+          // Users with no orders have activity.totalSpent = 0
+          return this.buildNumberCondition("activity.totalSpent", operator, value);
+          
         default:
           console.warn(`Unknown field: ${field}`);
           return null;

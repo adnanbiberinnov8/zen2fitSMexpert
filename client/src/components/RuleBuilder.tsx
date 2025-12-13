@@ -26,6 +26,7 @@ const FIELDS = [
   { value: "newConsent", label: "New Consent", type: "boolean" },
   { value: "kvizConsent", label: "Kviz Consent", type: "boolean" },
   { value: "active", label: "Active Status (Aktiv)", type: "boolean" },
+  { value: "lifetimeValue", label: "Lifetime Value (EUR)", type: "number" },
 ];
 
 const OPERATORS = [
