@@ -303,10 +303,35 @@ router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     
-    const orders = await Order.find({ loyaltyUserId: userId })
+    // First try to find by loyaltyUserId
+    let orders = await Order.find({ loyaltyUserId: userId })
       .sort({ dateTime: -1 })
       .limit(50)
       .lean();
+    
+    // If no orders found by loyaltyUserId, try to find by email from user document
+    if (orders.length === 0) {
+      // Try to get user's email from MongoDB
+      const { MongoClient } = await import('mongodb');
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Try both all_users_v2 and all_users_newsletter (using string _id)
+      let user = await usersDB.collection('all_users_v2').findOne({ _id: userId as any });
+      if (!user) {
+        user = await usersDB.collection('all_users_newsletter').findOne({ _id: userId as any });
+      }
+      
+      await client.close();
+      
+      if (user?.emailLower) {
+        orders = await Order.find({ emailLower: user.emailLower })
+          .sort({ dateTime: -1 })
+          .limit(50)
+          .lean();
+      }
+    }
     
     // Calculate stats with currency conversion to EUR
     let totalSpentEur = 0;
