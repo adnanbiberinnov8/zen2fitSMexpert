@@ -16,6 +16,16 @@ export interface SegmentCalculationResult {
 }
 
 export class MongoSegmentationService {
+  // Currency conversion rates to EUR for lifetime value calculation
+  private static CURRENCY_RATES_TO_EUR: Record<string, number> = {
+    EUR: 1,
+    RON: 0.20,
+    RSD: 0.0085,
+    HRK: 0.13,
+    HUF: 0.0025,
+    BGN: 0.51,
+  };
+
   /**
    * Calculate segment users from BOTH collections:
    * - all_users_v2 (loyalty users)
@@ -32,6 +42,9 @@ export class MongoSegmentationService {
       const client = new MongoClient(process.env.MONGODB_URI!);
       await client.connect();
       const usersDB = client.db('users');
+      
+      // Check if there's a lifetimeValue rule - requires special handling with $lookup
+      const lifetimeValueRule = rules.find(r => r.field === 'lifetimeValue');
       
       // Check if there's a source filter to limit which user types to query
       // Since ALL users are now in all_users_v2 with a userType field, we filter by userType
@@ -52,12 +65,12 @@ export class MongoSegmentationService {
         }
       }
       
-      // Filter out source rules from conditions (handled by userType filter)
-      const nonSourceRules = rules.filter(r => r.field !== 'source');
+      // Filter out source and lifetimeValue rules from conditions (handled separately)
+      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'lifetimeValue');
       
       // Build match conditions - now using single collection approach
       // Since all users are in all_users_v2, we just need one set of conditions
-      const baseConditions = this.buildMongoConditions(nonSourceRules, 'loyalty');
+      const baseConditions = this.buildMongoConditions(nonSpecialRules, 'loyalty');
       
       // Combine base conditions with userType filter
       let finalConditions: any = baseConditions;
@@ -71,18 +84,112 @@ export class MongoSegmentationService {
       
       console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 300));
       console.log(`📋 UserType filter: ${userTypeFilter ? JSON.stringify(userTypeFilter) : 'none (all users)'}`);
+      console.log(`📋 LifetimeValue rule: ${lifetimeValueRule ? JSON.stringify(lifetimeValueRule) : 'none'}`);
       
       // Build aggregation pipeline - query all_users_v2 which contains ALL users
       const pipeline: any[] = [];
       if (Object.keys(finalConditions).length > 0) {
         pipeline.push({ $match: finalConditions });
       }
+      
+      // If there's a lifetimeValue rule, use $lookup to join with orders collection
+      if (lifetimeValueRule) {
+        // Lookup orders by emailLower
+        pipeline.push({
+          $lookup: {
+            from: 'orders',
+            localField: 'emailLower',
+            foreignField: 'emailLower',
+            as: 'orders'
+          }
+        });
+        
+        // Calculate lifetime value with currency conversion
+        pipeline.push({
+          $addFields: {
+            lifetimeValueEur: {
+              $reduce: {
+                input: '$orders',
+                initialValue: 0,
+                in: {
+                  $add: [
+                    '$$value',
+                    {
+                      $multiply: [
+                        '$$this.totalPrice',
+                        {
+                          $switch: {
+                            branches: [
+                              { case: { $eq: ['$$this.currency', 'EUR'] }, then: 1 },
+                              { case: { $eq: ['$$this.currency', 'RON'] }, then: 0.20 },
+                              { case: { $eq: ['$$this.currency', 'RSD'] }, then: 0.0085 },
+                              { case: { $eq: ['$$this.currency', 'HRK'] }, then: 0.13 },
+                              { case: { $eq: ['$$this.currency', 'HUF'] }, then: 0.0025 },
+                              { case: { $eq: ['$$this.currency', 'BGN'] }, then: 0.51 }
+                            ],
+                            default: 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        });
+        
+        // Filter by lifetime value threshold
+        const numValue = Number(lifetimeValueRule.value);
+        const op = lifetimeValueRule.operator;
+        let lifetimeCondition: any;
+        
+        switch (op) {
+          case '=':
+          case 'equals':
+            lifetimeCondition = { lifetimeValueEur: numValue };
+            break;
+          case '!=':
+          case 'not_equals':
+            lifetimeCondition = { lifetimeValueEur: { $ne: numValue } };
+            break;
+          case '>':
+          case 'greater_than':
+            lifetimeCondition = { lifetimeValueEur: { $gt: numValue } };
+            break;
+          case '>=':
+          case 'greater_than_or_equal':
+            lifetimeCondition = { lifetimeValueEur: { $gte: numValue } };
+            break;
+          case '<':
+          case 'less_than':
+            lifetimeCondition = { lifetimeValueEur: { $lt: numValue } };
+            break;
+          case '<=':
+          case 'less_than_or_equal':
+            lifetimeCondition = { lifetimeValueEur: { $lte: numValue } };
+            break;
+          default:
+            lifetimeCondition = { lifetimeValueEur: { $gt: numValue } };
+        }
+        
+        pipeline.push({ $match: lifetimeCondition });
+        
+        // Remove orders array to reduce payload size
+        pipeline.push({
+          $project: {
+            orders: 0
+          }
+        });
+      }
+      
       pipeline.push({
         $project: {
           _id: 1, email: 1, emailLower: 1, userType: 1,
           firstName: '$profile.firstName', lastName: '$profile.lastName',
           phone: '$contact.phone', country: '$address.country',
-          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms'
+          consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms',
+          lifetimeValueEur: 1
         }
       });
       
@@ -106,7 +213,7 @@ export class MongoSegmentationService {
       
       if (usersWithSource.length > 0) {
         console.log('Sample matched users:', usersWithSource.slice(0, 3).map((u: any) => ({ 
-          _id: u._id, email: u.email, userType: u.userType 
+          _id: u._id, email: u.email, userType: u.userType, lifetimeValueEur: u.lifetimeValueEur 
         })));
       }
       
