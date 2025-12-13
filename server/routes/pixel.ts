@@ -5,6 +5,21 @@ import { userRepository } from '../services/user-repository';
 
 const router = Router();
 
+// Currency conversion rates to EUR (update periodically)
+const CURRENCY_RATES_TO_EUR: Record<string, number> = {
+  EUR: 1,
+  RON: 0.20,    // 1 RON ≈ 0.20 EUR (5 RON per EUR)
+  RSD: 0.0085,  // 1 RSD ≈ 0.0085 EUR (117 RSD per EUR)
+  HRK: 0.13,    // 1 HRK ≈ 0.13 EUR (legacy Croatian Kuna)
+  HUF: 0.0025,  // 1 HUF ≈ 0.0025 EUR (400 HUF per EUR)
+  BGN: 0.51,    // 1 BGN ≈ 0.51 EUR
+};
+
+function convertToEur(amount: number, currency: string): number {
+  const rate = CURRENCY_RATES_TO_EUR[currency.toUpperCase()] || 1;
+  return amount * rate;
+}
+
 // CORS middleware for pixel routes - allows cross-origin requests from any domain
 const pixelCors = (req: Request, res: Response, next: NextFunction) => {
   // Get the origin from the request
@@ -293,21 +308,31 @@ router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
       .limit(50)
       .lean();
     
-    const stats = await Order.aggregate([
-      { $match: { loyaltyUserId: userId } },
-      {
-        $group: {
-          _id: null,
-          totalSpent: { $sum: '$totalPrice' },
-          totalOrders: { $sum: 1 },
-          avgOrderValue: { $avg: '$totalPrice' }
-        }
-      }
-    ]);
+    // Calculate stats with currency conversion to EUR
+    let totalSpentEur = 0;
+    let totalOrders = 0;
+    
+    for (const order of orders) {
+      const eurAmount = convertToEur(order.totalPrice, order.currency);
+      totalSpentEur += eurAmount;
+      totalOrders++;
+    }
+    
+    // Add EUR-converted amount to each order for display
+    const ordersWithEur = orders.map(order => ({
+      ...order,
+      totalPriceEur: convertToEur(order.totalPrice, order.currency)
+    }));
+    
+    const avgOrderValue = totalOrders > 0 ? totalSpentEur / totalOrders : 0;
     
     return res.json({
-      orders,
-      stats: stats[0] || { totalSpent: 0, totalOrders: 0, avgOrderValue: 0 }
+      orders: ordersWithEur,
+      stats: { 
+        totalSpent: Math.round(totalSpentEur * 100) / 100, 
+        totalOrders, 
+        avgOrderValue: Math.round(avgOrderValue * 100) / 100 
+      }
     });
     
   } catch (error) {

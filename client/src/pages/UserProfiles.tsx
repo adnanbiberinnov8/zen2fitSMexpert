@@ -1254,7 +1254,18 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                                   </div>
                                 </div>
                                 <div className="text-right">
-                                  <div className="font-medium">{formatCurrency(order.totalPrice)}</div>
+                                  <div className="font-medium">
+                                    {order.currency !== 'EUR' && order.totalPriceEur ? (
+                                      <>
+                                        {formatCurrency(order.totalPriceEur)}
+                                        <span className="text-gray-400 ml-1 text-xs">
+                                          ({order.totalPrice.toFixed(2)} {order.currency})
+                                        </span>
+                                      </>
+                                    ) : (
+                                      formatCurrency(order.totalPrice)
+                                    )}
+                                  </div>
                                   <div className="text-gray-400">{formatDate(order.dateTime)}</div>
                                 </div>
                               </div>
