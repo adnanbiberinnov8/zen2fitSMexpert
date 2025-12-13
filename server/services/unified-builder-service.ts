@@ -512,14 +512,18 @@ export class UnifiedBuilderService {
             if (orderStats) {
               user.activity.totalPurchases = orderStats.totalOrders;
               user.activity.totalSpent = orderStats.totalRevenue;
+              user.activity.totalSpentEur = orderStats.totalRevenueEur;
               user.activity.averageOrderValue = orderStats.avgOrderValue;
+              user.activity.averageOrderValueEur = orderStats.avgOrderValueEur;
               user.activity.lastPurchaseDate = orderStats.lastOrderDate?.toISOString();
               user.pixelOrders = {
                 totalOrders: orderStats.totalOrders,
                 totalRevenue: orderStats.totalRevenue,
+                totalRevenueEur: orderStats.totalRevenueEur,
                 totalDiscount: orderStats.totalDiscount,
                 totalItems: orderStats.totalItems,
                 avgOrderValue: orderStats.avgOrderValue,
+                avgOrderValueEur: orderStats.avgOrderValueEur,
                 firstOrderDate: orderStats.firstOrderDate?.toISOString(),
                 lastOrderDate: orderStats.lastOrderDate?.toISOString(),
                 currencies: orderStats.currencies,
@@ -773,16 +777,49 @@ export class UnifiedBuilderService {
   }
 
   private async loadPixelOrderStats(): Promise<Map<string, any>> {
-    console.log('📦 Loading pixel order stats...');
+    console.log('📦 Loading pixel order stats with EUR conversion...');
     const map = new Map<string, any>();
+    
+    // Currency conversion rates to EUR
+    const CURRENCY_RATES: Record<string, number> = {
+      EUR: 1,
+      RON: 0.20,
+      RSD: 0.0085,
+      HRK: 0.13,
+      HUF: 0.0025,
+      BGN: 0.51,
+    };
     
     try {
       const orderStats = await this.db.collection('orders').aggregate([
+        {
+          $addFields: {
+            totalPriceEur: {
+              $multiply: [
+                '$totalPrice',
+                {
+                  $switch: {
+                    branches: [
+                      { case: { $eq: ['$currency', 'EUR'] }, then: 1 },
+                      { case: { $eq: ['$currency', 'RON'] }, then: 0.20 },
+                      { case: { $eq: ['$currency', 'RSD'] }, then: 0.0085 },
+                      { case: { $eq: ['$currency', 'HRK'] }, then: 0.13 },
+                      { case: { $eq: ['$currency', 'HUF'] }, then: 0.0025 },
+                      { case: { $eq: ['$currency', 'BGN'] }, then: 0.51 }
+                    ],
+                    default: 1
+                  }
+                }
+              ]
+            }
+          }
+        },
         {
           $group: {
             _id: '$emailLower',
             totalOrders: { $sum: 1 },
             totalRevenue: { $sum: '$totalPrice' },
+            totalRevenueEur: { $sum: '$totalPriceEur' },
             totalDiscount: { $sum: '$discount' },
             totalItems: { $sum: '$quantity' },
             lastOrderDate: { $max: '$dateTime' },
@@ -802,9 +839,11 @@ export class UnifiedBuilderService {
           map.set(stat._id, {
             totalOrders: stat.totalOrders || 0,
             totalRevenue: stat.totalRevenue || 0,
+            totalRevenueEur: Math.round((stat.totalRevenueEur || 0) * 100) / 100,
             totalDiscount: stat.totalDiscount || 0,
             totalItems: stat.totalItems || 0,
             avgOrderValue: stat.totalOrders > 0 ? stat.totalRevenue / stat.totalOrders : 0,
+            avgOrderValueEur: stat.totalOrders > 0 ? Math.round((stat.totalRevenueEur / stat.totalOrders) * 100) / 100 : 0,
             lastOrderDate: stat.lastOrderDate,
             firstOrderDate: stat.firstOrderDate,
             currencies: stat.currencies || [],
@@ -814,7 +853,7 @@ export class UnifiedBuilderService {
         }
       }
       
-      console.log(`✅ Loaded order stats for ${map.size} customers`);
+      console.log(`✅ Loaded order stats for ${map.size} customers (with EUR conversion)`);
     } catch (error) {
       console.log('⚠️ No pixel orders found or error loading:', error);
     }

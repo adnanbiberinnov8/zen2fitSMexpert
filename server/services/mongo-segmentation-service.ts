@@ -43,9 +43,6 @@ export class MongoSegmentationService {
       await client.connect();
       const usersDB = client.db('users');
       
-      // Check if there's a lifetimeValue rule - requires special handling with $lookup
-      const lifetimeValueRule = rules.find(r => r.field === 'lifetimeValue');
-      
       // Check if there's a source filter to limit which user types to query
       // Since ALL users are now in all_users_v2 with a userType field, we filter by userType
       const sourceRule = rules.find(r => r.field === 'source');
@@ -65,8 +62,9 @@ export class MongoSegmentationService {
         }
       }
       
-      // Filter out source and lifetimeValue rules from conditions (handled separately)
-      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'lifetimeValue');
+      // Filter out source rule from conditions (handled separately)
+      // NOTE: lifetimeValue now uses activity.totalSpentEur stored on user documents
+      const nonSpecialRules = rules.filter(r => r.field !== 'source');
       
       // Build match conditions - now using single collection approach
       // Since all users are in all_users_v2, we just need one set of conditions
@@ -84,103 +82,11 @@ export class MongoSegmentationService {
       
       console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 300));
       console.log(`📋 UserType filter: ${userTypeFilter ? JSON.stringify(userTypeFilter) : 'none (all users)'}`);
-      console.log(`📋 LifetimeValue rule: ${lifetimeValueRule ? JSON.stringify(lifetimeValueRule) : 'none'}`);
       
       // Build aggregation pipeline - query all_users_v2 which contains ALL users
       const pipeline: any[] = [];
       if (Object.keys(finalConditions).length > 0) {
         pipeline.push({ $match: finalConditions });
-      }
-      
-      // If there's a lifetimeValue rule, use $lookup to join with orders collection
-      if (lifetimeValueRule) {
-        // Lookup orders by emailLower
-        pipeline.push({
-          $lookup: {
-            from: 'orders',
-            localField: 'emailLower',
-            foreignField: 'emailLower',
-            as: 'orders'
-          }
-        });
-        
-        // Calculate lifetime value with currency conversion
-        pipeline.push({
-          $addFields: {
-            lifetimeValueEur: {
-              $reduce: {
-                input: '$orders',
-                initialValue: 0,
-                in: {
-                  $add: [
-                    '$$value',
-                    {
-                      $multiply: [
-                        '$$this.totalPrice',
-                        {
-                          $switch: {
-                            branches: [
-                              { case: { $eq: ['$$this.currency', 'EUR'] }, then: 1 },
-                              { case: { $eq: ['$$this.currency', 'RON'] }, then: 0.20 },
-                              { case: { $eq: ['$$this.currency', 'RSD'] }, then: 0.0085 },
-                              { case: { $eq: ['$$this.currency', 'HRK'] }, then: 0.13 },
-                              { case: { $eq: ['$$this.currency', 'HUF'] }, then: 0.0025 },
-                              { case: { $eq: ['$$this.currency', 'BGN'] }, then: 0.51 }
-                            ],
-                            default: 1
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        });
-        
-        // Filter by lifetime value threshold
-        const numValue = Number(lifetimeValueRule.value);
-        const op = lifetimeValueRule.operator;
-        let lifetimeCondition: any;
-        
-        switch (op) {
-          case '=':
-          case 'equals':
-            lifetimeCondition = { lifetimeValueEur: numValue };
-            break;
-          case '!=':
-          case 'not_equals':
-            lifetimeCondition = { lifetimeValueEur: { $ne: numValue } };
-            break;
-          case '>':
-          case 'greater_than':
-            lifetimeCondition = { lifetimeValueEur: { $gt: numValue } };
-            break;
-          case '>=':
-          case 'greater_than_or_equal':
-            lifetimeCondition = { lifetimeValueEur: { $gte: numValue } };
-            break;
-          case '<':
-          case 'less_than':
-            lifetimeCondition = { lifetimeValueEur: { $lt: numValue } };
-            break;
-          case '<=':
-          case 'less_than_or_equal':
-            lifetimeCondition = { lifetimeValueEur: { $lte: numValue } };
-            break;
-          default:
-            lifetimeCondition = { lifetimeValueEur: { $gt: numValue } };
-        }
-        
-        pipeline.push({ $match: lifetimeCondition });
-        
-        // Remove orders array to reduce payload size
-        pipeline.push({
-          $project: {
-            orders: 0
-          }
-        });
       }
       
       pipeline.push({
@@ -189,7 +95,7 @@ export class MongoSegmentationService {
           firstName: '$profile.firstName', lastName: '$profile.lastName',
           phone: '$contact.phone', country: '$address.country',
           consent_email: '$consents.consent_email', consent_sms: '$consents.consent_sms',
-          lifetimeValueEur: 1
+          lifetimeValueEur: '$activity.totalSpentEur'
         }
       });
       
@@ -397,8 +303,8 @@ export class MongoSegmentationService {
           
         case "lifetimeValue":
           // Filter by lifetime value (total spent in EUR from pixel orders)
-          // Users with no orders have activity.totalSpent = 0
-          return this.buildNumberCondition("activity.totalSpent", operator, value);
+          // Uses pre-calculated EUR value stored on user documents during generation
+          return this.buildNumberCondition("activity.totalSpentEur", operator, value);
           
         default:
           console.warn(`Unknown field: ${field}`);
