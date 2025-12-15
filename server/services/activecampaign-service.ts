@@ -227,19 +227,72 @@ export class ActiveCampaignService {
       return bulkContact;
     });
     
-    // Filter out contacts with invalid emails
+    // Filter out contacts with invalid emails using strict ActiveCampaign-compatible validation
+    // AC requirements: username@domain.tld where:
+    // - Username has at least 1 char, no special chars like " ( ) , : ; < > @ [ \ ]
+    // - Domain has a dot with at least 2 letters after it
+    const skippedEmails: string[] = [];
     const validContacts = bulkContacts.filter(c => {
-      // Email regex - basic validation
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!c.email || !emailRegex.test(c.email)) {
-        console.warn(`⚠️  Skipping contact with invalid email: "${c.email}"`);
+      if (!c.email) {
+        skippedEmails.push('(empty)');
         return false;
       }
+      
+      // Strict email validation matching ActiveCampaign's requirements
+      // 1. Must have @ symbol
+      if (!c.email.includes('@')) {
+        skippedEmails.push(`${c.email} (no @)`);
+        return false;
+      }
+      
+      const [localPart, domain] = c.email.split('@');
+      
+      // 2. Local part must be at least 1 char
+      if (!localPart || localPart.length === 0) {
+        skippedEmails.push(`${c.email} (empty username)`);
+        return false;
+      }
+      
+      // 3. Domain must exist and have a dot
+      if (!domain || !domain.includes('.')) {
+        skippedEmails.push(`${c.email} (invalid domain)`);
+        return false;
+      }
+      
+      // 4. After the last dot, must have at least 2 letters (TLD)
+      const tld = domain.split('.').pop() || '';
+      if (tld.length < 2 || !/^[a-z]+$/i.test(tld)) {
+        skippedEmails.push(`${c.email} (invalid TLD: ${tld})`);
+        return false;
+      }
+      
+      // 5. No forbidden special characters in local part: " ( ) , : ; < > [ \ ] and spaces
+      if (/["(),:;<>\[\]\\]/.test(localPart) || /\s/.test(localPart)) {
+        skippedEmails.push(`${c.email} (forbidden chars in username)`);
+        return false;
+      }
+      
+      // 6. No spaces anywhere
+      if (/\s/.test(c.email)) {
+        skippedEmails.push(`${c.email} (contains spaces)`);
+        return false;
+      }
+      
+      // 7. Check for non-ASCII characters (AC might reject these)
+      if (!/^[\x20-\x7E]+$/.test(c.email)) {
+        skippedEmails.push(`${c.email} (non-ASCII chars)`);
+        return false;
+      }
+      
       return true;
     });
     
-    if (validContacts.length < bulkContacts.length) {
-      console.log(`📋 Filtered out ${bulkContacts.length - validContacts.length} contacts with invalid emails`);
+    if (skippedEmails.length > 0) {
+      console.log(`📋 Filtered out ${skippedEmails.length} contacts with invalid emails:`);
+      skippedEmails.slice(0, 20).forEach(e => console.log(`  - ${e}`));
+      if (skippedEmails.length > 20) {
+        console.log(`  ... and ${skippedEmails.length - 20} more`);
+      }
     }
     
     return {
