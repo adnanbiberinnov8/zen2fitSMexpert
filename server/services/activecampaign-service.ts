@@ -160,8 +160,26 @@ export class ActiveCampaignService {
     const tagId = await this.getOrCreateImportTag();
     
     const bulkContacts = contacts.map(contact => {
-      // Sanitize email - trim whitespace and convert to lowercase
-      const cleanEmail = (contact.email || '').trim().toLowerCase();
+      // Sanitize email - remove ALL non-printable/invisible characters
+      // This handles: zero-width spaces, non-breaking spaces, control characters, etc.
+      const rawEmail = contact.email || '';
+      let cleanEmail = rawEmail
+        .trim()
+        .toLowerCase()
+        // Remove zero-width characters (U+200B, U+200C, U+200D, U+FEFF, etc.)
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        // Replace non-breaking space with regular space, then trim
+        .replace(/\u00A0/g, ' ')
+        // Remove all control characters (ASCII 0-31 and 127)
+        .replace(/[\x00-\x1F\x7F]/g, '')
+        // Remove any other invisible Unicode characters
+        .replace(/[\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, '')
+        .trim(); // Trim again after removing chars
+      
+      // Log if we changed the email (indicates hidden characters were present)
+      if (cleanEmail !== rawEmail.trim().toLowerCase()) {
+        console.warn(`⚠️  Cleaned hidden chars from email: "${rawEmail}" -> "${cleanEmail}"`);
+      }
       
       // Basic email validation - warn about obvious issues
       if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -280,22 +298,50 @@ export class ActiveCampaignService {
       const errorDetails = error.response?.data || {};
       const failureReasons = errorDetails.failureReasons || errorDetails.errors || [];
       
+      // Parse failure reasons to identify specific problematic contacts
+      // ActiveCampaign returns: [{ contact: <index>, failureReason: "message" }, ...]
+      const failedContactDetails: Array<{ index: number; email: string; reason: string }> = [];
+      if (Array.isArray(failureReasons)) {
+        for (const failure of failureReasons) {
+          if (typeof failure === 'object' && failure.contact !== undefined) {
+            const contactIndex = failure.contact;
+            const failedContact = payload.contacts[contactIndex];
+            failedContactDetails.push({
+              index: contactIndex,
+              email: failedContact?.email || 'unknown',
+              reason: failure.failureReason || 'Unknown reason'
+            });
+          }
+        }
+      }
+      
+      // Log which specific emails are failing
+      if (failedContactDetails.length > 0) {
+        console.error('❌ Bulk import validation failures:');
+        failedContactDetails.slice(0, 10).forEach(fc => {
+          console.error(`  - Contact #${fc.index}: ${fc.email} -> ${fc.reason}`);
+          // Log email char codes to detect hidden characters
+          console.error(`    Email char codes: ${fc.email.split('').map(c => c.charCodeAt(0)).join(',')}`);
+        });
+        if (failedContactDetails.length > 10) {
+          console.error(`  ... and ${failedContactDetails.length - 10} more failures`);
+        }
+      }
+      
       // Enhanced error logging with full details
       console.error('❌ Bulk import submission error:', {
         message: errorMessage,
-        fullResponse: JSON.stringify(errorDetails, null, 2),
-        failureReasons: JSON.stringify(failureReasons, null, 2),
-        status: error.response?.status,
-        sampleContact: JSON.stringify(payload.contacts[0], null, 2),
-        fullPayload: JSON.stringify(payload, null, 2)
+        failedContactCount: failedContactDetails.length,
+        failedContacts: failedContactDetails.slice(0, 5),
+        status: error.response?.status
       });
       
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'error',
         message: `❌ Failed to submit batch ${batchNumber}/${totalBatches}: ${errorMessage}`,
-        error: failureReasons.length > 0 
-          ? `Validation errors: ${JSON.stringify(failureReasons)}` 
+        error: failedContactDetails.length > 0 
+          ? `Failed contacts: ${failedContactDetails.slice(0, 5).map(fc => `${fc.email}: ${fc.reason}`).join('; ')}` 
           : `Error details: ${JSON.stringify(errorDetails)}`
       });
       
