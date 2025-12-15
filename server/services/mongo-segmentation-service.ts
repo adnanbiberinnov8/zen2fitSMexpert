@@ -251,14 +251,11 @@ export class MongoSegmentationService {
         case "jobTitle":
           return this.buildStringCondition("profile.jobTitle", operator, value);
           
-        case "totalPurchases":
-          return this.buildNumberCondition("financialData.totalPurchases", operator, value);
-          
         case "totalSpent":
-          return this.buildNumberCondition("financialData.totalSpent", operator, value);
+          return this.buildNumberCondition("activity.totalSpent", operator, value);
           
         case "lastPurchase":
-          return this.buildDateCondition("financialData.lastPurchaseDate", operator, value);
+          return this.buildDateCondition("activity.lastPurchaseDate", operator, value);
           
         case "registeredAt":
         case "createdAt":
