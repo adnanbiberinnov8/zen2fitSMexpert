@@ -1496,6 +1496,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create indexes for activity fields (for segmentation performance)
+  app.post('/api/aggregation/create-activity-indexes', async (req, res) => {
+    try {
+      console.log('🔄 Creating indexes for activity fields on all_users_v2...');
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const db = client.db('users');
+      const collection = db.collection('all_users_v2');
+      
+      const indexResults: string[] = [];
+      
+      const activityIndexes = [
+        'activity.totalPurchases',
+        'activity.totalSpent',
+        'activity.totalSpentEur',
+        'activity.orders30Days',
+        'activity.orders90Days',
+        'activity.spent30Days',
+        'activity.spent90Days',
+        'activity.spent365Days',
+        'activity.lastOrderDaysAgo',
+        'activity.usedCoupon'
+      ];
+      
+      for (const field of activityIndexes) {
+        try {
+          await collection.createIndex({ [field]: 1 });
+          indexResults.push(`✓ ${field}`);
+        } catch (e) {
+          indexResults.push(`⚠ ${field} (may already exist)`);
+        }
+      }
+      
+      await client.close();
+      
+      res.json({
+        success: true,
+        message: 'Activity field indexes created',
+        indexes: indexResults
+      });
+    } catch (error) {
+      console.error('Error creating activity indexes:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to create activity indexes',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Debug endpoint to check newsletter data structure
   app.get('/api/debug/newsletter-raw', async (req, res) => {
     try {

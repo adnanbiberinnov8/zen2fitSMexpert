@@ -488,7 +488,17 @@ export class UnifiedBuilderService {
       await allUsersCol.createIndex({ 'security.createdAt': -1 }).catch(() => {});
       await allUsersCol.createIndex({ 'preferences.newsletter': 1 }).catch(() => {});
       await allUsersCol.createIndex({ source: 1 }).catch(() => {});
-      console.log('✅ Loyalty indexes created');
+      await allUsersCol.createIndex({ 'activity.totalPurchases': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.totalSpent': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.totalSpentEur': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.orders30Days': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.orders90Days': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.spent30Days': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.spent90Days': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.spent365Days': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.lastOrderDaysAgo': 1 }).catch(() => {});
+      await allUsersCol.createIndex({ 'activity.usedCoupon': 1 }).catch(() => {});
+      console.log('✅ Loyalty indexes created (including activity fields)');
       
       // Clear existing loyalty users
       console.log('🗑️ Removing existing loyalty users...');
