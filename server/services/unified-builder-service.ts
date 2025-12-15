@@ -51,12 +51,22 @@ interface EnhancedUserV2 {
     totalPurchases: number;
     lastPurchaseDate?: string;
     totalSpent: number;
+    totalSpentEur: number;
     averageOrderValue: number;
+    averageOrderValueEur: number;
     loyaltyPoints?: number;
     engagementScore: number;
     lastActivityDate?: string;
     eventsCount: number;
     favoriteCategories: string[];
+    spent30Days: number;
+    spent90Days: number;
+    spent365Days: number;
+    orders30Days: number;
+    orders90Days: number;
+    lastOrderDaysAgo?: number;
+    usedCoupon: boolean;
+    couponCodes: string[];
   };
   emailEngagement?: {
     totalOpens: number;
@@ -77,14 +87,21 @@ interface EnhancedUserV2 {
   pixelOrders?: {
     totalOrders: number;
     totalRevenue: number;
+    totalRevenueEur: number;
     totalDiscount: number;
     totalItems: number;
     avgOrderValue: number;
+    avgOrderValueEur: number;
     firstOrderDate?: string;
     lastOrderDate?: string;
     currencies: string[];
     countries: string[];
     couponsUsed: string[];
+    spent30Days: number;
+    spent90Days: number;
+    spent365Days: number;
+    orders30Days: number;
+    orders90Days: number;
   };
   metadata: {
     source: 'sf' | 'newsletter' | 'manual';
@@ -516,6 +533,14 @@ export class UnifiedBuilderService {
               user.activity.averageOrderValue = orderStats.avgOrderValue;
               user.activity.averageOrderValueEur = orderStats.avgOrderValueEur;
               user.activity.lastPurchaseDate = orderStats.lastOrderDate?.toISOString();
+              user.activity.spent30Days = orderStats.spent30Days;
+              user.activity.spent90Days = orderStats.spent90Days;
+              user.activity.spent365Days = orderStats.spent365Days;
+              user.activity.orders30Days = orderStats.orders30Days;
+              user.activity.orders90Days = orderStats.orders90Days;
+              user.activity.lastOrderDaysAgo = orderStats.lastOrderDaysAgo;
+              user.activity.usedCoupon = orderStats.couponsUsed.length > 0;
+              user.activity.couponCodes = orderStats.couponsUsed;
               user.pixelOrders = {
                 totalOrders: orderStats.totalOrders,
                 totalRevenue: orderStats.totalRevenue,
@@ -528,7 +553,12 @@ export class UnifiedBuilderService {
                 lastOrderDate: orderStats.lastOrderDate?.toISOString(),
                 currencies: orderStats.currencies,
                 countries: orderStats.countries,
-                couponsUsed: orderStats.couponsUsed
+                couponsUsed: orderStats.couponsUsed,
+                spent30Days: orderStats.spent30Days,
+                spent90Days: orderStats.spent90Days,
+                spent365Days: orderStats.spent365Days,
+                orders30Days: orderStats.orders30Days,
+                orders90Days: orderStats.orders90Days
               };
             }
             
@@ -777,18 +807,13 @@ export class UnifiedBuilderService {
   }
 
   private async loadPixelOrderStats(): Promise<Map<string, any>> {
-    console.log('📦 Loading pixel order stats with EUR conversion...');
+    console.log('📦 Loading pixel order stats with EUR conversion and period-based metrics...');
     const map = new Map<string, any>();
     
-    // Currency conversion rates to EUR
-    const CURRENCY_RATES: Record<string, number> = {
-      EUR: 1,
-      RON: 0.20,
-      RSD: 0.0085,
-      HRK: 0.13,
-      HUF: 0.0025,
-      BGN: 0.51,
-    };
+    const now = new Date();
+    const days30Ago = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const days90Ago = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    const days365Ago = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
     
     try {
       const orderStats = await this.db.collection('orders').aggregate([
@@ -811,7 +836,10 @@ export class UnifiedBuilderService {
                   }
                 }
               ]
-            }
+            },
+            isWithin30Days: { $gte: ['$dateTime', days30Ago] },
+            isWithin90Days: { $gte: ['$dateTime', days90Ago] },
+            isWithin365Days: { $gte: ['$dateTime', days365Ago] }
           }
         },
         {
@@ -826,7 +854,13 @@ export class UnifiedBuilderService {
             firstOrderDate: { $min: '$dateTime' },
             currencies: { $addToSet: '$currency' },
             countries: { $addToSet: '$country' },
-            allCoupons: { $push: '$coupons' }
+            allCoupons: { $push: '$coupons' },
+            spent30Days: { $sum: { $cond: ['$isWithin30Days', '$totalPriceEur', 0] } },
+            spent90Days: { $sum: { $cond: ['$isWithin90Days', '$totalPriceEur', 0] } },
+            spent365Days: { $sum: { $cond: ['$isWithin365Days', '$totalPriceEur', 0] } },
+            orders30Days: { $sum: { $cond: ['$isWithin30Days', 1, 0] } },
+            orders90Days: { $sum: { $cond: ['$isWithin90Days', 1, 0] } },
+            orders365Days: { $sum: { $cond: ['$isWithin365Days', 1, 0] } }
           }
         }
       ]).toArray();
@@ -835,6 +869,10 @@ export class UnifiedBuilderService {
         if (stat._id) {
           const flatCoupons = (stat.allCoupons || []).flat().filter((c: string) => c);
           const uniqueCoupons = Array.from(new Set(flatCoupons)) as string[];
+          
+          const lastOrderDaysAgo = stat.lastOrderDate 
+            ? Math.floor((now.getTime() - new Date(stat.lastOrderDate).getTime()) / (24 * 60 * 60 * 1000))
+            : undefined;
           
           map.set(stat._id, {
             totalOrders: stat.totalOrders || 0,
@@ -848,12 +886,18 @@ export class UnifiedBuilderService {
             firstOrderDate: stat.firstOrderDate,
             currencies: stat.currencies || [],
             countries: stat.countries || [],
-            couponsUsed: uniqueCoupons
+            couponsUsed: uniqueCoupons,
+            spent30Days: Math.round((stat.spent30Days || 0) * 100) / 100,
+            spent90Days: Math.round((stat.spent90Days || 0) * 100) / 100,
+            spent365Days: Math.round((stat.spent365Days || 0) * 100) / 100,
+            orders30Days: stat.orders30Days || 0,
+            orders90Days: stat.orders90Days || 0,
+            lastOrderDaysAgo
           });
         }
       }
       
-      console.log(`✅ Loaded order stats for ${map.size} customers (with EUR conversion)`);
+      console.log(`✅ Loaded order stats for ${map.size} customers (with EUR conversion and period metrics)`);
     } catch (error) {
       console.log('⚠️ No pixel orders found or error loading:', error);
     }
@@ -979,12 +1023,21 @@ export class UnifiedBuilderService {
         totalPurchases: parseInt(data.TotalOrders || '0'),
         lastPurchaseDate: data.LastOrderDate,
         totalSpent: parseFloat(data.TotalSpent || '0'),
+        totalSpentEur: 0,
         averageOrderValue: parseFloat(data.AverageOrderValue || '0'),
+        averageOrderValueEur: 0,
         loyaltyPoints: parseInt(data.LoyaltyPoints || '0'),
         engagementScore: 0,
         lastActivityDate: data.LastActivityDate,
         eventsCount: 0,
-        favoriteCategories: []
+        favoriteCategories: [],
+        spent30Days: 0,
+        spent90Days: 0,
+        spent365Days: 0,
+        orders30Days: 0,
+        orders90Days: 0,
+        usedCoupon: false,
+        couponCodes: []
       },
       metadata: {
         source: 'sf',
@@ -1066,10 +1119,19 @@ export class UnifiedBuilderService {
       activity: {
         totalPurchases: 0,
         totalSpent: 0,
+        totalSpentEur: 0,
         averageOrderValue: 0,
+        averageOrderValueEur: 0,
         engagementScore: 0,
         eventsCount: 0,
-        favoriteCategories: []
+        favoriteCategories: [],
+        spent30Days: 0,
+        spent90Days: 0,
+        spent365Days: 0,
+        orders30Days: 0,
+        orders90Days: 0,
+        usedCoupon: false,
+        couponCodes: []
       },
       metadata: {
         source: 'newsletter',

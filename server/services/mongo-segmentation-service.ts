@@ -306,6 +306,40 @@ export class MongoSegmentationService {
           // Uses pre-calculated EUR value stored on user documents during generation
           return this.buildNumberCondition("activity.totalSpentEur", operator, value);
           
+        // Pixel order / purchase-based fields
+        case "spent30Days":
+          return this.buildNumberCondition("activity.spent30Days", operator, value);
+          
+        case "spent90Days":
+          return this.buildNumberCondition("activity.spent90Days", operator, value);
+          
+        case "spent365Days":
+          return this.buildNumberCondition("activity.spent365Days", operator, value);
+          
+        case "orders30Days":
+          return this.buildNumberCondition("activity.orders30Days", operator, value);
+          
+        case "orders90Days":
+          return this.buildNumberCondition("activity.orders90Days", operator, value);
+          
+        case "lastOrderDaysAgo":
+          return this.buildNumberCondition("activity.lastOrderDaysAgo", operator, value);
+          
+        case "averageOrderValue":
+          return this.buildNumberCondition("activity.averageOrderValueEur", operator, value);
+          
+        case "totalPurchases":
+          return this.buildNumberCondition("activity.totalPurchases", operator, value);
+          
+        case "hasPurchased":
+          return this.buildHasPurchasedCondition(operator, value);
+          
+        case "usedCoupon":
+          return this.buildBooleanCondition("activity.usedCoupon", operator, value);
+          
+        case "couponCode":
+          return this.buildCouponCodeCondition(operator, value);
+          
         default:
           console.warn(`Unknown field: ${field}`);
           return null;
@@ -628,6 +662,59 @@ export class MongoSegmentationService {
         return { [fieldPath]: { $ne: boolValue } };
       default:
         return { [fieldPath]: boolValue };
+    }
+  }
+
+  private buildHasPurchasedCondition(operator: string, value: any): any {
+    const boolValue = value === "0" || value === 0 || value === false || value === "false" ? false : Boolean(value);
+    const hasPurchased = boolValue;
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        if (hasPurchased) {
+          return { "activity.totalPurchases": { $gt: 0 } };
+        } else {
+          return { $or: [
+            { "activity.totalPurchases": { $exists: false } },
+            { "activity.totalPurchases": 0 },
+            { "activity.totalPurchases": null }
+          ]};
+        }
+      case "!=":
+      case "not_equals":
+        if (hasPurchased) {
+          return { $or: [
+            { "activity.totalPurchases": { $exists: false } },
+            { "activity.totalPurchases": 0 },
+            { "activity.totalPurchases": null }
+          ]};
+        } else {
+          return { "activity.totalPurchases": { $gt: 0 } };
+        }
+      default:
+        return hasPurchased 
+          ? { "activity.totalPurchases": { $gt: 0 } }
+          : { "activity.totalPurchases": 0 };
+    }
+  }
+
+  private buildCouponCodeCondition(operator: string, value: any): any {
+    const fieldPath = "activity.couponCodes";
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        return { [fieldPath]: value };
+      case "!=":
+      case "not_equals":
+        return { [fieldPath]: { $ne: value } };
+      case "contains":
+        return { [fieldPath]: { $regex: value, $options: "i" } };
+      case "not_contains":
+        return { [fieldPath]: { $not: { $regex: value, $options: "i" } } };
+      default:
+        return { [fieldPath]: value };
     }
   }
 
@@ -1038,6 +1125,73 @@ export class MongoSegmentationService {
         label: "SMS Consent",
         type: "boolean",
         operators: ["equals", "not_equals"]
+      },
+      // Pixel Order / Purchase-based fields
+      {
+        id: "spent30Days",
+        label: "Spent Last 30 Days (EUR)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "spent90Days",
+        label: "Spent Last 90 Days (EUR)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "spent365Days",
+        label: "Spent Last Year (EUR)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "orders30Days",
+        label: "Orders Last 30 Days",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "orders90Days",
+        label: "Orders Last 90 Days",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "lastOrderDaysAgo",
+        label: "Days Since Last Order",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "averageOrderValue",
+        label: "Average Order Value (EUR)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "totalPurchases",
+        label: "Total Orders (All Time)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "hasPurchased",
+        label: "Has Made Purchase",
+        type: "boolean",
+        operators: ["equals", "not_equals"]
+      },
+      {
+        id: "usedCoupon",
+        label: "Has Used Coupon",
+        type: "boolean",
+        operators: ["equals", "not_equals"]
+      },
+      {
+        id: "couponCode",
+        label: "Coupon Code Used",
+        type: "string",
+        operators: ["equals", "not_equals", "contains", "not_contains"]
       }
     ];
   }
