@@ -160,11 +160,16 @@ export class ActiveCampaignService {
     const tagId = await this.getOrCreateImportTag();
     
     const bulkContacts = contacts.map(contact => {
-      // Basic email validation - warn about obvious typos
-      if (contact.email && !contact.email.includes('@')) {
-        console.warn(`⚠️  Invalid email (no @): ${contact.email}`);
-      } else if (contact.email && contact.email.match(/\.(c0m|c9m|con|comm|cim)$/i)) {
-        console.warn(`⚠️  Suspicious email domain typo: ${contact.email}`);
+      // Sanitize email - trim whitespace and convert to lowercase
+      const cleanEmail = (contact.email || '').trim().toLowerCase();
+      
+      // Basic email validation - warn about obvious issues
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        console.warn(`⚠️  Invalid email (no @ or empty): "${contact.email}"`);
+      } else if (cleanEmail.match(/\.(c0m|c9m|con|comm|cim)$/i)) {
+        console.warn(`⚠️  Suspicious email domain typo: ${cleanEmail}`);
+      } else if (cleanEmail.match(/\s/)) {
+        console.warn(`⚠️  Email contains whitespace: "${contact.email}"`);
       }
       
       // Convert field names to IDs for bulk API
@@ -174,10 +179,10 @@ export class ActiveCampaignService {
       
       // Build bulk contact object following ActiveCampaign bulk API format
       const bulkContact: any = {
-        email: contact.email,
-        first_name: contact.firstName || '',
-        last_name: contact.lastName || '',
-        phone: contact.phone || '',
+        email: cleanEmail,
+        first_name: (contact.firstName || '').trim(),
+        last_name: (contact.lastName || '').trim(),
+        phone: (contact.phone || '').trim(),
       };
       
       // Add custom fields in bulk API format: [{ id: fieldId, value: "value" }]
@@ -204,8 +209,23 @@ export class ActiveCampaignService {
       return bulkContact;
     });
     
+    // Filter out contacts with invalid emails
+    const validContacts = bulkContacts.filter(c => {
+      // Email regex - basic validation
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!c.email || !emailRegex.test(c.email)) {
+        console.warn(`⚠️  Skipping contact with invalid email: "${c.email}"`);
+        return false;
+      }
+      return true;
+    });
+    
+    if (validContacts.length < bulkContacts.length) {
+      console.log(`📋 Filtered out ${bulkContacts.length - validContacts.length} contacts with invalid emails`);
+    }
+    
     return {
-      contacts: bulkContacts
+      contacts: validContacts
     };
   }
 
