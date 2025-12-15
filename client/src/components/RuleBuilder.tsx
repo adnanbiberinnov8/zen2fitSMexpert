@@ -27,6 +27,17 @@ const FIELDS = [
   { value: "kvizConsent", label: "Kviz Consent", type: "boolean" },
   { value: "active", label: "Active Status (Aktiv)", type: "boolean" },
   { value: "lifetimeValue", label: "Lifetime Value (EUR)", type: "number" },
+  { value: "spent30Days", label: "Spent Last 30 Days (EUR)", type: "number" },
+  { value: "spent90Days", label: "Spent Last 90 Days (EUR)", type: "number" },
+  { value: "spent365Days", label: "Spent Last Year (EUR)", type: "number" },
+  { value: "orders30Days", label: "Orders Last 30 Days", type: "number" },
+  { value: "orders90Days", label: "Orders Last 90 Days", type: "number" },
+  { value: "lastOrderDaysAgo", label: "Days Since Last Order", type: "number" },
+  { value: "averageOrderValue", label: "Average Order Value (EUR)", type: "number" },
+  { value: "totalPurchases", label: "Total Orders (All Time)", type: "number" },
+  { value: "hasPurchased", label: "Has Made Purchase", type: "boolean" },
+  { value: "usedCoupon", label: "Has Used Coupon", type: "boolean" },
+  { value: "couponCode", label: "Coupon Code Used", type: "text" },
 ];
 
 const OPERATORS = [
