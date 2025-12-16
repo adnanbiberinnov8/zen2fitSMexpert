@@ -1,7 +1,7 @@
 (function() {
   'use strict';
   
-  var PIXEL_VERSION = '1.0.1';
+  var PIXEL_VERSION = '1.1.0';
   console.log('[TTCDP] Pixel version:', PIXEL_VERSION);
   
   // Prevent multiple initializations
@@ -32,9 +32,11 @@
     window.location.origin);
   
   var apiEndpoint = baseUrl + '/api/pixel/orders';
+  var optOutEndpoint = baseUrl + '/api/pixel/optout';
   
   // Track sent orders to prevent duplicates
   var sentOrders = {};
+  var sentOptOuts = {};
   
   // Logging helper
   function log() {
@@ -172,6 +174,102 @@
     }
   }
   
+  // Send opt-out data to API
+  function sendOptOut(optOutData, callback) {
+    var email = optOutData.email;
+    
+    // Prevent duplicate submissions
+    if (sentOptOuts[email]) {
+      log('Opt-out already sent:', email);
+      if (callback) callback(null, { duplicate: true });
+      return;
+    }
+    
+    // Validate required fields
+    if (!email) {
+      logError('Missing required field: email is required');
+      if (callback) callback(new Error('Missing required field: email'));
+      return;
+    }
+    
+    // Prepare payload
+    var payload = {
+      email: String(email).trim().toLowerCase(),
+      country: optOutData.country ? String(optOutData.country).toUpperCase() : '',
+      source: optOutData.source ? String(optOutData.source) : 'pixel'
+    };
+    
+    log('Sending opt-out:', payload);
+    
+    // Mark as sent immediately to prevent race conditions
+    sentOptOuts[email] = true;
+    
+    // Build headers
+    var headers = {
+      'Content-Type': 'application/json'
+    };
+    
+    if (config.apiKey) {
+      headers['X-API-Key'] = config.apiKey;
+    }
+    
+    if (window.fetch) {
+      fetch(optOutEndpoint, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+        keepalive: true,
+        credentials: 'omit',
+        mode: 'cors'
+      })
+      .then(function(response) {
+        return response.json();
+      })
+      .then(function(data) {
+        log('Opt-out response:', data);
+        if (callback) callback(null, data);
+      })
+      .catch(function(error) {
+        logError('Failed to send opt-out:', error);
+        // Allow retry on failure
+        delete sentOptOuts[email];
+        if (callback) callback(error);
+      });
+    } else {
+      // XHR fallback for older browsers
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', optOutEndpoint, true);
+      
+      for (var key in headers) {
+        xhr.setRequestHeader(key, headers[key]);
+      }
+      
+      xhr.onload = function() {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            log('Opt-out response:', data);
+            if (callback) callback(null, data);
+          } catch (e) {
+            if (callback) callback(null, { success: true });
+          }
+        } else {
+          logError('Server error:', xhr.status);
+          delete sentOptOuts[email];
+          if (callback) callback(new Error('Server error: ' + xhr.status));
+        }
+      };
+      
+      xhr.onerror = function() {
+        logError('Network error');
+        delete sentOptOuts[email];
+        if (callback) callback(new Error('Network error'));
+      };
+      
+      xhr.send(JSON.stringify(payload));
+    }
+  }
+  
   // Process queued calls
   function processQueue() {
     if (window.TTCDP && window.TTCDP._queue) {
@@ -180,6 +278,8 @@
         var call = queue[i];
         if (call.method === 'trackOrder' && call.args) {
           sendOrder(call.args[0], call.args[1]);
+        } else if (call.method === 'optOut' && call.args) {
+          sendOptOut(call.args[0], call.args[1]);
         }
       }
     }
@@ -195,6 +295,10 @@
       sendOrder(orderData, callback);
     },
     
+    optOut: function(optOutData, callback) {
+      sendOptOut(optOutData, callback);
+    },
+    
     // Debug method to check status
     status: function() {
       return {
@@ -202,7 +306,9 @@
         initialized: true,
         apiKey: config.apiKey ? '***' + config.apiKey.slice(-4) : 'not set',
         endpoint: apiEndpoint,
-        sentOrders: Object.keys(sentOrders).length
+        optOutEndpoint: optOutEndpoint,
+        sentOrders: Object.keys(sentOrders).length,
+        sentOptOuts: Object.keys(sentOptOuts).length
       };
     }
   };
