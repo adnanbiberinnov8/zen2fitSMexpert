@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Order } from '../models/Order';
+import { OptOut } from '../models/OptOut';
 import { userRepository } from '../services/user-repository';
 
 const router = Router();
@@ -69,6 +70,13 @@ const pixelOrderSchema = z.object({
   items: z.array(orderItemSchema).max(100).default([]),
   dateTime: z.string().datetime().optional(),
   coupons: z.array(z.string()).max(20).default([])
+});
+
+// Validation schema for incoming pixel opt-out data
+const pixelOptOutSchema = z.object({
+  email: z.string().email(),
+  country: z.string().min(2).max(3).default(''),
+  source: z.string().min(1).default('pixel')
 });
 
 // API key validation middleware for POST (order submission)
@@ -403,6 +411,65 @@ router.get('/orders/by-email/:email', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('❌ Error fetching orders by email:', error);
     return res.status(500).json({ error: 'Failed to fetch orders' });
+  }
+});
+
+// POST /api/pixel/optout - Register an opt-out from pixel
+router.post('/optout', validateApiKey, async (req: Request, res: Response) => {
+  try {
+    const parseResult = pixelOptOutSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: parseResult.error.flatten() 
+      });
+    }
+    
+    const data = parseResult.data;
+    const emailLower = data.email.toLowerCase().trim();
+    const countryNormalized = data.country ? data.country.toUpperCase().trim() : '';
+    
+    const existingOptOut = await OptOut.findOne({ email: emailLower });
+    
+    if (existingOptOut) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Email already opted out',
+        optOutId: existingOptOut._id,
+        duplicate: true
+      });
+    }
+    
+    const optOut = new OptOut({
+      email: emailLower,
+      country: countryNormalized,
+      source: data.source,
+      optedOutAt: new Date()
+    });
+    
+    await optOut.save();
+    
+    console.log(`🚫 Opt-out registered: ${emailLower} (${countryNormalized}, source: ${data.source})`);
+    
+    return res.status(201).json({
+      success: true,
+      optOutId: optOut._id,
+      email: emailLower,
+      country: countryNormalized,
+      source: data.source
+    });
+    
+  } catch (error: any) {
+    if (error.code === 11000) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Email already opted out',
+        duplicate: true
+      });
+    }
+    
+    console.error('❌ Pixel opt-out error:', error);
+    return res.status(500).json({ error: 'Failed to process opt-out' });
   }
 });
 
