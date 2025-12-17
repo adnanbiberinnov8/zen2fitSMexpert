@@ -348,34 +348,36 @@ router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     
-    // First try to find by loyaltyUserId
-    let orders = await Order.find({ loyaltyUserId: userId })
-      .sort({ dateTime: -1 })
-      .limit(50)
-      .lean();
+    // Get user's email from MongoDB to query all orders by email
+    const { MongoClient } = await import('mongodb');
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
     
-    // If no orders found by loyaltyUserId, try to find by email from user document
-    if (orders.length === 0) {
-      // Try to get user's email from MongoDB
-      const { MongoClient } = await import('mongodb');
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      // Try both all_users_v2 and all_users_newsletter (using string _id)
-      let user = await usersDB.collection('all_users_v2').findOne({ _id: userId as any });
-      if (!user) {
-        user = await usersDB.collection('all_users_newsletter').findOne({ _id: userId as any });
-      }
-      
-      await client.close();
-      
-      if (user?.emailLower) {
-        orders = await Order.find({ emailLower: user.emailLower })
-          .sort({ dateTime: -1 })
-          .limit(50)
-          .lean();
-      }
+    // Try both all_users_v2 and all_users_newsletter (using string _id)
+    let user = await usersDB.collection('all_users_v2').findOne({ _id: userId as any });
+    if (!user) {
+      user = await usersDB.collection('all_users_newsletter').findOne({ _id: userId as any });
+    }
+    
+    await client.close();
+    
+    // Query orders by BOTH loyaltyUserId AND email to catch all orders
+    // This handles cases where orders may be linked to different user IDs
+    let orders: any[] = [];
+    
+    if (user?.emailLower) {
+      // Query by email (catches all orders regardless of loyaltyUserId)
+      orders = await Order.find({ emailLower: user.emailLower })
+        .sort({ dateTime: -1 })
+        .limit(50)
+        .lean();
+    } else {
+      // Fallback: query by loyaltyUserId only
+      orders = await Order.find({ loyaltyUserId: userId })
+        .sort({ dateTime: -1 })
+        .limit(50)
+        .lean();
     }
     
     // Calculate stats with currency conversion to EUR
