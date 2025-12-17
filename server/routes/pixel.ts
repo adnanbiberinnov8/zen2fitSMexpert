@@ -79,6 +79,20 @@ const pixelOptOutSchema = z.object({
   source: z.string().min(1).default('pixel')
 });
 
+// Validation schema for incoming pixel return data
+const pixelReturnSchema = z.object({
+  email: z.string().email(),
+  orderId: z.string().min(1),
+  originalOrderId: z.string().min(1),
+  totalPrice: z.number().min(0),
+  quantity: z.number().int().min(1),
+  currency: z.string().length(3).default('EUR'),
+  country: z.string().min(2).max(3),
+  items: z.array(orderItemSchema).max(100).default([]),
+  dateTime: z.string().datetime().optional(),
+  reason: z.string().optional()
+});
+
 // API key validation middleware for POST (order submission)
 const validateApiKey = (req: Request, res: Response, next: Function) => {
   const apiKey = req.headers['x-api-key'] || req.query.apiKey;
@@ -176,6 +190,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       dateTime: data.dateTime ? new Date(data.dateTime) : new Date(),
       coupons: data.coupons,
       source: 'pixel',
+      orderType: 'order',
       status,
       metadata: {
         userAgent: req.headers['user-agent'],
@@ -470,6 +485,122 @@ router.post('/optout', validateApiKey, async (req: Request, res: Response) => {
     
     console.error('❌ Pixel opt-out error:', error);
     return res.status(500).json({ error: 'Failed to process opt-out' });
+  }
+});
+
+// POST /api/pixel/returns - Receive return from backend server
+router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
+  try {
+    // Validate incoming data
+    const parseResult = pixelReturnSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: parseResult.error.flatten() 
+      });
+    }
+    
+    const data = parseResult.data;
+    const emailLower = data.email.toLowerCase().trim();
+    const countryNormalized = data.country.toUpperCase().trim();
+    
+    // Additional validation for country
+    if (countryNormalized.length < 2) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: { country: 'Country code must be at least 2 characters' }
+      });
+    }
+    
+    // Check for duplicate return
+    const existingReturn = await Order.findOne({ 
+      orderId: data.orderId, 
+      orderType: 'return',
+      source: 'pixel' 
+    });
+    
+    if (existingReturn) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Return already exists',
+        returnId: existingReturn._id,
+        duplicate: true
+      });
+    }
+    
+    // Try to match with loyalty user
+    let loyaltyUserId: string | undefined;
+    let loyaltyUserEmail: string | undefined;
+    let status: 'matched' | 'unmatched' = 'unmatched';
+    
+    try {
+      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
+      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
+        loyaltyUserId = loyaltyUser._id;
+        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+        status = 'matched';
+        console.log(`✅ Return ${data.orderId} matched to loyalty user ${loyaltyUserId}`);
+      }
+    } catch (err) {
+      console.log(`ℹ️ No loyalty user found for email: ${emailLower}`);
+    }
+    
+    // Create return record with NEGATIVE price
+    const returnOrder = new Order({
+      orderId: data.orderId,
+      originalOrderId: data.originalOrderId,
+      email: data.email,
+      emailLower,
+      loyaltyUserId,
+      loyaltyUserEmail,
+      totalPrice: -Math.abs(data.totalPrice), // Ensure negative price for returns
+      discount: 0,
+      quantity: data.quantity,
+      currency: data.currency.toUpperCase(),
+      country: countryNormalized,
+      items: data.items.map(item => ({
+        ...item,
+        price: -Math.abs(item.price) // Negative item prices too
+      })),
+      dateTime: data.dateTime ? new Date(data.dateTime) : new Date(),
+      coupons: [],
+      source: 'pixel',
+      orderType: 'return',
+      status,
+      metadata: {
+        userAgent: req.headers['user-agent'],
+        ip: req.ip,
+        rawPayload: req.body,
+        returnReason: data.reason
+      }
+    });
+    
+    await returnOrder.save();
+    
+    console.log(`🔄 Return ${data.orderId} saved (${status}, -${data.totalPrice} ${data.currency}, original: ${data.originalOrderId})`);
+    
+    return res.status(201).json({
+      success: true,
+      returnId: returnOrder._id,
+      orderId: data.orderId,
+      originalOrderId: data.originalOrderId,
+      matched: status === 'matched',
+      loyaltyUserId,
+      totalPrice: returnOrder.totalPrice
+    });
+    
+  } catch (error: any) {
+    // Handle duplicate key error
+    if (error.code === 11000) {
+      return res.status(200).json({ 
+        success: true, 
+        message: 'Return already exists',
+        duplicate: true
+      });
+    }
+    
+    console.error('❌ Pixel return error:', error);
+    return res.status(500).json({ error: 'Failed to process return' });
   }
 });
 

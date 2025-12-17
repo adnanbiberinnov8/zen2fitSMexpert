@@ -25,6 +25,8 @@ export interface IOrder extends Document {
   dateTime: Date;
   coupons: string[];
   source: string;
+  orderType: 'order' | 'return';
+  originalOrderId?: string;
   status: 'received' | 'matched' | 'unmatched';
   metadata?: {
     userAgent?: string;
@@ -58,6 +60,12 @@ const OrderSchema = new Schema<IOrder>({
   dateTime: { type: Date, required: true },
   coupons: { type: [String], default: [] },
   source: { type: String, required: true, default: 'pixel' },
+  orderType: {
+    type: String,
+    enum: ['order', 'return'],
+    default: 'order'
+  },
+  originalOrderId: { type: String, index: true },
   status: { 
     type: String, 
     enum: ['received', 'matched', 'unmatched'],
