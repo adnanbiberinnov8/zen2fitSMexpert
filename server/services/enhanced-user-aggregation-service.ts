@@ -1312,7 +1312,7 @@ export class EnhancedUserAggregationService {
           loyaltyPipeline.push({ $limit: remainingLimit });
           
           const loyaltyUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(loyaltyPipeline).toArray();
-          users.push(...loyaltyUsers);
+          users = users.concat(loyaltyUsers);
           remainingLimit -= loyaltyUsers.length;
         } else {
           remainingSkip -= loyaltyTotal;
@@ -1333,7 +1333,7 @@ export class EnhancedUserAggregationService {
             newsletterPipeline.push({ $limit: remainingLimit });
             
             const newsletterUsers = await usersDB.collection(LOYALTY_COLLECTION).aggregate(newsletterPipeline).toArray();
-            users.push(...newsletterUsers);
+            users = users.concat(newsletterUsers);
           } else {
             // Query from separate newsletter collection
             const newsletterPipeline: any[] = [];
@@ -1344,7 +1344,7 @@ export class EnhancedUserAggregationService {
             newsletterPipeline.push({ $limit: remainingLimit });
             
             const newsletterUsers = await usersDB.collection(NEWSLETTER_COLLECTION).aggregate(newsletterPipeline).toArray();
-            users.push(...newsletterUsers);
+            users = users.concat(newsletterUsers);
           }
         }
       }
