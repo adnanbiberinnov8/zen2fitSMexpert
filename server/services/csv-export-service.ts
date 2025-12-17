@@ -118,12 +118,10 @@ class CsvExportService {
       this.addLog(job, 'info', `Fetched ${enrichedUsers.length} enriched user records`);
       await job.save();
 
-      const csvContent = this.generateCsvContent(enrichedUsers, job);
-      
       const fileName = `${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.csv`;
       const filePath = path.join(EXPORT_DIR, fileName);
       
-      fs.writeFileSync(filePath, csvContent, 'utf-8');
+      await this.generateCsvToFile(enrichedUsers, job, filePath);
       
       const stats = fs.statSync(filePath);
       
@@ -181,13 +179,11 @@ class CsvExportService {
       this.addLog(job, 'info', `Fetched ${enrichedUsers.length} enriched user records`);
       await job.save();
 
-      const csvContent = this.generateCsvContent(enrichedUsers, job);
-      
       const sourceLabel = filters?.source && filters.source !== 'all' ? `-${filters.source}` : '';
       const fileName = `users-export${sourceLabel}_${Date.now()}.csv`;
       const filePath = path.join(EXPORT_DIR, fileName);
       
-      fs.writeFileSync(filePath, csvContent, 'utf-8');
+      await this.generateCsvToFile(enrichedUsers, job, filePath);
       
       const stats = fs.statSync(filePath);
       
@@ -212,13 +208,30 @@ class CsvExportService {
     }
   }
 
-  private generateCsvContent(users: any[], job: ICsvExportJob): string {
+  private async generateCsvToFile(users: any[], job: ICsvExportJob, filePath: string): Promise<void> {
     const csvHeaders = 'Email,First Name,Last Name,Phone,Language (Country),GDPR Consent,SMS Consent,Interest';
     
-    const csvData = users.map((user, index) => {
+    const escapeCSV = (value: any) => {
+      const str = String(value || '');
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const writeStream = fs.createWriteStream(filePath, { encoding: 'utf-8' });
+    
+    writeStream.write(csvHeaders + '\n');
+    
+    for (let index = 0; index < users.length; index++) {
+      const user = users[index];
+      
       if (index % 1000 === 0) {
         job.processedUsers = index;
         job.progress = Math.round((index / users.length) * 90);
+        if (index % 5000 === 0) {
+          await job.save();
+        }
       }
 
       const profile = user.profile || {};
@@ -259,15 +272,7 @@ class CsvExportService {
       const gdprConsent = (consent === '1' || consent === 1 || consent === true) ? 'Yes' : 'No';
       const smsConsent = (consentSms === '1' || consentSms === 1 || consentSms === true) ? 'Yes' : 'No';
       
-      const escapeCSV = (value: any) => {
-        const str = String(value || '');
-        if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-          return `"${str.replace(/"/g, '""')}"`;
-        }
-        return str;
-      };
-      
-      return [
+      const row = [
         escapeCSV(email),
         escapeCSV(firstName),
         escapeCSV(lastName),
@@ -277,9 +282,15 @@ class CsvExportService {
         escapeCSV(smsConsent),
         escapeCSV(interestValue)
       ].join(',');
-    });
+      
+      writeStream.write(row + '\n');
+    }
     
-    return [csvHeaders, ...csvData].join('\n');
+    return new Promise((resolve, reject) => {
+      writeStream.end();
+      writeStream.on('finish', resolve);
+      writeStream.on('error', reject);
+    });
   }
 
   async getJob(jobId: string): Promise<ICsvExportJob | null> {
