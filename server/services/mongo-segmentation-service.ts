@@ -3,6 +3,7 @@ import type { SegmentRule } from "@shared/schema";
 import type { PipelineStage } from "mongoose";
 import { MongoClient, ObjectId } from "mongodb";
 import { newsletterUserService } from "./newsletter-user-service";
+import { OptOut } from "../models/OptOut";
 
 const LOYALTY_COLLECTION = 'all_users_v2';
 const NEWSLETTER_COLLECTION = 'all_users_newsletter';
@@ -62,9 +63,24 @@ export class MongoSegmentationService {
         }
       }
       
-      // Filter out source rule from conditions (handled separately)
+      // Check if excludeOptouts rule is present
+      const excludeOptoutsRule = rules.find(r => r.field === 'excludeOptouts');
+      let optoutEmails: string[] = [];
+      
+      if (excludeOptoutsRule) {
+        const val = excludeOptoutsRule.value;
+        const shouldExclude = val === 'true' || val === '1' || val === 1 || (typeof val === 'boolean' && val === true);
+        if (shouldExclude) {
+          console.log('🚫 Loading opt-out emails to exclude from segment...');
+          const optouts = await OptOut.find({}, { email: 1 }).lean();
+          optoutEmails = optouts.map(o => o.email.toLowerCase());
+          console.log(`🚫 Found ${optoutEmails.length} opt-out emails to exclude`);
+        }
+      }
+      
+      // Filter out source and excludeOptouts rules from conditions (handled separately)
       // NOTE: lifetimeValue now uses activity.totalSpentEur stored on user documents
-      const nonSpecialRules = rules.filter(r => r.field !== 'source');
+      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'excludeOptouts');
       
       // Build match conditions - now using single collection approach
       // Since all users are in all_users_v2, we just need one set of conditions
@@ -99,8 +115,19 @@ export class MongoSegmentationService {
         }
       });
       
-      const matchingUsers = await usersDB.collection(LOYALTY_COLLECTION)
+      let matchingUsers = await usersDB.collection(LOYALTY_COLLECTION)
         .aggregate(pipeline).toArray();
+      
+      // Filter out opt-out emails if excludeOptouts rule is enabled
+      if (optoutEmails.length > 0) {
+        const optoutSet = new Set(optoutEmails);
+        const beforeCount = matchingUsers.length;
+        matchingUsers = matchingUsers.filter(u => {
+          const userEmail = (u.email || u.emailLower || '').toLowerCase();
+          return !optoutSet.has(userEmail);
+        });
+        console.log(`🚫 Excluded ${beforeCount - matchingUsers.length} opt-out users from ${beforeCount} total`);
+      }
       
       // Count by userType
       const loyaltyCount = matchingUsers.filter(u => u.userType === 'loyalty').length;

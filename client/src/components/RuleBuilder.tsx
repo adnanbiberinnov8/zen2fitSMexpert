@@ -16,6 +16,7 @@ interface RuleBuilderProps {
 
 const FIELDS = [
   { value: "source", label: "Source (Loyalty/Newsletter)", type: "source" },
+  { value: "excludeOptouts", label: "Exclude Opt-Outs", type: "boolean" },
   { value: "createdAt", label: "Creation Date", type: "date" },
   { value: "firstName", label: "First Name", type: "text" },
   { value: "lastName", label: "Last Name", type: "text" },
