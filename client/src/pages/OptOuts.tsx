@@ -136,10 +136,17 @@ export default function OptOuts() {
       try {
         const text = e.target?.result as string;
         const lines = text.split("\n").filter((line) => line.trim());
-        const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/"/g, ""));
+        
+        const firstLine = lines[0];
+        const delimiter = firstLine.includes(";") ? ";" : ",";
+        
+        const headers = firstLine.split(delimiter).map((h) => h.trim().toLowerCase().replace(/"/g, ""));
 
         const records = lines.slice(1).map((line) => {
-          const values = line.match(/(".*?"|[^,]+)/g)?.map((v) => v.replace(/^"|"$/g, "").trim()) || [];
+          const escapedDelimiter = delimiter === ";" ? ";" : ",";
+          const regex = new RegExp(`(".*?"|[^${escapedDelimiter}]+)`, "g");
+          const values = line.match(regex)?.map((v) => v.replace(/^"|"$/g, "").trim()) || 
+                         line.split(delimiter).map(v => v.trim());
           const record: any = {};
           headers.forEach((header, i) => {
             if (header === "email") record.email = values[i];
