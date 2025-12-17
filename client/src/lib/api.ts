@@ -181,6 +181,19 @@ export async function startActiveCampaignExport(segmentId: string) {
   }
 }
 
+export async function startCsvExportJob(segmentId: string) {
+  try {
+    const response = await apiRequest(`/api/csv-export/segments/${segmentId}`, "POST");
+    return response.json();
+  } catch (error) {
+    console.error('CSV export job error:', error);
+    return { 
+      success: false, 
+      error: error instanceof Error ? error.message : 'Failed to start CSV export job' 
+    };
+  }
+}
+
 export async function getActiveCampaignExportStatus(jobId: string) {
   try {
     const response = await apiRequest(`/api/export/activecampaign/jobs/${jobId}`, "GET");

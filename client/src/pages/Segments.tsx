@@ -13,7 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts } from "@/lib/api";
+import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, startCsvExportJob } from "@/lib/api";
 import type { Segment, ExportJob } from "@shared/schema";
 
 export default function Segments() {
@@ -138,18 +138,34 @@ export default function Segments() {
 
   const handleExport = async (segment: Segment, format: 'json' | 'csv') => {
     try {
-      const response = await exportSegment(segment._id!, format);
-      if (response.success) {
-        toast({
-          title: "Export Started",
-          description: `${segment.name} export has been downloaded`,
-        });
+      if (format === 'csv') {
+        const response = await startCsvExportJob(segment._id!);
+        if (response.success) {
+          toast({
+            title: "Export Job Started",
+            description: `${segment.name} CSV export is processing. Check the Jobs page to download when complete.`,
+          });
+        } else {
+          toast({
+            title: "Export Failed",
+            description: response.error || "Failed to start CSV export job",
+            variant: "destructive",
+          });
+        }
       } else {
-        toast({
-          title: "Export Failed",
-          description: response.error || "Failed to export segment",
-          variant: "destructive",
-        });
+        const response = await exportSegment(segment._id!, format);
+        if (response.success) {
+          toast({
+            title: "Export Started",
+            description: `${segment.name} export has been downloaded`,
+          });
+        } else {
+          toast({
+            title: "Export Failed",
+            description: response.error || "Failed to export segment",
+            variant: "destructive",
+          });
+        }
       }
     } catch (error) {
       toast({
