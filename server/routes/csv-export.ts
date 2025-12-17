@@ -181,6 +181,33 @@ router.delete('/jobs/:jobId', async (req, res) => {
   }
 });
 
+router.post('/jobs/:jobId/cancel', async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    
+    const job = await csvExportService.cancelJob(jobId);
+    
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        error: 'Job not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: job,
+      message: 'Job cancelled successfully'
+    });
+  } catch (error: any) {
+    console.error('Error cancelling CSV export job:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 router.post('/cleanup', async (req, res) => {
   try {
     const deleted = await csvExportService.cleanupExpiredJobs();

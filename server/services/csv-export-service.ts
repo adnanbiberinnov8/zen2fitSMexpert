@@ -329,6 +329,25 @@ class CsvExportService {
     return true;
   }
 
+  async cancelJob(jobId: string): Promise<ICsvExportJob | null> {
+    const job = await CsvExportJob.findById(jobId);
+    if (!job) return null;
+
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      return job;
+    }
+
+    job.status = 'cancelled';
+    this.addLog(job, 'warning', 'Job cancelled by user');
+    await job.save();
+
+    if (job.filePath && fs.existsSync(job.filePath)) {
+      fs.unlinkSync(job.filePath);
+    }
+
+    return job;
+  }
+
   async cleanupExpiredJobs(): Promise<number> {
     const expiredJobs = await CsvExportJob.find({
       expiresAt: { $lt: new Date() }

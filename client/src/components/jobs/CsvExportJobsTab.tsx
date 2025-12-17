@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Trash2, FileText } from "lucide-react";
+import { Download, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Trash2, FileText, StopCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +56,7 @@ export default function CsvExportJobsTab() {
 
   const deleteMutation = useMutation({
     mutationFn: async (jobId: string) => {
-      return apiRequest(`/api/csv-export/jobs/${jobId}`, { method: 'DELETE' });
+      return apiRequest(`/api/csv-export/jobs/${jobId}`, 'DELETE');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/csv-export/jobs"] });
@@ -69,6 +69,26 @@ export default function CsvExportJobsTab() {
       toast({
         title: "Delete Failed",
         description: "Failed to delete the export job",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      return apiRequest(`/api/csv-export/jobs/${jobId}/cancel`, 'POST');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/csv-export/jobs"] });
+      toast({
+        title: "Job Cancelled",
+        description: "The export job has been cancelled",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Cancel Failed",
+        description: "Failed to cancel the export job",
         variant: "destructive",
       });
     },
@@ -246,6 +266,18 @@ export default function CsvExportJobsTab() {
                     <Eye className="h-4 w-4 mr-2" />
                     View
                   </Button>
+                  {(job.status === 'pending' || job.status === 'processing') && (
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => cancelMutation.mutate(job._id)}
+                      disabled={cancelMutation.isPending}
+                      data-testid={`button-cancel-csv-job-${job._id}`}
+                    >
+                      <StopCircle className="h-4 w-4 mr-2" />
+                      Cancel
+                    </Button>
+                  )}
                   <Button 
                     variant="outline" 
                     size="sm"
