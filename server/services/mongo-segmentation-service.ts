@@ -80,7 +80,7 @@ export class MongoSegmentationService {
         }
       }
       
-      console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 300));
+      console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 500));
       console.log(`📋 UserType filter: ${userTypeFilter ? JSON.stringify(userTypeFilter) : 'none (all users)'}`);
       
       // Build aggregation pipeline - query all_users_v2 which contains ALL users
@@ -805,14 +805,20 @@ export class MongoSegmentationService {
     valuesToCheck.push(String(value));
     
     // Add corresponding numeric codes if searching for text values
-    if (strValue.includes('women') && strValue.includes('men')) {
+    // Note: Must check for "women and men" FIRST and use exact/contains-word matching
+    // because "women".includes("men") is TRUE (substring match)
+    const isWomenAndMen = strValue === 'women and men' || strValue === 'woman and man' || strValue === '0' || strValue === '1';
+    const isWomenOnly = (strValue === 'women' || strValue === 'woman' || strValue === '2') && !isWomenAndMen;
+    const isMenOnly = (strValue === 'men' || strValue === 'man' || strValue === '3') && !isWomenAndMen;
+    
+    if (isWomenAndMen) {
       // "Women and Men" - check for codes 0, 1
       valuesToCheck.push('0', '1', 'Women and Men', 'Woman and Man');
-    } else if (strValue.includes('women') || strValue === '2') {
-      // "Women" - check for code 2
+    } else if (isWomenOnly) {
+      // "Women" only - check for code 2
       valuesToCheck.push('2', 'Women', 'Woman', 'women', 'woman');
-    } else if (strValue.includes('men') || strValue === '3') {
-      // "Men" - check for code 3
+    } else if (isMenOnly) {
+      // "Men" only - check for code 3
       valuesToCheck.push('3', 'Men', 'Man', 'men', 'man');
     }
     
