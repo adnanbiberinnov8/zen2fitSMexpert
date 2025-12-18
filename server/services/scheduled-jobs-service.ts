@@ -30,13 +30,13 @@ class ScheduledJobsService {
    * Runs in sequence: cache rebuild → loyalty users → newsletter users
    */
   private scheduleNightlyDataRefresh() {
-    // 02:00 UTC - Rebuild SF profile cache
-    const cacheTask = cron.schedule('0 2 * * *', async () => {
-      console.log('🕐 Scheduled profile cache rebuild starting at 02:00 UTC...');
+    // 05:30 UTC - Rebuild SF profile cache
+    const cacheTask = cron.schedule('30 5 * * *', async () => {
+      console.log('🕐 Scheduled profile cache rebuild starting at 05:30 UTC...');
       await this.runRebuildProfileCache('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_cache_rebuild', cacheTask);
-    console.log('✅ Scheduled profile cache rebuild for 02:00 UTC daily');
+    console.log('✅ Scheduled profile cache rebuild for 05:30 UTC daily');
     
     // 07:00 UTC - Generate loyalty users (7am daily)
     const loyaltyTask = cron.schedule('0 7 * * *', async () => {
