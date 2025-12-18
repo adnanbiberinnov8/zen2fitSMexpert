@@ -1,0 +1,486 @@
+Bulk Email Sending Implementation Guide
+This document explains how the batch email sending system works, so you can replicate it in another Replit app.
+
+Overview
+The system sends bulk emails efficiently using:
+
+SendGrid Batch Personalizations - Send up to 1,000 emails per API call
+In-Memory Job Queue - Process jobs with start/pause/resume controls
+PostgreSQL Database - Store contacts, track progress, log errors
+Configurable Batching - Adjustable batch sizes and delays
+Architecture
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Frontend  │────▶│   Express   │────▶│  Worker.ts  │
+│   (React)   │     │   Routes    │     │  (In-Memory)│
+└─────────────┘     └─────────────┘     └──────┬──────┘
+                                               │
+                    ┌─────────────┐     ┌──────▼──────┐
+                    │  PostgreSQL │◀────│  SendGrid   │
+                    │  Database   │     │     API     │
+                    └─────────────┘     └─────────────┘
+
+1. Database Schema (shared/schema.ts)
+import { sql } from "drizzle-orm";
+import { pgTable, text, varchar, integer, timestamp, jsonb, index } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+// Jobs table - stores campaign metadata
+export const jobs = pgTable("jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  templateId: text("template_id").notNull(),
+  templateName: text("template_name").notNull(),
+  status: text("status").notNull().default("pending"), // pending, processing, paused, completed, failed
+  totalEmails: integer("total_emails").notNull().default(0),
+  sentCount: integer("sent_count").notNull().default(0),
+  failedCount: integer("failed_count").notNull().default(0),
+  lastProcessedEmail: text("last_processed_email"),           // For recreation
+  lastProcessedContactId: varchar("last_processed_contact_id"), // For recreation
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+}, (table) => ({
+  statusIdx: index("jobs_status_idx").on(table.status),
+  createdAtIdx: index("jobs_created_at_idx").on(table.createdAt),
+}));
+// Contacts table - stores email recipients
+export const contacts = pgTable("contacts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  customData: jsonb("custom_data"),  // Any additional template variables
+  sent: integer("sent").notNull().default(0),  // 0 = not sent, 1 = sent
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  jobIdIdx: index("contacts_job_id_idx").on(table.jobId),
+  emailIdx: index("contacts_email_idx").on(table.email),
+}));
+// Error logging table
+export const emailErrors = pgTable("email_errors", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+  contactId: varchar("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  errorMessage: text("error_message").notNull(),
+  retryCount: integer("retry_count").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  jobIdIdx: index("email_errors_job_id_idx").on(table.jobId),
+}));
+// Insert schemas and types
+export const insertJobSchema = createInsertSchema(jobs).omit({
+  id: true, createdAt: true, startedAt: true, completedAt: true, sentCount: true, failedCount: true,
+});
+export const insertContactSchema = createInsertSchema(contacts).omit({
+  id: true, createdAt: true, sent: true,
+});
+export type Job = typeof jobs.$inferSelect;
+export type InsertJob = z.infer<typeof insertJobSchema>;
+export type Contact = typeof contacts.$inferSelect;
+export type InsertContact = z.infer<typeof insertContactSchema>;
+
+2. SendGrid Client (server/sendgrid.ts)
+Uses Replit's connector system to securely manage API keys:
+
+import sgMail from '@sendgrid/mail';
+let connectionSettings: any;
+// Get credentials from Replit Connector (secure key management)
+async function getCredentials() {
+  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+  const xReplitToken = process.env.REPL_IDENTITY 
+    ? 'repl ' + process.env.REPL_IDENTITY 
+    : process.env.WEB_REPL_RENEWAL 
+    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+    : null;
+  if (!xReplitToken) {
+    throw new Error('X_REPLIT_TOKEN not found');
+  }
+  connectionSettings = await fetch(
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=sendgrid',
+    {
+      headers: {
+        'Accept': 'application/json',
+        'X_REPLIT_TOKEN': xReplitToken
+      }
+    }
+  ).then(res => res.json()).then(data => data.items?.[0]);
+  if (!connectionSettings?.settings?.api_key || !connectionSettings?.settings?.from_email) {
+    throw new Error('SendGrid not connected');
+  }
+  
+  return {
+    apiKey: connectionSettings.settings.api_key, 
+    email: connectionSettings.settings.from_email
+  };
+}
+// Get configured SendGrid client
+export async function getUncachableSendGridClient() {
+  const { apiKey, email } = await getCredentials();
+  sgMail.setApiKey(apiKey);
+  return {
+    client: sgMail,
+    fromEmail: email
+  };
+}
+// Fetch available dynamic templates
+export async function fetchSendGridTemplates() {
+  const { apiKey } = await getCredentials();
+  
+  const response = await fetch('https://api.sendgrid.com/v3/templates?generations=dynamic', {
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    }
+  });
+  if (!response.ok) throw new Error('Failed to fetch SendGrid templates');
+  
+  const data = await response.json();
+  return data.templates || [];
+}
+
+3. Worker Implementation (server/worker.ts)
+The core batch sending logic:
+
+import { db } from './db';
+import { jobs, contacts, emailErrors } from '@shared/schema';
+import { eq, and, inArray } from 'drizzle-orm';
+import { getUncachableSendGridClient } from './sendgrid';
+// Configuration (adjustable via environment variables)
+const BATCH_SIZE = parseInt(process.env.MAX_BATCH_SIZE || '500');
+const BATCH_DELAY_MS = parseInt(process.env.BATCH_DELAY_MS || '1000');
+// Track active jobs in memory (for pause/resume)
+const activeJobs = new Map<string, NodeJS.Timeout>();
+/**
+ * Process a single batch of emails for a job
+ */
+async function processBatch(jobId: string) {
+  // 1. Get current job status
+  const [currentJob] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+  
+  if (!currentJob) {
+    console.log(`Job ${jobId} not found`);
+    activeJobs.delete(jobId);
+    return;
+  }
+  // 2. Check if job should continue
+  if (currentJob.status === 'paused') {
+    console.log(`Job ${jobId} is paused`);
+    activeJobs.delete(jobId);
+    return;
+  }
+  if (currentJob.status !== 'processing') {
+    console.log(`Job ${jobId} is not in processing state`);
+    activeJobs.delete(jobId);
+    return;
+  }
+  // 3. Get next batch of unsent contacts
+  const batchContacts = await db
+    .select()
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.jobId, jobId),
+        eq(contacts.sent, 0)  // Only unsent contacts
+      )
+    )
+    .limit(BATCH_SIZE);
+  // 4. Check if job is complete
+  if (batchContacts.length === 0) {
+    console.log(`No more contacts to process for job ${jobId}`);
+    await db
+      .update(jobs)
+      .set({
+        status: 'completed',
+        completedAt: new Date(),
+      })
+      .where(eq(jobs.id, jobId));
+    activeJobs.delete(jobId);
+    return;
+  }
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    let sentCount = 0;
+    let failedCount = 0;
+    let lastProcessedEmail: string | null = null;
+    let lastProcessedContactId: string | null = null;
+    // 5. BUILD BATCH PERSONALIZATIONS (KEY OPTIMIZATION!)
+    // This sends up to 1000 emails in a SINGLE API call
+    const personalizations = batchContacts.map(contact => ({
+      to: [{ email: contact.email }],
+      dynamicTemplateData: {
+        first_name: contact.firstName || '',
+        last_name: contact.lastName || '',
+        ...(contact.customData || {}),  // Spread any custom fields
+      },
+    }));
+    try {
+      // 6. SEND ALL EMAILS IN ONE API CALL
+      await client.send({
+        from: fromEmail,
+        personalizations,  // Array of recipients with their template data
+        templateId: currentJob.templateId,
+      });
+      // 7. Mark all contacts as sent using inArray for efficiency
+      const contactIds = batchContacts.map(c => c.id);
+      await db
+        .update(contacts)
+        .set({ sent: 1 })
+        .where(inArray(contacts.id, contactIds));
+      sentCount = batchContacts.length;
+      lastProcessedEmail = batchContacts[batchContacts.length - 1].email;
+      lastProcessedContactId = batchContacts[batchContacts.length - 1].id;
+      console.log(`Batch sent successfully: ${sentCount} emails in single API call`);
+    } catch (error: any) {
+      // 8. FALLBACK: If batch fails, try sending individually
+      console.error(`Batch send failed, falling back to individual sends:`, error.message);
+      
+      for (const contact of batchContacts) {
+        try {
+          await client.send({
+            from: fromEmail,
+            personalizations: [{
+              to: [{ email: contact.email }],
+              dynamicTemplateData: {
+                first_name: contact.firstName || '',
+                last_name: contact.lastName || '',
+                ...(contact.customData || {}),
+              },
+            }],
+            templateId: currentJob.templateId,
+          });
+          await db
+            .update(contacts)
+            .set({ sent: 1 })
+            .where(eq(contacts.id, contact.id));
+          lastProcessedEmail = contact.email;
+          lastProcessedContactId = contact.id;
+          sentCount++;
+        } catch (individualError: any) {
+          console.error(`Failed to send email to ${contact.email}:`, individualError.message);
+          
+          // Log the error
+          await db.insert(emailErrors).values({
+            jobId: currentJob.id,
+            contactId: contact.id,
+            email: contact.email,
+            errorMessage: individualError.message || 'Unknown error',
+            retryCount: 0,
+          });
+          lastProcessedEmail = contact.email;
+          lastProcessedContactId = contact.id;
+          failedCount++;
+        }
+      }
+    }
+    // 9. Update job progress
+    await db
+      .update(jobs)
+      .set({
+        sentCount: currentJob.sentCount + sentCount,
+        failedCount: currentJob.failedCount + failedCount,
+        lastProcessedEmail: lastProcessedEmail || currentJob.lastProcessedEmail,
+        lastProcessedContactId: lastProcessedContactId || currentJob.lastProcessedContactId,
+      })
+      .where(eq(jobs.id, jobId));
+    console.log(`Batch complete for job ${jobId}: ${sentCount} sent, ${failedCount} failed`);
+    // 10. Schedule next batch after delay
+    const timeout = setTimeout(() => processBatch(jobId), BATCH_DELAY_MS);
+    activeJobs.set(jobId, timeout);
+  } catch (error: any) {
+    console.error(`Error processing batch for job ${jobId}:`, error);
+    activeJobs.delete(jobId);
+  }
+}
+/**
+ * Start processing a job
+ */
+export async function startJobProcessing(jobId: string) {
+  const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+  
+  if (!job) {
+    throw new Error('Job not found');
+  }
+  // Prevent duplicate processing
+  if (activeJobs.has(jobId)) {
+    console.log(`Job ${jobId} is already being processed`);
+    return;
+  }
+  // Update status to processing
+  await db
+    .update(jobs)
+    .set({
+      status: 'processing',
+      startedAt: new Date(),
+    })
+    .where(eq(jobs.id, jobId));
+  console.log(`Started processing job ${jobId}`);
+  
+  // Start first batch after 1 second
+  setTimeout(() => processBatch(jobId), 1000);
+}
+/**
+ * Pause a running job
+ */
+export async function pauseJob(jobId: string) {
+  // Clear the scheduled timeout
+  const timeout = activeJobs.get(jobId);
+  if (timeout) {
+    clearTimeout(timeout);
+    activeJobs.delete(jobId);
+  }
+  // Update status to paused
+  await db
+    .update(jobs)
+    .set({ status: 'paused' })
+    .where(eq(jobs.id, jobId));
+  
+  console.log(`Paused job ${jobId}`);
+}
+/**
+ * Resume a paused job
+ */
+export async function resumeJob(jobId: string) {
+  await db
+    .update(jobs)
+    .set({ status: 'processing' })
+    .where(eq(jobs.id, jobId));
+  await startJobProcessing(jobId);
+  console.log(`Resumed job ${jobId}`);
+}
+
+4. How SendGrid Batch Personalizations Work
+The Key Optimization
+Instead of making 1 API call per email (slow, rate-limited), we use batch personalizations to send up to 1,000 emails per API call.
+
+// OLD WAY: 1 API call per email (1000 emails = 1000 API calls)
+for (const contact of contacts) {
+  await sgMail.send({
+    to: contact.email,
+    from: fromEmail,
+    templateId: templateId,
+    dynamicTemplateData: { first_name: contact.firstName }
+  });
+}
+// NEW WAY: 1 API call for all emails (1000 emails = 1 API call)
+await sgMail.send({
+  from: fromEmail,
+  templateId: templateId,
+  personalizations: contacts.map(contact => ({
+    to: [{ email: contact.email }],
+    dynamicTemplateData: {
+      first_name: contact.firstName || '',
+      last_name: contact.lastName || '',
+    }
+  }))
+});
+
+Performance Comparison
+Contacts	Old Way (1 per call)	New Way (Batch)	Improvement
+100	100 API calls	1 API call	100x faster
+500	500 API calls	1 API call	500x faster
+1,000	1,000 API calls	1 API call	1000x faster
+10,000	10,000 API calls	20 API calls	500x faster
+50,000	50,000 API calls	100 API calls	500x faster
+5. Configuration
+Environment Variables
+# Batch size (emails per batch/API call)
+MAX_BATCH_SIZE=500  # Default: 500, Max: 1000
+# Delay between batches (milliseconds)
+BATCH_DELAY_MS=1000  # Default: 1000 (1 second)
+
+Rate Limiting
+SendGrid Free Tier: 100 emails/day
+SendGrid Essentials: 40,000-100,000 emails/month
+SendGrid Pro: 100,000+ emails/month
+Adjust BATCH_DELAY_MS based on your SendGrid plan to avoid rate limiting.
+
+6. API Routes (server/routes.ts)
+import { startJobProcessing, pauseJob, resumeJob } from "./worker";
+// Start a job
+app.post("/api/jobs/:id/start", async (req, res) => {
+  await startJobProcessing(req.params.id);
+  res.json({ success: true });
+});
+// Pause a job
+app.post("/api/jobs/:id/pause", async (req, res) => {
+  await pauseJob(req.params.id);
+  res.json({ success: true });
+});
+// Resume a job
+app.post("/api/jobs/:id/resume", async (req, res) => {
+  await resumeJob(req.params.id);
+  res.json({ success: true });
+});
+// Delete a job
+app.delete("/api/jobs/:id", async (req, res) => {
+  await pauseJob(req.params.id);  // Stop processing first
+  await storage.deleteJob(req.params.id);
+  res.json({ success: true });
+});
+
+7. Batch Contact Insertion (for large CSVs)
+When uploading 10k+ contacts, insert in batches to avoid database timeouts:
+
+// In storage.ts
+async createContacts(insertContacts: InsertContact[]): Promise<Contact[]> {
+  if (insertContacts.length === 0) return [];
+  
+  // Insert in batches of 1000 to avoid query size limits
+  const BATCH_SIZE = 1000;
+  const allInsertedContacts: Contact[] = [];
+  
+  for (let i = 0; i < insertContacts.length; i += BATCH_SIZE) {
+    const batch = insertContacts.slice(i, i + BATCH_SIZE);
+    const insertedBatch = await db.insert(contacts).values(batch).returning();
+    allInsertedContacts.push(...insertedBatch);
+  }
+  
+  return allInsertedContacts;
+}
+
+8. Required Dependencies
+{
+  "dependencies": {
+    "@sendgrid/mail": "^8.x",
+    "drizzle-orm": "^0.x",
+    "@neondatabase/serverless": "^0.x",
+    "express": "^4.x",
+    "papaparse": "^5.x"
+  }
+}
+
+Install via Replit packager or:
+
+npm install @sendgrid/mail drizzle-orm @neondatabase/serverless express papaparse
+
+9. Key Implementation Details
+Why In-Memory Queue Instead of Redis/Bull?
+Simpler setup - No Redis dependency needed
+Works on Replit - Redis requires additional configuration
+Pause/Resume friendly - Easy to clear timeouts and restart
+Stateless recovery - Jobs can be resumed from database state
+Fallback Strategy
+If a batch send fails (e.g., one bad email in the batch), the system:
+
+Catches the batch error
+Falls back to sending emails individually
+Logs which specific emails failed
+Continues processing remaining contacts
+Progress Tracking
+totalEmails - Set when CSV is uploaded
+sentCount - Incremented after each successful batch
+failedCount - Incremented for each failed email
+lastProcessedEmail - For campaign recreation
+status - pending → processing → completed/paused
+10. Summary
+The key optimizations in this implementation:
+
+Batch Personalizations - 1000x fewer API calls to SendGrid
+In-Memory Job Queue - Simple start/pause/resume without Redis
+Batch Database Inserts - Handle 50k+ contacts without timeout
+Fallback Strategy - Individual sends if batch fails
+Progress Tracking - Real-time updates and error logging
+Cascade Deletes - Clean up contacts/errors when job deleted
+This architecture handles 50,000+ contacts efficiently with minimal API calls and robust error handling.

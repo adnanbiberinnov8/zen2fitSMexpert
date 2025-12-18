@@ -2,6 +2,7 @@ import { Express } from "express";
 import { campaignService } from "../services/campaign-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
 import { campaignScheduler } from "../services/campaign-scheduler.js";
+import { startCampaignJob, pauseCampaignJob, resumeCampaignJob, getCampaignJobStatus, getActiveCampaignJobs } from "../services/campaign-worker.js";
 import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
 import { ZodError } from "zod";
 
@@ -162,132 +163,16 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
-  // Materialize recipients
-  app.post("/api/campaigns/:id/materialize", async (req, res) => {
+  // Start campaign job (replaces queue + materialize)
+  app.post("/api/campaigns/:id/start", async (req, res) => {
     try {
       const campaignId = req.params.id;
-      const result = await campaignService.materializeRecipients(campaignId);
+      await startCampaignJob(campaignId);
+      const status = await getCampaignJobStatus(campaignId);
       
-      res.json({ 
-        success: true, 
-        data: {
-          count: result.count,
-          sample: result.sample
-        }
-      });
+      res.json({ success: true, data: status });
     } catch (error: any) {
-      console.error("Error materializing recipients:", error);
-      
-      if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
-        });
-      }
-      
-      if (error.message === 'Segment contains no users') {
-        return res.status(422).json({ 
-          success: false, 
-          error: "Segment is empty. Please adjust your segment filters." 
-        });
-      }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to materialize recipients" 
-      });
-    }
-  });
-
-  // Queue campaign
-  app.post("/api/campaigns/:id/queue", async (req, res) => {
-    try {
-      const campaignId = req.params.id;
-      const campaign = await campaignService.queueCampaign(campaignId);
-      
-      res.json({ success: true, data: campaign });
-    } catch (error: any) {
-      console.error("Error queuing campaign:", error);
-      
-      if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
-        });
-      }
-      
-      if (error.message.includes('Only draft campaigns')) {
-        return res.status(400).json({ 
-          success: false, 
-          error: error.message 
-        });
-      }
-      
-      if (error.message.includes('No recipients')) {
-        return res.status(422).json({ 
-          success: false, 
-          error: error.message 
-        });
-      }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to queue campaign" 
-      });
-    }
-  });
-
-  // Send campaign batch (manual sending)
-  app.post("/api/campaigns/:id/send", async (req, res) => {
-    try {
-      const campaignId = req.params.id;
-      const batchSize = Math.min(500, parseInt(req.body.batchSize) || 500);
-      
-      const result = await campaignService.sendCampaignBatch(campaignId, batchSize);
-      
-      res.json({ 
-        success: true, 
-        data: {
-          sent: result.sent,
-          failed: result.failed
-        }
-      });
-    } catch (error: any) {
-      console.error("Error sending campaign batch:", error);
-      
-      if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
-        });
-      }
-      
-      if (error.message.includes('Rate limited')) {
-        return res.status(429).json({ 
-          success: false, 
-          error: "Rate limited by SendGrid. Please try again later.",
-          retryAfter: error.message.includes('Retry after:') ? 
-            error.message.split('Retry after:')[1].trim() : 
-            undefined
-        });
-      }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to send campaign batch" 
-      });
-    }
-  });
-
-  // Pause campaign
-  app.post("/api/campaigns/:id/pause", async (req, res) => {
-    try {
-      const campaignId = req.params.id;
-      const campaign = await campaignService.pauseCampaign(campaignId);
-      
-      res.json({ success: true, data: campaign });
-    } catch (error: any) {
-      console.error("Error pausing campaign:", error);
+      console.error("Error starting campaign job:", error);
       
       if (error.message === 'Campaign not found') {
         return res.status(404).json({ 
@@ -303,15 +188,16 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
-  // Resume campaign
-  app.post("/api/campaigns/:id/resume", async (req, res) => {
+  // Pause campaign job
+  app.post("/api/campaigns/:id/pause", async (req, res) => {
     try {
       const campaignId = req.params.id;
-      const campaign = await campaignService.resumeCampaign(campaignId);
+      await pauseCampaignJob(campaignId);
+      const status = await getCampaignJobStatus(campaignId);
       
-      res.json({ success: true, data: campaign });
+      res.json({ success: true, data: status });
     } catch (error: any) {
-      console.error("Error resuming campaign:", error);
+      console.error("Error pausing campaign job:", error);
       
       if (error.message === 'Campaign not found') {
         return res.status(404).json({ 
@@ -321,6 +207,69 @@ export function registerCampaignRoutes(app: Express) {
       }
       
       res.status(400).json({ 
+        success: false, 
+        error: error.message 
+      });
+    }
+  });
+
+  // Resume campaign job
+  app.post("/api/campaigns/:id/resume", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      await resumeCampaignJob(campaignId);
+      const status = await getCampaignJobStatus(campaignId);
+      
+      res.json({ success: true, data: status });
+    } catch (error: any) {
+      console.error("Error resuming campaign job:", error);
+      
+      if (error.message === 'Campaign not found') {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+      
+      res.status(400).json({ 
+        success: false, 
+        error: error.message 
+      });
+    }
+  });
+
+  // Get campaign job status
+  app.get("/api/campaigns/:id/job-status", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const status = await getCampaignJobStatus(campaignId);
+      
+      res.json({ success: true, data: status });
+    } catch (error: any) {
+      console.error("Error getting campaign job status:", error);
+      
+      if (error.message === 'Campaign not found') {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+      
+      res.status(500).json({ 
+        success: false, 
+        error: error.message 
+      });
+    }
+  });
+
+  // Get all active campaign jobs
+  app.get("/api/campaigns/active-jobs", async (req, res) => {
+    try {
+      const activeJobs = getActiveCampaignJobs();
+      res.json({ success: true, data: { activeJobs } });
+    } catch (error: any) {
+      console.error("Error getting active campaign jobs:", error);
+      res.status(500).json({ 
         success: false, 
         error: error.message 
       });

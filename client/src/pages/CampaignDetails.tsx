@@ -46,9 +46,26 @@ interface Campaign {
     blocks: number;
     deferred: number;
   };
+  total_emails: number;
+  sent_count: number;
+  failed_count: number;
+  last_processed_offset: number;
+  started_at?: string;
+  completed_at?: string;
   created_at: string;
   updated_at: string;
   send_at?: number;
+}
+
+interface JobStatus {
+  isActive: boolean;
+  status: string;
+  progress: {
+    total: number;
+    sent: number;
+    failed: number;
+    percentage: number;
+  };
 }
 
 interface CampaignMetrics {
@@ -116,16 +133,25 @@ export default function CampaignDetails() {
     enabled: isValidId && !!(campaign as any)?.data?.segment_id,
   });
 
-  const queueMutation = useMutation({
+  // Poll job status when campaign is actively sending
+  const campaignStatus = (campaign as any)?.data?.status;
+  const { data: jobStatus } = useQuery({
+    queryKey: [`/api/campaigns/${campaignId}/job-status`],
+    enabled: isValidId && (campaignStatus === 'sending' || campaignStatus === 'queued'),
+    refetchInterval: 2000,
+  });
+
+  const startMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/campaigns/${campaignId}/queue`, "POST");
+      return apiRequest(`/api/campaigns/${campaignId}/start`, "POST");
     },
     onSuccess: () => {
-      toast({ title: "Campaign queued successfully" });
+      toast({ title: "Campaign started successfully" });
       queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}/job-status`] });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to queue campaign", description: error.message, variant: "destructive" });
+      toast({ title: "Failed to start campaign", description: error.message, variant: "destructive" });
     }
   });
 
@@ -165,23 +191,6 @@ export default function CampaignDetails() {
     },
     onError: (error: Error) => {
       toast({ title: "Failed to delete campaign", description: error.message, variant: "destructive" });
-    }
-  });
-
-  const materializeMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest(`/api/campaigns/${campaignId}/materialize`, "POST");
-    },
-    onSuccess: (response) => {
-      const data = response.json ? response.json() : response;
-      toast({ 
-        title: "Recipients materialized successfully",
-        description: `${(data as any)?.count || 'Recipients'} recipients ready for sending`
-      });
-      queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Failed to materialize recipients", description: error.message, variant: "destructive" });
     }
   });
 
@@ -270,42 +279,31 @@ export default function CampaignDetails() {
               </span>
             )}
           </p>
-          {segmentData?.data && (
+          {(segmentData as any)?.data && (
             <div className="flex items-center gap-2 mt-2">
               <Users className="h-4 w-4 text-blue-500" />
               <span className="text-sm text-blue-600 font-medium">
-                Segment: {segmentData.data.name}
+                Segment: {(segmentData as any).data.name}
               </span>
               <span className="text-xs text-gray-500">
-                ({segmentData.data.userCount || 0} users)
+                ({(segmentData as any).data.userCount || 0} users)
               </span>
             </div>
           )}
         </div>
         <div className="flex gap-2">
-          {(campaignData.status === "draft" || campaignData.status === "scheduled") && (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => materializeMutation.mutate()}
-                disabled={materializeMutation.isPending}
-                data-testid="button-materialize"
-              >
-                <Users className="h-4 w-4 mr-2" />
-                {materializeMutation.isPending ? "Materializing..." : "Materialize Recipients"}
-              </Button>
-              <Button
-                onClick={() => queueMutation.mutate()}
-                disabled={queueMutation.isPending}
-                data-testid="button-queue"
-              >
-                <Send className="h-4 w-4 mr-2" />
-                Queue Campaign
-              </Button>
-            </>
+          {(campaignData.status === "draft" || campaignData.status === "paused" || campaignData.status === "failed") && (
+            <Button
+              onClick={() => startMutation.mutate()}
+              disabled={startMutation.isPending}
+              data-testid="button-start"
+            >
+              <Play className="h-4 w-4 mr-2" />
+              {startMutation.isPending ? "Starting..." : campaignData.status === "paused" ? "Resume" : "Start Campaign"}
+            </Button>
           )}
 
-          {campaignData.status === "queued" && (
+          {(campaignData.status === "sending" || campaignData.status === "queued") && (
             <Button
               variant="outline"
               onClick={() => pauseMutation.mutate()}
@@ -314,16 +312,6 @@ export default function CampaignDetails() {
             >
               <Pause className="h-4 w-4 mr-2" />
               Pause
-            </Button>
-          )}
-          {campaignData.status === "paused" && (
-            <Button
-              onClick={() => resumeMutation.mutate()}
-              disabled={resumeMutation.isPending}
-              data-testid="button-resume"
-            >
-              <Play className="h-4 w-4 mr-2" />
-              Resume
             </Button>
           )}
           <Button variant="outline" data-testid="button-export">
@@ -352,6 +340,41 @@ export default function CampaignDetails() {
           </Button>
         </div>
       </div>
+
+      {/* Job Progress - Show when campaign is actively running */}
+      {(campaignData.status === "sending" || campaignData.status === "queued") && (
+        <Card className="mb-8 border-blue-200 bg-blue-50">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-blue-600 animate-pulse" />
+                <span className="font-semibold text-blue-800">Campaign Sending in Progress</span>
+              </div>
+              <Badge variant="outline" className="bg-blue-100 text-blue-700 border-blue-300">
+                {(jobStatus as any)?.data?.progress?.percentage || 0}% Complete
+              </Badge>
+            </div>
+            <Progress 
+              value={(jobStatus as any)?.data?.progress?.percentage || 0} 
+              className="h-3 mb-4"
+            />
+            <div className="grid grid-cols-3 gap-4 text-sm">
+              <div>
+                <span className="text-gray-600">Total Emails:</span>
+                <span className="ml-2 font-semibold">{(jobStatus as any)?.data?.progress?.total || campaignData.total_emails || 0}</span>
+              </div>
+              <div>
+                <span className="text-green-600">Sent:</span>
+                <span className="ml-2 font-semibold text-green-700">{(jobStatus as any)?.data?.progress?.sent || campaignData.sent_count || 0}</span>
+              </div>
+              <div>
+                <span className="text-red-600">Failed:</span>
+                <span className="ml-2 font-semibold text-red-700">{(jobStatus as any)?.data?.progress?.failed || campaignData.failed_count || 0}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats Overview */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">

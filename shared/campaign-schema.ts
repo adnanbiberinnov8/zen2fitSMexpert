@@ -72,6 +72,14 @@ export const CampaignSchema = z.object({
     defaultData: z.record(z.string()).optional(),
   }).nullable().optional(),
   stats: CampaignStatsSchema,
+  // Job tracking fields
+  total_emails: z.number().default(0),
+  sent_count: z.number().default(0),
+  failed_count: z.number().default(0),
+  last_processed_offset: z.number().default(0),
+  last_processed_email: z.string().nullable().optional(),
+  started_at: z.date().nullable().optional(),
+  completed_at: z.date().nullable().optional(),
   created_at: z.date(),
   updated_at: z.date(),
 });

@@ -99,7 +99,7 @@ export class SendGridService {
     personalizations: Array<{
       to: Array<{ email: string }>;
       dynamic_template_data: any;
-      custom_args: { campaign_id: string; recipient_id: string };
+      custom_args: { campaign_id: string; recipient_id?: string };
       send_at?: number;
     }>;
   }) {

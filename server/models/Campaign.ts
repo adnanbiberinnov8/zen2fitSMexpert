@@ -46,6 +46,14 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   parent_campaign_id: { type: String, default: null },
   template_config: { type: TemplateConfigSchema, default: null },
   stats: { type: CampaignStatsSchema, default: () => ({}) },
+  // Job tracking fields
+  total_emails: { type: Number, default: 0 },
+  sent_count: { type: Number, default: 0 },
+  failed_count: { type: Number, default: 0 },
+  last_processed_offset: { type: Number, default: 0 },
+  last_processed_email: { type: String, default: null },
+  started_at: { type: Date, default: null },
+  completed_at: { type: Date, default: null },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }
 }, { _id: false }); // Disable automatic ObjectId generation
