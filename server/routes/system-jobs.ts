@@ -139,6 +139,7 @@ router.post('/trigger', async (req, res) => {
       'generate_users', 
       'generate_loyalty_users',
       'generate_newsletter_users',
+      'generate_sitefinity_newsletter',
       'rebuild_profile_cache'
     ];
     if (!allowedJobTypes.includes(jobType)) {
@@ -158,6 +159,8 @@ router.post('/trigger', async (req, res) => {
       jobId = await scheduledJobsService.runGenerateLoyaltyUsers('manual');
     } else if (jobType === 'generate_newsletter_users') {
       jobId = await scheduledJobsService.runGenerateNewsletterUsers('manual');
+    } else if (jobType === 'generate_sitefinity_newsletter') {
+      jobId = await scheduledJobsService.runGenerateSitefinityNewsletterUsers('manual');
     } else if (jobType === 'rebuild_profile_cache') {
       jobId = await scheduledJobsService.runRebuildProfileCache('manual');
     } else {

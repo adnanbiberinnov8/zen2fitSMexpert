@@ -641,6 +641,109 @@ class ScheduledJobsService {
 
 
   /**
+   * Run Sitefinity newsletter users generation
+   */
+  async runGenerateSitefinityNewsletterUsers(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'generate_sitefinity_newsletter',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    this.executeGenerateSitefinityNewsletter(jobId).catch(error => {
+      console.error('Error in generate Sitefinity newsletter users:', error);
+    });
+
+    return jobId;
+  }
+
+  private async executeGenerateSitefinityNewsletter(jobId: string) {
+    const startTime = Date.now();
+    let service: any = null;
+
+    try {
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 5
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '🚀 Starting SITEFINITY Newsletter users generation...'
+      });
+
+      const { SitefinityNewsletterService } = await import('./sitefinity-newsletter-service');
+      const mongoUri = process.env.MONGODB_URI;
+      if (!mongoUri) throw new Error('MONGODB_URI environment variable is not set');
+
+      service = new SitefinityNewsletterService(mongoUri);
+      await service.connect();
+
+      const result = await service.generateSitefinityNewsletterUsers(jobId);
+
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeSec = Math.round(executionTimeMs / 1000);
+
+      if (result.success) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'success',
+          message: `✅ Sitefinity Newsletter generation completed! ${result.stats.totalUsers} users, ${result.stats.duplicatesSkipped} duplicates skipped. (${executionTimeSec}s)`
+        });
+
+        await SystemJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          completedAt: new Date(),
+          progress: 100,
+          result: {
+            executionTimeMs,
+            totalUsers: result.stats.totalUsers,
+            duplicatesSkipped: result.stats.duplicatesSkipped,
+            invalidSkipped: result.stats.invalidSkipped,
+            errors: result.stats.errors
+          }
+        });
+
+        console.log(`✅ Sitefinity newsletter job ${jobId} completed successfully`);
+      } else {
+        throw new Error('Sitefinity newsletter generation failed');
+      }
+
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+      
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Sitefinity newsletter generation failed: ${error.message}`,
+        metadata: { error: error.stack }
+      });
+
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        progress: 0,
+        error: error.message,
+        result: { executionTimeMs }
+      });
+
+      console.error(`❌ Sitefinity newsletter job ${jobId} failed:`, error);
+    } finally {
+      if (service) {
+        await service.disconnect().catch(() => {});
+      }
+    }
+  }
+
+  /**
    * Add log entry to job
    */
   private async addJobLog(jobId: string, log: {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -249,6 +249,8 @@ export default function SystemJobsTab() {
         return "Generate Loyalty Users";
       case "generate_newsletter_users":
         return "Generate Newsletter Users";
+      case "generate_sitefinity_newsletter":
+        return "Sitefinity Newsletter Contacts";
       case "rebuild_profile_cache":
         return "Rebuild Profile Cache";
       default:
@@ -312,6 +314,13 @@ export default function SystemJobsTab() {
                 >
                   <Mail className="h-4 w-4 mr-2" />
                   Newsletter Users Only
+                </DropdownMenuItem>
+                <DropdownMenuItem 
+                  onClick={() => handleTriggerJob("generate_sitefinity_newsletter", "Sitefinity Newsletter Contacts")}
+                  data-testid="menu-generate-sitefinity-newsletter"
+                >
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Sitefinity Newsletter Contacts
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Cache Management</DropdownMenuLabel>
