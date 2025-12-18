@@ -222,7 +222,7 @@ export default function CampaignCreate() {
     }
     
     // Add template config with variable mappings
-    const mappingsWithValues = variableMappings.filter(m => m.fieldPath);
+    const mappingsWithValues = variableMappings.filter(m => m.fieldPaths && m.fieldPaths.length > 0);
     if (mappingsWithValues.length > 0) {
       processedData.template_config = {
         variableMappings: mappingsWithValues,
