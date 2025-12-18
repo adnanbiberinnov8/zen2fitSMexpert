@@ -1,10 +1,11 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import {
   Table,
   TableBody,
@@ -28,7 +29,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, Download, Plus, Trash2, Search, Loader2 } from "lucide-react";
+import { Upload, Download, Plus, Trash2, Search, Loader2, FileText, X, CheckCircle2, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 
 interface OptOut {
@@ -54,9 +55,32 @@ interface OptOutsResponse {
   };
 }
 
+interface ImportFile {
+  name: string;
+  content: string;
+  size: number;
+}
+
+interface ImportJob {
+  id: string;
+  status: string;
+  progress: number;
+  logs: Array<{ timestamp: string; level: string; message: string }>;
+  result?: {
+    totalFiles: number;
+    processedFiles: number;
+    totalEmails: number;
+    importedEmails: number;
+    skippedEmails: number;
+    duplicateEmails: number;
+  };
+  error?: string;
+}
+
 export default function OptOuts() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const batchFileInputRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -64,6 +88,14 @@ export default function OptOuts() {
   const [sourceFilter, setSourceFilter] = useState("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [newOptOut, setNewOptOut] = useState({ email: "", country: "", source: "manual" });
+  
+  // Batch CSV Import state
+  const [isBatchImportDialogOpen, setIsBatchImportDialogOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<ImportFile[]>([]);
+  const [importSource, setImportSource] = useState("csv_import");
+  const [importJobId, setImportJobId] = useState<string | null>(null);
+  const [importJob, setImportJob] = useState<ImportJob | null>(null);
+  const [isStartingImport, setIsStartingImport] = useState(false);
 
   const { data, isLoading, refetch } = useQuery<OptOutsResponse>({
     queryKey: ["/api/optouts", page, search, countryFilter, sourceFilter],
@@ -175,6 +207,112 @@ export default function OptOuts() {
     setPage(1);
   };
 
+  // Poll import job status
+  useEffect(() => {
+    if (!importJobId) return;
+
+    const pollJob = async () => {
+      try {
+        const res = await fetch(`/api/optouts/import-job/${importJobId}`);
+        const data = await res.json();
+        if (data.success) {
+          setImportJob(data.job);
+          if (data.job.status === 'completed' || data.job.status === 'failed') {
+            queryClient.invalidateQueries({ queryKey: ["/api/optouts"] });
+          }
+        }
+      } catch (err) {
+        console.error('Error polling import job:', err);
+      }
+    };
+
+    pollJob();
+    const interval = setInterval(pollJob, 2000);
+
+    return () => clearInterval(interval);
+  }, [importJobId]);
+
+  // Handle batch file selection
+  const handleBatchFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const newFiles: ImportFile[] = [];
+    
+    for (const file of Array.from(files)) {
+      const content = await readFileAsBase64(file);
+      newFiles.push({
+        name: file.name,
+        content,
+        size: file.size,
+      });
+    }
+
+    setImportFiles(prev => [...prev, ...newFiles]);
+    if (batchFileInputRef.current) batchFileInputRef.current.value = "";
+  };
+
+  const readFileAsBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        // Remove data:text/csv;base64, prefix
+        const base64 = result.split(',')[1] || btoa(result);
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const removeImportFile = (index: number) => {
+    setImportFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const startBatchImport = async () => {
+    if (importFiles.length === 0) return;
+
+    setIsStartingImport(true);
+    try {
+      const res = await apiRequest("/api/optouts/import-csv-job", "POST", {
+        files: importFiles.map(f => ({ name: f.name, content: f.content })),
+        source: importSource,
+      });
+      const data = await res.json();
+      if (data.success) {
+        setImportJobId(data.jobId);
+        toast({ title: "Import Started", description: `Processing ${importFiles.length} file(s)...` });
+      } else {
+        toast({ title: "Error", description: data.error, variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setIsStartingImport(false);
+    }
+  };
+
+  const resetBatchImport = () => {
+    setImportFiles([]);
+    setImportJobId(null);
+    setImportJob(null);
+    setImportSource("csv_import");
+  };
+
+  const closeBatchImportDialog = () => {
+    setIsBatchImportDialogOpen(false);
+    resetBatchImport();
+  };
+
+  const formatBytes = (bytes: number) => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  };
+
   return (
     <div className="container mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
@@ -191,6 +329,15 @@ export default function OptOuts() {
             className="hidden"
             data-testid="input-file-upload"
           />
+          <input
+            type="file"
+            ref={batchFileInputRef}
+            onChange={handleBatchFileSelect}
+            accept=".csv"
+            multiple
+            className="hidden"
+            data-testid="input-batch-file-upload"
+          />
           <Button
             variant="outline"
             onClick={() => fileInputRef.current?.click()}
@@ -204,6 +351,157 @@ export default function OptOuts() {
             )}
             Import CSV
           </Button>
+          <Dialog open={isBatchImportDialogOpen} onOpenChange={(open) => open ? setIsBatchImportDialogOpen(true) : closeBatchImportDialog()}>
+            <DialogTrigger asChild>
+              <Button variant="outline" data-testid="button-batch-import">
+                <FileText className="h-4 w-4 mr-2" />
+                Batch Import
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Batch CSV Import</DialogTitle>
+              </DialogHeader>
+              
+              {!importJobId ? (
+                <div className="space-y-4">
+                  <div>
+                    <Label>Source Label</Label>
+                    <Input
+                      value={importSource}
+                      onChange={(e) => setImportSource(e.target.value)}
+                      placeholder="csv_import, sendgrid_export, etc."
+                      data-testid="input-import-source"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">This label will be applied to all imported opt-outs</p>
+                  </div>
+
+                  <div>
+                    <Label>CSV Files</Label>
+                    <div className="border-2 border-dashed rounded-lg p-4 mt-2">
+                      <div className="text-center">
+                        <Button
+                          variant="outline"
+                          onClick={() => batchFileInputRef.current?.click()}
+                          data-testid="button-select-files"
+                        >
+                          <Upload className="h-4 w-4 mr-2" />
+                          Select CSV Files
+                        </Button>
+                        <p className="text-xs text-gray-500 mt-2">Select one or more CSV files with an "Email" column</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {importFiles.length > 0 && (
+                    <div className="space-y-2">
+                      <Label>Selected Files ({importFiles.length})</Label>
+                      <div className="max-h-40 overflow-y-auto border rounded-lg divide-y">
+                        {importFiles.map((file, index) => (
+                          <div key={index} className="flex items-center justify-between p-2 hover:bg-gray-50">
+                            <div className="flex items-center gap-2">
+                              <FileText className="h-4 w-4 text-gray-400" />
+                              <span className="text-sm">{file.name}</span>
+                              <span className="text-xs text-gray-400">({formatBytes(file.size)})</span>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeImportFile(index)}
+                              data-testid={`button-remove-file-${index}`}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <Button
+                    className="w-full"
+                    onClick={startBatchImport}
+                    disabled={importFiles.length === 0 || isStartingImport}
+                    data-testid="button-start-import"
+                  >
+                    {isStartingImport ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4 mr-2" />
+                    )}
+                    Start Import ({importFiles.length} file{importFiles.length !== 1 ? 's' : ''})
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2">
+                    {importJob?.status === 'completed' ? (
+                      <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    ) : importJob?.status === 'failed' ? (
+                      <AlertCircle className="h-5 w-5 text-red-500" />
+                    ) : (
+                      <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
+                    )}
+                    <span className="font-medium capitalize">{importJob?.status || 'Starting...'}</span>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span>Progress</span>
+                      <span>{importJob?.progress || 0}%</span>
+                    </div>
+                    <Progress value={importJob?.progress || 0} />
+                  </div>
+
+                  {importJob?.result && (
+                    <div className="bg-gray-50 rounded-lg p-4 space-y-2">
+                      <h4 className="font-medium">Import Results</h4>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div>Files Processed:</div>
+                        <div className="font-medium">{importJob.result.processedFiles} / {importJob.result.totalFiles}</div>
+                        <div>Total Rows:</div>
+                        <div className="font-medium">{importJob.result.totalEmails}</div>
+                        <div>New Opt-Outs:</div>
+                        <div className="font-medium text-green-600">{importJob.result.importedEmails}</div>
+                        <div>Duplicates:</div>
+                        <div className="font-medium text-yellow-600">{importJob.result.duplicateEmails}</div>
+                        <div>Skipped:</div>
+                        <div className="font-medium text-gray-500">{importJob.result.skippedEmails}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {importJob?.logs && importJob.logs.length > 0 && (
+                    <div>
+                      <Label>Logs</Label>
+                      <div className="max-h-40 overflow-y-auto border rounded-lg p-2 mt-1 bg-gray-900 text-gray-100 font-mono text-xs">
+                        {importJob.logs.map((log, i) => (
+                          <div key={i} className={`
+                            ${log.level === 'error' ? 'text-red-400' : ''}
+                            ${log.level === 'warning' ? 'text-yellow-400' : ''}
+                            ${log.level === 'success' ? 'text-green-400' : ''}
+                          `}>
+                            [{format(new Date(log.timestamp), 'HH:mm:ss')}] {log.message}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(importJob?.status === 'completed' || importJob?.status === 'failed') && (
+                    <div className="flex gap-2">
+                      <Button variant="outline" className="flex-1" onClick={resetBatchImport} data-testid="button-import-another">
+                        Import More Files
+                      </Button>
+                      <Button className="flex-1" onClick={closeBatchImportDialog} data-testid="button-close-import">
+                        Close
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
           <Button variant="outline" onClick={handleExport} data-testid="button-export">
             <Download className="h-4 w-4 mr-2" />
             Export CSV

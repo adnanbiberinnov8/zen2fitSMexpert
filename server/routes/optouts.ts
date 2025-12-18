@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { OptOut } from '../models/OptOut';
+import { SystemJob } from '../models/SystemJob';
 import { z } from 'zod';
 
 const router = Router();
@@ -173,5 +174,263 @@ router.delete('/:id', async (req: Request, res: Response) => {
     res.status(500).json({ success: false, error: error.message });
   }
 });
+
+// CSV Import Job - accepts multiple files with base64 content
+router.post('/import-csv-job', async (req: Request, res: Response) => {
+  try {
+    const { files, source } = req.body;
+    
+    if (!Array.isArray(files) || files.length === 0) {
+      return res.status(400).json({ success: false, error: 'No files provided' });
+    }
+
+    // Create the import job
+    const job = new SystemJob({
+      jobType: 'optout_csv_import',
+      status: 'pending',
+      triggeredBy: 'manual',
+      progress: 0,
+      logs: [],
+      checkpoint: {
+        files,
+        source: source || 'csv_import',
+        totalFiles: files.length,
+        processedFiles: 0,
+        totalEmails: 0,
+        importedEmails: 0,
+        skippedEmails: 0,
+        duplicateEmails: 0,
+      }
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    // Start processing in background
+    processOptoutCsvImportJob(jobId).catch(error => {
+      console.error('Error in opt-out CSV import job:', error);
+    });
+
+    res.json({ success: true, jobId });
+  } catch (error: any) {
+    console.error('Error starting opt-out CSV import job:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Get import job status
+router.get('/import-job/:jobId', async (req: Request, res: Response) => {
+  try {
+    const { jobId } = req.params;
+    const job = await SystemJob.findById(jobId).lean();
+    
+    if (!job) {
+      return res.status(404).json({ success: false, error: 'Job not found' });
+    }
+
+    res.json({
+      success: true,
+      job: {
+        id: job._id,
+        status: job.status,
+        progress: job.progress,
+        logs: job.logs.slice(-20), // Last 20 logs
+        result: job.result,
+        error: job.error,
+        checkpoint: job.checkpoint,
+        createdAt: job.createdAt,
+        completedAt: job.completedAt,
+      }
+    });
+  } catch (error: any) {
+    console.error('Error fetching import job:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Background job processor for CSV import
+async function processOptoutCsvImportJob(jobId: string) {
+  const job = await SystemJob.findById(jobId);
+  if (!job) return;
+
+  try {
+    job.status = 'processing';
+    job.startedAt = new Date();
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'info',
+      message: `Starting opt-out CSV import with ${job.checkpoint?.totalFiles || 0} file(s)`,
+    });
+    await job.save();
+
+    const files = job.checkpoint?.files || [];
+    const source = job.checkpoint?.source || 'csv_import';
+    let totalEmails = 0;
+    let importedEmails = 0;
+    let skippedEmails = 0;
+    let duplicateEmails = 0;
+    let processedFiles = 0;
+
+    for (const file of files) {
+      try {
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'info',
+          message: `Processing file: ${file.name}`,
+        });
+        await job.save();
+
+        // Decode base64 content
+        const csvContent = Buffer.from(file.content, 'base64').toString('utf-8');
+        const lines = csvContent.split(/\r?\n/).filter(line => line.trim());
+        
+        if (lines.length === 0) {
+          job.logs.push({
+            timestamp: new Date(),
+            level: 'warning',
+            message: `File ${file.name} is empty`,
+          });
+          processedFiles++;
+          continue;
+        }
+
+        // Find Email column in header
+        const header = lines[0].split(',').map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
+        const emailIndex = header.findIndex(h => h === 'email');
+
+        if (emailIndex === -1) {
+          job.logs.push({
+            timestamp: new Date(),
+            level: 'warning',
+            message: `File ${file.name}: No "Email" column found. Skipping file.`,
+          });
+          processedFiles++;
+          continue;
+        }
+
+        // Process data rows
+        const dataRows = lines.slice(1);
+        totalEmails += dataRows.length;
+
+        for (const row of dataRows) {
+          // Parse CSV row (handle quoted values)
+          const values = parseCSVRow(row);
+          const email = (values[emailIndex] || '').toLowerCase().trim();
+
+          if (!email || !email.includes('@')) {
+            skippedEmails++;
+            continue;
+          }
+
+          try {
+            const result = await OptOut.updateOne(
+              { email },
+              {
+                $setOnInsert: {
+                  email,
+                  country: '',
+                  source,
+                  optedOutAt: new Date(),
+                }
+              },
+              { upsert: true }
+            );
+
+            if (result.upsertedCount > 0) {
+              importedEmails++;
+            } else {
+              duplicateEmails++;
+            }
+          } catch (err: any) {
+            if (err.code === 11000) {
+              duplicateEmails++;
+            } else {
+              skippedEmails++;
+            }
+          }
+        }
+
+        processedFiles++;
+        job.checkpoint = {
+          ...job.checkpoint,
+          processedFiles,
+          totalEmails,
+          importedEmails,
+          skippedEmails,
+          duplicateEmails,
+        };
+        job.progress = Math.round((processedFiles / files.length) * 100);
+
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'success',
+          message: `Completed file ${file.name}: ${dataRows.length} rows processed`,
+        });
+        await job.save();
+
+      } catch (fileError: any) {
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'error',
+          message: `Error processing file ${file.name}: ${fileError.message}`,
+        });
+        processedFiles++;
+        await job.save();
+      }
+    }
+
+    // Complete the job
+    job.status = 'completed';
+    job.progress = 100;
+    job.completedAt = new Date();
+    job.result = {
+      totalFiles: files.length,
+      processedFiles,
+      totalEmails,
+      importedEmails,
+      skippedEmails,
+      duplicateEmails,
+    };
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'success',
+      message: `Import complete: ${importedEmails} new, ${duplicateEmails} duplicates, ${skippedEmails} skipped`,
+    });
+    await job.save();
+
+  } catch (error: any) {
+    job.status = 'failed';
+    job.error = error.message;
+    job.logs.push({
+      timestamp: new Date(),
+      level: 'error',
+      message: `Job failed: ${error.message}`,
+    });
+    await job.save();
+  }
+}
+
+// Helper to parse CSV row handling quoted values
+function parseCSVRow(row: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < row.length; i++) {
+    const char = row[i];
+    
+    if (char === '"' && (i === 0 || row[i-1] !== '\\')) {
+      inQuotes = !inQuotes;
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim().replace(/^["']|["']$/g, ''));
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  
+  result.push(current.trim().replace(/^["']|["']$/g, ''));
+  return result;
+}
 
 export default router;
