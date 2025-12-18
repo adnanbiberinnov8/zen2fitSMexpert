@@ -248,6 +248,31 @@ router.get('/import-job/:jobId', async (req: Request, res: Response) => {
   }
 });
 
+// Detect CSV delimiter (comma, semicolon, or tab)
+function detectDelimiter(headerLine: string): string {
+  // Count occurrences of each potential delimiter
+  const tabCount = (headerLine.match(/\t/g) || []).length;
+  const semicolonCount = (headerLine.match(/;/g) || []).length;
+  const commaCount = (headerLine.match(/,/g) || []).length;
+
+  // Return the delimiter with the most occurrences
+  if (tabCount > semicolonCount && tabCount > commaCount) return '\t';
+  if (semicolonCount > commaCount) return ';';
+  return ',';
+}
+
+// Remove BOM and clean header
+function cleanHeader(header: string): string {
+  // Remove UTF-8 BOM (EF BB BF)
+  let cleaned = header.replace(/^\uFEFF/, '');
+  // Remove UTF-16 BOM
+  cleaned = cleaned.replace(/^\uFFFE/, '');
+  cleaned = cleaned.replace(/^\uFEFF/, '');
+  // Remove any other invisible characters at the start
+  cleaned = cleaned.replace(/^[\x00-\x1F]+/, '');
+  return cleaned;
+}
+
 // Background job processor for CSV import
 async function processOptoutCsvImportJob(jobId: string) {
   const job = await SystemJob.findById(jobId);
@@ -281,7 +306,11 @@ async function processOptoutCsvImportJob(jobId: string) {
         await job.save();
 
         // Decode base64 content
-        const csvContent = Buffer.from(file.content, 'base64').toString('utf-8');
+        let csvContent = Buffer.from(file.content, 'base64').toString('utf-8');
+        
+        // Clean BOM from start of file
+        csvContent = cleanHeader(csvContent);
+        
         const lines = csvContent.split(/\r?\n/).filter(line => line.trim());
         
         if (lines.length === 0) {
@@ -294,27 +323,48 @@ async function processOptoutCsvImportJob(jobId: string) {
           continue;
         }
 
-        // Find Email column in header
-        const header = lines[0].split(',').map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
-        const emailIndex = header.findIndex(h => h === 'email');
+        // Detect delimiter from first line
+        const delimiter = detectDelimiter(lines[0]);
+        
+        // Parse header with detected delimiter
+        const headerLine = cleanHeader(lines[0]);
+        const header = headerLine.split(delimiter).map(h => 
+          h.trim().replace(/^["']|["']$/g, '').toLowerCase()
+        );
+        
+        // Log detected columns for debugging
+        console.log(`File ${file.name}: Detected delimiter "${delimiter === '\t' ? 'TAB' : delimiter}", columns: ${header.slice(0, 5).join(', ')}...`);
+        
+        // Find Email column - check for exact match or contains 'email'
+        let emailIndex = header.findIndex(h => h === 'email');
+        if (emailIndex === -1) {
+          emailIndex = header.findIndex(h => h.includes('email'));
+        }
 
         if (emailIndex === -1) {
           job.logs.push({
             timestamp: new Date(),
             level: 'warning',
-            message: `File ${file.name}: No "Email" column found. Skipping file.`,
+            message: `File ${file.name}: No "Email" column found. Detected columns: ${header.slice(0, 5).join(', ')}...`,
           });
           processedFiles++;
           continue;
         }
+        
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'info',
+          message: `Found Email column at index ${emailIndex} (delimiter: ${delimiter === '\t' ? 'TAB' : delimiter})`,
+        });
+        await job.save();
 
         // Process data rows
         const dataRows = lines.slice(1);
         totalEmails += dataRows.length;
 
         for (const row of dataRows) {
-          // Parse CSV row (handle quoted values)
-          const values = parseCSVRow(row);
+          // Parse CSV row (handle quoted values) with detected delimiter
+          const values = parseCSVRow(row, delimiter);
           const email = (values[emailIndex] || '').toLowerCase().trim();
 
           if (!email || !email.includes('@')) {
@@ -410,8 +460,8 @@ async function processOptoutCsvImportJob(jobId: string) {
   }
 }
 
-// Helper to parse CSV row handling quoted values
-function parseCSVRow(row: string): string[] {
+// Helper to parse CSV row handling quoted values with custom delimiter
+function parseCSVRow(row: string, delimiter: string = ','): string[] {
   const result: string[] = [];
   let current = '';
   let inQuotes = false;
@@ -421,7 +471,7 @@ function parseCSVRow(row: string): string[] {
     
     if (char === '"' && (i === 0 || row[i-1] !== '\\')) {
       inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
+    } else if (char === delimiter && !inQuotes) {
       result.push(current.trim().replace(/^["']|["']$/g, ''));
       current = '';
     } else {
