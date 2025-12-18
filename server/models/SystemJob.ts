@@ -16,7 +16,7 @@ export interface ISystemJobResult {
 }
 
 export interface ISystemJob extends Document {
-  jobType: 'all_users_v2_generation' | 'segment_recalculation' | 'data_cleanup' | 'analytics_report' | 'unified_collection_generation' | 'generate_users' | 'generate_loyalty_users' | 'generate_newsletter_users' | 'rebuild_profile_cache';
+  jobType: 'all_users_v2_generation' | 'segment_recalculation' | 'data_cleanup' | 'analytics_report' | 'unified_collection_generation' | 'generate_users' | 'generate_loyalty_users' | 'generate_newsletter_users' | 'rebuild_profile_cache' | 'generate_sitefinity_newsletter';
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'paused' | 'cancelled';
   scheduledFor?: Date;
   triggeredBy: 'scheduled' | 'manual';
@@ -50,7 +50,7 @@ const SystemJobResultSchema: Schema = new Schema({
 const SystemJobSchema: Schema = new Schema({
   jobType: {
     type: String,
-    enum: ['all_users_v2_generation', 'segment_recalculation', 'data_cleanup', 'analytics_report', 'unified_collection_generation', 'generate_users', 'generate_loyalty_users', 'generate_newsletter_users', 'rebuild_profile_cache'],
+    enum: ['all_users_v2_generation', 'segment_recalculation', 'data_cleanup', 'analytics_report', 'unified_collection_generation', 'generate_users', 'generate_loyalty_users', 'generate_newsletter_users', 'rebuild_profile_cache', 'generate_sitefinity_newsletter'],
     required: true,
   },
   status: {
