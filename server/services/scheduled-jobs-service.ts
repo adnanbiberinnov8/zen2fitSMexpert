@@ -56,11 +56,11 @@ class ScheduledJobsService {
   }
 
   /**
-   * Schedule segment recalculation to run daily at 06:00
+   * Schedule segment recalculation to run daily at 07:30
    */
   private scheduleSegmentRecalculation() {
-    // Cron expression: 0 6 * * * = At 06:00 every day
-    const task = cron.schedule('0 6 * * *', async () => {
+    // Cron expression: 30 7 * * * = At 07:30 every day
+    const task = cron.schedule('30 7 * * *', async () => {
       console.log('🕐 Scheduled segment recalculation starting...');
       await this.runSegmentRecalculation('scheduled');
     }, {
@@ -68,7 +68,7 @@ class ScheduledJobsService {
     });
 
     this.jobs.set('segment_recalculation', task);
-    console.log('✅ Scheduled segment recalculation for 06:00 UTC daily');
+    console.log('✅ Scheduled segment recalculation for 07:30 UTC daily');
   }
 
   /**
