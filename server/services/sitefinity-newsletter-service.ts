@@ -117,6 +117,7 @@ export class SitefinityNewsletterService {
     try {
 
       const targetCol = this.db.collection(TARGET_COLLECTION);
+      const mainCol = this.db.collection('all_users_v2');
       const loyaltyCol = this.db.collection('all_users_v2');
 
       console.log('📊 Creating indexes for target collection...');
@@ -280,6 +281,7 @@ export class SitefinityNewsletterService {
 
               if (batch.length >= WRITE_BATCH_SIZE) {
                 await this.insertBatch(targetCol, batch);
+                await this.insertToMainCollection(mainCol, batch);
                 progress.processed += batch.length;
                 batch = [];
                 console.log(`  ✓ Processed ${progress.processed} users, ${progress.duplicatesSkipped} duplicates, ${progress.invalidSkipped} invalid`);
@@ -296,6 +298,7 @@ export class SitefinityNewsletterService {
 
       if (batch.length > 0) {
         await this.insertBatch(targetCol, batch);
+        await this.insertToMainCollection(mainCol, batch);
         progress.processed += batch.length;
       }
 
@@ -325,6 +328,46 @@ export class SitefinityNewsletterService {
     if (batch.length === 0) return;
     try {
       await collection.insertMany(batch, { ordered: false });
+    } catch (error: any) {
+      if (error.code !== 11000) throw error;
+    }
+  }
+
+  private async insertToMainCollection(collection: any, batch: SitefinityNewsletterUser[]): Promise<void> {
+    if (batch.length === 0) return;
+    try {
+      const mainDocs = batch.map(user => ({
+        email: user.email,
+        emailLower: user.emailLower,
+        userType: 'newsletter' as const,
+        profile: {
+          firstName: user.profile.firstName,
+          lastName: user.profile.lastName
+        },
+        contact: {
+          phone: user.contact?.phone || null,
+          phoneNormalized: user.contact?.phoneNormalized || null
+        },
+        address: {
+          country: user.address?.country || null
+        },
+        consents: {
+          consent_email: user.consents?.consent_email ?? true,
+          consent_sms: false
+        },
+        activity: {
+          totalSpentEur: 0,
+          orderCount: 0
+        },
+        metadata: {
+          source: 'sitefinity_form',
+          formName: user.metadata?.formName,
+          submittedOn: user.metadata?.submittedOn,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }
+      }));
+      await collection.insertMany(mainDocs, { ordered: false });
     } catch (error: any) {
       if (error.code !== 11000) throw error;
     }
