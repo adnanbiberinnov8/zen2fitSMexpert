@@ -1,0 +1,205 @@
+WITH all_newsletter_forms AS (
+  SELECT 
+    id,
+    email_text_field_controller_0,
+    text_field_controller,
+    text_field_controller_1,
+    text_field_controller_0 AS phone_number,
+    checkboxes_field_controller,
+    'sf_newslettersubscription' AS form_name
+  FROM `tom-tailor-revenue.sitefinity_lake.sf_fm_sf_newslettersubscription`
+  
+  UNION ALL
+  
+  SELECT 
+    id,
+    email_text_field_controller_0,
+    text_field_controller,
+    text_field_controller_1,
+    text_field_controller_0 AS phone_number,
+    checkboxes_field_controller,
+    'sf_newslettersubscriptionshopssl' AS form_name
+  FROM `tom-tailor-revenue.sitefinity_lake.sf_fm_sf_newslettersubscriptionshopssl`
+  
+  UNION ALL
+  
+  SELECT 
+    id,
+    email_text_field_controller_0,
+    text_field_controller,
+    text_field_controller_1,
+    text_field_controller_0 AS phone_number,
+    checkboxes_field_controller,
+    'sf_newsubscriptionnoecom' AS form_name
+  FROM `tom-tailor-revenue.sitefinity_lake.sf_fm_sf_newsubscriptionnoecom`
+  
+  UNION ALL
+  
+  SELECT 
+    id,
+    email_text_field_controller_0,
+    text_field_controller,
+    text_field_controller_1,
+    text_field_controller_0 AS phone_number,
+    checkboxes_field_controller,
+    'sf_newslettersubscriptionnoecomshopssl' AS form_name
+  FROM `tom-tailor-revenue.sitefinity_lake.sf_fm_sf_newslettersubscriptionnoecomshopssl`
+  
+  UNION ALL
+  
+  SELECT 
+    id,
+    email_text_field_controller_0,
+    text_field_controller,
+    text_field_controller_1,
+    text_field_controller_0 AS phone_number,
+    checkboxes_field_controller,
+    'sf_subscribeshopstest' AS form_name
+  FROM `tom-tailor-revenue.sitefinity_lake.sf_fm_sf_subscribeshopstest`
+),
+
+base_data AS (
+  SELECT 
+    nf.email_text_field_controller_0 AS email,
+    nf.text_field_controller AS first_name,
+    nf.text_field_controller_1 AS last_name,
+    nf.phone_number,
+    nf.checkboxes_field_controller AS interests,
+    fe.submitted_on,
+    CASE 
+      WHEN fe.lnguage = 'si' THEN 'sl'
+      WHEN fe.lnguage = 'rs' THEN 'sr'
+      ELSE fe.lnguage
+    END AS country,
+    nf.form_name
+  FROM all_newsletter_forms nf
+  JOIN `tom-tailor-revenue.sitefinity_lake.sf_form_entry` fe ON nf.id = fe.id
+  WHERE nf.email_text_field_controller_0 IS NOT NULL
+    AND LOWER(TRIM(nf.email_text_field_controller_0)) != 'testing@example.com'
+    AND NOT REGEXP_CONTAINS(COALESCE(nf.text_field_controller, ''), r'[0-9]')
+    AND NOT REGEXP_CONTAINS(COALESCE(nf.text_field_controller_1, ''), r'[0-9]')
+),
+
+phone_corrected AS (
+  SELECT 
+    *,
+    -- Fix common phone number typos
+    CASE
+      WHEN STARTS_WITH(phone_number, '+368') THEN CONCAT('+386', SUBSTR(phone_number, 5))
+      WHEN STARTS_WITH(phone_number, '368') THEN CONCAT('+386', SUBSTR(phone_number, 4))
+      WHEN STARTS_WITH(phone_number, '+381') AND country IN ('hr', 'HR') THEN CONCAT('+385', SUBSTR(phone_number, 5))
+      WHEN STARTS_WITH(phone_number, '381') AND country IN ('hr', 'HR') THEN CONCAT('+385', SUBSTR(phone_number, 4))
+      ELSE phone_number
+    END AS phone_fixed
+  FROM base_data
+),
+
+phone_formatted AS (
+  SELECT 
+    *,
+    CASE 
+      WHEN phone_fixed IS NULL OR LENGTH(REGEXP_REPLACE(phone_fixed, r'[^0-9+]', '')) < 8 THEN NULL
+      -- Already has country code
+      WHEN STARTS_WITH(phone_fixed, '+') THEN REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')
+      -- Starts with country code without +
+      WHEN REGEXP_CONTAINS(phone_fixed, r'^(386|387|385|381|359|389|40|36)') THEN CONCAT('+', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0'))
+      -- Add country code based on country field
+      WHEN country IN ('sl', 'SL') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+386', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+386', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('hr', 'HR') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+385', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+385', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('sr', 'SR') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+381', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+381', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('bs', 'BS', 'ba', 'BA') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+387', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+387', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('ro', 'RO') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+40', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+40', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('hu', 'HU') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+36', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+36', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('bg', 'BG') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+359', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+359', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      WHEN country IN ('mk', 'MK') THEN 
+        IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+389', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+389', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      -- Guess country from phone pattern
+      WHEN STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '06') AND LENGTH(REGEXP_REPLACE(REPLACE(phone_fixed, 'O', '0'), r'[^0-9]', '')) = 10
+        THEN CONCAT('+381', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0'))
+      WHEN STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '04') OR STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '03') 
+           OR STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '05') OR STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '07')
+        THEN CONCAT('+386', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0'))
+      WHEN LENGTH(REGEXP_REPLACE(REPLACE(phone_fixed, 'O', '0'), r'[^0-9]', '')) BETWEEN 8 AND 9
+        THEN IF(STARTS_WITH(REPLACE(phone_fixed, 'O', '0'), '0'),
+          CONCAT('+386', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTR(REPLACE(phone_fixed, 'O', '0'), 2), ' ', ''), '-', ''), '/', ''), 'O', '0')),
+          CONCAT('+386', REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')))
+      ELSE REPLACE(REPLACE(REPLACE(REPLACE(phone_fixed, ' ', ''), '-', ''), '/', ''), 'O', '0')
+    END AS formatted_phone
+  FROM phone_corrected
+),
+
+final_phone AS (
+  SELECT 
+    *,
+    -- Validate phone by country pattern, return NULL if invalid
+    CASE
+      WHEN formatted_phone IS NULL THEN NULL
+      WHEN STARTS_WITH(formatted_phone, '+366') THEN
+        CASE WHEN LENGTH(REGEXP_REPLACE(CONCAT('+36', SUBSTR(formatted_phone, 5)), r'[^0-9]', '')) = 11
+          THEN CONCAT('+36', SUBSTR(formatted_phone, 5)) ELSE NULL END
+      WHEN STARTS_WITH(formatted_phone, '+386') AND LENGTH(REGEXP_REPLACE(formatted_phone, r'[^0-9]', '')) = 11
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+385') AND LENGTH(formatted_phone) = 13
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+385[9][0-9]{8}$')
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+381')
+           AND LENGTH(REGEXP_REPLACE(formatted_phone, r'[^0-9]', '')) BETWEEN 11 AND 12
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+40') AND LENGTH(formatted_phone) = 12
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+40[27][0-9]{8}$')
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+387') AND LENGTH(formatted_phone) = 12
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+387[3-6][0-9]{7}$')
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+389') AND LENGTH(formatted_phone) = 12
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+389[2-7][0-9]{7}$')
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+359') AND LENGTH(formatted_phone) = 13
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+359[89][0-9]{8}$')
+        THEN formatted_phone
+      WHEN STARTS_WITH(formatted_phone, '+36') AND LENGTH(formatted_phone) = 12
+           AND REGEXP_CONTAINS(formatted_phone, r'^\+36[1-9][0-9]{8}$')
+        THEN formatted_phone
+      ELSE NULL
+    END AS valid_phone
+  FROM phone_formatted
+)
+
+SELECT 
+  email,
+  first_name,
+  last_name,
+  valid_phone AS phone,
+  country,
+  interests,
+  submitted_on,
+  form_name,
+  CASE 
+    WHEN valid_phone IS NULL THEN 'INVALID_OR_NULL'
+    ELSE 'VALID'
+  END AS phone_status
+FROM final_phone
+ORDER BY submitted_on DESC
