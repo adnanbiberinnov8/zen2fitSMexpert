@@ -50,7 +50,7 @@ interface JobProgress {
 const BATCH_SIZE = 10000;
 const WRITE_BATCH_SIZE = 5000;
 const TARGET_COLLECTION = 'all_users_newsletter_sitefinity';
-const CUTOFF_DATE = new Date('2025-10-01T00:00:00Z');
+const CUTOFF_DATE = new Date('2025-07-01T00:00:00Z');
 
 const FORM_COLLECTIONS = [
   'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
