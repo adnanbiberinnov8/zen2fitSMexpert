@@ -16,6 +16,7 @@ export interface IOrder extends Document {
   emailLower: string;
   loyaltyUserId?: string;
   loyaltyUserEmail?: string;
+  basketId?: string;
   totalPrice: number;
   discount: number;
   quantity: number;
@@ -51,6 +52,7 @@ const OrderSchema = new Schema<IOrder>({
   emailLower: { type: String, required: true, index: true },
   loyaltyUserId: { type: String, index: true },
   loyaltyUserEmail: { type: String },
+  basketId: { type: String, index: true },
   totalPrice: { type: Number, required: true },
   discount: { type: Number, default: 0 },
   quantity: { type: Number, required: true },

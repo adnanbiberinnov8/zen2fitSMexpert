@@ -62,6 +62,7 @@ const orderItemSchema = z.object({
 const pixelOrderSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
+  basketId: z.string().optional(),
   totalPrice: z.number().min(0),
   discount: z.number().min(0).default(0),
   quantity: z.number().int().min(1),
@@ -83,6 +84,7 @@ const pixelOptOutSchema = z.object({
 const pixelReturnSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
+  basketId: z.string().optional(),
   originalOrderId: z.string().min(1),
   totalPrice: z.number().min(0),
   quantity: z.number().int().min(1),
@@ -181,6 +183,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
+      basketId: data.basketId,
       totalPrice: data.totalPrice,
       discount: data.discount,
       quantity: data.quantity,
@@ -555,6 +558,7 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
+      basketId: data.basketId,
       totalPrice: -Math.abs(data.totalPrice), // Ensure negative price for returns
       discount: 0,
       quantity: data.quantity,
