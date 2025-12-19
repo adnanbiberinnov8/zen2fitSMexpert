@@ -11,7 +11,7 @@ export interface CartItem {
 
 export interface ICart extends Document {
   _id: string;
-  orderId: string;
+  orderNumber: string;
   email?: string;
   emailLower?: string;
   loyaltyUserId?: string;
@@ -42,7 +42,7 @@ const CartItemSchema = new Schema({
 
 const CartSchema = new Schema<ICart>({
   _id: { type: String, default: () => nanoid() },
-  orderId: { type: String, required: true, unique: true, index: true },
+  orderNumber: { type: String, required: true, unique: true, index: true },
   email: { type: String },
   emailLower: { type: String, index: true },
   loyaltyUserId: { type: String, index: true },

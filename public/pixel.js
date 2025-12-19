@@ -33,10 +33,12 @@
   
   var apiEndpoint = baseUrl + '/api/pixel/orders';
   var optOutEndpoint = baseUrl + '/api/pixel/optout';
+  var cartEndpoint = baseUrl + '/api/pixel/cart';
   
   // Track sent orders to prevent duplicates
   var sentOrders = {};
   var sentOptOuts = {};
+  var sentCarts = {};
   
   // Logging helper
   function log() {
@@ -179,6 +181,113 @@
     }
   }
   
+  // Send cart data to API
+  function sendCart(cartData, callback) {
+    var orderNumber = cartData.orderNumber;
+    
+    // Prevent duplicate submissions
+    if (sentCarts[orderNumber]) {
+      log('Cart already sent:', orderNumber);
+      if (callback) callback(null, { duplicate: true });
+      return;
+    }
+    
+    // Validate required fields
+    if (!cartData.orderNumber || !cartData.cartTotal) {
+      logError('Missing required fields: orderNumber and cartTotal are required');
+      if (callback) callback(new Error('Missing required fields'));
+      return;
+    }
+    
+    // Prepare payload
+    var payload = {
+      orderNumber: String(cartData.orderNumber),
+      email: cartData.email ? String(cartData.email).trim() : undefined,
+      items: Array.isArray(cartData.items) ? cartData.items.map(function(item) {
+        return {
+          sku: String(item.sku || ''),
+          name: String(item.name || ''),
+          price: Number(item.price) || 0,
+          quantity: Number(item.quantity) || 1,
+          category: item.category ? String(item.category) : undefined
+        };
+      }) : [],
+      cartTotal: Number(cartData.cartTotal),
+      currency: String(cartData.currency || 'EUR').toUpperCase(),
+      country: cartData.country ? String(cartData.country).toUpperCase() : undefined
+    };
+    
+    log('Sending cart:', payload);
+    
+    // Mark as sent immediately to prevent race conditions
+    sentCarts[orderNumber] = true;
+    
+    // Build headers
+    var headers = {
+      'Content-Type': 'application/json'
+    };
+    
+    if (config.apiKey) {
+      headers['X-API-Key'] = config.apiKey;
+    }
+    
+    if (window.fetch) {
+      fetch(cartEndpoint, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+        keepalive: true,
+        credentials: 'omit',
+        mode: 'cors'
+      })
+      .then(function(response) {
+        return response.json();
+      })
+      .then(function(data) {
+        log('Cart response:', data);
+        if (callback) callback(null, data);
+      })
+      .catch(function(error) {
+        logError('Failed to send cart:', error);
+        // Allow retry on failure
+        delete sentCarts[orderNumber];
+        if (callback) callback(error);
+      });
+    } else {
+      // XHR fallback for older browsers
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', cartEndpoint, true);
+      
+      for (var key in headers) {
+        xhr.setRequestHeader(key, headers[key]);
+      }
+      
+      xhr.onload = function() {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            log('Cart response:', data);
+            if (callback) callback(null, data);
+          } catch (e) {
+            if (callback) callback(null, { success: true });
+          }
+        } else {
+          logError('Server error:', xhr.status);
+          delete sentCarts[orderNumber];
+          if (callback) callback(new Error('Server error: ' + xhr.status));
+        }
+      };
+      
+      xhr.onerror = function() {
+        logError('Network error');
+        delete sentCarts[orderNumber];
+        if (callback) callback(new Error('Network error'));
+      };
+      
+      xhr.send(JSON.stringify(payload));
+    }
+  }
+  
   // Send opt-out data to API
   function sendOptOut(optOutData, callback) {
     var email = optOutData.email;
@@ -283,6 +392,8 @@
         var call = queue[i];
         if (call.method === 'trackOrder' && call.args) {
           sendOrder(call.args[0], call.args[1]);
+        } else if (call.method === 'trackCart' && call.args) {
+          sendCart(call.args[0], call.args[1]);
         } else if (call.method === 'optOut' && call.args) {
           sendOptOut(call.args[0], call.args[1]);
         }
@@ -300,6 +411,10 @@
       sendOrder(orderData, callback);
     },
     
+    trackCart: function(cartData, callback) {
+      sendCart(cartData, callback);
+    },
+    
     optOut: function(optOutData, callback) {
       sendOptOut(optOutData, callback);
     },
@@ -311,8 +426,10 @@
         initialized: true,
         apiKey: config.apiKey ? '***' + config.apiKey.slice(-4) : 'not set',
         endpoint: apiEndpoint,
+        cartEndpoint: cartEndpoint,
         optOutEndpoint: optOutEndpoint,
         sentOrders: Object.keys(sentOrders).length,
+        sentCarts: Object.keys(sentCarts).length,
         sentOptOuts: Object.keys(sentOptOuts).length
       };
     }

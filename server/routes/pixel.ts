@@ -77,7 +77,7 @@ const pixelOrderSchema = z.object({
 
 // Validation schema for incoming pixel cart data (add to cart)
 const pixelCartSchema = z.object({
-  orderId: z.string().min(1),
+  orderNumber: z.string().min(1),
   email: z.string().email().optional(),
   items: z.array(orderItemSchema).max(100).default([]),
   cartTotal: z.number().min(0),
@@ -217,9 +217,9 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     
     await order.save();
     
-    // Mark matching cart as converted
+    // Mark matching cart as converted (use orderNumber if provided, fallback to looking by orderId if it was stored there)
     const cartUpdate = await Cart.findOneAndUpdate(
-      { orderId: data.orderId, status: 'active' },
+      { $or: [{ orderNumber: data.orderNumber }, { orderNumber: data.orderId }], status: 'active' },
       { 
         status: 'converted', 
         convertedOrderId: order._id,
@@ -228,7 +228,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     );
     
     if (cartUpdate) {
-      console.log(`🛒 Cart ${data.orderId} marked as converted`);
+      console.log(`🛒 Cart marked as converted for order ${data.orderId}`);
     }
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
@@ -668,7 +668,7 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
     
     // Upsert cart - update if exists, create if not
     const cart = await Cart.findOneAndUpdate(
-      { orderId: data.orderId },
+      { orderNumber: data.orderNumber },
       {
         $set: {
           email: data.email,
@@ -694,12 +694,12 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
       { upsert: true, new: true }
     );
     
-    console.log(`🛒 Cart ${data.orderId} saved/updated (${data.items.length} items, ${data.cartTotal} ${data.currency})`);
+    console.log(`🛒 Cart ${data.orderNumber} saved/updated (${data.items.length} items, ${data.cartTotal} ${data.currency})`);
     
     return res.status(200).json({
       success: true,
       cartId: cart._id,
-      orderId: data.orderId,
+      orderNumber: data.orderNumber,
       itemCount: data.items.length,
       cartTotal: data.cartTotal
     });
@@ -777,12 +777,12 @@ router.get('/carts', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/pixel/carts/:orderId - Get a specific cart by orderId
-router.get('/carts/:orderId', async (req: Request, res: Response) => {
+// GET /api/pixel/carts/:orderNumber - Get a specific cart by orderNumber
+router.get('/carts/:orderNumber', async (req: Request, res: Response) => {
   try {
-    const { orderId } = req.params;
+    const { orderNumber } = req.params;
     
-    const cart = await Cart.findOne({ orderId }).lean();
+    const cart = await Cart.findOne({ orderNumber }).lean();
     
     if (!cart) {
       return res.status(404).json({ error: 'Cart not found' });
