@@ -33,15 +33,31 @@ export class CampaignScheduler {
     console.log("📅 Campaign scheduler stopped");
   }
 
+  private lastCheck: Date | null = null;
+
   async checkScheduledCampaigns(): Promise<void> {
     try {
       const now = Date.now();
+      this.lastCheck = new Date();
       
       // Find campaigns that are scheduled and ready to execute
       const readyCampaigns = await CampaignModel.find({
         status: "scheduled",
         send_at: { $lte: now }
       });
+
+      // Also find pending scheduled campaigns (for logging)
+      const pendingCampaigns = await CampaignModel.find({
+        status: "scheduled",
+        send_at: { $gt: now }
+      });
+
+      if (pendingCampaigns.length > 0) {
+        const nextCampaign = pendingCampaigns.sort((a: any, b: any) => (a.send_at || 0) - (b.send_at || 0))[0];
+        const sendAt = nextCampaign.send_at || 0;
+        const timeUntil = Math.round((sendAt - now) / 1000);
+        console.log(`📅 Scheduler check: ${pendingCampaigns.length} campaigns pending. Next: "${nextCampaign.name}" in ${timeUntil}s`);
+      }
 
       if (readyCampaigns.length > 0) {
         console.log(`🚀 Found ${readyCampaigns.length} scheduled campaigns ready to execute`);
@@ -90,7 +106,7 @@ export class CampaignScheduler {
     return {
       running: this.isRunning,
       checkInterval: this.checkInterval,
-      lastCheck: new Date().toISOString()
+      lastCheck: this.lastCheck?.toISOString() || null
     };
   }
 }

@@ -252,6 +252,18 @@ export async function startCampaignJob(campaignId: string): Promise<void> {
     throw new Error(`Cannot start campaign with status: ${campaign.status}`);
   }
 
+  const now = Date.now();
+  
+  // If campaign has a future send_at and is not already scheduled status (being triggered by scheduler),
+  // set it to scheduled status and let the scheduler pick it up
+  if (campaign.send_at && campaign.send_at > now && campaign.status !== 'scheduled') {
+    campaign.status = 'scheduled';
+    await campaign.save();
+    console.log(`[CampaignWorker] Campaign ${campaignId} scheduled for ${new Date(campaign.send_at).toLocaleString()}`);
+    console.log(`📅 Scheduler will pick up this campaign when send_at time arrives`);
+    return;
+  }
+
   campaign.status = 'sending';
   campaign.started_at = campaign.started_at || new Date();
   await campaign.save();
