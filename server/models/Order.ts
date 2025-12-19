@@ -12,6 +12,7 @@ export interface OrderItem {
 export interface IOrder extends Document {
   _id: string;
   orderId: string;
+  orderNumber?: string;
   email: string;
   emailLower: string;
   loyaltyUserId?: string;
@@ -48,6 +49,7 @@ const OrderItemSchema = new Schema({
 const OrderSchema = new Schema<IOrder>({
   _id: { type: String, default: () => nanoid() },
   orderId: { type: String, required: true, index: true },
+  orderNumber: { type: String, index: true },
   email: { type: String, required: true },
   emailLower: { type: String, required: true, index: true },
   loyaltyUserId: { type: String, index: true },

@@ -63,6 +63,7 @@ const orderItemSchema = z.object({
 const pixelOrderSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
+  orderNumber: z.string().optional(),
   shippingFee: z.number().min(0).optional(),
   totalPrice: z.number().min(0),
   discount: z.number().min(0).default(0),
@@ -190,6 +191,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     // Create order record
     const order = new Order({
       orderId: data.orderId,
+      orderNumber: data.orderNumber,
       email: data.email,
       emailLower,
       loyaltyUserId,
