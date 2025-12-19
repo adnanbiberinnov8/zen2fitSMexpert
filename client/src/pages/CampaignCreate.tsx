@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { 
   ArrowLeft,
   Mail,
@@ -29,9 +30,12 @@ import {
   Loader2,
   AlertCircle,
   ChevronDown,
-  X
+  X,
+  Check,
+  Search
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 const variableMappingSchema = z.object({
   variable: z.string(),
@@ -109,6 +113,10 @@ export default function CampaignCreate() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [variableMappings, setVariableMappings] = useState<VariableMapping[]>([]);
+  const [segmentOpen, setSegmentOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [segmentSearch, setSegmentSearch] = useState("");
+  const [templateSearch, setTemplateSearch] = useState("");
 
   const form = useForm<CampaignCreateForm>({
     resolver: zodResolver(campaignCreateSchema),
@@ -312,27 +320,76 @@ export default function CampaignCreate() {
                   control={form.control}
                   name="segment_id"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="flex flex-col">
                       <FormLabel>Target Segment</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-segment">
-                            <SelectValue placeholder="Select a segment" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {segmentOptions.map((segment: Segment) => (
-                            <SelectItem key={segment._id} value={segment._id}>
-                              {segment.name} ({segment.userCount} users)
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Popover open={segmentOpen} onOpenChange={setSegmentOpen}>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={segmentOpen}
+                              className={cn(
+                                "w-full justify-between",
+                                !field.value && "text-muted-foreground"
+                              )}
+                              data-testid="select-segment"
+                            >
+                              {field.value
+                                ? segmentOptions.find((s: Segment) => s._id === field.value)?.name
+                                : "Search and select a segment..."}
+                              <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[400px] p-0" align="start">
+                          <Command shouldFilter={false}>
+                            <CommandInput 
+                              placeholder="Search segments..." 
+                              value={segmentSearch}
+                              onValueChange={setSegmentSearch}
+                            />
+                            <CommandList>
+                              <CommandEmpty>No segments found.</CommandEmpty>
+                              <CommandGroup>
+                                {segmentOptions
+                                  .filter((s: Segment) => 
+                                    s.name.toLowerCase().includes(segmentSearch.toLowerCase())
+                                  )
+                                  .map((segment: Segment) => (
+                                    <CommandItem
+                                      key={segment._id}
+                                      value={segment._id}
+                                      onSelect={() => {
+                                        field.onChange(segment._id);
+                                        setSegmentOpen(false);
+                                        setSegmentSearch("");
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          field.value === segment._id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      <div className="flex flex-col">
+                                        <span>{segment.name}</span>
+                                        <span className="text-xs text-muted-foreground">
+                                          {segment.userCount?.toLocaleString()} users
+                                        </span>
+                                      </div>
+                                    </CommandItem>
+                                  ))}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                       <FormMessage />
                       {selectedSegment && (
                         <p className="text-sm text-gray-600 mt-1">
                           <Users className="h-4 w-4 inline mr-1" />
-                          {selectedSegment.userCount} users • {selectedSegment.description}
+                          {selectedSegment.userCount?.toLocaleString()} users • {selectedSegment.description}
                         </p>
                       )}
                     </FormItem>
@@ -343,27 +400,76 @@ export default function CampaignCreate() {
                   control={form.control}
                   name="sendgrid_template_id"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="flex flex-col">
                       <FormLabel>Email Template</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-template">
-                            <SelectValue placeholder="Select a template" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {templateOptions.map((template: SendGridTemplate) => (
-                            <SelectItem key={template.id} value={template.id}>
-                              {template.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={templateOpen}
+                              className={cn(
+                                "w-full justify-between",
+                                !field.value && "text-muted-foreground"
+                              )}
+                              data-testid="select-template"
+                            >
+                              {field.value
+                                ? templateOptions.find((t: SendGridTemplate) => t.id === field.value)?.name
+                                : "Search and select a template..."}
+                              <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[400px] p-0" align="start">
+                          <Command shouldFilter={false}>
+                            <CommandInput 
+                              placeholder="Search templates..." 
+                              value={templateSearch}
+                              onValueChange={setTemplateSearch}
+                            />
+                            <CommandList>
+                              <CommandEmpty>No templates found.</CommandEmpty>
+                              <CommandGroup>
+                                {templateOptions
+                                  .filter((t: SendGridTemplate) => 
+                                    t.name.toLowerCase().includes(templateSearch.toLowerCase())
+                                  )
+                                  .map((template: SendGridTemplate) => (
+                                    <CommandItem
+                                      key={template.id}
+                                      value={template.id}
+                                      onSelect={() => {
+                                        field.onChange(template.id);
+                                        setTemplateOpen(false);
+                                        setTemplateSearch("");
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          field.value === template.id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      <div className="flex flex-col">
+                                        <span>{template.name}</span>
+                                        <span className="text-xs text-muted-foreground">
+                                          {template.versions?.length || 0} version(s)
+                                        </span>
+                                      </div>
+                                    </CommandItem>
+                                  ))}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                       <FormMessage />
                       {selectedTemplate && (
                         <p className="text-sm text-gray-600 mt-1">
                           <Mail className="h-4 w-4 inline mr-1" />
-                          {selectedTemplate.versions.length} version(s) • Updated {new Date(selectedTemplate.updated_at).toLocaleDateString()}
+                          {selectedTemplate.versions?.length || 0} version(s) • Updated {new Date(selectedTemplate.updated_at).toLocaleDateString()}
                         </p>
                       )}
                     </FormItem>
