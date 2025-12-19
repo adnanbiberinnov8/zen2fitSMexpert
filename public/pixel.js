@@ -89,6 +89,11 @@
       coupons: Array.isArray(orderData.coupons) ? orderData.coupons.map(String) : []
     };
     
+    // Add optional orderNumber if provided
+    if (orderData.orderNumber) {
+      payload.orderNumber = String(orderData.orderNumber);
+    }
+    
     log('Sending order:', payload);
     
     // Mark as sent immediately to prevent race conditions
