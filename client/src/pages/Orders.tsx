@@ -39,6 +39,7 @@ interface OrderItem {
 interface Order {
   _id: string;
   orderId: string;
+  orderNumber?: string;
   email: string;
   emailLower: string;
   loyaltyUserId?: string;
@@ -393,6 +394,12 @@ export default function Orders() {
                   <p className="text-sm text-gray-500">Order Date</p>
                   <p className="font-medium">{format(new Date(selectedOrder.dateTime), "PPpp")}</p>
                 </div>
+                {selectedOrder.orderNumber && (
+                  <div>
+                    <p className="text-sm text-gray-500">Order Number</p>
+                    <p className="font-medium">{selectedOrder.orderNumber}</p>
+                  </div>
+                )}
                 <div>
                   <p className="text-sm text-gray-500">Total Price</p>
                   <p className="font-medium text-lg">{formatCurrency(selectedOrder.totalPrice, selectedOrder.currency)}</p>
