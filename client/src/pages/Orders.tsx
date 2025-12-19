@@ -46,6 +46,7 @@ interface Order {
   loyaltyUserEmail?: string;
   totalPrice: number;
   discount: number;
+  shippingFee?: number;
   quantity: number;
   currency: string;
   country: string;
@@ -408,6 +409,12 @@ export default function Orders() {
                   <p className="text-sm text-gray-500">Discount</p>
                   <p className="font-medium text-green-600">{formatCurrency(selectedOrder.discount, selectedOrder.currency)}</p>
                 </div>
+                {selectedOrder.shippingFee !== undefined && selectedOrder.shippingFee !== null && (
+                  <div>
+                    <p className="text-sm text-gray-500">Shipping Fee</p>
+                    <p className="font-medium">{formatCurrency(selectedOrder.shippingFee, selectedOrder.currency)}</p>
+                  </div>
+                )}
                 <div>
                   <p className="text-sm text-gray-500">Country</p>
                   <p className="font-medium">{selectedOrder.country}</p>
