@@ -20,7 +20,8 @@ import {
   Clock,
   Edit,
   Trash2,
-  MoreVertical
+  MoreVertical,
+  XCircle
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -220,7 +221,7 @@ export default function Campaigns() {
       <div className="mb-6 space-y-4">
         {/* Status Filters */}
         <div className="flex flex-wrap gap-2">
-          {["all", "draft", "queued", "sending", "paused", "completed", "failed"].map((status) => (
+          {["all", "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"].map((status) => (
             <Button
               key={status}
               variant={filters.status === status ? "default" : "outline"}
@@ -335,6 +336,21 @@ export default function Campaigns() {
                         >
                           <Play className="h-4 w-4 mr-2" />
                           Resume
+                        </DropdownMenuItem>
+                      )}
+                      {campaign.status === "scheduled" && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
+                              statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+                            }
+                          }}
+                          disabled={statusActions.isPending}
+                          data-testid={`menu-cancel-${campaign._id}`}
+                          className="text-orange-600 focus:text-orange-600"
+                        >
+                          <XCircle className="h-4 w-4 mr-2" />
+                          Cancel Schedule
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem

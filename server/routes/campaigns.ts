@@ -238,6 +238,49 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
+  // Cancel scheduled campaign
+  app.post("/api/campaigns/:id/cancel", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      
+      // Get campaign and verify it's scheduled
+      const campaign = await campaignService.getCampaign(campaignId);
+      if (!campaign) {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+      
+      if (campaign.status !== 'scheduled') {
+        return res.status(400).json({ 
+          success: false, 
+          error: `Cannot cancel campaign with status '${campaign.status}'. Only scheduled campaigns can be cancelled.`
+        });
+      }
+      
+      // Update campaign status to draft
+      await campaignService.updateCampaign(campaignId, { 
+        status: 'draft',
+        send_at: null 
+      });
+      
+      console.log(`📅 Cancelled scheduled campaign: ${campaign.name} (${campaignId})`);
+      
+      res.json({ 
+        success: true, 
+        message: "Campaign cancelled and returned to draft status",
+        data: { status: 'draft' }
+      });
+    } catch (error: any) {
+      console.error("Error cancelling campaign:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: error.message 
+      });
+    }
+  });
+
   // Get campaign job status
   app.get("/api/campaigns/:id/job-status", async (req, res) => {
     try {
