@@ -248,7 +248,7 @@ export async function startCampaignJob(campaignId: string): Promise<void> {
     return;
   }
 
-  if (!['draft', 'paused', 'failed'].includes(campaign.status)) {
+  if (!['draft', 'paused', 'failed', 'scheduled'].includes(campaign.status)) {
     throw new Error(`Cannot start campaign with status: ${campaign.status}`);
   }
 

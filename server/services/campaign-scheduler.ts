@@ -1,5 +1,5 @@
 import { CampaignModel } from "../models/Campaign.js";
-import { campaignService } from "./campaign-service.js";
+import { startCampaignJob } from "./campaign-worker.js";
 
 export class CampaignScheduler {
   private intervalId: NodeJS.Timeout | null = null;
@@ -49,7 +49,8 @@ export class CampaignScheduler {
         for (const campaign of readyCampaigns) {
           try {
             console.log(`📧 Executing scheduled campaign: ${campaign.name} (${campaign._id})`);
-            await campaignService.queueCampaign(campaign._id);
+            // Use startCampaignJob which queries segments directly without needing materialized recipients
+            await startCampaignJob(campaign._id);
           } catch (error) {
             console.error(`❌ Failed to execute scheduled campaign ${campaign._id}:`, error);
             
