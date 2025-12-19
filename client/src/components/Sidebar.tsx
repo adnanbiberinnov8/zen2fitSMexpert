@@ -28,6 +28,7 @@ export default function Sidebar() {
     { name: "Campaigns", href: "/campaigns", icon: Mail },
     { name: "Opt Outs", href: "/optouts", icon: UserX },
     { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
+    { name: "Pixel Carts", href: "/carts", icon: ShoppingCart },
     { name: "Jobs", href: "/jobs", icon: Briefcase },
     { name: "Settings", href: "/settings", icon: Settings },
   ];

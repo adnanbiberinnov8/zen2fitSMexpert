@@ -22,6 +22,7 @@ import CampaignEdit from "@/pages/CampaignEdit";
 import Login from "@/pages/Login";
 import OptOuts from "@/pages/OptOuts";
 import Orders from "@/pages/Orders";
+import Carts from "@/pages/Carts";
 import Sidebar from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated } = useAuth();
@@ -51,6 +52,7 @@ function Router() {
           <Route path="/sheets" component={SheetsEnrichment} />
           <Route path="/optouts" component={OptOuts} />
           <Route path="/orders" component={Orders} />
+          <Route path="/carts" component={Carts} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
