@@ -1,7 +1,7 @@
 (function() {
   'use strict';
   
-  var PIXEL_VERSION = '1.2.0';
+  var PIXEL_VERSION = '1.3.0';
   console.log('[TTCDP] Pixel version:', PIXEL_VERSION);
   
   // Prevent multiple initializations
