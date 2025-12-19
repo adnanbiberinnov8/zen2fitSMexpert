@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Order } from '../models/Order';
+import { Cart } from '../models/Cart';
 import { OptOut } from '../models/OptOut';
 import { userRepository } from '../services/user-repository';
 
@@ -62,7 +63,6 @@ const orderItemSchema = z.object({
 const pixelOrderSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
-  basketId: z.string().optional(),
   shippingFee: z.number().min(0).optional(),
   totalPrice: z.number().min(0),
   discount: z.number().min(0).default(0),
@@ -72,6 +72,16 @@ const pixelOrderSchema = z.object({
   items: z.array(orderItemSchema).max(100).default([]),
   dateTime: z.string().datetime().optional(),
   coupons: z.array(z.string()).max(20).default([])
+});
+
+// Validation schema for incoming pixel cart data (add to cart)
+const pixelCartSchema = z.object({
+  orderId: z.string().min(1),
+  email: z.string().email().optional(),
+  items: z.array(orderItemSchema).max(100).default([]),
+  cartTotal: z.number().min(0),
+  currency: z.string().length(3).default('EUR'),
+  country: z.string().min(2).max(3).optional()
 });
 
 // Validation schema for incoming pixel opt-out data
@@ -85,7 +95,6 @@ const pixelOptOutSchema = z.object({
 const pixelReturnSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
-  basketId: z.string().optional(),
   shippingFee: z.number().min(0).optional(),
   originalOrderId: z.string().min(1),
   totalPrice: z.number().min(0),
@@ -185,7 +194,6 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
-      basketId: data.basketId,
       shippingFee: data.shippingFee,
       totalPrice: data.totalPrice,
       discount: data.discount,
@@ -206,6 +214,20 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     });
     
     await order.save();
+    
+    // Mark matching cart as converted
+    const cartUpdate = await Cart.findOneAndUpdate(
+      { orderId: data.orderId, status: 'active' },
+      { 
+        status: 'converted', 
+        convertedOrderId: order._id,
+        convertedAt: new Date()
+      }
+    );
+    
+    if (cartUpdate) {
+      console.log(`🛒 Cart ${data.orderId} marked as converted`);
+    }
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
     
@@ -561,7 +583,6 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
-      basketId: data.basketId,
       shippingFee: data.shippingFee ? -Math.abs(data.shippingFee) : undefined,
       totalPrice: -Math.abs(data.totalPrice), // Ensure negative price for returns
       discount: 0,
@@ -611,6 +632,165 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
     
     console.error('❌ Pixel return error:', error);
     return res.status(500).json({ error: 'Failed to process return' });
+  }
+});
+
+// POST /api/pixel/cart - Track add to cart events
+router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
+  try {
+    const parseResult = pixelCartSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ 
+        error: 'Validation failed', 
+        details: parseResult.error.flatten() 
+      });
+    }
+    
+    const data = parseResult.data;
+    const emailLower = data.email?.toLowerCase().trim();
+    const countryNormalized = data.country?.toUpperCase().trim();
+    
+    // Try to match with loyalty user if email provided
+    let loyaltyUserId: string | undefined;
+    
+    if (emailLower) {
+      try {
+        const loyaltyUser = await userRepository.getUserByEmail(emailLower);
+        if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
+          loyaltyUserId = loyaltyUser._id;
+        }
+      } catch (err) {
+        // No loyalty user found, continue without matching
+      }
+    }
+    
+    // Upsert cart - update if exists, create if not
+    const cart = await Cart.findOneAndUpdate(
+      { orderId: data.orderId },
+      {
+        $set: {
+          email: data.email,
+          emailLower,
+          loyaltyUserId,
+          items: data.items,
+          cartTotal: data.cartTotal,
+          currency: data.currency.toUpperCase(),
+          country: countryNormalized,
+          status: 'active',
+          updatedAt: new Date(),
+          metadata: {
+            userAgent: req.headers['user-agent'],
+            ip: req.ip,
+            rawPayload: req.body
+          }
+        },
+        $setOnInsert: {
+          createdAt: new Date(),
+          source: 'pixel'
+        }
+      },
+      { upsert: true, new: true }
+    );
+    
+    console.log(`🛒 Cart ${data.orderId} saved/updated (${data.items.length} items, ${data.cartTotal} ${data.currency})`);
+    
+    return res.status(200).json({
+      success: true,
+      cartId: cart._id,
+      orderId: data.orderId,
+      itemCount: data.items.length,
+      cartTotal: data.cartTotal
+    });
+    
+  } catch (error: any) {
+    console.error('❌ Pixel cart error:', error);
+    return res.status(500).json({ error: 'Failed to process cart' });
+  }
+});
+
+// GET /api/pixel/carts - List all carts (admin only)
+router.get('/carts', async (req: Request, res: Response) => {
+  try {
+    const { 
+      page = '1', 
+      limit = '50',
+      status,
+      email
+    } = req.query;
+    
+    const pageNum = parseInt(page as string);
+    const limitNum = Math.min(parseInt(limit as string), 100);
+    const skip = (pageNum - 1) * limitNum;
+    
+    const query: any = {};
+    
+    if (status) {
+      query.status = status;
+    }
+    
+    if (email) {
+      query.emailLower = { $regex: (email as string).toLowerCase(), $options: 'i' };
+    }
+    
+    const [carts, total] = await Promise.all([
+      Cart.find(query)
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Cart.countDocuments(query)
+    ]);
+    
+    // Get aggregate stats
+    const stats = await Cart.aggregate([
+      { $match: query },
+      { 
+        $group: {
+          _id: '$status',
+          count: { $sum: 1 },
+          totalValue: { $sum: '$cartTotal' }
+        }
+      }
+    ]);
+    
+    const statsByStatus = stats.reduce((acc: any, s) => {
+      acc[s._id] = { count: s.count, totalValue: s.totalValue };
+      return acc;
+    }, {});
+    
+    return res.json({
+      carts,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total,
+        pages: Math.ceil(total / limitNum)
+      },
+      stats: statsByStatus
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching carts:', error);
+    return res.status(500).json({ error: 'Failed to fetch carts' });
+  }
+});
+
+// GET /api/pixel/carts/:orderId - Get a specific cart by orderId
+router.get('/carts/:orderId', async (req: Request, res: Response) => {
+  try {
+    const { orderId } = req.params;
+    
+    const cart = await Cart.findOne({ orderId }).lean();
+    
+    if (!cart) {
+      return res.status(404).json({ error: 'Cart not found' });
+    }
+    
+    return res.json({ cart });
+    
+  } catch (error) {
+    console.error('❌ Error fetching cart:', error);
+    return res.status(500).json({ error: 'Failed to fetch cart' });
   }
 });
 
