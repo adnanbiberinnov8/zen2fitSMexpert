@@ -217,18 +217,20 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     
     await order.save();
     
-    // Mark matching cart as converted (use orderNumber if provided, fallback to looking by orderId if it was stored there)
-    const cartUpdate = await Cart.findOneAndUpdate(
-      { $or: [{ orderNumber: data.orderNumber }, { orderNumber: data.orderId }], status: 'active' },
-      { 
-        status: 'converted', 
-        convertedOrderId: order._id,
-        convertedAt: new Date()
+    // Mark matching cart as converted - cart orderNumber should match order orderNumber
+    if (data.orderNumber) {
+      const cartUpdate = await Cart.findOneAndUpdate(
+        { orderNumber: data.orderNumber, status: 'active' },
+        { 
+          status: 'converted', 
+          convertedOrderId: order._id,
+          convertedAt: new Date()
+        }
+      );
+      
+      if (cartUpdate) {
+        console.log(`🛒 Cart ${data.orderNumber} marked as converted`);
       }
-    );
-    
-    if (cartUpdate) {
-      console.log(`🛒 Cart marked as converted for order ${data.orderId}`);
     }
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
