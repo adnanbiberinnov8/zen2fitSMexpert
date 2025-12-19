@@ -58,6 +58,57 @@ router.get('/', async (req, res) => {
 });
 
 /**
+ * POST /api/jobs/system/indexes/create
+ * Create MongoDB indexes for user collections to improve query performance
+ */
+router.post('/indexes/create', async (req, res) => {
+  try {
+    console.log('🔧 Starting index creation for user collections...');
+    
+    const results = await mongoDBIndexService.createUserCollectionIndexes();
+    
+    const created = results.filter(r => r.status === 'created').length;
+    const exists = results.filter(r => r.status === 'exists').length;
+    const failed = results.filter(r => r.status === 'failed').length;
+    
+    console.log(`✅ Index creation complete: ${created} created, ${exists} existing, ${failed} failed`);
+    
+    res.json({
+      success: true,
+      message: `Index creation complete: ${created} created, ${exists} existing, ${failed} failed`,
+      data: results
+    });
+  } catch (error: any) {
+    console.error('Error creating indexes:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
+ * GET /api/jobs/system/indexes
+ * Get current index stats for user collections
+ */
+router.get('/indexes', async (req, res) => {
+  try {
+    const stats = await mongoDBIndexService.getIndexStats();
+    
+    res.json({
+      success: true,
+      data: stats
+    });
+  } catch (error: any) {
+    console.error('Error getting index stats:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
  * GET /api/jobs/system/:id
  * Get system job details by ID
  */
@@ -450,57 +501,6 @@ router.delete('/batch/by-type', async (req, res) => {
     });
   } catch (error: any) {
     console.error('Error batch deleting system jobs:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
- * POST /api/jobs/system/indexes/create
- * Create MongoDB indexes for user collections to improve query performance
- */
-router.post('/indexes/create', async (req, res) => {
-  try {
-    console.log('🔧 Starting index creation for user collections...');
-    
-    const results = await mongoDBIndexService.createUserCollectionIndexes();
-    
-    const created = results.filter(r => r.status === 'created').length;
-    const exists = results.filter(r => r.status === 'exists').length;
-    const failed = results.filter(r => r.status === 'failed').length;
-    
-    console.log(`✅ Index creation complete: ${created} created, ${exists} existing, ${failed} failed`);
-    
-    res.json({
-      success: true,
-      message: `Index creation complete: ${created} created, ${exists} existing, ${failed} failed`,
-      data: results
-    });
-  } catch (error: any) {
-    console.error('Error creating indexes:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
- * GET /api/jobs/system/indexes
- * Get current index stats for user collections
- */
-router.get('/indexes', async (req, res) => {
-  try {
-    const stats = await mongoDBIndexService.getIndexStats();
-    
-    res.json({
-      success: true,
-      data: stats
-    });
-  } catch (error: any) {
-    console.error('Error getting index stats:', error);
     res.status(500).json({
       success: false,
       error: error.message
