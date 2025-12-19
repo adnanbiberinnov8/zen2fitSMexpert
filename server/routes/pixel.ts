@@ -798,4 +798,28 @@ router.get('/carts/:orderNumber', async (req: Request, res: Response) => {
   }
 });
 
+// DELETE /api/pixel/orders/:orderId - Delete an order by orderId (admin only)
+router.delete('/orders/:orderId', validateApiKey, async (req: Request, res: Response) => {
+  try {
+    const { orderId } = req.params;
+    
+    const result = await Order.deleteOne({ orderId });
+    
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    
+    console.log(`🗑️ Order ${orderId} deleted`);
+    return res.json({ 
+      success: true, 
+      message: `Order ${orderId} deleted`,
+      deletedCount: result.deletedCount 
+    });
+    
+  } catch (error) {
+    console.error('❌ Error deleting order:', error);
+    return res.status(500).json({ error: 'Failed to delete order' });
+  }
+});
+
 export default router;
