@@ -91,6 +91,11 @@
       coupons: Array.isArray(orderData.coupons) ? orderData.coupons.map(String) : []
     };
     
+    // Add optional shippingFee if provided
+    if (orderData.shippingFee !== undefined && orderData.shippingFee !== null) {
+      payload.shippingFee = Number(orderData.shippingFee);
+    }
+    
     // Add optional orderNumber if provided
     if (orderData.orderNumber) {
       payload.orderNumber = String(orderData.orderNumber);
