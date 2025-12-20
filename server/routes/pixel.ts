@@ -64,7 +64,7 @@ const pixelOrderSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
   orderNumber: z.string().optional(),
-  shippingFee: z.number().min(0).optional(),
+  shippingFee: z.number().min(0).nullable().optional(),
   totalPrice: z.number().min(0),
   discount: z.number().min(0).default(0),
   quantity: z.number().int().min(1),
@@ -96,7 +96,7 @@ const pixelOptOutSchema = z.object({
 const pixelReturnSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
-  shippingFee: z.number().min(0).optional(),
+  shippingFee: z.number().min(0).nullable().optional(),
   originalOrderId: z.string().min(1),
   totalPrice: z.number().min(0),
   quantity: z.number().int().min(1),
