@@ -1789,9 +1789,96 @@ export class EnhancedUserAggregationService {
   }
 
   /**
-   * Get optimized dashboard stats with aggregation instead of multiple queries
+   * Get optimized dashboard stats using index-backed countDocuments queries
+   * Much faster than aggregation because it uses indexes instead of full collection scan
    */
   async getOptimizedDashboardStats(): Promise<{
+    totalUsers: number;
+    sfUsers: number;
+    newsletterUsers: number;
+    usersWithPhone: number;
+    emailConsentCount: number;
+    smsConsentCount: number;
+  }> {
+    const client = new MongoClient(process.env.MONGODB_URI!);
+    await client.connect();
+    const usersDB = client.db('users');
+    const v2Collection = usersDB.collection('all_users_v2');
+    const nlCollection = usersDB.collection('all_users_newsletter');
+    
+    try {
+      console.log('📊 Fetching dashboard stats using index-backed counts...');
+      const startTime = Date.now();
+      
+      // Run all counts in parallel for maximum speed
+      // These use indexes: userType_1, contact_phone_1, consents_consent_email_1, consents_consent_sms_1
+      const [
+        totalV2,
+        loyaltyCount,
+        newsletterInV2Count,
+        newsletterCollectionCount,
+        usersWithPhoneV2,
+        emailConsentV2,
+        smsConsentV2
+      ] = await Promise.all([
+        // Total users in all_users_v2 (uses collection metadata - instant)
+        v2Collection.estimatedDocumentCount(),
+        // Loyalty users (uses userType_1 index)
+        v2Collection.countDocuments({ userType: 'loyalty' }),
+        // Newsletter users in v2 (uses userType_1 index)
+        v2Collection.countDocuments({ userType: 'newsletter' }),
+        // Newsletter users in separate collection
+        nlCollection.estimatedDocumentCount().catch(() => 0),
+        // Users with phone (uses contact_phone_1 index)
+        v2Collection.countDocuments({ 
+          'contact.phone': { $exists: true, $ne: null, $ne: '' } 
+        }),
+        // Email consent (uses consents_consent_email_1 index)
+        v2Collection.countDocuments({ 
+          $or: [
+            { 'consents.consent_email': true },
+            { 'preferences.newsletter': true }
+          ]
+        }),
+        // SMS consent (uses consents_consent_sms_1 index)
+        v2Collection.countDocuments({ 
+          $or: [
+            { 'consents.consent_sms': true },
+            { 'preferences.sms': true }
+          ]
+        })
+      ]);
+      
+      // Determine newsletter count - check if in v2 or separate collection
+      const newsletterUsers = newsletterInV2Count > 0 ? newsletterInV2Count : newsletterCollectionCount;
+      
+      // Calculate total including separate newsletter collection if needed
+      const totalUsers = newsletterInV2Count > 0 ? totalV2 : totalV2 + newsletterCollectionCount;
+      
+      const elapsed = Date.now() - startTime;
+      console.log(`📊 Dashboard stats fetched in ${elapsed}ms (index-backed): total=${totalUsers}, loyalty=${loyaltyCount}, newsletter=${newsletterUsers}`);
+      
+      return {
+        totalUsers,
+        sfUsers: loyaltyCount,
+        newsletterUsers,
+        usersWithPhone: usersWithPhoneV2,
+        emailConsentCount: emailConsentV2,
+        smsConsentCount: smsConsentV2
+      };
+    } catch (error) {
+      console.error('Error fetching optimized dashboard stats:', error);
+      throw error;
+    } finally {
+      await client.close();
+    }
+  }
+
+  /**
+   * Legacy method - kept for reference but no longer used
+   * @deprecated Use getOptimizedDashboardStats instead
+   */
+  async getOptimizedDashboardStatsLegacy(): Promise<{
     totalUsers: number;
     sfUsers: number;
     newsletterUsers: number;
