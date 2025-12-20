@@ -43,7 +43,7 @@ function UserManagementSection() {
 
   const createUserMutation = useMutation({
     mutationFn: async (userData: typeof newUser) => {
-      const res = await apiRequest('POST', '/api/admin-users', userData);
+      const res = await apiRequest('/api/admin-users', 'POST', userData);
       return res.json();
     },
     onSuccess: () => {
@@ -59,7 +59,7 @@ function UserManagementSection() {
 
   const updateUserMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof editUser }) => {
-      const res = await apiRequest('PATCH', `/api/admin-users/${id}`, data);
+      const res = await apiRequest(`/api/admin-users/${id}`, 'PATCH', data);
       return res.json();
     },
     onSuccess: () => {
@@ -75,7 +75,7 @@ function UserManagementSection() {
 
   const updatePasswordMutation = useMutation({
     mutationFn: async ({ id, password }: { id: string; password: string }) => {
-      const res = await apiRequest('PATCH', `/api/admin-users/${id}/password`, { password });
+      const res = await apiRequest(`/api/admin-users/${id}/password`, 'PATCH', { password });
       return res.json();
     },
     onSuccess: () => {
@@ -92,7 +92,7 @@ function UserManagementSection() {
 
   const deleteUserMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await apiRequest('DELETE', `/api/admin-users/${id}`, {});
+      const res = await apiRequest(`/api/admin-users/${id}`, 'DELETE', {});
       return res.json();
     },
     onSuccess: () => {
