@@ -107,7 +107,7 @@ const pixelReturnSchema = z.object({
   reason: z.string().optional()
 });
 
-// API key validation middleware for POST (order submission)
+// API key validation middleware for POST (order submission from external pixels)
 const validateApiKey = (req: Request, res: Response, next: Function) => {
   const apiKey = req.headers['x-api-key'] || req.query.apiKey;
   const validApiKey = process.env.PIXEL_API_KEY;
@@ -129,6 +129,44 @@ const validateApiKey = (req: Request, res: Response, next: Function) => {
     return res.status(401).json({ error: 'Invalid API key' });
   }
   
+  next();
+};
+
+// Internal admin auth middleware - allows same-origin requests or requires admin API key
+const validateInternalAccess = (req: Request, res: Response, next: Function) => {
+  // Check for admin API key in header or query
+  const adminKey = req.headers['x-admin-key'] || req.query.adminKey;
+  const validAdminKey = process.env.ADMIN_API_KEY;
+  
+  // If admin key is configured and provided, validate it
+  if (validAdminKey && adminKey) {
+    if (adminKey === validAdminKey) {
+      return next();
+    }
+    return res.status(401).json({ error: 'Invalid admin key' });
+  }
+  
+  // Allow same-origin requests (internal admin UI)
+  const origin = req.headers.origin;
+  const referer = req.headers.referer;
+  const host = req.headers.host;
+  
+  // Check if request is from same origin (internal)
+  const isSameOrigin = !origin || // No origin = same-origin request
+    (origin && host && origin.includes(host)) ||
+    (referer && host && referer.includes(host));
+  
+  if (isSameOrigin) {
+    return next();
+  }
+  
+  // External request without valid admin key
+  if (validAdminKey) {
+    return res.status(401).json({ error: 'Admin key required for external access' });
+  }
+  
+  // No admin key configured - allow access (for backwards compatibility)
+  console.warn('⚠️ ADMIN_API_KEY not configured - allowing unauthenticated access to admin endpoints');
   next();
 };
 
@@ -261,7 +299,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/orders - List all orders (internal admin use)
-router.get('/orders', async (req: Request, res: Response) => {
+router.get('/orders', validateInternalAccess, async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -379,7 +417,7 @@ router.get('/orders', async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/orders/by-user/:userId - Get orders for a specific loyalty user (internal admin use)
-router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
+router.get('/orders/by-user/:userId', validateInternalAccess, async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     
@@ -449,7 +487,7 @@ router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/orders/by-email/:email - Get orders by email (internal admin use)
-router.get('/orders/by-email/:email', async (req: Request, res: Response) => {
+router.get('/orders/by-email/:email', validateInternalAccess, async (req: Request, res: Response) => {
   try {
     const emailLower = req.params.email.toLowerCase().trim();
     
@@ -716,7 +754,7 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/carts - List all carts (internal admin use)
-router.get('/carts', async (req: Request, res: Response) => {
+router.get('/carts', validateInternalAccess, async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -783,7 +821,7 @@ router.get('/carts', async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/carts/:orderNumber - Get a specific cart by orderNumber (internal admin use)
-router.get('/carts/:orderNumber', async (req: Request, res: Response) => {
+router.get('/carts/:orderNumber', validateInternalAccess, async (req: Request, res: Response) => {
   try {
     const { orderNumber } = req.params;
     
