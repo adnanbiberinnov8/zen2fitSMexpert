@@ -52,10 +52,10 @@ router.use(pixelCors);
 
 // Validation schema for order items
 const orderItemSchema = z.object({
-  sku: z.string().min(1),
-  name: z.string().min(1),
-  price: z.number().min(0),
-  quantity: z.number().int().min(1),
+  sku: z.string().default(''),
+  name: z.string().default(''),
+  price: z.number().min(0).default(0),
+  quantity: z.number().int().min(1).default(1),
   category: z.string().optional()
 });
 
