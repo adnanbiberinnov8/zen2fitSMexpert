@@ -4,6 +4,7 @@ import { CampaignEventModel } from '../models/CampaignEvent.js';
 import { sendGridService } from './sendgrid-service.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
 import { userEmailInteractionService } from './user-email-interaction-service.js';
+import { ensureMongoConnection } from './mongodb.js';
 import { 
   Campaign, 
   CampaignCreate, 
@@ -615,6 +616,9 @@ export class CampaignService {
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
+    // Ensure MongoDB connection is ready before processing events
+    await ensureMongoConnection();
+    
     // Process SendGrid webhook events silently since functionality is confirmed working
     
     for (let index = 0; index < events.length; index++) {

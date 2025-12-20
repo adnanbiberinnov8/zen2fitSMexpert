@@ -1,12 +1,16 @@
 import { nanoid } from 'nanoid';
 import { UserEmailInteractionModel, UserEmailInteraction, EmailInteractionEvent } from '../models/UserEmailInteraction';
 import { CampaignModel } from '../models/Campaign';
+import { ensureMongoConnection } from './mongodb';
 
 const MAX_RECENT_EVENTS = 50;
 
 export class UserEmailInteractionService {
   
   async processWebhookEvent(event: any, campaignId?: string): Promise<void> {
+    // Ensure MongoDB connection is ready before processing
+    await ensureMongoConnection();
+    
     const email = event.email;
     if (!email) return;
     
