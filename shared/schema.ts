@@ -3,6 +3,9 @@ import { relations } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Export auth schema for Replit Auth
+export * from "./models/auth";
+
 // User schema and types
 export const userSchema = z.object({
   _id: z.string().optional(),
