@@ -33,6 +33,7 @@ import csvExportRouter from "./routes/csv-export";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import path from "path";
 import fs from "fs";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -56,6 +57,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // This ensures the connection is ready when route handlers execute
   await connectToMongoDB();
   console.log('✅ MongoDB connection established before route registration');
+  
+  // Setup Replit Auth (BEFORE registering other routes)
+  await setupAuth(app);
+  registerAuthRoutes(app);
+  console.log('✅ Replit Auth setup complete');
   
   // Middleware to ensure MongoDB is connected before processing API requests
   // This handles cold start scenarios in production
