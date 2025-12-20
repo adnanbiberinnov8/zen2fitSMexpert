@@ -1,6 +1,7 @@
 import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
 import { mongoSegmentationService } from './mongo-segmentation-service';
+import { mongoDBIndexService } from './mongodb-index-service';
 import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
 
@@ -511,6 +512,29 @@ class ScheduledJobsService {
         level: 'info',
         message: '🚀 Starting segment recalculation...'
       });
+
+      // Ensure indexes are created/updated before running segment queries
+      try {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'info',
+          message: '🔧 Ensuring MongoDB indexes are up to date...'
+        });
+        const indexResults = await mongoDBIndexService.createUserCollectionIndexes();
+        const created = indexResults.filter(r => r.status === 'created').length;
+        const existing = indexResults.filter(r => r.status === 'exists').length;
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'info',
+          message: `✅ Index check complete: ${created} created, ${existing} already exist`
+        });
+      } catch (indexError: any) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `⚠️ Index creation warning: ${indexError.message}`
+        });
+      }
 
       // Get all active segments via storage layer with pagination
       const allSegments: any[] = [];
