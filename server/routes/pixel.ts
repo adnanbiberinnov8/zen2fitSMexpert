@@ -77,7 +77,7 @@ const pixelOrderSchema = z.object({
 
 // Validation schema for incoming pixel cart data (add to cart)
 const pixelCartSchema = z.object({
-  orderNumber: z.string().min(1),
+  orderNumber: z.string().optional(),
   email: z.string().email().optional(),
   items: z.array(orderItemSchema).max(100).default([]),
   cartTotal: z.number().min(0),
