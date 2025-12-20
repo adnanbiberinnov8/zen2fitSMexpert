@@ -35,15 +35,35 @@ export class MongoDBIndexService {
       const usersDB = client.db('users');
       
       const indexDefinitions: IndexDefinition[] = [
-        { collection: LOYALTY_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
+        // Core field indexes for all_users_v2
+        { collection: LOYALTY_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
         { collection: LOYALTY_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { collection: LOYALTY_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
         { collection: LOYALTY_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'address.city': 1 } as IndexSpecification, name: 'address_city_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'address.state': 1 } as IndexSpecification, name: 'address_state_1' },
         { collection: LOYALTY_COLLECTION, index: { 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'activity_totalSpentEur_-1' },
+        { collection: LOYALTY_COLLECTION, index: { 'activity.totalSpent': -1 } as IndexSpecification, name: 'activity_totalSpent_-1' },
+        { collection: LOYALTY_COLLECTION, index: { 'activity.lastPurchaseDate': -1 } as IndexSpecification, name: 'activity_lastPurchaseDate_-1' },
         { collection: LOYALTY_COLLECTION, index: { 'consents.consent_email': 1 } as IndexSpecification, name: 'consents_consent_email_1' },
         { collection: LOYALTY_COLLECTION, index: { 'consents.consent_sms': 1 } as IndexSpecification, name: 'consents_consent_sms_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'preferences.newsletter': 1 } as IndexSpecification, name: 'preferences_newsletter_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'preferences.marketing': 1 } as IndexSpecification, name: 'preferences_marketing_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'profile.firstName': 1 } as IndexSpecification, name: 'profile_firstName_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'profile.lastName': 1 } as IndexSpecification, name: 'profile_lastName_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'contact.phone': 1 } as IndexSpecification, name: 'contact_phone_1' },
+        { collection: LOYALTY_COLLECTION, index: { 'rawSFData.sfUser.creation_date': -1 } as IndexSpecification, name: 'sfUser_creation_date_-1' },
+        
+        // Compound indexes for common segment query patterns
         { collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1 } as IndexSpecification, name: 'userType_1_country_1' },
         { collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'userType_1_totalSpentEur_-1' },
         { collection: LOYALTY_COLLECTION, index: { userType: 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_1_consent_email_1' },
+        { collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_country_consent_email' },
+        { collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'country_consent_email' },
+        { collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'country_totalSpentEur' },
+        
+        // Newsletter collection indexes
+        { collection: NEWSLETTER_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
         { collection: NEWSLETTER_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
         { collection: NEWSLETTER_COLLECTION, index: { status: 1 } as IndexSpecification, name: 'status_1' },
         { collection: NEWSLETTER_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country_1' },

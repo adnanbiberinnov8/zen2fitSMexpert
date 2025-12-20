@@ -115,6 +115,31 @@ export class MongoSegmentationService {
         }
       });
       
+      // Log query execution plan to verify index usage (if DEBUG_SEGMENT_QUERIES is set)
+      if (process.env.DEBUG_SEGMENT_QUERIES === 'true' && Object.keys(finalConditions).length > 0) {
+        try {
+          const explainResult = await usersDB.collection(LOYALTY_COLLECTION)
+            .aggregate([{ $match: finalConditions }])
+            .explain();
+          
+          // Parse explain result - structure varies by MongoDB version
+          const stages = (explainResult as any)?.stages;
+          const queryPlanner = stages?.[0]?.$cursor?.queryPlanner || (explainResult as any)?.queryPlanner;
+          const winningPlan = queryPlanner?.winningPlan;
+          const inputStage = winningPlan?.inputStage || winningPlan?.queryPlan?.inputStage;
+          const stage = inputStage?.stage || winningPlan?.stage || winningPlan?.queryPlan?.stage || 'UNKNOWN';
+          const indexName = inputStage?.indexName || winningPlan?.indexName || inputStage?.keyPattern;
+          
+          console.log(`📊 Query Plan: stage=${stage}, indexUsed=${indexName ? JSON.stringify(indexName) : 'NONE (COLLSCAN)'}`);
+          if (stage === 'COLLSCAN') {
+            console.warn('⚠️ WARNING: Collection scan detected! Consider adding indexes for these conditions:', 
+              JSON.stringify(finalConditions).substring(0, 300));
+          }
+        } catch (explainError: any) {
+          console.log('Could not run explain:', explainError?.message || explainError);
+        }
+      }
+      
       let matchingUsers = await usersDB.collection(LOYALTY_COLLECTION)
         .aggregate(pipeline).toArray();
       
