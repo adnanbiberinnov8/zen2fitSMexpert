@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,357 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface AdminUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+function UserManagementSection() {
+  const { toast } = useToast();
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  
+  const [newUser, setNewUser] = useState({ email: '', displayName: '', password: '', role: 'admin' });
+  const [editUser, setEditUser] = useState({ email: '', displayName: '', role: 'admin', isActive: true });
+  const [newPassword, setNewPassword] = useState('');
+
+  const { data: usersData, isLoading } = useQuery<{ success: boolean; users: AdminUser[] }>({
+    queryKey: ['/api/admin-users'],
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: async (userData: typeof newUser) => {
+      const res = await apiRequest('POST', '/api/admin-users', userData);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin-users'] });
+      setIsAddDialogOpen(false);
+      setNewUser({ email: '', displayName: '', password: '', role: 'admin' });
+      toast({ title: "User created successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to create user", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: typeof editUser }) => {
+      const res = await apiRequest('PATCH', `/api/admin-users/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin-users'] });
+      setIsEditDialogOpen(false);
+      setSelectedUser(null);
+      toast({ title: "User updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to update user", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const updatePasswordMutation = useMutation({
+    mutationFn: async ({ id, password }: { id: string; password: string }) => {
+      const res = await apiRequest('PATCH', `/api/admin-users/${id}/password`, { password });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin-users'] });
+      setIsPasswordDialogOpen(false);
+      setSelectedUser(null);
+      setNewPassword('');
+      toast({ title: "Password updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to update password", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest('DELETE', `/api/admin-users/${id}`, {});
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin-users'] });
+      toast({ title: "User deleted successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to delete user", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const handleEditClick = (user: AdminUser) => {
+    setSelectedUser(user);
+    setEditUser({ email: user.email, displayName: user.displayName, role: user.role, isActive: user.isActive });
+    setIsEditDialogOpen(true);
+  };
+
+  const handlePasswordClick = (user: AdminUser) => {
+    setSelectedUser(user);
+    setNewPassword('');
+    setIsPasswordDialogOpen(true);
+  };
+
+  const users = usersData?.users || [];
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="flex items-center">
+          <Users className="h-5 w-5 mr-2" />
+          User Management
+        </CardTitle>
+        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" data-testid="button-add-user">
+              <Plus className="h-4 w-4 mr-1" /> Add User
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add New User</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="new-email">Email</Label>
+                <Input
+                  id="new-email"
+                  type="email"
+                  value={newUser.email}
+                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  placeholder="user@example.com"
+                  data-testid="input-new-email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-name">Display Name</Label>
+                <Input
+                  id="new-name"
+                  value={newUser.displayName}
+                  onChange={(e) => setNewUser({ ...newUser, displayName: e.target.value })}
+                  placeholder="John Doe"
+                  data-testid="input-new-displayname"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-password">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="new-password"
+                    type={showPassword ? "text" : "password"}
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                    placeholder="Min 8 characters"
+                    className="pr-10"
+                    data-testid="input-new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-role">Role</Label>
+                <Select value={newUser.role} onValueChange={(v) => setNewUser({ ...newUser, role: v })}>
+                  <SelectTrigger data-testid="select-new-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="superadmin">Super Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button 
+                onClick={() => createUserMutation.mutate(newUser)} 
+                disabled={createUserMutation.isPending}
+                className="w-full"
+                data-testid="button-create-user"
+              >
+                {createUserMutation.isPending ? "Creating..." : "Create User"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="flex justify-center py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          </div>
+        ) : users.length === 0 ? (
+          <p className="text-gray-500 text-center py-4">No users found</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2 font-medium">Name</th>
+                  <th className="text-left py-2 font-medium">Email</th>
+                  <th className="text-left py-2 font-medium">Role</th>
+                  <th className="text-left py-2 font-medium">Status</th>
+                  <th className="text-left py-2 font-medium">Last Login</th>
+                  <th className="text-right py-2 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id} className="border-b" data-testid={`row-user-${user.id}`}>
+                    <td className="py-3">{user.displayName}</td>
+                    <td className="py-3">{user.email}</td>
+                    <td className="py-3">
+                      <Badge variant={user.role === 'superadmin' ? 'default' : 'outline'}>
+                        {user.role}
+                      </Badge>
+                    </td>
+                    <td className="py-3">
+                      <Badge variant={user.isActive ? 'default' : 'secondary'} className={user.isActive ? 'bg-green-500' : ''}>
+                        {user.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </td>
+                    <td className="py-3 text-sm text-gray-500">
+                      {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'}
+                    </td>
+                    <td className="py-3 text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => handleEditClick(user)} data-testid={`button-edit-user-${user.id}`}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => handlePasswordClick(user)} data-testid={`button-password-user-${user.id}`}>
+                          <Key className="h-4 w-4" />
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={() => deleteUserMutation.mutate(user.id)}
+                          disabled={deleteUserMutation.isPending}
+                          data-testid={`button-delete-user-${user.id}`}
+                        >
+                          <Trash2 className="h-4 w-4 text-red-500" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Edit User Dialog */}
+        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit User</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-email">Email</Label>
+                <Input
+                  id="edit-email"
+                  type="email"
+                  value={editUser.email}
+                  onChange={(e) => setEditUser({ ...editUser, email: e.target.value })}
+                  data-testid="input-edit-email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-name">Display Name</Label>
+                <Input
+                  id="edit-name"
+                  value={editUser.displayName}
+                  onChange={(e) => setEditUser({ ...editUser, displayName: e.target.value })}
+                  data-testid="input-edit-displayname"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-role">Role</Label>
+                <Select value={editUser.role} onValueChange={(v) => setEditUser({ ...editUser, role: v })}>
+                  <SelectTrigger data-testid="select-edit-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="superadmin">Super Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="edit-active">Active</Label>
+                <Switch
+                  id="edit-active"
+                  checked={editUser.isActive}
+                  onCheckedChange={(c) => setEditUser({ ...editUser, isActive: c })}
+                  data-testid="switch-edit-active"
+                />
+              </div>
+              <Button 
+                onClick={() => selectedUser && updateUserMutation.mutate({ id: selectedUser.id, data: editUser })} 
+                disabled={updateUserMutation.isPending}
+                className="w-full"
+                data-testid="button-save-user"
+              >
+                {updateUserMutation.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Change Password Dialog */}
+        <Dialog open={isPasswordDialogOpen} onOpenChange={setIsPasswordDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Change Password</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <p className="text-sm text-gray-600">
+                Changing password for: <strong>{selectedUser?.displayName}</strong>
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="change-password">New Password</Label>
+                <Input
+                  id="change-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 8 characters"
+                  data-testid="input-change-password"
+                />
+              </div>
+              <Button 
+                onClick={() => selectedUser && updatePasswordMutation.mutate({ id: selectedUser.id, password: newPassword })} 
+                disabled={updatePasswordMutation.isPending || newPassword.length < 8}
+                className="w-full"
+                data-testid="button-update-password"
+              >
+                {updatePasswordMutation.isPending ? "Updating..." : "Update Password"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}
 
 function PixelIntegrationSection() {
   const [copied, setCopied] = useState<string | null>(null);
@@ -216,6 +567,9 @@ export default function Settings() {
       />
 
       <main className="p-6 max-w-4xl">
+        {/* User Management */}
+        <UserManagementSection />
+
         {/* Database Configuration */}
         <Card className="material-shadow-1 mb-6">
           <CardHeader>
