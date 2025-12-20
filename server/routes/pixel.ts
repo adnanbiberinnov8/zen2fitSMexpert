@@ -260,8 +260,8 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/pixel/orders - List all orders (admin only)
-router.get('/orders', validateApiKey, async (req: Request, res: Response) => {
+// GET /api/pixel/orders - List all orders (internal admin use)
+router.get('/orders', async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -378,8 +378,8 @@ router.get('/orders', validateApiKey, async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/pixel/orders/by-user/:userId - Get orders for a specific loyalty user
-router.get('/orders/by-user/:userId', validateApiKey, async (req: Request, res: Response) => {
+// GET /api/pixel/orders/by-user/:userId - Get orders for a specific loyalty user (internal admin use)
+router.get('/orders/by-user/:userId', async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     
@@ -448,8 +448,8 @@ router.get('/orders/by-user/:userId', validateApiKey, async (req: Request, res: 
   }
 });
 
-// GET /api/pixel/orders/by-email/:email - Get orders by email
-router.get('/orders/by-email/:email', validateApiKey, async (req: Request, res: Response) => {
+// GET /api/pixel/orders/by-email/:email - Get orders by email (internal admin use)
+router.get('/orders/by-email/:email', async (req: Request, res: Response) => {
   try {
     const emailLower = req.params.email.toLowerCase().trim();
     
@@ -715,8 +715,8 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/pixel/carts - List all carts (admin only)
-router.get('/carts', validateApiKey, async (req: Request, res: Response) => {
+// GET /api/pixel/carts - List all carts (internal admin use)
+router.get('/carts', async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -782,8 +782,8 @@ router.get('/carts', validateApiKey, async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/pixel/carts/:orderNumber - Get a specific cart by orderNumber
-router.get('/carts/:orderNumber', validateApiKey, async (req: Request, res: Response) => {
+// GET /api/pixel/carts/:orderNumber - Get a specific cart by orderNumber (internal admin use)
+router.get('/carts/:orderNumber', async (req: Request, res: Response) => {
   try {
     const { orderNumber } = req.params;
     
