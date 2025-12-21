@@ -235,4 +235,14 @@ router.post('/:id/test-trigger', async (req: Request, res: Response) => {
   }
 });
 
+router.post('/:id/messages/retry-failed', async (req: Request, res: Response) => {
+  try {
+    const count = await workflowService.retryFailedMessages(req.params.id);
+    res.json({ success: true, data: { retriedCount: count } });
+  } catch (error: any) {
+    console.error('Error retrying failed messages:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;

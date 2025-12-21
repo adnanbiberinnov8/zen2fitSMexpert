@@ -155,3 +155,48 @@ export async function testConnection(): Promise<{ success: boolean; error?: stri
     return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
   }
 }
+
+export interface TemplateEmailParams {
+  to: string;
+  templateId: string;
+  dynamicTemplateData?: Record<string, any>;
+  from?: { email: string; name?: string };
+  subject?: string;
+  asmGroupId?: number;
+}
+
+export async function sendTemplateEmail(params: TemplateEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  if (!SENDGRID_API_KEY) {
+    return { success: false, error: 'SendGrid API key not configured' };
+  }
+
+  try {
+    const msg: any = {
+      to: params.to,
+      from: params.from || { email: FROM_EMAIL },
+      templateId: params.templateId,
+      dynamicTemplateData: params.dynamicTemplateData || {},
+    };
+
+    if (params.subject) {
+      msg.subject = params.subject;
+    }
+
+    if (params.asmGroupId) {
+      msg.asm = {
+        groupId: params.asmGroupId,
+      };
+    }
+
+    const response = await sgMail.send(msg);
+    
+    // Extract message ID from response headers
+    const messageId = response?.[0]?.headers?.['x-message-id'] || `wf-${Date.now()}`;
+    
+    return { success: true, messageId };
+  } catch (error: any) {
+    console.error('SendGrid template email error:', error);
+    const errorMessage = error?.response?.body?.errors?.[0]?.message || error.message || 'Unknown error';
+    return { success: false, error: errorMessage };
+  }
+}

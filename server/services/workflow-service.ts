@@ -366,6 +366,23 @@ class WorkflowService {
     return run;
   }
 
+  async retryFailedMessages(workflowId: string): Promise<number> {
+    await ensureMongoConnection();
+    
+    const result = await WorkflowMessage.updateMany(
+      { workflowId, status: 'failed' },
+      { 
+        status: 'pending', 
+        error: null, 
+        attempts: 0,
+        scheduledFor: new Date()
+      }
+    );
+
+    console.log(`🔄 Reset ${result.modifiedCount} failed messages for workflow ${workflowId} to pending`);
+    return result.modifiedCount;
+  }
+
   async getWorkflowStats(workflowId: string) {
     await ensureMongoConnection();
     
