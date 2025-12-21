@@ -26,9 +26,6 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
-  ShoppingCart,
-  UserPlus,
-  Calendar,
   GripVertical,
   Users,
   Check,
@@ -54,11 +51,7 @@ interface Workflow {
   _id: string;
   name: string;
   description?: string;
-  trigger: {
-    type: string;
-    conditions?: any[];
-  };
-  segmentId?: string;
+  segmentId: string; // Required - workflows are segment-based
   steps: WorkflowStep[];
   status: 'draft' | 'active' | 'paused' | 'archived';
   stats: {
@@ -82,14 +75,6 @@ interface WorkflowRun {
   completedAt?: string;
 }
 
-const triggerTypes = [
-  { value: 'first_purchase', label: 'First Purchase', icon: ShoppingCart, description: 'When customer makes their first purchase' },
-  { value: 'any_purchase', label: 'Any Purchase', icon: ShoppingCart, description: 'When customer makes any purchase' },
-  { value: 'cart_abandoned', label: 'Cart Abandoned', icon: ShoppingCart, description: 'When customer abandons their cart' },
-  { value: 'user_signup', label: 'User Signup', icon: UserPlus, description: 'When a new user signs up' },
-  { value: 'birthday', label: 'Birthday', icon: Calendar, description: 'On customer birthday' },
-];
-
 const statusColors: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700',
   active: 'bg-green-100 text-green-700',
@@ -106,13 +91,11 @@ export default function WorkflowEdit() {
   const [formData, setFormData] = useState<{
     name: string;
     description: string;
-    triggerType: string;
     segmentId: string;
     steps: WorkflowStep[];
   }>({
     name: '',
     description: '',
-    triggerType: 'first_purchase',
     segmentId: '',
     steps: [],
   });
@@ -145,7 +128,6 @@ export default function WorkflowEdit() {
       setFormData({
         name: workflow.name,
         description: workflow.description || '',
-        triggerType: workflow.trigger.type,
         segmentId: workflow.segmentId || '',
         steps: workflow.steps,
       });
@@ -186,6 +168,11 @@ export default function WorkflowEdit() {
       return;
     }
 
+    if (!formData.segmentId) {
+      toast({ title: "Error", description: "Please select a segment", variant: "destructive" });
+      return;
+    }
+
     const hasInvalidSteps = formData.steps.some(step => !step.sendgridTemplateId);
     if (hasInvalidSteps) {
       toast({ 
@@ -198,8 +185,7 @@ export default function WorkflowEdit() {
     updateMutation.mutate({
       name: formData.name,
       description: formData.description,
-      trigger: { type: formData.triggerType },
-      segmentId: formData.segmentId || undefined,
+      segmentId: formData.segmentId,
       steps: formData.steps,
     });
   };
@@ -210,6 +196,14 @@ export default function WorkflowEdit() {
     if (workflow.status === 'active') {
       updateStatusMutation.mutate('paused');
     } else if (workflow.status === 'paused' || workflow.status === 'draft') {
+      if (!formData.segmentId) {
+        toast({ 
+          title: "Cannot activate", 
+          description: "Please select a segment first", 
+          variant: "destructive" 
+        });
+        return;
+      }
       if (formData.steps.length === 0 || !formData.steps[0].sendgridTemplateId) {
         toast({ 
           title: "Cannot activate", 
@@ -353,62 +347,47 @@ export default function WorkflowEdit() {
                   data-testid="input-description"
                 />
               </div>
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Trigger</Label>
-                  <Select
-                    value={formData.triggerType}
-                    onValueChange={(value) => setFormData({ ...formData, triggerType: value })}
-                  >
-                    <SelectTrigger data-testid="select-trigger">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {triggerTypes.map((trigger) => (
-                        <SelectItem key={trigger.value} value={trigger.value}>
-                          <div className="flex items-center gap-2">
-                            <trigger.icon className="h-4 w-4" />
-                            {trigger.label}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Target Segment (optional)</Label>
-                  <Select
-                    value={formData.segmentId || "__all__"}
-                    onValueChange={(value) => setFormData({ ...formData, segmentId: value === "__all__" ? "" : value })}
-                  >
-                    <SelectTrigger data-testid="select-segment">
-                      <SelectValue placeholder="All users" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All users</SelectItem>
-                      {segments.map((segment: any) => (
-                        <SelectItem key={segment._id} value={segment._id}>
-                          <div className="flex items-center justify-between w-full gap-2">
-                            <span>{segment.name}</span>
-                            <Badge variant="secondary" className="text-xs">
-                              {(segment.userCount || 0).toLocaleString()} users
-                            </Badge>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {formData.segmentId && (
-                    <p className="text-xs text-muted-foreground">
-                      {(() => {
-                        const selectedSegment = segments.find((s: any) => s._id === formData.segmentId);
-                        return selectedSegment 
-                          ? `This workflow will target ${(selectedSegment.userCount || 0).toLocaleString()} contacts`
-                          : '';
-                      })()}
-                    </p>
-                  )}
-                </div>
+              <div className="space-y-2">
+                <Label>Target Segment <span className="text-red-500">*</span></Label>
+                <p className="text-xs text-muted-foreground mb-2">
+                  When users enter this segment, they will receive the message sequence below.
+                </p>
+                <Select
+                  value={formData.segmentId || "__none__"}
+                  onValueChange={(value) => setFormData({ ...formData, segmentId: value === "__none__" ? "" : value })}
+                >
+                  <SelectTrigger data-testid="select-segment">
+                    <SelectValue placeholder="Select a segment..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" disabled>Select a segment...</SelectItem>
+                    {segments.map((segment: any) => (
+                      <SelectItem key={segment._id} value={segment._id}>
+                        <div className="flex items-center justify-between w-full gap-2">
+                          <span>{segment.name}</span>
+                          <Badge variant="secondary" className="text-xs">
+                            {(segment.userCount || 0).toLocaleString()} users
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {formData.segmentId && (
+                  <p className="text-xs text-muted-foreground">
+                    {(() => {
+                      const selectedSegment = segments.find((s: any) => s._id === formData.segmentId);
+                      return selectedSegment 
+                        ? `This workflow will trigger for users who enter this segment (${(selectedSegment.userCount || 0).toLocaleString()} current members)`
+                        : '';
+                    })()}
+                  </p>
+                )}
+                {!formData.segmentId && (
+                  <p className="text-xs text-red-500">
+                    Please select a segment to define when this workflow triggers.
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>

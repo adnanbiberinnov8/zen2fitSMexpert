@@ -1,14 +1,9 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { nanoid } from 'nanoid';
 
-export type TriggerType = 
-  | 'first_purchase' 
-  | 'any_purchase' 
-  | 'cart_abandoned' 
-  | 'user_signup'
-  | 'segment_entry'
-  | 'days_since_last_purchase'
-  | 'birthday';
+// Simplified: Workflows are now purely segment-based
+// When a user enters a segment, the workflow triggers
+export type TriggerType = 'segment_entry';
 
 export type DelayUnit = 'hours' | 'days' | 'weeks';
 
@@ -33,15 +28,6 @@ export interface IWorkflowStep {
   }>;
 }
 
-export interface IWorkflowTrigger {
-  type: TriggerType;
-  conditions?: Array<{
-    field: string;
-    operator: string;
-    value: any;
-  }>;
-}
-
 export interface IWorkflowStats {
   totalRuns: number;
   activeRuns: number;
@@ -54,14 +40,38 @@ export interface IWorkflow extends Document {
   _id: string;
   name: string;
   description?: string;
-  trigger: IWorkflowTrigger;
-  segmentId?: string;
+  segmentId: string; // Required - workflows are segment-based
   steps: IWorkflowStep[];
   status: WorkflowStatus;
   stats: IWorkflowStats;
   createdAt: Date;
   updatedAt: Date;
 }
+
+// Track which users have been processed for each workflow to avoid duplicates
+export interface IWorkflowProcessedEntry extends Document {
+  _id: string;
+  workflowId: string;
+  userEmail: string;
+  userId?: string;
+  processedAt: Date;
+}
+
+const WorkflowProcessedEntrySchema = new Schema<IWorkflowProcessedEntry>({
+  _id: { type: String, required: true, default: () => nanoid() },
+  workflowId: { type: String, required: true, index: true },
+  userEmail: { type: String, required: true },
+  userId: { type: String },
+  processedAt: { type: Date, default: Date.now },
+}, {
+  _id: false,
+  timestamps: false,
+});
+
+// Compound index for efficient lookup
+WorkflowProcessedEntrySchema.index({ workflowId: 1, userEmail: 1 }, { unique: true });
+
+export const WorkflowProcessedEntry = mongoose.model<IWorkflowProcessedEntry>('WorkflowProcessedEntry', WorkflowProcessedEntrySchema);
 
 const VariableMappingSchema = new Schema({
   variable: { type: String, required: true },
@@ -84,21 +94,6 @@ const WorkflowStepSchema = new Schema({
   variableMappings: { type: [VariableMappingSchema], default: [] },
 }, { _id: false });
 
-const TriggerConditionSchema = new Schema({
-  field: { type: String, required: true },
-  operator: { type: String, required: true },
-  value: { type: Schema.Types.Mixed, required: true },
-}, { _id: false });
-
-const WorkflowTriggerSchema = new Schema({
-  type: { 
-    type: String, 
-    enum: ['first_purchase', 'any_purchase', 'cart_abandoned', 'user_signup', 'segment_entry', 'days_since_last_purchase', 'birthday'],
-    required: true 
-  },
-  conditions: { type: [TriggerConditionSchema], default: [] },
-}, { _id: false });
-
 const WorkflowStatsSchema = new Schema({
   totalRuns: { type: Number, default: 0 },
   activeRuns: { type: Number, default: 0 },
@@ -111,8 +106,7 @@ const WorkflowSchema = new Schema<IWorkflow>({
   _id: { type: String, required: true, default: () => nanoid() },
   name: { type: String, required: true },
   description: { type: String },
-  trigger: { type: WorkflowTriggerSchema, required: true },
-  segmentId: { type: String },
+  segmentId: { type: String, required: true }, // Workflows are segment-based
   steps: { type: [WorkflowStepSchema], default: [] },
   status: { 
     type: String, 
@@ -126,7 +120,6 @@ const WorkflowSchema = new Schema<IWorkflow>({
 });
 
 WorkflowSchema.index({ status: 1 });
-WorkflowSchema.index({ 'trigger.type': 1 });
 WorkflowSchema.index({ segmentId: 1 });
 WorkflowSchema.index({ createdAt: -1 });
 

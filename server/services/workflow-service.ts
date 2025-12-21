@@ -1,21 +1,14 @@
-import { Workflow, WorkflowRun, WorkflowMessage, IWorkflow, IWorkflowRun, IWorkflowMessage, TriggerType, WorkflowStatus, IWorkflowStep, DelayUnit } from '../models/Workflow.js';
+import { Workflow, WorkflowRun, WorkflowMessage, WorkflowProcessedEntry, IWorkflow, IWorkflowRun, IWorkflowMessage, WorkflowStatus, IWorkflowStep, DelayUnit } from '../models/Workflow.js';
 import { ensureMongoConnection } from './mongodb.js';
 import { nanoid } from 'nanoid';
 import { Segment } from '../models/Segment.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
 
+// Simplified: Workflows are segment-based only
 export interface CreateWorkflowInput {
   name: string;
   description?: string;
-  trigger: {
-    type: TriggerType;
-    conditions?: Array<{
-      field: string;
-      operator: string;
-      value: any;
-    }>;
-  };
-  segmentId?: string;
+  segmentId: string; // Required - workflows trigger on segment entry
   steps: Array<{
     name: string;
     delayAmount: number;
@@ -67,12 +60,9 @@ class WorkflowService {
     return Workflow.find({ status }).sort({ createdAt: -1 }).lean();
   }
 
-  async getActiveWorkflowsByTrigger(triggerType: TriggerType): Promise<IWorkflow[]> {
+  async getActiveWorkflows(): Promise<IWorkflow[]> {
     await ensureMongoConnection();
-    return Workflow.find({ 
-      'trigger.type': triggerType, 
-      status: 'active' 
-    }).lean();
+    return Workflow.find({ status: 'active' }).lean();
   }
 
   async create(input: CreateWorkflowInput): Promise<IWorkflow> {
@@ -97,7 +87,6 @@ class WorkflowService {
       _id: nanoid(),
       name: input.name,
       description: input.description,
-      trigger: input.trigger,
       segmentId: input.segmentId,
       steps,
       status: 'draft',
@@ -401,26 +390,151 @@ class WorkflowService {
         return false;
       }
 
-      // Check if user email is in the segment's userIds array
       const emailLower = email.toLowerCase();
       
-      // If segment has userIds populated, check directly
+      // Check if user email is in the segment's userIds array
       if (segment.userIds && segment.userIds.length > 0) {
-        // userIds might be actual user IDs or emails depending on implementation
-        // Check if the email is in the userIds or if we need to look up the user
         if (segment.userIds.includes(emailLower)) {
           return true;
         }
       }
 
-      // Alternative: Re-evaluate segment rules for this user
-      // This is more accurate but slower - use for real-time checks
+      // Re-evaluate segment rules for this user
       const matchCount = await mongoSegmentationService.evaluateSegmentForEmail(emailLower, segment.rules);
       return matchCount > 0;
     } catch (error) {
       console.error(`Error checking segment membership for ${email}:`, error);
       return false;
     }
+  }
+
+  /**
+   * Check if a user has already been processed for a workflow
+   */
+  async hasUserBeenProcessed(workflowId: string, userEmail: string): Promise<boolean> {
+    await ensureMongoConnection();
+    const entry = await WorkflowProcessedEntry.findOne({ 
+      workflowId, 
+      userEmail: userEmail.toLowerCase() 
+    });
+    return !!entry;
+  }
+
+  /**
+   * Mark a user as processed for a workflow
+   */
+  async markUserProcessed(workflowId: string, userEmail: string, userId?: string): Promise<void> {
+    await ensureMongoConnection();
+    try {
+      await WorkflowProcessedEntry.create({
+        _id: nanoid(),
+        workflowId,
+        userEmail: userEmail.toLowerCase(),
+        userId,
+        processedAt: new Date(),
+      });
+    } catch (error: any) {
+      // Ignore duplicate key errors - user already processed
+      if (error.code !== 11000) {
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * Process segment entries for all active workflows
+   * This is called by the scheduled job to trigger workflows for new segment entries
+   */
+  async processSegmentEntries(): Promise<{ processed: number; errors: number }> {
+    await ensureMongoConnection();
+    
+    let processed = 0;
+    let errors = 0;
+    
+    try {
+      const activeWorkflows = await this.getActiveWorkflows();
+      console.log(`🔄 Processing segment entries for ${activeWorkflows.length} active workflows`);
+
+      for (const workflow of activeWorkflows) {
+        if (!workflow.segmentId || workflow.steps.length === 0) {
+          continue;
+        }
+
+        try {
+          // Get the segment
+          const segment = await Segment.findById(workflow.segmentId).lean();
+          if (!segment) {
+            console.log(`⚠️ Workflow "${workflow.name}": Segment ${workflow.segmentId} not found`);
+            continue;
+          }
+
+          // Get current segment members (emails)
+          const segmentUsers = segment.userIds || [];
+          if (segmentUsers.length === 0) {
+            continue;
+          }
+
+          // Get already processed users for this workflow
+          const processedEntries = await WorkflowProcessedEntry.find({ 
+            workflowId: workflow._id 
+          }).select('userEmail').lean();
+          const processedEmails = new Set(processedEntries.map(e => e.userEmail.toLowerCase()));
+
+          // Find new entries (users in segment but not yet processed)
+          const newEntries = segmentUsers.filter(email => 
+            !processedEmails.has(email.toLowerCase())
+          );
+
+          if (newEntries.length > 0) {
+            console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new segment entries`);
+          }
+
+          // Trigger workflow for each new entry
+          for (const userEmail of newEntries) {
+            try {
+              // Trigger the workflow
+              const run = await this.triggerWorkflow(
+                workflow._id,
+                userEmail, // Use email as userId for now
+                userEmail,
+                { source: 'segment_entry', segmentId: segment._id }
+              );
+
+              if (run) {
+                // Mark as processed so we don't trigger again
+                await this.markUserProcessed(workflow._id, userEmail, userEmail);
+                processed++;
+                console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
+              }
+            } catch (error) {
+              console.error(`❌ Error triggering workflow for ${userEmail}:`, error);
+              errors++;
+            }
+          }
+        } catch (error) {
+          console.error(`❌ Error processing workflow "${workflow.name}":`, error);
+          errors++;
+        }
+      }
+
+      if (processed > 0 || errors > 0) {
+        console.log(`📊 Segment entry processing complete: ${processed} triggered, ${errors} errors`);
+      }
+
+      return { processed, errors };
+    } catch (error) {
+      console.error('❌ Error in processSegmentEntries:', error);
+      return { processed, errors: errors + 1 };
+    }
+  }
+
+  /**
+   * Clear processed entries for a workflow (useful when resetting)
+   */
+  async clearProcessedEntries(workflowId: string): Promise<number> {
+    await ensureMongoConnection();
+    const result = await WorkflowProcessedEntry.deleteMany({ workflowId });
+    return result.deletedCount;
   }
 }
 

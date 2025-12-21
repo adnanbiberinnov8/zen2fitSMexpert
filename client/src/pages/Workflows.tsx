@@ -19,14 +19,11 @@ import {
   Trash2, 
   Edit, 
   Eye,
-  Clock,
   Users,
   Mail,
   ChevronRight,
   Loader2,
-  ShoppingCart,
-  UserPlus,
-  Calendar
+  Target
 } from "lucide-react";
 
 interface WorkflowStep {
@@ -43,11 +40,7 @@ interface Workflow {
   _id: string;
   name: string;
   description?: string;
-  trigger: {
-    type: string;
-    conditions?: any[];
-  };
-  segmentId?: string;
+  segmentId: string; // Required - workflows are segment-based
   steps: WorkflowStep[];
   status: 'draft' | 'active' | 'paused' | 'archived';
   stats: {
@@ -61,29 +54,12 @@ interface Workflow {
   updatedAt: string;
 }
 
-const triggerTypes = [
-  { value: 'first_purchase', label: 'First Purchase', icon: ShoppingCart, description: 'When customer makes their first purchase' },
-  { value: 'any_purchase', label: 'Any Purchase', icon: ShoppingCart, description: 'When customer makes any purchase' },
-  { value: 'cart_abandoned', label: 'Cart Abandoned', icon: ShoppingCart, description: 'When customer abandons their cart' },
-  { value: 'user_signup', label: 'User Signup', icon: UserPlus, description: 'When a new user signs up' },
-  { value: 'birthday', label: 'Birthday', icon: Calendar, description: 'On customer birthday' },
-];
-
 const statusColors: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700',
   active: 'bg-green-100 text-green-700',
   paused: 'bg-yellow-100 text-yellow-700',
   archived: 'bg-red-100 text-red-700',
 };
-
-function getTriggerLabel(type: string) {
-  return triggerTypes.find(t => t.value === type)?.label || type;
-}
-
-function getTriggerIcon(type: string) {
-  const TriggerIcon = triggerTypes.find(t => t.value === type)?.icon || GitBranch;
-  return TriggerIcon;
-}
 
 function formatDelay(amount: number, unit: string) {
   if (amount === 1) {
@@ -98,14 +74,19 @@ export default function Workflows() {
   const [newWorkflow, setNewWorkflow] = useState({
     name: '',
     description: '',
-    triggerType: 'first_purchase',
+    segmentId: '',
   });
 
   const { data: workflowsResponse, isLoading } = useQuery({
     queryKey: ['/api/workflows'],
   });
 
+  const { data: segmentsResponse } = useQuery({
+    queryKey: ['/api/segments'],
+  });
+
   const workflows: Workflow[] = (workflowsResponse as any)?.data || [];
+  const segments: any[] = (segmentsResponse as any)?.data || [];
 
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -115,7 +96,7 @@ export default function Workflows() {
       toast({ title: "Workflow created", description: "Your workflow has been created as a draft" });
       queryClient.invalidateQueries({ queryKey: ['/api/workflows'] });
       setCreateDialogOpen(false);
-      setNewWorkflow({ name: '', description: '', triggerType: 'first_purchase' });
+      setNewWorkflow({ name: '', description: '', segmentId: '' });
     },
     onError: (error: any) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -154,18 +135,36 @@ export default function Workflows() {
       return;
     }
 
+    if (!newWorkflow.segmentId) {
+      toast({ title: "Error", description: "Please select a segment", variant: "destructive" });
+      return;
+    }
+
     createMutation.mutate({
       name: newWorkflow.name,
       description: newWorkflow.description,
-      trigger: { type: newWorkflow.triggerType },
+      segmentId: newWorkflow.segmentId,
       steps: [],
     });
+  };
+
+  const getSegmentName = (segmentId: string) => {
+    const segment = segments.find((s: any) => s._id === segmentId);
+    return segment?.name || 'Unknown segment';
   };
 
   const handleStatusToggle = (workflow: Workflow) => {
     if (workflow.status === 'active') {
       updateStatusMutation.mutate({ id: workflow._id, status: 'paused' });
     } else if (workflow.status === 'paused' || workflow.status === 'draft') {
+      if (!workflow.segmentId) {
+        toast({ 
+          title: "Cannot activate", 
+          description: "Please select a segment first", 
+          variant: "destructive" 
+        });
+        return;
+      }
       if (workflow.steps.length === 0 || !workflow.steps[0].sendgridTemplateId) {
         toast({ 
           title: "Cannot activate", 
@@ -187,7 +186,7 @@ export default function Workflows() {
             Workflows
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground">
-            Automated message sequences triggered by customer actions
+            Automated message sequences triggered when users enter a segment
           </p>
         </div>
         <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
@@ -223,27 +222,28 @@ export default function Workflows() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Trigger</Label>
+                <Label>Target Segment <span className="text-red-500">*</span></Label>
                 <Select
-                  value={newWorkflow.triggerType}
-                  onValueChange={(value) => setNewWorkflow({ ...newWorkflow, triggerType: value })}
+                  value={newWorkflow.segmentId || "__none__"}
+                  onValueChange={(value) => setNewWorkflow({ ...newWorkflow, segmentId: value === "__none__" ? "" : value })}
                 >
-                  <SelectTrigger data-testid="select-workflow-trigger">
-                    <SelectValue />
+                  <SelectTrigger data-testid="select-workflow-segment">
+                    <SelectValue placeholder="Select a segment..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {triggerTypes.map((trigger) => (
-                      <SelectItem key={trigger.value} value={trigger.value}>
+                    <SelectItem value="__none__" disabled>Select a segment...</SelectItem>
+                    {segments.map((segment: any) => (
+                      <SelectItem key={segment._id} value={segment._id}>
                         <div className="flex items-center gap-2">
-                          <trigger.icon className="h-4 w-4" />
-                          {trigger.label}
+                          <Target className="h-4 w-4" />
+                          {segment.name}
                         </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  {triggerTypes.find(t => t.value === newWorkflow.triggerType)?.description}
+                  When users enter this segment, they will receive the message sequence.
                 </p>
               </div>
             </div>
@@ -285,14 +285,13 @@ export default function Workflows() {
       ) : (
         <div className="grid gap-4">
           {workflows.map((workflow) => {
-            const TriggerIcon = getTriggerIcon(workflow.trigger.type);
             return (
               <Card key={workflow._id} className="hover:shadow-md transition-shadow" data-testid={`card-workflow-${workflow._id}`}>
                 <CardContent className="p-4 sm:p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                     <div className="flex items-start gap-4 flex-1">
                       <div className="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0">
-                        <TriggerIcon className="h-6 w-6 text-purple-600" />
+                        <Target className="h-6 w-6 text-purple-600" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
@@ -308,8 +307,8 @@ export default function Workflows() {
                         )}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           <span className="flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" />
-                            Trigger: {getTriggerLabel(workflow.trigger.type)}
+                            <Target className="h-3.5 w-3.5" />
+                            Segment: {workflow.segmentId ? getSegmentName(workflow.segmentId) : 'Not set'}
                           </span>
                           <span className="flex items-center gap-1">
                             <Mail className="h-3.5 w-3.5" />

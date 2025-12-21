@@ -4,7 +4,6 @@ import { Order } from '../models/Order';
 import { Cart } from '../models/Cart';
 import { OptOut } from '../models/OptOut';
 import { userRepository } from '../services/user-repository';
-import { workflowService } from '../services/workflow-service';
 
 const router = Router();
 
@@ -277,75 +276,9 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
     
-    // Trigger workflows for purchase events (async, don't block response)
-    (async () => {
-      try {
-        // Check if this is the user's first purchase
-        const previousOrderCount = await Order.countDocuments({ 
-          emailLower, 
-          _id: { $ne: order._id },
-          source: 'pixel'
-        });
-        
-        const isFirstPurchase = previousOrderCount === 0;
-        const triggerData = {
-          orderId: data.orderId,
-          orderNumber: data.orderNumber,
-          email: data.email,
-          totalPrice: data.totalPrice,
-          currency: data.currency,
-          country: countryNormalized,
-          items: data.items,
-          isFirstPurchase,
-        };
-        
-        // Trigger "any_purchase" workflows
-        const anyPurchaseWorkflows = await workflowService.getActiveWorkflowsByTrigger('any_purchase');
-        for (const workflow of anyPurchaseWorkflows) {
-          // Check segment filter if set
-          if (workflow.segmentId) {
-            const userInSegment = await workflowService.isUserInSegment(emailLower, workflow.segmentId);
-            if (!userInSegment) {
-              console.log(`⏭️ Skipping workflow ${workflow.name} - user not in segment`);
-              continue;
-            }
-          }
-          
-          await workflowService.triggerWorkflow(
-            workflow._id,
-            loyaltyUserId || emailLower,
-            emailLower,
-            triggerData
-          );
-          console.log(`🚀 Triggered workflow "${workflow.name}" for ${emailLower} (any_purchase)`);
-        }
-        
-        // Trigger "first_purchase" workflows only if this is the first purchase
-        if (isFirstPurchase) {
-          const firstPurchaseWorkflows = await workflowService.getActiveWorkflowsByTrigger('first_purchase');
-          for (const workflow of firstPurchaseWorkflows) {
-            // Check segment filter if set
-            if (workflow.segmentId) {
-              const userInSegment = await workflowService.isUserInSegment(emailLower, workflow.segmentId);
-              if (!userInSegment) {
-                console.log(`⏭️ Skipping workflow ${workflow.name} - user not in segment`);
-                continue;
-              }
-            }
-            
-            await workflowService.triggerWorkflow(
-              workflow._id,
-              loyaltyUserId || emailLower,
-              emailLower,
-              triggerData
-            );
-            console.log(`🚀 Triggered workflow "${workflow.name}" for ${emailLower} (first_purchase)`);
-          }
-        }
-      } catch (workflowError) {
-        console.error('⚠️ Error triggering workflows:', workflowError);
-      }
-    })();
+    // Note: Workflows are now segment-based only.
+    // The scheduled job processes segment entries every 5 minutes and triggers workflows.
+    // No need to trigger workflows directly from pixel orders anymore.
     
     return res.status(201).json({
       success: true,

@@ -1,15 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { workflowService, CreateWorkflowInput, UpdateWorkflowInput } from '../services/workflow-service.js';
-import { WorkflowStatus, TriggerType } from '../models/Workflow.js';
+import { WorkflowStatus } from '../models/Workflow.js';
 import { z } from 'zod';
 
 const router = Router();
-
-const TriggerConditionSchema = z.object({
-  field: z.string(),
-  operator: z.string(),
-  value: z.any(),
-});
 
 const VariableMappingSchema = z.object({
   variable: z.string(),
@@ -31,14 +25,11 @@ const WorkflowStepSchema = z.object({
   variableMappings: z.array(VariableMappingSchema).optional(),
 });
 
+// Simplified: Workflows are segment-based only
 const CreateWorkflowSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
-  trigger: z.object({
-    type: z.enum(['first_purchase', 'any_purchase', 'cart_abandoned', 'user_signup', 'segment_entry', 'days_since_last_purchase', 'birthday']),
-    conditions: z.array(TriggerConditionSchema).optional(),
-  }),
-  segmentId: z.string().optional(),
+  segmentId: z.string().min(1, 'Segment is required'), // Required - workflows trigger on segment entry
   steps: z.array(WorkflowStepSchema).default([]),
 });
 

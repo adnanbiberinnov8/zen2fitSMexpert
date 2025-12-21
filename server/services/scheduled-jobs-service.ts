@@ -26,6 +26,9 @@ class ScheduledJobsService {
     // Schedule workflow message processing (every minute)
     this.scheduleWorkflowMessageProcessing();
     
+    // Schedule segment entry processing (every 5 minutes)
+    this.scheduleSegmentEntryProcessing();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -39,6 +42,35 @@ class ScheduledJobsService {
 
     this.jobs.set('workflow_message_processing', task);
     console.log('✅ Scheduled workflow message processing every minute');
+  }
+  
+  /**
+   * Schedule segment entry processing to run every 5 minutes
+   * This checks for new segment entries and triggers workflows
+   */
+  private scheduleSegmentEntryProcessing() {
+    const task = cron.schedule('*/5 * * * *', async () => {
+      await this.processSegmentEntries();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('segment_entry_processing', task);
+    console.log('✅ Scheduled segment entry processing every 5 minutes');
+  }
+  
+  /**
+   * Process new segment entries and trigger workflows
+   */
+  private async processSegmentEntries() {
+    try {
+      const { workflowService } = await import('./workflow-service.js');
+      const result = await workflowService.processSegmentEntries();
+      
+      if (result.processed > 0 || result.errors > 0) {
+        console.log(`📊 Segment entry processing: ${result.processed} workflows triggered, ${result.errors} errors`);
+      }
+    } catch (error: any) {
+      console.error('❌ Error processing segment entries:', error.message);
+    }
   }
   
   /**
