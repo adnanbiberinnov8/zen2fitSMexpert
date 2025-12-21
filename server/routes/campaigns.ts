@@ -5,6 +5,7 @@ import { campaignScheduler } from "../services/campaign-scheduler.js";
 import { startCampaignJob, pauseCampaignJob, resumeCampaignJob, getCampaignJobStatus, getActiveCampaignJobs } from "../services/campaign-worker.js";
 import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
 import { ZodError } from "zod";
+import { ensureMongoConnection } from "../services/mongodb.js";
 
 export function registerCampaignRoutes(app: Express) {
   
@@ -465,6 +466,9 @@ export function registerCampaignRoutes(app: Express) {
   // SendGrid webhook - this endpoint receives email events from SendGrid
   app.post("/webhooks/sendgrid", async (req, res) => {
     try {
+      // Ensure MongoDB is connected before processing (prevents race condition on startup)
+      await ensureMongoConnection();
+      
       const signature = req.headers['x-twilio-email-event-webhook-signature'] as string;
       const timestamp = req.headers['x-twilio-email-event-webhook-timestamp'] as string;
       const payload = JSON.stringify(req.body);

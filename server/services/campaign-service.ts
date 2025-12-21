@@ -15,6 +15,27 @@ import {
 } from '../../shared/campaign-schema.js';
 import { nanoid } from 'nanoid';
 
+// In-memory cache for campaign category lookups (reduces DB queries during webhook bursts)
+const campaignCategoryCache = new Map<string, { campaignId: string | null; cachedAt: number }>();
+const CACHE_TTL_MS = 60000; // 60 seconds
+
+function getCachedCampaignByCategory(category: string): string | null | undefined {
+  const cached = campaignCategoryCache.get(category.toLowerCase());
+  if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+    return cached.campaignId;
+  }
+  return undefined; // Cache miss
+}
+
+function setCachedCampaignByCategory(category: string, campaignId: string | null): void {
+  campaignCategoryCache.set(category.toLowerCase(), { campaignId, cachedAt: Date.now() });
+  // Limit cache size to prevent memory leaks
+  if (campaignCategoryCache.size > 1000) {
+    const oldestKey = campaignCategoryCache.keys().next().value;
+    if (oldestKey) campaignCategoryCache.delete(oldestKey);
+  }
+}
+
 export class CampaignService {
   
   // Create campaign slug from name
@@ -667,40 +688,58 @@ export class CampaignService {
           }
           
           if (categories.length > 0) {
-            // Look for category that matches our campaign category
+            // Look for category that matches our campaign category (with caching)
             for (const cat of categories) {
-              // Try to find by exact category match first
-              let campaign = await CampaignModel.findOne({ category: cat });
+              // Check cache first to avoid repeated DB queries
+              const cachedId = getCachedCampaignByCategory(cat);
+              if (cachedId !== undefined) {
+                if (cachedId !== null) {
+                  campaignId = cachedId;
+                  break; // Found a valid campaign, stop looking
+                }
+                // Cached null means this category was checked before and no campaign found
+                // Continue to check other categories
+                continue;
+              }
+              
+              // Cache miss - query DB with exact match (uses index)
+              const campaign = await CampaignModel.findOne({ category: cat }).select('_id').lean();
               
               if (campaign) {
                 campaignId = campaign._id;
+                setCachedCampaignByCategory(cat, campaign._id);
                 break;
+              } else {
+                // Also try exact slug match (uses unique index)
+                const slugCampaign = await CampaignModel.findOne({ slug: cat }).select('_id').lean();
+                if (slugCampaign) {
+                  campaignId = slugCampaign._id;
+                  setCachedCampaignByCategory(cat, slugCampaign._id);
+                  break;
+                }
               }
+              
+              // Cache the miss to avoid repeated lookups
+              setCachedCampaignByCategory(cat, null);
             }
           }
         }
         
-        // If still not found and event has category, search more broadly
+        // If still not found, try recent completed/sending campaigns by exact category match
+        // NOTE: Removed REGEX queries - they cause collection scans and performance issues
         if (!campaignId && event.category) {
-          // Try a partial match on category/slug for campaigns from last 7 days
           const categories = Array.isArray(event.category) ? event.category : [event.category];
           
           for (const cat of categories) {
+            // Use indexed query: exact match on category + status filter
             const recentCampaign = await CampaignModel.findOne({
-              $and: [
-                {
-                  $or: [
-                    { category: { $regex: new RegExp(cat, 'i') } },
-                    { slug: { $regex: new RegExp(cat, 'i') } }
-                  ]
-                },
-                { status: { $in: ['completed', 'sending'] } },
-                { updated_at: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } }
-              ]
-            }, {}, { sort: { updated_at: -1 } });
+              category: cat,
+              status: { $in: ['completed', 'sending'] }
+            }, { _id: 1 }, { sort: { updated_at: -1 } }).lean();
             
             if (recentCampaign) {
               campaignId = recentCampaign._id;
+              setCachedCampaignByCategory(cat, recentCampaign._id);
               break;
             }
           }
