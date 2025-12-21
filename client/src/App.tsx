@@ -23,6 +23,8 @@ import Login from "@/pages/Login";
 import OptOuts from "@/pages/OptOuts";
 import Orders from "@/pages/Orders";
 import Carts from "@/pages/Carts";
+import Workflows from "@/pages/Workflows";
+import WorkflowEdit from "@/pages/WorkflowEdit";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -54,6 +56,9 @@ function Router() {
           <Route path="/campaigns/new" component={CampaignCreate} />
           <Route path="/campaigns/:id/edit" component={CampaignEdit} />
           <Route path="/campaigns/:id" component={CampaignDetails} />
+          <Route path="/workflows" component={Workflows} />
+          <Route path="/workflows/:id/edit" component={WorkflowEdit} />
+          <Route path="/workflows/:id" component={WorkflowEdit} />
           <Route path="/sendgrid" component={SendGrid} />
           <Route path="/exports" component={Exports} />
           <Route path="/export-jobs" component={ExportJobs} />

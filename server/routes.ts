@@ -30,6 +30,7 @@ import systemJobsRouter from "./routes/system-jobs";
 import optoutsRouter from "./routes/optouts";
 import pixelRouter from "./routes/pixel";
 import csvExportRouter from "./routes/csv-export";
+import workflowsRouter from "./routes/workflows";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import path from "path";
 import fs from "fs";
@@ -1379,6 +1380,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Register CSV export routes
   app.use('/api/csv-export', csvExportRouter);
+  
+  // Register workflow routes
+  app.use('/api/workflows', workflowsRouter);
   
   // Serve pixel.js script for e-commerce tracking
   app.get('/pixel.js', (req, res) => {

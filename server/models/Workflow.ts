@@ -1,0 +1,239 @@
+import mongoose, { Schema, Document } from 'mongoose';
+import { nanoid } from 'nanoid';
+
+export type TriggerType = 
+  | 'first_purchase' 
+  | 'any_purchase' 
+  | 'cart_abandoned' 
+  | 'user_signup'
+  | 'segment_entry'
+  | 'days_since_last_purchase'
+  | 'birthday';
+
+export type DelayUnit = 'hours' | 'days' | 'weeks';
+
+export type WorkflowStatus = 'draft' | 'active' | 'paused' | 'archived';
+
+export interface IWorkflowStep {
+  _id: string;
+  order: number;
+  name: string;
+  delayAmount: number;
+  delayUnit: DelayUnit;
+  sendgridTemplateId: string;
+  sendgridTemplateName?: string;
+  subject?: string;
+  fromEmail?: string;
+  fromName?: string;
+  asmGroupId?: number;
+  variableMappings?: Array<{
+    variable: string;
+    fieldPath: string;
+    fallback?: string;
+  }>;
+}
+
+export interface IWorkflowTrigger {
+  type: TriggerType;
+  conditions?: Array<{
+    field: string;
+    operator: string;
+    value: any;
+  }>;
+}
+
+export interface IWorkflowStats {
+  totalRuns: number;
+  activeRuns: number;
+  completedRuns: number;
+  totalMessagesSent: number;
+  totalMessagesFailed: number;
+}
+
+export interface IWorkflow extends Document {
+  _id: string;
+  name: string;
+  description?: string;
+  trigger: IWorkflowTrigger;
+  segmentId?: string;
+  steps: IWorkflowStep[];
+  status: WorkflowStatus;
+  stats: IWorkflowStats;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const VariableMappingSchema = new Schema({
+  variable: { type: String, required: true },
+  fieldPath: { type: String, required: true },
+  fallback: { type: String, default: null },
+}, { _id: false });
+
+const WorkflowStepSchema = new Schema({
+  _id: { type: String, required: true, default: () => nanoid() },
+  order: { type: Number, required: true },
+  name: { type: String, required: true },
+  delayAmount: { type: Number, required: true },
+  delayUnit: { type: String, enum: ['hours', 'days', 'weeks'], required: true },
+  sendgridTemplateId: { type: String, required: true },
+  sendgridTemplateName: { type: String },
+  subject: { type: String },
+  fromEmail: { type: String },
+  fromName: { type: String },
+  asmGroupId: { type: Number },
+  variableMappings: { type: [VariableMappingSchema], default: [] },
+}, { _id: false });
+
+const TriggerConditionSchema = new Schema({
+  field: { type: String, required: true },
+  operator: { type: String, required: true },
+  value: { type: Schema.Types.Mixed, required: true },
+}, { _id: false });
+
+const WorkflowTriggerSchema = new Schema({
+  type: { 
+    type: String, 
+    enum: ['first_purchase', 'any_purchase', 'cart_abandoned', 'user_signup', 'segment_entry', 'days_since_last_purchase', 'birthday'],
+    required: true 
+  },
+  conditions: { type: [TriggerConditionSchema], default: [] },
+}, { _id: false });
+
+const WorkflowStatsSchema = new Schema({
+  totalRuns: { type: Number, default: 0 },
+  activeRuns: { type: Number, default: 0 },
+  completedRuns: { type: Number, default: 0 },
+  totalMessagesSent: { type: Number, default: 0 },
+  totalMessagesFailed: { type: Number, default: 0 },
+}, { _id: false });
+
+const WorkflowSchema = new Schema<IWorkflow>({
+  _id: { type: String, required: true, default: () => nanoid() },
+  name: { type: String, required: true },
+  description: { type: String },
+  trigger: { type: WorkflowTriggerSchema, required: true },
+  segmentId: { type: String },
+  steps: { type: [WorkflowStepSchema], default: [] },
+  status: { 
+    type: String, 
+    enum: ['draft', 'active', 'paused', 'archived'],
+    default: 'draft'
+  },
+  stats: { type: WorkflowStatsSchema, default: () => ({}) },
+}, {
+  _id: false,
+  timestamps: true,
+});
+
+WorkflowSchema.index({ status: 1 });
+WorkflowSchema.index({ 'trigger.type': 1 });
+WorkflowSchema.index({ segmentId: 1 });
+WorkflowSchema.index({ createdAt: -1 });
+
+export const Workflow = mongoose.model<IWorkflow>('Workflow', WorkflowSchema);
+
+export type WorkflowRunStatus = 'active' | 'completed' | 'failed' | 'cancelled';
+export type WorkflowMessageStatus = 'pending' | 'sent' | 'failed' | 'cancelled';
+
+export interface IWorkflowRun extends Document {
+  _id: string;
+  workflowId: string;
+  userId: string;
+  userEmail: string;
+  triggerData?: Record<string, any>;
+  currentStepIndex: number;
+  status: WorkflowRunStatus;
+  startedAt: Date;
+  completedAt?: Date;
+  lastMessageSentAt?: Date;
+  error?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const WorkflowRunSchema = new Schema<IWorkflowRun>({
+  _id: { type: String, required: true, default: () => nanoid() },
+  workflowId: { type: String, required: true, index: true },
+  userId: { type: String, required: true },
+  userEmail: { type: String, required: true },
+  triggerData: { type: Schema.Types.Mixed },
+  currentStepIndex: { type: Number, default: 0 },
+  status: { 
+    type: String, 
+    enum: ['active', 'completed', 'failed', 'cancelled'],
+    default: 'active'
+  },
+  startedAt: { type: Date, default: Date.now },
+  completedAt: { type: Date },
+  lastMessageSentAt: { type: Date },
+  error: { type: String },
+}, {
+  _id: false,
+  timestamps: true,
+});
+
+WorkflowRunSchema.index({ workflowId: 1, userId: 1 }, { unique: true });
+WorkflowRunSchema.index({ status: 1 });
+WorkflowRunSchema.index({ workflowId: 1, status: 1 });
+WorkflowRunSchema.index({ createdAt: -1 });
+
+export const WorkflowRun = mongoose.model<IWorkflowRun>('WorkflowRun', WorkflowRunSchema);
+
+export interface IWorkflowMessage extends Document {
+  _id: string;
+  workflowId: string;
+  workflowRunId: string;
+  stepId: string;
+  stepIndex: number;
+  userId: string;
+  userEmail: string;
+  sendgridTemplateId: string;
+  subject?: string;
+  fromEmail?: string;
+  fromName?: string;
+  asmGroupId?: number;
+  personalizations?: Record<string, any>;
+  scheduledFor: Date;
+  status: WorkflowMessageStatus;
+  sentAt?: Date;
+  sendgridMessageId?: string;
+  error?: string;
+  attempts: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const WorkflowMessageSchema = new Schema<IWorkflowMessage>({
+  _id: { type: String, required: true, default: () => nanoid() },
+  workflowId: { type: String, required: true, index: true },
+  workflowRunId: { type: String, required: true, index: true },
+  stepId: { type: String, required: true },
+  stepIndex: { type: Number, required: true },
+  userId: { type: String, required: true },
+  userEmail: { type: String, required: true, index: true },
+  sendgridTemplateId: { type: String, required: true },
+  subject: { type: String },
+  fromEmail: { type: String },
+  fromName: { type: String },
+  asmGroupId: { type: Number },
+  personalizations: { type: Schema.Types.Mixed },
+  scheduledFor: { type: Date, required: true, index: true },
+  status: { 
+    type: String, 
+    enum: ['pending', 'sent', 'failed', 'cancelled'],
+    default: 'pending'
+  },
+  sentAt: { type: Date },
+  sendgridMessageId: { type: String },
+  error: { type: String },
+  attempts: { type: Number, default: 0 },
+}, {
+  _id: false,
+  timestamps: true,
+});
+
+WorkflowMessageSchema.index({ status: 1, scheduledFor: 1 });
+WorkflowMessageSchema.index({ workflowId: 1, status: 1 });
+WorkflowMessageSchema.index({ createdAt: -1 });
+
+export const WorkflowMessage = mongoose.model<IWorkflowMessage>('WorkflowMessage', WorkflowMessageSchema);

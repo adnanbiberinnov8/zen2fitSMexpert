@@ -23,7 +23,71 @@ class ScheduledJobsService {
     // 07:20 UTC - Generate newsletter users
     this.scheduleNightlyDataRefresh();
     
+    // Schedule workflow message processing (every minute)
+    this.scheduleWorkflowMessageProcessing();
+    
     console.log('✅ Scheduled jobs initialized');
+  }
+  
+  /**
+   * Schedule workflow message processing to run every minute
+   */
+  private scheduleWorkflowMessageProcessing() {
+    const task = cron.schedule('* * * * *', async () => {
+      await this.processWorkflowMessages();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('workflow_message_processing', task);
+    console.log('✅ Scheduled workflow message processing every minute');
+  }
+  
+  /**
+   * Process pending workflow messages
+   */
+  private async processWorkflowMessages() {
+    try {
+      const { workflowService } = await import('./workflow-service.js');
+      const { sendTemplateEmail } = await import('./sendgrid.js');
+      
+      const pendingMessages = await workflowService.getPendingMessages(50);
+      
+      if (pendingMessages.length === 0) {
+        return;
+      }
+      
+      console.log(`📧 Processing ${pendingMessages.length} workflow messages...`);
+      
+      for (const message of pendingMessages) {
+        try {
+          const result = await sendTemplateEmail({
+            to: message.userEmail,
+            templateId: message.sendgridTemplateId,
+            dynamicTemplateData: message.personalizations || {},
+            from: message.fromEmail ? { 
+              email: message.fromEmail, 
+              name: message.fromName 
+            } : undefined,
+            subject: message.subject,
+            asmGroupId: message.asmGroupId,
+          });
+          
+          if (result.success && result.messageId) {
+            await workflowService.markMessageSent(message._id, result.messageId);
+            console.log(`✅ Sent workflow message to ${message.userEmail}`);
+          } else {
+            await workflowService.markMessageFailed(message._id, result.error || 'Unknown error');
+            console.error(`❌ Failed to send workflow message to ${message.userEmail}: ${result.error}`);
+          }
+        } catch (error: any) {
+          await workflowService.markMessageFailed(message._id, error.message);
+          console.error(`❌ Error sending workflow message to ${message.userEmail}:`, error.message);
+        }
+      }
+      
+      console.log(`✅ Processed ${pendingMessages.length} workflow messages`);
+    } catch (error: any) {
+      console.error('❌ Error processing workflow messages:', error.message);
+    }
   }
   
   /**

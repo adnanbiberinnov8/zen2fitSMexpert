@@ -1,0 +1,236 @@
+import { Router, Request, Response } from 'express';
+import { workflowService, CreateWorkflowInput, UpdateWorkflowInput } from '../services/workflow-service.js';
+import { WorkflowStatus, TriggerType } from '../models/Workflow.js';
+import { z } from 'zod';
+
+const router = Router();
+
+const TriggerConditionSchema = z.object({
+  field: z.string(),
+  operator: z.string(),
+  value: z.any(),
+});
+
+const VariableMappingSchema = z.object({
+  variable: z.string(),
+  fieldPath: z.string(),
+  fallback: z.string().optional(),
+});
+
+const WorkflowStepSchema = z.object({
+  _id: z.string().optional(),
+  name: z.string().min(1),
+  delayAmount: z.number().min(0),
+  delayUnit: z.enum(['hours', 'days', 'weeks']),
+  sendgridTemplateId: z.string(),
+  sendgridTemplateName: z.string().optional(),
+  subject: z.string().optional(),
+  fromEmail: z.string().email().optional().or(z.literal('')),
+  fromName: z.string().optional(),
+  asmGroupId: z.number().optional(),
+  variableMappings: z.array(VariableMappingSchema).optional(),
+});
+
+const CreateWorkflowSchema = z.object({
+  name: z.string().min(1),
+  description: z.string().optional(),
+  trigger: z.object({
+    type: z.enum(['first_purchase', 'any_purchase', 'cart_abandoned', 'user_signup', 'segment_entry', 'days_since_last_purchase', 'birthday']),
+    conditions: z.array(TriggerConditionSchema).optional(),
+  }),
+  segmentId: z.string().optional(),
+  steps: z.array(WorkflowStepSchema).default([]),
+});
+
+const UpdateWorkflowSchema = CreateWorkflowSchema.partial().extend({
+  status: z.enum(['draft', 'active', 'paused', 'archived']).optional(),
+});
+
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { status } = req.query;
+    
+    let workflows;
+    if (status && typeof status === 'string') {
+      workflows = await workflowService.getByStatus(status as WorkflowStatus);
+    } else {
+      workflows = await workflowService.getAll();
+    }
+    
+    res.json({ success: true, data: workflows });
+  } catch (error: any) {
+    console.error('Error fetching workflows:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const workflow = await workflowService.getById(req.params.id);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    res.json({ success: true, data: workflow });
+  } catch (error: any) {
+    console.error('Error fetching workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const validationResult = CreateWorkflowSchema.safeParse(req.body);
+    
+    if (!validationResult.success) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Validation failed', 
+        details: validationResult.error.errors 
+      });
+    }
+    
+    const workflow = await workflowService.create(validationResult.data as CreateWorkflowInput);
+    res.status(201).json({ success: true, data: workflow });
+  } catch (error: any) {
+    console.error('Error creating workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.put('/:id', async (req: Request, res: Response) => {
+  try {
+    const validationResult = UpdateWorkflowSchema.safeParse(req.body);
+    
+    if (!validationResult.success) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Validation failed', 
+        details: validationResult.error.errors 
+      });
+    }
+    
+    const workflow = await workflowService.update(req.params.id, validationResult.data as UpdateWorkflowInput);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    res.json({ success: true, data: workflow });
+  } catch (error: any) {
+    console.error('Error updating workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.patch('/:id/status', async (req: Request, res: Response) => {
+  try {
+    const { status } = req.body;
+    
+    if (!status || !['draft', 'active', 'paused', 'archived'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'Invalid status' });
+    }
+    
+    const workflow = await workflowService.updateStatus(req.params.id, status as WorkflowStatus);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    res.json({ success: true, data: workflow });
+  } catch (error: any) {
+    console.error('Error updating workflow status:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const deleted = await workflowService.delete(req.params.id);
+    
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    res.json({ success: true, message: 'Workflow deleted' });
+  } catch (error: any) {
+    console.error('Error deleting workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/:id/runs', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const runs = await workflowService.getRuns(req.params.id, limit);
+    res.json({ success: true, data: runs });
+  } catch (error: any) {
+    console.error('Error fetching workflow runs:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/:id/stats', async (req: Request, res: Response) => {
+  try {
+    const stats = await workflowService.getWorkflowStats(req.params.id);
+    res.json({ success: true, data: stats });
+  } catch (error: any) {
+    console.error('Error fetching workflow stats:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/runs/:runId', async (req: Request, res: Response) => {
+  try {
+    const run = await workflowService.getRunById(req.params.runId);
+    
+    if (!run) {
+      return res.status(404).json({ success: false, error: 'Run not found' });
+    }
+    
+    const messages = await workflowService.getRunMessages(req.params.runId);
+    res.json({ success: true, data: { run, messages } });
+  } catch (error: any) {
+    console.error('Error fetching run details:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/runs/:runId/cancel', async (req: Request, res: Response) => {
+  try {
+    const run = await workflowService.cancelRun(req.params.runId);
+    
+    if (!run) {
+      return res.status(404).json({ success: false, error: 'Run not found' });
+    }
+    
+    res.json({ success: true, data: run });
+  } catch (error: any) {
+    console.error('Error cancelling run:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/:id/test-trigger', async (req: Request, res: Response) => {
+  try {
+    const { userId, userEmail, triggerData } = req.body;
+    
+    if (!userId || !userEmail) {
+      return res.status(400).json({ success: false, error: 'userId and userEmail are required' });
+    }
+    
+    const run = await workflowService.triggerWorkflow(req.params.id, userId, userEmail, triggerData);
+    
+    if (!run) {
+      return res.status(400).json({ success: false, error: 'Could not trigger workflow (may be inactive or user already in workflow)' });
+    }
+    
+    res.json({ success: true, data: run });
+  } catch (error: any) {
+    console.error('Error triggering workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+export default router;
