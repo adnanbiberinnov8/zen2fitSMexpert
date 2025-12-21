@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { 
@@ -28,8 +30,12 @@ import {
   UserPlus,
   Calendar,
   GripVertical,
-  Users
+  Users,
+  Check,
+  ChevronsUpDown,
+  Search
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface WorkflowStep {
   _id?: string;
@@ -95,6 +101,7 @@ export default function WorkflowEdit() {
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const [openTemplatePopover, setOpenTemplatePopover] = useState<number | null>(null);
   
   const [formData, setFormData] = useState<{
     name: string;
@@ -489,28 +496,58 @@ export default function WorkflowEdit() {
                               </div>
                               <div className="sm:col-span-2 space-y-1">
                                 <Label className="text-xs">SendGrid Template</Label>
-                                <Select
-                                  value={step.sendgridTemplateId || "__none__"}
-                                  onValueChange={(value) => {
-                                    const template = templates.find(t => t.id === value);
-                                    updateStep(index, { 
-                                      sendgridTemplateId: value === "__none__" ? "" : value,
-                                      sendgridTemplateName: template?.name 
-                                    });
-                                  }}
+                                <Popover 
+                                  open={openTemplatePopover === index} 
+                                  onOpenChange={(open) => setOpenTemplatePopover(open ? index : null)}
                                 >
-                                  <SelectTrigger data-testid={`select-template-${index}`}>
-                                    <SelectValue placeholder="Select template" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="__none__" className="text-muted-foreground">Select template...</SelectItem>
-                                    {templates.map((template: any) => (
-                                      <SelectItem key={template.id} value={template.id}>
-                                        {template.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      aria-expanded={openTemplatePopover === index}
+                                      className="w-full justify-between font-normal"
+                                      data-testid={`select-template-${index}`}
+                                    >
+                                      <span className={cn("truncate", !step.sendgridTemplateId && "text-muted-foreground")}>
+                                        {step.sendgridTemplateId
+                                          ? templates.find(t => t.id === step.sendgridTemplateId)?.name || step.sendgridTemplateName || "Unknown template"
+                                          : "Search templates..."}
+                                      </span>
+                                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-[300px] p-0" align="start">
+                                    <Command>
+                                      <CommandInput placeholder="Search templates..." />
+                                      <CommandList>
+                                        <CommandEmpty>No template found.</CommandEmpty>
+                                        <CommandGroup>
+                                          {templates.map((template: any) => (
+                                            <CommandItem
+                                              key={template.id}
+                                              value={template.name}
+                                              onSelect={() => {
+                                                updateStep(index, { 
+                                                  sendgridTemplateId: template.id,
+                                                  sendgridTemplateName: template.name 
+                                                });
+                                                setOpenTemplatePopover(null);
+                                              }}
+                                            >
+                                              <Check
+                                                className={cn(
+                                                  "mr-2 h-4 w-4",
+                                                  step.sendgridTemplateId === template.id ? "opacity-100" : "opacity-0"
+                                                )}
+                                              />
+                                              <span className="truncate">{template.name}</span>
+                                            </CommandItem>
+                                          ))}
+                                        </CommandGroup>
+                                      </CommandList>
+                                    </Command>
+                                  </PopoverContent>
+                                </Popover>
                               </div>
                             </div>
                           </div>
