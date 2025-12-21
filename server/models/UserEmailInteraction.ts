@@ -117,12 +117,15 @@ const UserEmailInteractionSchema = new mongoose.Schema<UserEmailInteraction>({
   }
 }, { _id: false });
 
+UserEmailInteractionSchema.index({ emailLower: 1 });
 UserEmailInteractionSchema.index({ 'stats.totalOpens': -1 });
 UserEmailInteractionSchema.index({ 'stats.totalClicks': -1 });
 UserEmailInteractionSchema.index({ 'engagement.lastOpenedAt': -1 });
 UserEmailInteractionSchema.index({ 'engagement.openRate': -1 });
 UserEmailInteractionSchema.index({ 'metadata.updatedAt': -1 });
 UserEmailInteractionSchema.index({ 'recentEvents.sgEventId': 1 });
+// Compound index for duplicate detection in webhook processing
+UserEmailInteractionSchema.index({ emailLower: 1, 'recentEvents.sgEventId': 1 });
 
 export const UserEmailInteractionModel = mongoose.model<UserEmailInteraction>(
   "UserEmailInteraction", 

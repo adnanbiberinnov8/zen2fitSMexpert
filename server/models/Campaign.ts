@@ -69,5 +69,8 @@ CampaignSchema.index({ segment_id: 1 });
 CampaignSchema.index({ status: 1 });
 CampaignSchema.index({ created_at: -1 });
 CampaignSchema.index({ send_at: 1 });
+// Indexes for webhook category lookup optimization
+CampaignSchema.index({ category: 1 });
+CampaignSchema.index({ status: 1, updated_at: -1 });
 
 export const CampaignModel = mongoose.model<Campaign>("Campaign", CampaignSchema);
