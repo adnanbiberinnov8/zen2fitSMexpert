@@ -946,8 +946,13 @@ export class UnifiedBuilderService {
   }
 
   private async insertUserBatch(collection: Collection, users: any[], type: string): Promise<void> {
+    // Use replaceOne with upsert to deduplicate by emailLower
     const operations = users.map(user => ({
-      insertOne: { document: user }
+      replaceOne: {
+        filter: { emailLower: user.emailLower },
+        replacement: user,
+        upsert: true
+      }
     }));
     
     await this.withRetry(async () => {
