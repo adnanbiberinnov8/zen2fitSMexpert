@@ -180,6 +180,28 @@ export default function WorkflowEdit() {
     })),
   ].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
 
+  const getFutureSteps = (runId: string, currentStepIndex: number) => {
+    if (!workflow || !workflow.steps) return [];
+    return workflow.steps.slice(currentStepIndex + 1).map((step, i) => {
+      // Simple estimation for preview
+      const totalDelayHours = workflow.steps
+        .slice(currentStepIndex + 1, currentStepIndex + 2 + i)
+        .reduce((acc, s) => {
+          const amount = s.delayAmount || 0;
+          if (s.delayUnit === 'weeks') return acc + amount * 168;
+          if (s.delayUnit === 'days') return acc + amount * 24;
+          return acc + amount;
+        }, 0);
+      
+      const date = new Date();
+      date.setHours(date.getHours() + totalDelayHours);
+      return {
+        name: step.name,
+        scheduledFor: date
+      };
+    });
+  };
+
   useEffect(() => {
     if (workflow) {
       setFormData({
@@ -700,6 +722,20 @@ export default function WorkflowEdit() {
                             <p className="text-xs text-muted-foreground mt-1">
                               Entered workflow via segment
                             </p>
+                            {item.data.status === 'active' && (
+                              <div className="mt-2 space-y-1">
+                                <p className="text-[10px] font-medium text-purple-600 uppercase tracking-wider">Up Next:</p>
+                                {getFutureSteps(item.data._id, item.data.currentStepIndex).map((step, i) => (
+                                  <div key={i} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                    <Clock className="h-3 w-3" />
+                                    <span>{step.name} on {step.scheduledFor.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                  </div>
+                                ))}
+                                {getFutureSteps(item.data._id, item.data.currentStepIndex).length === 0 && (
+                                  <p className="text-[11px] text-muted-foreground italic">No further steps scheduled</p>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                             {formatRelativeTime(item.timestamp)}
