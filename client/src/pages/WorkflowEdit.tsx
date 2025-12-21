@@ -73,6 +73,25 @@ interface WorkflowRun {
   currentStepIndex: number;
   startedAt: string;
   completedAt?: string;
+  triggerData?: {
+    source?: string;
+    segmentId?: string;
+  };
+}
+
+function formatRelativeTime(date: string | Date): string {
+  const now = new Date();
+  const then = new Date(date);
+  const diffMs = now.getTime() - then.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return then.toLocaleDateString();
 }
 
 const statusColors: Record<string, string> = {
@@ -592,30 +611,65 @@ export default function WorkflowEdit() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Clock className="h-5 w-5" />
-                Recent Runs
+                Activity Log
               </CardTitle>
             </CardHeader>
             <CardContent>
               {runs.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No runs yet
-                </p>
+                <div className="text-center py-6">
+                  <Users className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
+                  <p className="text-sm text-muted-foreground">
+                    No entries yet
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Users will appear here when they enter the segment
+                  </p>
+                </div>
               ) : (
-                <div className="space-y-3 max-h-64 overflow-y-auto">
-                  {runs.slice(0, 10).map((run) => (
-                    <div key={run._id} className="flex items-center justify-between text-sm border-b pb-2">
-                      <div className="truncate flex-1">
-                        <p className="font-medium truncate">{run.userEmail}</p>
-                        <p className="text-xs text-muted-foreground">
-                          Step {run.currentStepIndex + 1} | {new Date(run.startedAt).toLocaleDateString()}
-                        </p>
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {runs.slice(0, 20).map((run) => (
+                    <div 
+                      key={run._id} 
+                      className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                      data-testid={`activity-entry-${run._id}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm truncate" data-testid="activity-email">
+                              {run.userEmail}
+                            </span>
+                            <Badge 
+                              variant="outline" 
+                              className={cn(
+                                "text-xs shrink-0",
+                                run.status === 'completed' && 'bg-green-50 text-green-700 border-green-200',
+                                run.status === 'active' && 'bg-blue-50 text-blue-700 border-blue-200',
+                                run.status === 'cancelled' && 'bg-red-50 text-red-700 border-red-200',
+                                run.status === 'failed' && 'bg-red-50 text-red-700 border-red-200',
+                                run.status === 'pending' && 'bg-yellow-50 text-yellow-700 border-yellow-200'
+                              )}
+                            >
+                              {run.status}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Users className="h-3 w-3" />
+                              Entered via segment
+                            </span>
+                            <span>Step {run.currentStepIndex + 1}/{workflow?.steps?.length || 1}</span>
+                          </div>
+                        </div>
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">
+                          {formatRelativeTime(run.startedAt)}
+                        </span>
                       </div>
-                      <Badge 
-                        variant="outline" 
-                        className={run.status === 'completed' ? 'bg-green-50' : run.status === 'active' ? 'bg-blue-50' : 'bg-gray-50'}
-                      >
-                        {run.status}
-                      </Badge>
+                      {run.completedAt && (
+                        <p className="text-xs text-green-600 mt-1">
+                          Completed {formatRelativeTime(run.completedAt)}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
