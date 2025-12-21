@@ -3,6 +3,7 @@ import { ensureMongoConnection } from './mongodb.js';
 import { nanoid } from 'nanoid';
 import { Segment } from '../models/Segment.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
+import { enhancedMongoUserService } from './enhanced-mongo-user-service.js';
 
 // Simplified: Workflows are segment-based only
 export interface CreateWorkflowInput {
@@ -518,34 +519,43 @@ class WorkflowService {
             continue;
           }
 
-          // Get current segment members (emails)
-          const segmentUsers = segment.userIds || [];
-          if (segmentUsers.length === 0) {
+          // Get current segment members (user IDs)
+          const segmentUserIds = segment.userIds || [];
+          if (segmentUserIds.length === 0) {
             continue;
           }
 
-          // Get already processed users for this workflow
+          // Get already processed users for this workflow (by userId)
           const processedEntries = await WorkflowProcessedEntry.find({ 
             workflowId: workflow._id 
-          }).select('userEmail').lean();
-          const processedEmails = new Set(processedEntries.map(e => e.userEmail.toLowerCase()));
+          }).select('userId').lean();
+          const processedUserIds = new Set(processedEntries.map(e => e.userId));
 
           // Find new entries (users in segment but not yet processed)
-          const newEntries = segmentUsers.filter(email => 
-            !processedEmails.has(email.toLowerCase())
+          const newEntries = segmentUserIds.filter(userId => 
+            !processedUserIds.has(userId)
           );
 
           if (newEntries.length > 0) {
             console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new segment entries`);
           }
 
-          // Trigger workflow for each new entry
-          for (const userEmail of newEntries) {
+          // Trigger workflow for each new entry (userIds are user IDs, need to look up emails)
+          for (const userId of newEntries) {
             try {
+              // Look up the actual email from the user database
+              const user = await enhancedMongoUserService.getUser(userId);
+              if (!user || !user.email) {
+                console.log(`⚠️ No email found for user ${userId}, skipping workflow trigger`);
+                continue;
+              }
+              
+              const userEmail = user.email;
+              
               // Trigger the workflow - it now handles its own atomic deduplication
               const run = await this.triggerWorkflow(
                 workflow._id,
-                userEmail,
+                userId,
                 userEmail,
                 { source: 'segment_entry', segmentId: segment._id }
               );
@@ -555,7 +565,7 @@ class WorkflowService {
                 console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
               }
             } catch (error) {
-              console.error(`❌ Error triggering workflow for ${userEmail}:`, error);
+              console.error(`❌ Error triggering workflow for ${userId}:`, error);
               errors++;
             }
           }
