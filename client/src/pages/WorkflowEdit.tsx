@@ -388,11 +388,26 @@ export default function WorkflowEdit() {
                       <SelectItem value="__all__">All users</SelectItem>
                       {segments.map((segment: any) => (
                         <SelectItem key={segment._id} value={segment._id}>
-                          {segment.name}
+                          <div className="flex items-center justify-between w-full gap-2">
+                            <span>{segment.name}</span>
+                            <Badge variant="secondary" className="text-xs">
+                              {(segment.userCount || 0).toLocaleString()} users
+                            </Badge>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {formData.segmentId && (
+                    <p className="text-xs text-muted-foreground">
+                      {(() => {
+                        const selectedSegment = segments.find((s: any) => s._id === formData.segmentId);
+                        return selectedSegment 
+                          ? `This workflow will target ${(selectedSegment.userCount || 0).toLocaleString()} contacts`
+                          : '';
+                      })()}
+                    </p>
+                  )}
                 </div>
               </div>
             </CardContent>
