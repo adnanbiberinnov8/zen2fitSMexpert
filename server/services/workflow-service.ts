@@ -1,6 +1,8 @@
 import { Workflow, WorkflowRun, WorkflowMessage, IWorkflow, IWorkflowRun, IWorkflowMessage, TriggerType, WorkflowStatus, IWorkflowStep, DelayUnit } from '../models/Workflow.js';
 import { ensureMongoConnection } from './mongodb.js';
 import { nanoid } from 'nanoid';
+import { Segment } from '../models/Segment.js';
+import { mongoSegmentationService } from './mongo-segmentation-service.js';
 
 export interface CreateWorkflowInput {
   name: string;
@@ -387,6 +389,38 @@ class WorkflowService {
       messagesFailed: messagesByStatus.failed || 0,
       messagesPending: messagesByStatus.pending || 0,
     };
+  }
+
+  async isUserInSegment(email: string, segmentId: string): Promise<boolean> {
+    await ensureMongoConnection();
+    
+    try {
+      const segment = await Segment.findById(segmentId).lean();
+      if (!segment) {
+        console.log(`⚠️ Segment ${segmentId} not found`);
+        return false;
+      }
+
+      // Check if user email is in the segment's userIds array
+      const emailLower = email.toLowerCase();
+      
+      // If segment has userIds populated, check directly
+      if (segment.userIds && segment.userIds.length > 0) {
+        // userIds might be actual user IDs or emails depending on implementation
+        // Check if the email is in the userIds or if we need to look up the user
+        if (segment.userIds.includes(emailLower)) {
+          return true;
+        }
+      }
+
+      // Alternative: Re-evaluate segment rules for this user
+      // This is more accurate but slower - use for real-time checks
+      const matchCount = await mongoSegmentationService.evaluateSegmentForEmail(emailLower, segment.rules);
+      return matchCount > 0;
+    } catch (error) {
+      console.error(`Error checking segment membership for ${email}:`, error);
+      return false;
+    }
   }
 }
 

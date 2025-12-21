@@ -1399,6 +1399,52 @@ export class MongoSegmentationService {
     
     return Array.from(emailMap.values());
   }
+
+  /**
+   * Check if a specific email matches segment rules
+   * Returns the count of matching users (0 or 1)
+   */
+  async evaluateSegmentForEmail(email: string, rules: SegmentRule[]): Promise<number> {
+    if (!email || rules.length === 0) {
+      return 0;
+    }
+
+    try {
+      const emailLower = email.toLowerCase();
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Build match conditions from rules
+      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'excludeOptouts');
+      const conditions = this.buildMongoConditions(nonSpecialRules, 'loyalty');
+      
+      // Add email filter
+      const emailFilter = { 
+        $or: [
+          { email: emailLower },
+          { emailLower: emailLower }
+        ]
+      };
+      
+      // Combine with rule conditions
+      let finalConditions: any;
+      if (Object.keys(conditions).length > 0) {
+        finalConditions = { $and: [emailFilter, conditions] };
+      } else {
+        finalConditions = emailFilter;
+      }
+      
+      // Query all_users_v2 collection
+      const count = await usersDB.collection(LOYALTY_COLLECTION).countDocuments(finalConditions);
+      
+      await client.close();
+      return count;
+    } catch (error) {
+      console.error(`Error evaluating segment for email ${email}:`, error);
+      return 0;
+    }
+  }
 }
 
 // Export singleton instance
