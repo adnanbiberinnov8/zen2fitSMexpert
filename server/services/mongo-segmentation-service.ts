@@ -142,7 +142,16 @@ export class MongoSegmentationService {
       
       let matchingUsers = await usersDB.collection(LOYALTY_COLLECTION)
         .aggregate(pipeline).toArray();
-      
+
+      // Deduplicate by email lower to prevent multiple entries for the same user
+      const seenEmails = new Set();
+      matchingUsers = matchingUsers.filter(u => {
+        const emailKey = (u.emailLower || u.email || "").toLowerCase();
+        if (!emailKey || seenEmails.has(emailKey)) return false;
+        seenEmails.add(emailKey);
+        return true;
+      });
+
       // Filter out opt-out emails if excludeOptouts rule is enabled
       if (optoutEmails.length > 0) {
         const optoutSet = new Set(optoutEmails);
