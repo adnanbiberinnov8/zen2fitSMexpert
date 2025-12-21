@@ -544,6 +544,11 @@ export default function WorkflowEdit() {
                                     </SelectContent>
                                   </Select>
                                 </div>
+                                {index === 0 && (
+                                  <p className="text-[10px] text-muted-foreground mt-1">
+                                    {step.delayAmount === 0 ? "Sends immediately on trigger" : `Sends ${step.delayAmount} ${step.delayUnit} after trigger`}
+                                  </p>
+                                )}
                               </div>
                               <div className="sm:col-span-2 space-y-1">
                                 <Label className="text-xs">SendGrid Template</Label>
