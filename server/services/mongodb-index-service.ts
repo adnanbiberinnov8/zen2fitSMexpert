@@ -119,12 +119,12 @@ export class MongoDBIndexService {
         { database: 'users', collection: 'pixel_carts', index: { updatedAt: -1 } as IndexSpecification, name: 'updatedAt_-1' },
         
         // ================================================================
-        // USERS DATABASE - opt_outs
+        // USERS DATABASE - optouts (Mongoose pluralizes 'OptOut' to 'optouts')
         // ================================================================
-        { database: 'users', collection: 'opt_outs', index: { email: 1 } as IndexSpecification, name: 'email_1' },
-        { database: 'users', collection: 'opt_outs', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
-        { database: 'users', collection: 'opt_outs', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
-        { database: 'users', collection: 'opt_outs', index: { source: 1 } as IndexSpecification, name: 'source_1' },
+        { database: 'users', collection: 'optouts', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'optouts', index: { country: 1 } as IndexSpecification, name: 'country_1' },
+        { database: 'users', collection: 'optouts', index: { source: 1 } as IndexSpecification, name: 'source_1' },
+        { database: 'users', collection: 'optouts', index: { optedOutAt: -1 } as IndexSpecification, name: 'optedOutAt_-1' },
         
         // ================================================================
         // USERS DATABASE - user_email_interactions (webhook processing)
@@ -314,7 +314,7 @@ export class MongoDBIndexService {
         NEWSLETTER_COLLECTION,
         'pixel_orders',
         'pixel_carts',
-        'opt_outs',
+        'optouts',
         'user_email_interactions',
         'campaigns',
         'recipients',
