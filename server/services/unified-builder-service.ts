@@ -511,6 +511,9 @@ export class UnifiedBuilderService {
         enriched: 0, duplicatesSkipped: 0, errors: 0
       };
       
+      // Track seen emails in memory to skip duplicates (faster than DB lookups)
+      const seenEmails = new Set<string>();
+      
       // Process SF users in batches
       console.log('📝 Processing SF users...');
       let skip = 0;
@@ -527,6 +530,13 @@ export class UnifiedBuilderService {
         for (const rawSF of sfBatch) {
           try {
             const user = this.transformSFUserToV2(rawSF, profileMap);
+            
+            // Skip duplicate emails (in-memory deduplication)
+            if (seenEmails.has(user.emailLower)) {
+              progress.duplicatesSkipped++;
+              continue;
+            }
+            seenEmails.add(user.emailLower);
             
             // Enrich with email engagement
             const emailData = emailInteractionsMap.get(user.emailLower);
@@ -580,7 +590,7 @@ export class UnifiedBuilderService {
               await this.insertUserBatch(allUsersCol, batch, 'loyalty');
               progress.processed += batch.length;
               batch = [];
-              console.log(`  ✓ Loyalty: ${progress.processed} users, ${progress.enriched} enriched`);
+              console.log(`  ✓ Loyalty: ${progress.processed} users, ${progress.enriched} enriched, ${progress.duplicatesSkipped} duplicates skipped`);
               await this.updateProgress(jobId, progress, 110000);
             }
           } catch (e) {
@@ -946,13 +956,9 @@ export class UnifiedBuilderService {
   }
 
   private async insertUserBatch(collection: Collection, users: any[], type: string): Promise<void> {
-    // Use replaceOne with upsert to deduplicate by emailLower
+    // Use insertOne for fast batch inserts (deduplication done in-memory before calling this)
     const operations = users.map(user => ({
-      replaceOne: {
-        filter: { emailLower: user.emailLower },
-        replacement: user,
-        upsert: true
-      }
+      insertOne: { document: user }
     }));
     
     await this.withRetry(async () => {
