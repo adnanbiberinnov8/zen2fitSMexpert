@@ -10,16 +10,17 @@ export default function Jobs() {
   const [activeTab, setActiveTab] = useState("csv");
 
   return (
-    <div className="p-6">
+    <div className="px-4 sm:px-6 py-4 sm:py-6">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">Jobs Dashboard</h1>
-        <p className="text-muted-foreground">
+        <h1 className="text-2xl sm:text-3xl font-bold mb-2">Jobs Dashboard</h1>
+        <p className="text-sm sm:text-base text-muted-foreground">
           Monitor and manage all system jobs, exports, and campaigns
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-5 mb-6">
+        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 mb-6">
+        <TabsList className="inline-flex w-auto min-w-full sm:grid sm:w-full sm:grid-cols-5">
           <TabsTrigger value="csv" className="flex items-center gap-2" data-testid="tab-csv-jobs">
             <FileText className="h-4 w-4" />
             CSV Exports
@@ -41,6 +42,7 @@ export default function Jobs() {
             System Jobs
           </TabsTrigger>
         </TabsList>
+        </div>
 
         <TabsContent value="csv">
           <CsvExportJobsTab />

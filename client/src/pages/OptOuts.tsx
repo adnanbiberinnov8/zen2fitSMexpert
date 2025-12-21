@@ -314,13 +314,13 @@ export default function OptOuts() {
   };
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex justify-between items-center mb-6">
+    <div className="container mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Opt-Outs</h1>
-          <p className="text-gray-500">Manage email opt-outs and unsubscribes</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Opt-Outs</h1>
+          <p className="text-sm sm:text-base text-gray-500">Manage email opt-outs and unsubscribes</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
             type="file"
             ref={fileInputRef}
@@ -562,8 +562,8 @@ export default function OptOuts() {
 
       <Card className="mb-4">
         <CardContent className="pt-4">
-          <div className="flex gap-4 items-end">
-            <div className="flex-1">
+          <div className="flex flex-col sm:flex-row gap-4 sm:items-end">
+            <div className="flex-1 min-w-0">
               <Label>Search Email</Label>
               <div className="flex gap-2">
                 <Input
@@ -578,33 +578,35 @@ export default function OptOuts() {
                 </Button>
               </div>
             </div>
-            <div className="w-40">
-              <Label>Country</Label>
-              <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v === "all" ? "" : v); setPage(1); }}>
-                <SelectTrigger data-testid="select-country-filter">
-                  <SelectValue placeholder="All countries" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All countries</SelectItem>
-                  {data?.filters?.countries?.map((c) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-40">
-              <Label>Source</Label>
-              <Select value={sourceFilter} onValueChange={(v) => { setSourceFilter(v === "all" ? "" : v); setPage(1); }}>
-                <SelectTrigger data-testid="select-source-filter">
-                  <SelectValue placeholder="All sources" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All sources</SelectItem>
-                  {data?.filters?.sources?.map((s) => (
-                    <SelectItem key={s} value={s}>{s}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex gap-4 flex-wrap">
+              <div className="w-full sm:w-40">
+                <Label>Country</Label>
+                <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v === "all" ? "" : v); setPage(1); }}>
+                  <SelectTrigger data-testid="select-country-filter">
+                    <SelectValue placeholder="All countries" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All countries</SelectItem>
+                    {data?.filters?.countries?.map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="w-full sm:w-40">
+                <Label>Source</Label>
+                <Select value={sourceFilter} onValueChange={(v) => { setSourceFilter(v === "all" ? "" : v); setPage(1); }}>
+                  <SelectTrigger data-testid="select-source-filter">
+                    <SelectValue placeholder="All sources" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sources</SelectItem>
+                    {data?.filters?.sources?.map((s) => (
+                      <SelectItem key={s} value={s}>{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
         </CardContent>
@@ -626,7 +628,8 @@ export default function OptOuts() {
             </div>
           ) : (
             <>
-              <Table>
+              <div className="overflow-x-auto -mx-4 sm:mx-0">
+              <Table className="min-w-[600px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Email</TableHead>
@@ -674,6 +677,7 @@ export default function OptOuts() {
                   )}
                 </TableBody>
               </Table>
+              </div>
 
               {data?.pagination && data.pagination.totalPages > 1 && (
                 <div className="flex justify-between items-center mt-4">

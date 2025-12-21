@@ -23,7 +23,7 @@ import Login from "@/pages/Login";
 import OptOuts from "@/pages/OptOuts";
 import Orders from "@/pages/Orders";
 import Carts from "@/pages/Carts";
-import Sidebar from "@/components/Sidebar";
+import Sidebar, { MobileHeader } from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -41,8 +41,9 @@ function Router() {
 
   return (
     <div className="flex h-screen bg-gray-50">
+      <MobileHeader />
       <Sidebar />
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 overflow-auto pt-14 md:pt-0">
         <Switch>
           <Route path="/" component={UserProfiles} />
           <Route path="/users" component={UserProfiles} />

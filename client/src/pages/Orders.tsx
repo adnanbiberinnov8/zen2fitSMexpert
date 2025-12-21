@@ -125,12 +125,10 @@ export default function Orders() {
     : "0";
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900" data-testid="text-page-title">Pixel Orders</h1>
-          <p className="text-gray-600">Orders collected from your e-commerce tracking pixel</p>
-        </div>
+    <div className="container mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div className="mb-6">
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900" data-testid="text-page-title">Pixel Orders</h1>
+        <p className="text-sm sm:text-base text-gray-600">Orders collected from your e-commerce tracking pixel</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
