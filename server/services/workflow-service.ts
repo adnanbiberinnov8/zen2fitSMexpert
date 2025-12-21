@@ -450,6 +450,30 @@ class WorkflowService {
   }
 
   /**
+   * Try to mark a user as processed - returns true if successful, false if already processed
+   * This is used for atomic duplicate prevention
+   */
+  async tryMarkUserProcessed(workflowId: string, userEmail: string, userId?: string): Promise<boolean> {
+    await ensureMongoConnection();
+    try {
+      await WorkflowProcessedEntry.create({
+        _id: nanoid(),
+        workflowId,
+        userEmail: userEmail.toLowerCase(),
+        userId,
+        processedAt: new Date(),
+      });
+      return true; // Successfully marked as processed
+    } catch (error: any) {
+      // Duplicate key error means already processed
+      if (error.code === 11000) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Process segment entries for all active workflows
    * This is called by the scheduled job to trigger workflows for new segment entries
    */
@@ -500,17 +524,23 @@ class WorkflowService {
           // Trigger workflow for each new entry
           for (const userEmail of newEntries) {
             try {
-              // Trigger the workflow
+              // Mark as processed FIRST to prevent race conditions
+              // This uses a unique index, so duplicates will throw
+              const wasMarked = await this.tryMarkUserProcessed(workflow._id, userEmail);
+              if (!wasMarked) {
+                // Already processed by another job, skip
+                continue;
+              }
+
+              // Now trigger the workflow
               const run = await this.triggerWorkflow(
                 workflow._id,
-                userEmail, // Use email as userId for now
+                userEmail,
                 userEmail,
                 { source: 'segment_entry', segmentId: segment._id }
               );
 
               if (run) {
-                // Mark as processed so we don't trigger again
-                await this.markUserProcessed(workflow._id, userEmail, userEmail);
                 processed++;
                 console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
               }
