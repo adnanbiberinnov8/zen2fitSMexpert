@@ -145,10 +145,22 @@ class WorkflowService {
       return null;
     }
 
-    // Atomic deduplication at trigger level
+    // Atomic deduplication at trigger level using findOneAndUpdate with upsert
     const wasMarked = await this.tryMarkUserProcessed(workflowId, userEmail, userId);
     if (!wasMarked) {
       console.log(`User ${userEmail} already processed for workflow ${workflowId}`);
+      return null;
+    }
+
+    // Secondary safety: check for existing active run
+    const existingRun = await WorkflowRun.findOne({ 
+      workflowId, 
+      userId, 
+      status: 'active' 
+    });
+    
+    if (existingRun) {
+      console.log(`User ${userEmail} already has an active run for workflow ${workflowId}`);
       return null;
     }
 
@@ -451,17 +463,27 @@ class WorkflowService {
    */
   async tryMarkUserProcessed(workflowId: string, userEmail: string, userId?: string): Promise<boolean> {
     await ensureMongoConnection();
+    const emailLower = userEmail.toLowerCase();
     try {
-      await WorkflowProcessedEntry.create({
-        _id: nanoid(),
-        workflowId,
-        userEmail: userEmail.toLowerCase(),
-        userId,
-        processedAt: new Date(),
-      });
-      return true; // Successfully marked as processed
+      // Use findOneAndUpdate with upsert for better atomic control
+      const result = await WorkflowProcessedEntry.findOneAndUpdate(
+        { workflowId, userEmail: emailLower },
+        { 
+          $setOnInsert: { 
+            _id: nanoid(),
+            workflowId,
+            userEmail: emailLower,
+            userId,
+            processedAt: new Date()
+          } 
+        },
+        { upsert: true, new: true, rawResult: true }
+      );
+      
+      // If lastErrorObject.updatedExisting is false, it means a new document was inserted
+      return !(result as any).lastErrorObject?.updatedExisting;
     } catch (error: any) {
-      // Duplicate key error means already processed
+      // Duplicate key error still possible in high concurrency
       if (error.code === 11000) {
         return false;
       }
