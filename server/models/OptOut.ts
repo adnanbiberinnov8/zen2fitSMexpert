@@ -16,7 +16,7 @@ const OptOutSchema: Schema = new Schema({
   timestamps: true,
 });
 
-OptOutSchema.index({ email: 1 });
+// Note: email already has unique:true which creates an index
 OptOutSchema.index({ country: 1 });
 OptOutSchema.index({ source: 1 });
 OptOutSchema.index({ optedOutAt: -1 });

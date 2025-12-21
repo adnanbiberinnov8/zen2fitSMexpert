@@ -1,5 +1,6 @@
 import { CampaignModel } from "../models/Campaign.js";
 import { startCampaignJob } from "./campaign-worker.js";
+import { ensureMongoConnection } from "./mongodb.js";
 
 export class CampaignScheduler {
   private intervalId: NodeJS.Timeout | null = null;
@@ -15,8 +16,10 @@ export class CampaignScheduler {
     this.isRunning = true;
     console.log("📅 Starting campaign scheduler - checking every 30 seconds");
     
-    // Check immediately on start
-    this.checkScheduledCampaigns();
+    // Delay first check to allow MongoDB to connect
+    setTimeout(() => {
+      this.checkScheduledCampaigns();
+    }, 5000);
     
     // Then check every 30 seconds
     this.intervalId = setInterval(() => {
@@ -37,6 +40,9 @@ export class CampaignScheduler {
 
   async checkScheduledCampaigns(): Promise<void> {
     try {
+      // Ensure MongoDB is connected before querying
+      await ensureMongoConnection();
+      
       const now = Date.now();
       this.lastCheck = new Date();
       
