@@ -130,7 +130,7 @@ export default function WorkflowEdit() {
 
   const workflow: Workflow | null = (workflowResponse as any)?.data || null;
   const segments: any[] = (segmentsResponse as any)?.data || [];
-  const templates: any[] = (templatesResponse as any)?.templates || [];
+  const templates: any[] = (templatesResponse as any)?.data || [];
   const runs: WorkflowRun[] = (runsResponse as any)?.data || [];
 
   useEffect(() => {
