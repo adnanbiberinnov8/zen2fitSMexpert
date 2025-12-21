@@ -371,14 +371,14 @@ export default function WorkflowEdit() {
                 <div className="space-y-2">
                   <Label>Target Segment (optional)</Label>
                   <Select
-                    value={formData.segmentId}
-                    onValueChange={(value) => setFormData({ ...formData, segmentId: value })}
+                    value={formData.segmentId || "__all__"}
+                    onValueChange={(value) => setFormData({ ...formData, segmentId: value === "__all__" ? "" : value })}
                   >
                     <SelectTrigger data-testid="select-segment">
                       <SelectValue placeholder="All users" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">All users</SelectItem>
+                      <SelectItem value="__all__">All users</SelectItem>
                       {segments.map((segment: any) => (
                         <SelectItem key={segment._id} value={segment._id}>
                           {segment.name}
@@ -490,11 +490,11 @@ export default function WorkflowEdit() {
                               <div className="sm:col-span-2 space-y-1">
                                 <Label className="text-xs">SendGrid Template</Label>
                                 <Select
-                                  value={step.sendgridTemplateId}
+                                  value={step.sendgridTemplateId || "__none__"}
                                   onValueChange={(value) => {
                                     const template = templates.find(t => t.id === value);
                                     updateStep(index, { 
-                                      sendgridTemplateId: value,
+                                      sendgridTemplateId: value === "__none__" ? "" : value,
                                       sendgridTemplateName: template?.name 
                                     });
                                   }}
@@ -503,6 +503,7 @@ export default function WorkflowEdit() {
                                     <SelectValue placeholder="Select template" />
                                   </SelectTrigger>
                                   <SelectContent>
+                                    <SelectItem value="__none__" className="text-muted-foreground">Select template...</SelectItem>
                                     {templates.map((template: any) => (
                                       <SelectItem key={template.id} value={template.id}>
                                         {template.name}
