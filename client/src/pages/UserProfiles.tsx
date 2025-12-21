@@ -579,42 +579,6 @@ export default function UserProfiles() {
                   </SelectContent>
                 </Select>
 
-                <div className="flex flex-col gap-2">
-                  <Button 
-                    variant="outline" 
-                    onClick={() => generateUnifiedMutation.mutate()} 
-                    disabled={isGenerating}
-                    className="h-12 px-6" 
-                    data-testid="button-generate-unified"
-                  >
-                    {isGenerating ? (
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Database className="h-4 w-4 mr-2" />
-                    )}
-                    {isGenerating ? "Generating..." : "Generate Unified"}
-                  </Button>
-                  
-                  {/* Job Progress Display */}
-                  {jobProgress && isGenerating && (
-                    <div className="w-48">
-                      <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
-                        <span className="truncate">{jobProgress.message}</span>
-                        <span className="font-medium">{jobProgress.progress || 0}%</span>
-                      </div>
-                      <Progress 
-                        value={jobProgress.progress || 0} 
-                        className="h-1" 
-                        data-testid="progress-unified-generation"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <Button variant="outline" onClick={exportUsers} className="h-12 px-6" data-testid="button-export">
-                  <Download className="h-4 w-4 mr-2" />
-                  Export
-                </Button>
               </div>
             </div>
           </CardContent>
