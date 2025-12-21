@@ -79,6 +79,24 @@ interface WorkflowRun {
   };
 }
 
+interface WorkflowMessage {
+  _id: string;
+  workflowRunId: string;
+  stepIndex: number;
+  userEmail: string;
+  sendgridTemplateId: string;
+  sendgridTemplateName?: string;
+  status: 'pending' | 'sent' | 'failed' | 'cancelled';
+  scheduledFor: string;
+  sentAt?: string;
+  error?: string;
+  createdAt: string;
+}
+
+type ActivityItem = 
+  | { type: 'entry'; data: WorkflowRun; timestamp: Date }
+  | { type: 'message'; data: WorkflowMessage; timestamp: Date };
+
 function formatRelativeTime(date: string | Date): string {
   const now = new Date();
   const then = new Date(date);
@@ -137,10 +155,30 @@ export default function WorkflowEdit() {
     enabled: !!id,
   });
 
+  const { data: messagesResponse } = useQuery({
+    queryKey: ['/api/workflows', id, 'messages'],
+    enabled: !!id,
+  });
+
   const workflow: Workflow | null = (workflowResponse as any)?.data || null;
   const segments: any[] = (segmentsResponse as any)?.data || [];
   const templates: any[] = (templatesResponse as any)?.data || [];
   const runs: WorkflowRun[] = (runsResponse as any)?.data || [];
+  const messages: WorkflowMessage[] = (messagesResponse as any)?.data || [];
+
+  // Combine runs and messages into a unified activity log
+  const activityItems: ActivityItem[] = [
+    ...runs.map(run => ({ 
+      type: 'entry' as const, 
+      data: run, 
+      timestamp: new Date(run.startedAt) 
+    })),
+    ...messages.map(msg => ({ 
+      type: 'message' as const, 
+      data: msg, 
+      timestamp: new Date(msg.sentAt || msg.scheduledFor) 
+    })),
+  ].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
 
   useEffect(() => {
     if (workflow) {
@@ -615,62 +653,95 @@ export default function WorkflowEdit() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {runs.length === 0 ? (
+              {activityItems.length === 0 ? (
                 <div className="text-center py-6">
                   <Users className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
                   <p className="text-sm text-muted-foreground">
-                    No entries yet
+                    No activity yet
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Users will appear here when they enter the segment
+                    Events will appear here when users enter and receive messages
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-80 overflow-y-auto">
-                  {runs.slice(0, 20).map((run) => (
-                    <div 
-                      key={run._id} 
-                      className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                      data-testid={`activity-entry-${run._id}`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm truncate" data-testid="activity-email">
-                              {run.userEmail}
-                            </span>
-                            <Badge 
-                              variant="outline" 
-                              className={cn(
-                                "text-xs shrink-0",
-                                run.status === 'completed' && 'bg-green-50 text-green-700 border-green-200',
-                                run.status === 'active' && 'bg-blue-50 text-blue-700 border-blue-200',
-                                run.status === 'cancelled' && 'bg-red-50 text-red-700 border-red-200',
-                                run.status === 'failed' && 'bg-red-50 text-red-700 border-red-200',
-                                run.status === 'pending' && 'bg-yellow-50 text-yellow-700 border-yellow-200'
-                              )}
-                            >
-                              {run.status}
-                            </Badge>
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {activityItems.slice(0, 30).map((item, idx) => (
+                    item.type === 'entry' ? (
+                      <div 
+                        key={`entry-${item.data._id}`} 
+                        className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                        data-testid={`activity-entry-${item.data._id}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Users className="h-4 w-4 text-blue-500 shrink-0" />
+                              <span className="font-medium text-sm truncate">
+                                {item.data.userEmail}
+                              </span>
+                              <Badge 
+                                variant="outline" 
+                                className={cn(
+                                  "text-xs shrink-0",
+                                  item.data.status === 'completed' && 'bg-green-50 text-green-700 border-green-200',
+                                  item.data.status === 'active' && 'bg-blue-50 text-blue-700 border-blue-200',
+                                  item.data.status === 'cancelled' && 'bg-red-50 text-red-700 border-red-200',
+                                  item.data.status === 'failed' && 'bg-red-50 text-red-700 border-red-200'
+                                )}
+                              >
+                                {item.data.status}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Entered workflow via segment
+                            </p>
                           </div>
-                          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Users className="h-3 w-3" />
-                              Entered via segment
-                            </span>
-                            <span>Step {run.currentStepIndex + 1}/{workflow?.steps?.length || 1}</span>
-                          </div>
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                            {formatRelativeTime(item.timestamp)}
+                          </span>
                         </div>
-                        <span className="text-xs text-muted-foreground whitespace-nowrap">
-                          {formatRelativeTime(run.startedAt)}
-                        </span>
                       </div>
-                      {run.completedAt && (
-                        <p className="text-xs text-green-600 mt-1">
-                          Completed {formatRelativeTime(run.completedAt)}
-                        </p>
-                      )}
-                    </div>
+                    ) : (
+                      <div 
+                        key={`msg-${item.data._id}`} 
+                        className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                        data-testid={`activity-message-${item.data._id}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Mail className="h-4 w-4 text-purple-500 shrink-0" />
+                              <span className="font-medium text-sm truncate">
+                                {item.data.userEmail}
+                              </span>
+                              <Badge 
+                                variant="outline" 
+                                className={cn(
+                                  "text-xs shrink-0",
+                                  item.data.status === 'sent' && 'bg-green-50 text-green-700 border-green-200',
+                                  item.data.status === 'pending' && 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                                  item.data.status === 'failed' && 'bg-red-50 text-red-700 border-red-200',
+                                  item.data.status === 'cancelled' && 'bg-gray-50 text-gray-700 border-gray-200'
+                                )}
+                              >
+                                {item.data.status}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Step {item.data.stepIndex + 1} message {item.data.status === 'sent' ? 'sent' : item.data.status === 'pending' ? 'scheduled' : item.data.status}
+                            </p>
+                            {item.data.error && (
+                              <p className="text-xs text-red-600 mt-1 truncate">
+                                Error: {item.data.error}
+                              </p>
+                            )}
+                          </div>
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                            {formatRelativeTime(item.timestamp)}
+                          </span>
+                        </div>
+                      </div>
+                    )
                   ))}
                 </div>
               )}

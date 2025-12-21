@@ -162,6 +162,17 @@ router.get('/:id/runs', async (req: Request, res: Response) => {
   }
 });
 
+router.get('/:id/messages', async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 100;
+    const messages = await workflowService.getWorkflowMessages(req.params.id, limit);
+    res.json({ success: true, data: messages });
+  } catch (error: any) {
+    console.error('Error fetching workflow messages:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 router.get('/:id/stats', async (req: Request, res: Response) => {
   try {
     const stats = await workflowService.getWorkflowStats(req.params.id);

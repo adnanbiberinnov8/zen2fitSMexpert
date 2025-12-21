@@ -221,6 +221,14 @@ class WorkflowService {
       .lean();
   }
 
+  async getWorkflowMessages(workflowId: string, limit = 100): Promise<IWorkflowMessage[]> {
+    await ensureMongoConnection();
+    return WorkflowMessage.find({ workflowId })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+  }
+
   async getPendingMessages(limit = 100): Promise<IWorkflowMessage[]> {
     await ensureMongoConnection();
     return WorkflowMessage.find({
