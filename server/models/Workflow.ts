@@ -139,6 +139,7 @@ export interface IWorkflowRun extends Document {
   startedAt: Date;
   completedAt?: Date;
   lastMessageSentAt?: Date;
+  leftSegmentAt?: Date; // When user was first detected as leaving segment
   error?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -159,6 +160,7 @@ const WorkflowRunSchema = new Schema<IWorkflowRun>({
   startedAt: { type: Date, default: Date.now },
   completedAt: { type: Date },
   lastMessageSentAt: { type: Date },
+  leftSegmentAt: { type: Date }, // When user was first detected as leaving segment
   error: { type: String },
 }, {
   _id: false,

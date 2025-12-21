@@ -611,6 +611,83 @@ class WorkflowService {
     const result = await WorkflowProcessedEntry.deleteMany({ workflowId });
     return result.deletedCount;
   }
+
+  /**
+   * Check segment membership for active runs and handle exits with grace period
+   * Grace period: 24 hours (protects against temporary segment recalculation issues)
+   */
+  async processSegmentExits(): Promise<{ checked: number; exited: number; cancelled: number }> {
+    await ensureMongoConnection();
+    
+    const GRACE_PERIOD_MS = 24 * 60 * 60 * 1000; // 24 hours
+    let checked = 0;
+    let exited = 0;
+    let cancelled = 0;
+    
+    try {
+      // Get all active workflows
+      const activeWorkflows = await this.getActiveWorkflows();
+      
+      for (const workflow of activeWorkflows) {
+        if (!workflow.segmentId) continue;
+        
+        // Get segment's current user IDs
+        const segment = await Segment.findById(workflow.segmentId).lean();
+        if (!segment) continue;
+        
+        const segmentUserIds = new Set(segment.userIds || []);
+        
+        // Get all active runs for this workflow
+        const activeRuns = await WorkflowRun.find({ 
+          workflowId: workflow._id, 
+          status: 'active' 
+        }).lean();
+        
+        for (const run of activeRuns) {
+          checked++;
+          const isInSegment = segmentUserIds.has(run.userId);
+          
+          if (isInSegment) {
+            // User is in segment - clear leftSegmentAt if it was set
+            if (run.leftSegmentAt) {
+              await WorkflowRun.findByIdAndUpdate(run._id, { 
+                $unset: { leftSegmentAt: 1 } 
+              });
+              console.log(`🔄 User ${run.userEmail} re-entered segment, cleared exit timer`);
+            }
+          } else {
+            // User is not in segment
+            if (!run.leftSegmentAt) {
+              // First time detecting exit - start grace period
+              await WorkflowRun.findByIdAndUpdate(run._id, { 
+                leftSegmentAt: new Date() 
+              });
+              exited++;
+              console.log(`⏱️ User ${run.userEmail} left segment, starting 24h grace period`);
+            } else {
+              // Check if grace period has expired
+              const timeSinceExit = Date.now() - new Date(run.leftSegmentAt).getTime();
+              if (timeSinceExit >= GRACE_PERIOD_MS) {
+                // Grace period expired - cancel the run
+                await this.cancelRun(run._id);
+                cancelled++;
+                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >24h ago)`);
+              }
+            }
+          }
+        }
+      }
+      
+      if (checked > 0) {
+        console.log(`📊 Segment exit check: ${checked} runs checked, ${exited} newly exited, ${cancelled} cancelled`);
+      }
+      
+      return { checked, exited, cancelled };
+    } catch (error) {
+      console.error('❌ Error in processSegmentExits:', error);
+      return { checked, exited, cancelled };
+    }
+  }
 }
 
 export const workflowService = new WorkflowService();

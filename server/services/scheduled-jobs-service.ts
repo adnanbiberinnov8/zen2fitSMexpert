@@ -29,6 +29,9 @@ class ScheduledJobsService {
     // Schedule segment entry processing (every 5 minutes)
     this.scheduleSegmentEntryProcessing();
     
+    // Schedule segment exit check (every 10 minutes)
+    this.scheduleSegmentExitProcessing();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -70,6 +73,35 @@ class ScheduledJobsService {
       }
     } catch (error: any) {
       console.error('❌ Error processing segment entries:', error.message);
+    }
+  }
+  
+  /**
+   * Schedule segment exit check to run every 10 minutes
+   * This checks if users have left segments and handles grace period cancellations
+   */
+  private scheduleSegmentExitProcessing() {
+    const task = cron.schedule('*/10 * * * *', async () => {
+      await this.processSegmentExits();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('segment_exit_processing', task);
+    console.log('✅ Scheduled segment exit check every 10 minutes');
+  }
+  
+  /**
+   * Check for users who have left segments and cancel after grace period
+   */
+  private async processSegmentExits() {
+    try {
+      const { workflowService } = await import('./workflow-service.js');
+      const result = await workflowService.processSegmentExits();
+      
+      if (result.exited > 0 || result.cancelled > 0) {
+        console.log(`📊 Segment exit check: ${result.checked} checked, ${result.exited} exited, ${result.cancelled} cancelled`);
+      }
+    } catch (error: any) {
+      console.error('❌ Error processing segment exits:', error.message);
     }
   }
   
