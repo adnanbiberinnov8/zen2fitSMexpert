@@ -1,4 +1,4 @@
-import { MongoClient, IndexSpecification } from "mongodb";
+import { MongoClient, IndexSpecification, Db } from "mongodb";
 
 const LOYALTY_COLLECTION = 'all_users_v2';
 const NEWSLETTER_COLLECTION = 'all_users_newsletter';
@@ -11,6 +11,7 @@ export interface IndexCreationResult {
 }
 
 interface IndexDefinition {
+  database: string;
   collection: string;
   index: IndexSpecification;
   name: string;
@@ -27,92 +28,280 @@ export class MongoDBIndexService {
     return this.client;
   }
 
-  async createUserCollectionIndexes(): Promise<IndexCreationResult[]> {
+  /**
+   * Comprehensive index creation for all MongoDB collections
+   * This should be called on server startup to ensure query performance
+   */
+  async createAllIndexes(): Promise<{ success: boolean; results: IndexCreationResult[]; summary: string }> {
+    const startTime = Date.now();
     const results: IndexCreationResult[] = [];
     
     try {
       const client = await this.getClient();
-      const usersDB = client.db('users');
       
-      const indexDefinitions: IndexDefinition[] = [
-        // Core field indexes for all_users_v2
-        { collection: LOYALTY_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
-        { collection: LOYALTY_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
-        { collection: LOYALTY_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'address.city': 1 } as IndexSpecification, name: 'address_city_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'address.state': 1 } as IndexSpecification, name: 'address_state_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'activity_totalSpentEur_-1' },
-        { collection: LOYALTY_COLLECTION, index: { 'activity.totalSpent': -1 } as IndexSpecification, name: 'activity_totalSpent_-1' },
-        { collection: LOYALTY_COLLECTION, index: { 'activity.lastPurchaseDate': -1 } as IndexSpecification, name: 'activity_lastPurchaseDate_-1' },
-        { collection: LOYALTY_COLLECTION, index: { 'consents.consent_email': 1 } as IndexSpecification, name: 'consents_consent_email_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'consents.consent_sms': 1 } as IndexSpecification, name: 'consents_consent_sms_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'preferences.newsletter': 1 } as IndexSpecification, name: 'preferences_newsletter_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'preferences.marketing': 1 } as IndexSpecification, name: 'preferences_marketing_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'profile.firstName': 1 } as IndexSpecification, name: 'profile_firstName_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'profile.lastName': 1 } as IndexSpecification, name: 'profile_lastName_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'contact.phone': 1 } as IndexSpecification, name: 'contact_phone_1' },
-        { collection: LOYALTY_COLLECTION, index: { 'rawSFData.sfUser.creation_date': -1 } as IndexSpecification, name: 'sfUser_creation_date_-1' },
+      const allIndexes: IndexDefinition[] = [
+        // ================================================================
+        // USERS DATABASE - all_users_v2 (Loyalty Users)
+        // ================================================================
         
-        // Compound indexes for common segment query patterns
-        { collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1 } as IndexSpecification, name: 'userType_1_country_1' },
-        { collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'userType_1_totalSpentEur_-1' },
-        { collection: LOYALTY_COLLECTION, index: { userType: 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_1_consent_email_1' },
-        { collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_country_consent_email' },
-        { collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'country_consent_email' },
-        { collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'country_totalSpentEur' },
+        // Primary lookup index - CRITICAL for webhook email lookups
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
         
-        // Newsletter collection indexes
-        { collection: NEWSLETTER_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
-        { collection: NEWSLETTER_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
-        { collection: NEWSLETTER_COLLECTION, index: { status: 1 } as IndexSpecification, name: 'status_1' },
-        { collection: NEWSLETTER_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country_1' },
+        // Compound indexes for segmentation queries
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, emailLower: 1 } as IndexSpecification, name: 'userType_emailLower' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1 } as IndexSpecification, name: 'userType_country' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.lastOrderDaysAgo': 1 } as IndexSpecification, name: 'userType_lastOrderDaysAgo' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.spent90Days': -1 } as IndexSpecification, name: 'userType_spent90Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'userType_totalSpentEur' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_consent_email' },
+        
+        // Activity fields for segment rules
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalPurchases': 1 } as IndexSpecification, name: 'activity_totalPurchases' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalSpent': -1 } as IndexSpecification, name: 'activity_totalSpent' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'activity_totalSpentEur' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.orders30Days': 1 } as IndexSpecification, name: 'activity_orders30Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.orders90Days': 1 } as IndexSpecification, name: 'activity_orders90Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.spent30Days': -1 } as IndexSpecification, name: 'activity_spent30Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.spent90Days': -1 } as IndexSpecification, name: 'activity_spent90Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.spent365Days': -1 } as IndexSpecification, name: 'activity_spent365Days' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.lastOrderDaysAgo': 1 } as IndexSpecification, name: 'activity_lastOrderDaysAgo' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.usedCoupon': 1 } as IndexSpecification, name: 'activity_usedCoupon' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.lastPurchaseDate': -1 } as IndexSpecification, name: 'activity_lastPurchaseDate' },
+        
+        // Address and consent fields
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.city': 1 } as IndexSpecification, name: 'address_city' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_email': 1 } as IndexSpecification, name: 'consents_email' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_sms': 1 } as IndexSpecification, name: 'consents_sms' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'preferences.newsletter': 1 } as IndexSpecification, name: 'preferences_newsletter' },
+        
+        // Compound for country + consent filtering (common segment pattern)
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'country_consent_email' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'country_totalSpentEur' },
+        
+        // Source tracking
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { source: 1 } as IndexSpecification, name: 'source' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'security.createdAt': -1 } as IndexSpecification, name: 'createdAt' },
+        
+        // ================================================================
+        // USERS DATABASE - all_users_newsletter
+        // ================================================================
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country' },
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { 'preferences.newsletter': 1 } as IndexSpecification, name: 'preferences_newsletter' },
+        { database: 'users', collection: NEWSLETTER_COLLECTION, index: { source: 1 } as IndexSpecification, name: 'source' },
+        
+        // ================================================================
+        // USERS DATABASE - pixel_orders (e-commerce tracking)
+        // ================================================================
+        { database: 'users', collection: 'pixel_orders', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'pixel_orders', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'pixel_orders', index: { orderId: 1 } as IndexSpecification, name: 'orderId_1' },
+        { database: 'users', collection: 'pixel_orders', index: { dateTime: -1 } as IndexSpecification, name: 'dateTime_-1' },
+        { database: 'users', collection: 'pixel_orders', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'pixel_orders', index: { country: 1 } as IndexSpecification, name: 'country_1' },
+        { database: 'users', collection: 'pixel_orders', index: { loyaltyUserId: 1 } as IndexSpecification, name: 'loyaltyUserId_1' },
+        // Compound index for email + date range queries
+        { database: 'users', collection: 'pixel_orders', index: { emailLower: 1, dateTime: -1 } as IndexSpecification, name: 'emailLower_dateTime' },
+        { database: 'users', collection: 'pixel_orders', index: { status: 1, dateTime: -1 } as IndexSpecification, name: 'status_dateTime' },
+        { database: 'users', collection: 'pixel_orders', index: { country: 1, dateTime: -1 } as IndexSpecification, name: 'country_dateTime' },
+        
+        // ================================================================
+        // USERS DATABASE - pixel_carts
+        // ================================================================
+        { database: 'users', collection: 'pixel_carts', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'pixel_carts', index: { orderNumber: 1 } as IndexSpecification, name: 'orderNumber_1' },
+        { database: 'users', collection: 'pixel_carts', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'pixel_carts', index: { updatedAt: -1 } as IndexSpecification, name: 'updatedAt_-1' },
+        
+        // ================================================================
+        // USERS DATABASE - opt_outs
+        // ================================================================
+        { database: 'users', collection: 'opt_outs', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'opt_outs', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'opt_outs', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
+        { database: 'users', collection: 'opt_outs', index: { source: 1 } as IndexSpecification, name: 'source_1' },
+        
+        // ================================================================
+        // USERS DATABASE - user_email_interactions (webhook processing)
+        // ================================================================
+        { database: 'users', collection: 'user_email_interactions', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'user_email_interactions', index: { 'recentEvents.sgEventId': 1 } as IndexSpecification, name: 'sgEventId_1' },
+        // CRITICAL compound index for webhook duplicate detection
+        { database: 'users', collection: 'user_email_interactions', index: { emailLower: 1, 'recentEvents.sgEventId': 1 } as IndexSpecification, name: 'emailLower_sgEventId' },
+        { database: 'users', collection: 'user_email_interactions', index: { 'metadata.updatedAt': -1 } as IndexSpecification, name: 'updatedAt_-1' },
+        { database: 'users', collection: 'user_email_interactions', index: { 'engagement.lastOpenedAt': -1 } as IndexSpecification, name: 'lastOpenedAt_-1' },
+        
+        // ================================================================
+        // USERS DATABASE - campaigns
+        // ================================================================
+        { database: 'users', collection: 'campaigns', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'campaigns', index: { category: 1 } as IndexSpecification, name: 'category_1' },
+        { database: 'users', collection: 'campaigns', index: { send_at: 1 } as IndexSpecification, name: 'send_at_1' },
+        { database: 'users', collection: 'campaigns', index: { created_at: -1 } as IndexSpecification, name: 'created_at_-1' },
+        { database: 'users', collection: 'campaigns', index: { segment_id: 1 } as IndexSpecification, name: 'segment_id_1' },
+        // CRITICAL compound index for scheduler queries
+        { database: 'users', collection: 'campaigns', index: { status: 1, send_at: 1 } as IndexSpecification, name: 'status_send_at' },
+        { database: 'users', collection: 'campaigns', index: { status: 1, updated_at: -1 } as IndexSpecification, name: 'status_updated_at' },
+        
+        // ================================================================
+        // USERS DATABASE - recipients
+        // ================================================================
+        { database: 'users', collection: 'recipients', index: { campaign_id: 1 } as IndexSpecification, name: 'campaign_id_1' },
+        { database: 'users', collection: 'recipients', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'recipients', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'recipients', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        // CRITICAL compound indexes for campaign sending
+        { database: 'users', collection: 'recipients', index: { campaign_id: 1, status: 1 } as IndexSpecification, name: 'campaign_status' },
+        { database: 'users', collection: 'recipients', index: { campaign_id: 1, emailLower: 1 } as IndexSpecification, name: 'campaign_emailLower' },
+        { database: 'users', collection: 'recipients', index: { segment_id: 1, userType: 1 } as IndexSpecification, name: 'segment_userType' },
+        
+        // ================================================================
+        // USERS DATABASE - campaign_events
+        // ================================================================
+        { database: 'users', collection: 'campaign_events', index: { campaign_id: 1 } as IndexSpecification, name: 'campaign_id_1' },
+        { database: 'users', collection: 'campaign_events', index: { type: 1 } as IndexSpecification, name: 'type_1' },
+        { database: 'users', collection: 'campaign_events', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'campaign_events', index: { ts: -1 } as IndexSpecification, name: 'ts_-1' },
+        { database: 'users', collection: 'campaign_events', index: { campaign_id: 1, type: 1 } as IndexSpecification, name: 'campaign_type' },
+        { database: 'users', collection: 'campaign_events', index: { campaign_id: 1, email: 1, type: 1 } as IndexSpecification, name: 'campaign_email_type' },
+        
+        // ================================================================
+        // USERS DATABASE - segments
+        // ================================================================
+        { database: 'users', collection: 'segments', index: { name: 1 } as IndexSpecification, name: 'name_1' },
+        { database: 'users', collection: 'segments', index: { isActive: 1 } as IndexSpecification, name: 'isActive_1' },
+        { database: 'users', collection: 'segments', index: { folder: 1 } as IndexSpecification, name: 'folder_1' },
+        
+        // ================================================================
+        // USERS DATABASE - airbyte_raw_sf_users (source data)
+        // ================================================================
+        { database: 'users', collection: 'airbyte_raw_sf_users', index: { '_airbyte_data.email': 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'airbyte_raw_sf_users', index: { '_airbyte_data.user_name': 1 } as IndexSpecification, name: 'user_name_1' },
+        { database: 'users', collection: 'airbyte_raw_sf_users', index: { '_airbyte_data.id': 1 } as IndexSpecification, name: 'sf_id_1' },
+        
+        // ================================================================
+        // USERS DATABASE - airbyte_raw_profiles (profiles data)
+        // ================================================================
+        { database: 'users', collection: 'airbyte_raw_profiles', index: { '_airbyte_data.user_id': 1 } as IndexSpecification, name: 'user_id_1' },
+        { database: 'users', collection: 'airbyte_raw_profiles', index: { '_airbyte_data.id': 1 } as IndexSpecification, name: 'profile_id_1' },
+        
+        // ================================================================
+        // USERS DATABASE - system_jobs
+        // ================================================================
+        { database: 'users', collection: 'system_jobs', index: { type: 1 } as IndexSpecification, name: 'type_1' },
+        { database: 'users', collection: 'system_jobs', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'system_jobs', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
+        { database: 'users', collection: 'system_jobs', index: { type: 1, status: 1 } as IndexSpecification, name: 'type_status' },
       ];
 
-      console.log(`🔧 Creating ${indexDefinitions.length} indexes for user collections...`);
+      console.log(`\n🔧 MongoDB Index Service: Creating ${allIndexes.length} indexes across all collections...\n`);
 
-      for (const def of indexDefinitions) {
-        try {
-          const collection = usersDB.collection(def.collection);
-          
-          const existingIndexes = await collection.indexes();
-          const indexExists = existingIndexes.some(idx => idx.name === def.name);
-          
-          if (indexExists) {
-            console.log(`✅ Index ${def.name} already exists on ${def.collection}`);
-            results.push({
-              collection: def.collection,
-              indexName: def.name,
-              status: 'exists'
-            });
-          } else {
-            await collection.createIndex(def.index, { 
-              name: def.name,
-              background: true 
-            });
-            console.log(`✅ Created index ${def.name} on ${def.collection}`);
-            results.push({
-              collection: def.collection,
-              indexName: def.name,
-              status: 'created'
-            });
+      // Group by database for efficient processing
+      const indexesByDb = new Map<string, IndexDefinition[]>();
+      for (const idx of allIndexes) {
+        const list = indexesByDb.get(idx.database) || [];
+        list.push(idx);
+        indexesByDb.set(idx.database, list);
+      }
+
+      for (const [dbName, indexes] of Array.from(indexesByDb.entries())) {
+        const db = client.db(dbName);
+        
+        // Group by collection
+        const byCollection = new Map<string, IndexDefinition[]>();
+        for (const idx of indexes) {
+          const list = byCollection.get(idx.collection) || [];
+          list.push(idx);
+          byCollection.set(idx.collection, list);
+        }
+        
+        for (const [collName, collIndexes] of Array.from(byCollection.entries())) {
+          try {
+            const collection = db.collection(collName);
+            
+            // Get existing indexes
+            let existingIndexes: any[] = [];
+            try {
+              existingIndexes = await collection.indexes();
+            } catch (e) {
+              // Collection may not exist yet
+            }
+            
+            const existingNames = new Set(existingIndexes.map(idx => idx.name));
+            
+            for (const def of collIndexes) {
+              try {
+                if (existingNames.has(def.name)) {
+                  results.push({
+                    collection: `${dbName}.${def.collection}`,
+                    indexName: def.name,
+                    status: 'exists'
+                  });
+                } else {
+                  await collection.createIndex(def.index, { 
+                    name: def.name,
+                    background: true 
+                  });
+                  console.log(`  ✅ Created: ${dbName}.${collName}.${def.name}`);
+                  results.push({
+                    collection: `${dbName}.${def.collection}`,
+                    indexName: def.name,
+                    status: 'created'
+                  });
+                }
+              } catch (error: any) {
+                // Error code 85 = IndexOptionsConflict (index exists with different name)
+                // Error code 86 = IndexKeySpecsConflict (same key pattern, different options)
+                // These mean the index effectively exists, just with a different name
+                if (error.code === 85 || error.code === 86 || 
+                    error.message?.includes('Index already exists') ||
+                    error.message?.includes('already exists with a different name')) {
+                  results.push({
+                    collection: `${dbName}.${def.collection}`,
+                    indexName: def.name,
+                    status: 'exists'
+                  });
+                } else {
+                  console.error(`  ❌ Failed: ${dbName}.${collName}.${def.name}: ${error.message}`);
+                  results.push({
+                    collection: `${dbName}.${def.collection}`,
+                    indexName: def.name,
+                    status: 'failed',
+                    error: error.message
+                  });
+                }
+              }
+            }
+          } catch (error: any) {
+            console.error(`  ❌ Error accessing ${dbName}.${collName}: ${error.message}`);
           }
-        } catch (error: any) {
-          console.error(`❌ Failed to create index ${def.name} on ${def.collection}:`, error.message);
-          results.push({
-            collection: def.collection,
-            indexName: def.name,
-            status: 'failed',
-            error: error.message
-          });
         }
       }
 
-      return results;
+      const created = results.filter(r => r.status === 'created').length;
+      const exists = results.filter(r => r.status === 'exists').length;
+      const failed = results.filter(r => r.status === 'failed').length;
+      const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+      
+      const summary = `Index initialization complete in ${duration}s: ${created} created, ${exists} existing, ${failed} failed`;
+      console.log(`\n📊 ${summary}\n`);
+
+      return { success: failed === 0, results, summary };
     } catch (error: any) {
-      console.error('❌ Error creating indexes:', error);
+      console.error('❌ Critical error in index creation:', error);
       throw error;
     }
+  }
+
+  // Legacy method for backwards compatibility
+  async createUserCollectionIndexes(): Promise<IndexCreationResult[]> {
+    const result = await this.createAllIndexes();
+    return result.results;
   }
 
   async getIndexStats(): Promise<{collection: string; indexes: any[]}[]> {
@@ -120,7 +309,19 @@ export class MongoDBIndexService {
       const client = await this.getClient();
       const usersDB = client.db('users');
       
-      const collections = [LOYALTY_COLLECTION, NEWSLETTER_COLLECTION];
+      const collections = [
+        LOYALTY_COLLECTION, 
+        NEWSLETTER_COLLECTION,
+        'pixel_orders',
+        'pixel_carts',
+        'opt_outs',
+        'user_email_interactions',
+        'campaigns',
+        'recipients',
+        'campaign_events',
+        'segments'
+      ];
+      
       const stats = [];
       
       for (const collName of collections) {

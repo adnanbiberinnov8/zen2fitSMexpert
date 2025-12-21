@@ -22,7 +22,9 @@ router.get('/', async (req: Request, res: Response) => {
 
     const filter: any = {};
     if (search) {
-      filter.email = { $regex: search, $options: 'i' };
+      // Use emailLower for case-insensitive search - prefix match uses index efficiently
+      const searchLower = search.toLowerCase().trim();
+      filter.emailLower = { $regex: `^${searchLower}` };
     }
     if (country) {
       filter.country = country;

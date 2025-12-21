@@ -248,12 +248,14 @@ export class EnhancedMongoUserService {
     const matchConditions: any = {};
     
     if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase().trim();
+      // Use prefix match on emailLower (indexed) for better performance
+      // Fall back to other fields for name/phone search
       matchConditions.$or = [
-        { email: { $regex: searchTerm, $options: 'i' } },
-        { emailLower: { $regex: searchTerm.toLowerCase(), $options: 'i' } },
-        { 'profile.firstName': { $regex: searchTerm, $options: 'i' } },
-        { 'profile.lastName': { $regex: searchTerm, $options: 'i' } },
-        { 'contact.phone': { $regex: searchTerm, $options: 'i' } }
+        { emailLower: { $regex: `^${searchLower}` } },
+        { 'profile.firstName': { $regex: `^${searchTerm}`, $options: 'i' } },
+        { 'profile.lastName': { $regex: `^${searchTerm}`, $options: 'i' } },
+        { 'contact.phone': { $regex: `^${searchTerm}` } }
       ];
     }
     
@@ -289,7 +291,8 @@ export class EnhancedMongoUserService {
     }
     
     if (filters.country && filters.country !== 'all') {
-      matchConditions['address.country'] = { $regex: new RegExp(`^${filters.country}$`, 'i') };
+      // Use exact match with uppercase (countries are stored uppercase, indexed)
+      matchConditions['address.country'] = filters.country.toUpperCase();
     }
     
     return matchConditions;

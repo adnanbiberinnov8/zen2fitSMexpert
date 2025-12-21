@@ -328,7 +328,8 @@ router.get('/orders', validateInternalAccess, async (req: Request, res: Response
     }
     
     if (email) {
-      query.emailLower = { $regex: (email as string).toLowerCase(), $options: 'i' };
+      // Use exact match on emailLower (indexed) instead of $regex (causes collection scan)
+      query.emailLower = (email as string).toLowerCase().trim();
     }
     
     if (loyaltyOnly === 'true') {
@@ -774,7 +775,8 @@ router.get('/carts', validateInternalAccess, async (req: Request, res: Response)
     }
     
     if (email) {
-      query.emailLower = { $regex: (email as string).toLowerCase(), $options: 'i' };
+      // Use exact match on emailLower (indexed) instead of $regex (causes collection scan)
+      query.emailLower = (email as string).toLowerCase().trim();
     }
     
     const [carts, total] = await Promise.all([

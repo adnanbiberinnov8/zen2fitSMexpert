@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { campaignScheduler } from "./services/campaign-scheduler.js";
 import { scheduledJobsService } from "./services/scheduled-jobs-service";
+import { mongoDBIndexService } from "./services/mongodb-index-service";
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
@@ -70,8 +71,18 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
     
-    // Start the campaign scheduler after a brief delay to ensure DB is connected
-    setTimeout(() => {
+    // Initialize MongoDB indexes and start schedulers after DB connection is ready
+    setTimeout(async () => {
+      try {
+        // Create all MongoDB indexes for optimal query performance
+        log('Initializing MongoDB indexes...');
+        const indexResult = await mongoDBIndexService.createAllIndexes();
+        log(indexResult.summary);
+      } catch (error: any) {
+        log(`Warning: MongoDB index initialization failed: ${error.message}`);
+      }
+      
+      // Start campaign scheduler and scheduled jobs
       campaignScheduler.start();
       scheduledJobsService.init();
     }, 5000);

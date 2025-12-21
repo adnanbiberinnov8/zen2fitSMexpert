@@ -303,17 +303,19 @@ export class UserRepository {
     const conditions: any = {};
 
     if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase().trim();
+      // Use prefix match on emailLower (indexed) for better performance
       conditions.$or = [
-        { email: { $regex: searchTerm, $options: 'i' } },
-        { emailLower: { $regex: searchTerm.toLowerCase(), $options: 'i' } },
-        { 'profile.firstName': { $regex: searchTerm, $options: 'i' } },
-        { 'profile.lastName': { $regex: searchTerm, $options: 'i' } },
-        { 'contact.phone': { $regex: searchTerm, $options: 'i' } }
+        { emailLower: { $regex: `^${searchLower}` } },
+        { 'profile.firstName': { $regex: `^${searchTerm}`, $options: 'i' } },
+        { 'profile.lastName': { $regex: `^${searchTerm}`, $options: 'i' } },
+        { 'contact.phone': { $regex: `^${searchTerm}` } }
       ];
     }
 
     if (filters.country && filters.country !== 'all') {
-      conditions['address.country'] = { $regex: new RegExp(`^${filters.country}$`, 'i') };
+      // Use exact match with uppercase (countries are stored uppercase, indexed)
+      conditions['address.country'] = filters.country.toUpperCase();
     }
 
     if (filters.hasPhone !== undefined && filters.hasPhone !== null) {
