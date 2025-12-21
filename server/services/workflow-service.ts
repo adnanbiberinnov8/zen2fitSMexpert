@@ -145,14 +145,10 @@ class WorkflowService {
       return null;
     }
 
-    const existingRun = await WorkflowRun.findOne({ 
-      workflowId, 
-      userId, 
-      status: 'active' 
-    });
-    
-    if (existingRun) {
-      console.log(`User ${userEmail} already has an active run for workflow ${workflowId}`);
+    // Atomic deduplication at trigger level
+    const wasMarked = await this.tryMarkUserProcessed(workflowId, userEmail, userId);
+    if (!wasMarked) {
+      console.log(`User ${userEmail} already processed for workflow ${workflowId}`);
       return null;
     }
 
@@ -524,15 +520,7 @@ class WorkflowService {
           // Trigger workflow for each new entry
           for (const userEmail of newEntries) {
             try {
-              // Mark as processed FIRST to prevent race conditions
-              // This uses a unique index, so duplicates will throw
-              const wasMarked = await this.tryMarkUserProcessed(workflow._id, userEmail);
-              if (!wasMarked) {
-                // Already processed by another job, skip
-                continue;
-              }
-
-              // Now trigger the workflow
+              // Trigger the workflow - it now handles its own atomic deduplication
               const run = await this.triggerWorkflow(
                 workflow._id,
                 userEmail,
