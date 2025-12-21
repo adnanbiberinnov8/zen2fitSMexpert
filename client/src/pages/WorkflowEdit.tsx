@@ -732,7 +732,7 @@ export default function WorkflowEdit() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <Users className="h-4 w-4 text-blue-500 shrink-0" />
-                            <span className="font-medium text-sm truncate">
+                            <span className="font-medium text-sm">
                               {item.data.userEmail}
                             </span>
                             <Badge 
