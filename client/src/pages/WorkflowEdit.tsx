@@ -166,40 +166,70 @@ export default function WorkflowEdit() {
   const runs: WorkflowRun[] = (runsResponse as any)?.data || [];
   const messages: WorkflowMessage[] = (messagesResponse as any)?.data || [];
 
-  // Combine runs and messages into a unified activity log
-  const activityItems: ActivityItem[] = [
-    ...runs.map(run => ({ 
-      type: 'entry' as const, 
-      data: run, 
-      timestamp: new Date(run.startedAt) 
-    })),
-    ...messages.map(msg => ({ 
-      type: 'message' as const, 
-      data: msg, 
-      timestamp: new Date(msg.sentAt || msg.scheduledFor) 
-    })),
-  ].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+  // Group messages by run for consolidated display
+  const messagesByRun = messages.reduce((acc, msg) => {
+    if (!acc[msg.workflowRunId]) acc[msg.workflowRunId] = [];
+    acc[msg.workflowRunId].push(msg);
+    return acc;
+  }, {} as Record<string, WorkflowMessage[]>);
 
-  const getFutureSteps = (runId: string, currentStepIndex: number) => {
-    if (!workflow || !workflow.steps) return [];
-    return workflow.steps.slice(currentStepIndex + 1).map((step, i) => {
-      // Simple estimation for preview
-      const totalDelayHours = workflow.steps
-        .slice(currentStepIndex + 1, currentStepIndex + 2 + i)
-        .reduce((acc, s) => {
-          const amount = s.delayAmount || 0;
-          if (s.delayUnit === 'weeks') return acc + amount * 168;
-          if (s.delayUnit === 'days') return acc + amount * 24;
-          return acc + amount;
-        }, 0);
-      
-      const date = new Date();
-      date.setHours(date.getHours() + totalDelayHours);
-      return {
-        name: step.name,
-        scheduledFor: date
-      };
+  // Show only entry items (one per user) - messages are shown within each entry
+  const activityItems: ActivityItem[] = runs.map(run => ({ 
+    type: 'entry' as const, 
+    data: run, 
+    timestamp: new Date(run.startedAt) 
+  })).sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+
+  // Get all steps for a run (current pending + future) using actual message data
+  const getAllStepsForRun = (runId: string, currentStepIndex: number) => {
+    const runMessages = messagesByRun[runId] || [];
+    const allSteps: Array<{ stepIndex: number; name: string; scheduledFor: Date; status: string }> = [];
+    
+    // Add actual scheduled/pending/sent messages from this run
+    runMessages.forEach(msg => {
+      const stepDef = workflow?.steps[msg.stepIndex];
+      allSteps.push({
+        stepIndex: msg.stepIndex,
+        name: stepDef?.name || `Step ${msg.stepIndex + 1}`,
+        scheduledFor: new Date(msg.scheduledFor),
+        status: msg.status
+      });
     });
+    
+    // Add future steps that don't have messages yet (estimated based on last known step)
+    if (workflow?.steps) {
+      const existingStepIndices = new Set(allSteps.map(s => s.stepIndex));
+      const lastStep = allSteps.length > 0 
+        ? allSteps.reduce((latest, s) => s.stepIndex > latest.stepIndex ? s : latest, allSteps[0])
+        : null;
+      
+      workflow.steps.forEach((step, idx) => {
+        if (idx >= currentStepIndex && !existingStepIndices.has(idx)) {
+          // Calculate delay from the last known scheduled step
+          let baseDate = lastStep ? new Date(lastStep.scheduledFor) : new Date();
+          let baseIdx = lastStep ? lastStep.stepIndex : currentStepIndex - 1;
+          
+          const delayHours = workflow.steps.slice(baseIdx + 1, idx + 1)
+            .reduce((acc, s) => {
+              const hours = s.delayUnit === 'weeks' ? s.delayAmount * 168 
+                : s.delayUnit === 'days' ? s.delayAmount * 24 
+                : s.delayAmount;
+              return acc + hours;
+            }, 0);
+          
+          const estimated = new Date(baseDate);
+          estimated.setHours(estimated.getHours() + delayHours);
+          allSteps.push({
+            stepIndex: idx,
+            name: step.name,
+            scheduledFor: estimated,
+            status: 'future'
+          });
+        }
+      });
+    }
+    
+    return allSteps.sort((a, b) => a.stepIndex - b.stepIndex);
   };
 
   useEffect(() => {
@@ -692,97 +722,66 @@ export default function WorkflowEdit() {
                 </div>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto">
-                  {activityItems.slice(0, 30).map((item, idx) => (
-                    item.type === 'entry' ? (
-                      <div 
-                        key={`entry-${item.data._id}`} 
-                        className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                        data-testid={`activity-entry-${item.data._id}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <Users className="h-4 w-4 text-blue-500 shrink-0" />
-                              <span className="font-medium text-sm truncate">
-                                {item.data.userEmail}
-                              </span>
-                              <Badge 
-                                variant="outline" 
-                                className={cn(
-                                  "text-xs shrink-0",
-                                  item.data.status === 'completed' && 'bg-green-50 text-green-700 border-green-200',
-                                  item.data.status === 'active' && 'bg-blue-50 text-blue-700 border-blue-200',
-                                  item.data.status === 'cancelled' && 'bg-red-50 text-red-700 border-red-200',
-                                  item.data.status === 'failed' && 'bg-red-50 text-red-700 border-red-200'
-                                )}
-                              >
-                                {item.data.status}
-                              </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              Entered workflow via segment
-                            </p>
-                            {item.data.status === 'active' && (
-                              <div className="mt-2 space-y-1">
-                                <p className="text-[10px] font-medium text-purple-600 uppercase tracking-wider">Up Next:</p>
-                                {getFutureSteps(item.data._id, item.data.currentStepIndex).map((step, i) => (
-                                  <div key={i} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    <Clock className="h-3 w-3" />
-                                    <span>{step.name} on {step.scheduledFor.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                                  </div>
-                                ))}
-                                {getFutureSteps(item.data._id, item.data.currentStepIndex).length === 0 && (
-                                  <p className="text-[11px] text-muted-foreground italic">No further steps scheduled</p>
-                                )}
-                              </div>
-                            )}
+                  {activityItems.slice(0, 30).map((item) => (
+                    <div 
+                      key={`entry-${item.data._id}`} 
+                      className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                      data-testid={`activity-entry-${item.data._id}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Users className="h-4 w-4 text-blue-500 shrink-0" />
+                            <span className="font-medium text-sm truncate">
+                              {item.data.userEmail}
+                            </span>
+                            <Badge 
+                              variant="outline" 
+                              className={cn(
+                                "text-xs shrink-0",
+                                item.data.status === 'completed' && 'bg-green-50 text-green-700 border-green-200',
+                                item.data.status === 'active' && 'bg-blue-50 text-blue-700 border-blue-200',
+                                item.data.status === 'cancelled' && 'bg-red-50 text-red-700 border-red-200',
+                                item.data.status === 'failed' && 'bg-red-50 text-red-700 border-red-200'
+                              )}
+                            >
+                              {item.data.status}
+                            </Badge>
                           </div>
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                            {formatRelativeTime(item.timestamp)}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div 
-                        key={`msg-${item.data._id}`} 
-                        className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                        data-testid={`activity-message-${item.data._id}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <Mail className="h-4 w-4 text-purple-500 shrink-0" />
-                              <span className="font-medium text-sm truncate">
-                                {item.data.userEmail}
-                              </span>
-                              <Badge 
-                                variant="outline" 
-                                className={cn(
-                                  "text-xs shrink-0",
-                                  item.data.status === 'sent' && 'bg-green-50 text-green-700 border-green-200',
-                                  item.data.status === 'pending' && 'bg-yellow-50 text-yellow-700 border-yellow-200',
-                                  item.data.status === 'failed' && 'bg-red-50 text-red-700 border-red-200',
-                                  item.data.status === 'cancelled' && 'bg-gray-50 text-gray-700 border-gray-200'
-                                )}
-                              >
-                                {item.data.status}
-                              </Badge>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Entered workflow via segment
+                          </p>
+                          {getAllStepsForRun(item.data._id, item.data.currentStepIndex).length > 0 && (
+                            <div className="mt-2 space-y-1.5 border-l-2 border-purple-200 pl-2">
+                              {getAllStepsForRun(item.data._id, item.data.currentStepIndex).map((step, i) => (
+                                <div key={i} className="flex items-center gap-2 text-[11px]">
+                                  <Badge 
+                                    variant="outline" 
+                                    className={cn(
+                                      "text-[9px] px-1.5 py-0 h-4 min-w-[52px] justify-center",
+                                      step.status === 'sent' && 'bg-green-50 text-green-700 border-green-200',
+                                      step.status === 'pending' && 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                                      step.status === 'failed' && 'bg-red-50 text-red-700 border-red-200',
+                                      step.status === 'cancelled' && 'bg-gray-50 text-gray-500 border-gray-200',
+                                      step.status === 'future' && 'bg-gray-50 text-gray-500 border-gray-200'
+                                    )}
+                                  >
+                                    {step.status === 'future' ? 'planned' : step.status}
+                                  </Badge>
+                                  <span className="font-medium">{step.name}</span>
+                                  <span className="text-muted-foreground">
+                                    {step.scheduledFor.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                </div>
+                              ))}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              Step {item.data.stepIndex + 1} message {item.data.status === 'sent' ? 'sent' : item.data.status === 'pending' ? 'scheduled' : item.data.status}
-                            </p>
-                            {item.data.error && (
-                              <p className="text-xs text-red-600 mt-1 truncate">
-                                Error: {item.data.error}
-                              </p>
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                            {formatRelativeTime(item.timestamp)}
-                          </span>
+                          )}
                         </div>
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">
+                          {formatRelativeTime(item.timestamp)}
+                        </span>
                       </div>
-                    )
+                    </div>
                   ))}
                 </div>
               )}
