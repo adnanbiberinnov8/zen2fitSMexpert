@@ -117,7 +117,8 @@ const UserEmailInteractionSchema = new mongoose.Schema<UserEmailInteraction>({
   }
 }, { _id: false });
 
-// Note: emailLower already has unique:true which creates an index
+// Explicit index for emailLower lookups (Performance Advisor recommendation)
+UserEmailInteractionSchema.index({ emailLower: 1 });
 UserEmailInteractionSchema.index({ 'stats.totalOpens': -1 });
 UserEmailInteractionSchema.index({ 'stats.totalClicks': -1 });
 UserEmailInteractionSchema.index({ 'engagement.lastOpenedAt': -1 });

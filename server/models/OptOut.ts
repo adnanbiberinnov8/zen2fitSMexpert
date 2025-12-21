@@ -16,7 +16,8 @@ const OptOutSchema: Schema = new Schema({
   timestamps: true,
 });
 
-// Note: email already has unique:true which creates an index
+// Explicit index for email lookups (Performance Advisor recommendation)
+OptOutSchema.index({ email: 1 });
 OptOutSchema.index({ country: 1 });
 OptOutSchema.index({ source: 1 });
 OptOutSchema.index({ optedOutAt: -1 });
