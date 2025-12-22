@@ -575,14 +575,15 @@ export class ActiveCampaignService {
     let failedCount = 0;
     const failedEmails: string[] = [];
 
+    // Use smaller batch size for Phase 3 to avoid position-based validation issues
+    // ActiveCampaign's bulk import seems to have issues at certain array positions (139, 144, etc.)
+    const BATCH_SIZE = 100; // Smaller batches avoid problematic positions
+    
     await this.addJobLog(jobId, {
       timestamp: new Date(),
       level: 'info',
-      message: `🏷️  Using Bulk Import API to apply tags to ${emails.length} contacts (batches of 250)`
+      message: `🏷️  Using Bulk Import API to apply tags to ${emails.length} contacts (batches of ${BATCH_SIZE})`
     });
-
-    // Split emails into batches of 250 (same as Phase 1)
-    const BATCH_SIZE = 250;
     const batches: string[][] = [];
     for (let i = 0; i < emails.length; i += BATCH_SIZE) {
       batches.push(emails.slice(i, i + BATCH_SIZE));
