@@ -533,6 +533,8 @@ export class ActiveCampaignService {
         
         return {
           email: cleanEmail,
+          first_name: '',
+          last_name: '',
           tags: tagNames
         };
       })
