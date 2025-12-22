@@ -328,6 +328,16 @@ export class ActiveCampaignService {
           fields: firstContact.fields,
           tags: firstContact.tags
         }, null, 2));
+        
+        // Debug: Log first 3 contacts' emails and their char codes to detect any issues
+        console.log('📋 First 3 contact emails with char analysis:');
+        payload.contacts.slice(0, 3).forEach((c: any, idx: number) => {
+          const emailBytes = Buffer.from(c.email, 'utf8');
+          console.log(`  [${idx}] "${c.email}" (${c.email.length} chars, ${emailBytes.length} bytes)`);
+          if (c.email.length !== emailBytes.length) {
+            console.log(`    ⚠️  Multi-byte chars detected!`);
+          }
+        });
       }
       
       const response = await this.client.post('/api/3/import/bulk_import', payload);
@@ -610,19 +620,55 @@ export class ActiveCampaignService {
         continue;
       }
       
-      const result = await this.submitBulkImportBatch(
+      let result = await this.submitBulkImportBatch(
         payload,
         i + 1,
         batches.length,
         jobId
       );
       
+      // RETRY MECHANISM: If batch fails due to validation, extract failing emails and retry
+      if (!result.success && result.failureReasons && result.failureReasons.length > 0) {
+        // Extract failing emails from error reasons (format: "email@example.com: Field 'email' incorrect format")
+        const failingEmails = new Set(result.failureReasons.map(reason => reason.split(':')[0].trim().toLowerCase()));
+        
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `🔄 Batch ${i + 1}/${batches.length}: ${failingEmails.size} problematic emails detected, retrying without them...`
+        });
+        
+        // Track the failing emails
+        failingEmails.forEach(email => failedEmails.push(email));
+        
+        // Rebuild payload without the failing emails
+        const cleanedContacts = payload.contacts.filter((c: any) => !failingEmails.has(c.email.toLowerCase()));
+        
+        if (cleanedContacts.length > 0) {
+          const retryPayload = { contacts: cleanedContacts };
+          result = await this.submitBulkImportBatch(
+            retryPayload,
+            i + 1,
+            batches.length,
+            jobId
+          );
+          
+          if (result.success && result.batchId) {
+            await this.addJobLog(jobId, {
+              timestamp: new Date(),
+              level: 'success',
+              message: `✅ Batch ${i + 1}/${batches.length} retry succeeded: ${cleanedContacts.length} contacts queued`
+            });
+          }
+        }
+      }
+      
       if (result.success && result.batchId) {
         submittedBatches.push({
           batchId: result.batchId,
-          emails: payload.contacts.map((c: any) => c.email) // Use cleaned emails
+          emails: payload.contacts.filter((c: any) => !failedEmails.includes(c.email.toLowerCase())).map((c: any) => c.email)
         });
-      } else {
+      } else if (!result.success) {
         submissionErrors.push(result.error || 'Unknown error');
         // Track failed submissions - log more details if available
         if (result.failureReasons && result.failureReasons.length > 0) {
@@ -632,7 +678,12 @@ export class ActiveCampaignService {
             message: `❌ Batch ${i + 1}/${batches.length} validation errors: ${result.failureReasons.slice(0, 3).join('; ')}${result.failureReasons.length > 3 ? '...' : ''}`
           });
         }
-        batchEmails.forEach(email => failedEmails.push(email));
+        // Only mark remaining emails as failed (not already tracked)
+        batchEmails.forEach(email => {
+          if (!failedEmails.includes(email)) {
+            failedEmails.push(email);
+          }
+        });
       }
       
       // Rate limiting between batch submissions
@@ -887,9 +938,14 @@ export class ActiveCampaignService {
           totalFailed += failureCount;
           
           // Store successful contact emails for Phase 3 tagging
+          // Normalize failure list for case-insensitive comparison
+          const failureSet = new Set(pollResult.failure.map((e: string) => e.toLowerCase().trim()));
           batch.contacts.forEach(contact => {
-            if (!pollResult.failure.includes(contact.email)) {
+            const normalizedEmail = contact.email.toLowerCase().trim();
+            if (!failureSet.has(normalizedEmail)) {
               successfulEmails.push(contact.email);
+            } else {
+              console.log(`🚫 Excluding Phase 2 failed email from Phase 3: ${contact.email}`);
             }
           });
           
