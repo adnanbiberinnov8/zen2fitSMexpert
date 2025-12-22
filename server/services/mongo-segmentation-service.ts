@@ -781,30 +781,50 @@ export class MongoSegmentationService {
 
   /**
    * Resolve date variable to actual date
-   * TODAY, TOMORROW, YESTERDAY, IN_7_DAYS, IN_30_DAYS, DAYS_AGO_7, DAYS_AGO_30
+   * Handles: TODAY, TOMORROW, YESTERDAY, IN_7_DAYS, IN_30_DAYS, DAYS_AGO_7, DAYS_AGO_30
+   * Also handles direct date strings like "1990-05-15" or Date objects
    */
-  private resolveDateVariable(variable: string): Date {
+  private resolveDateVariable(value: any): Date {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     
-    switch (variable) {
-      case 'TODAY':
-        return today;
-      case 'TOMORROW':
-        return new Date(today.getTime() + 24 * 60 * 60 * 1000);
-      case 'YESTERDAY':
-        return new Date(today.getTime() - 24 * 60 * 60 * 1000);
-      case 'IN_7_DAYS':
-        return new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
-      case 'IN_30_DAYS':
-        return new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
-      case 'DAYS_AGO_7':
-        return new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-      case 'DAYS_AGO_30':
-        return new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
-      default:
-        return today;
+    // Handle Date objects directly
+    if (value instanceof Date) {
+      return value;
     }
+    
+    // Handle string values
+    if (typeof value === 'string') {
+      // Check if it's a known variable
+      switch (value) {
+        case 'TODAY':
+          return today;
+        case 'TOMORROW':
+          return new Date(today.getTime() + 24 * 60 * 60 * 1000);
+        case 'YESTERDAY':
+          return new Date(today.getTime() - 24 * 60 * 60 * 1000);
+        case 'IN_7_DAYS':
+          return new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+        case 'IN_30_DAYS':
+          return new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+        case 'DAYS_AGO_7':
+          return new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+        case 'DAYS_AGO_30':
+          return new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+      }
+      
+      // Try to parse as a date string (YYYY-MM-DD or ISO format)
+      if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+        const parsed = new Date(value);
+        if (!isNaN(parsed.getTime())) {
+          return parsed;
+        }
+      }
+    }
+    
+    // Default to today if unrecognized
+    console.warn(`Unrecognized date variable: ${value}, defaulting to today`);
+    return today;
   }
 
   /**
