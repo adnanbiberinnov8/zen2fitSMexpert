@@ -309,7 +309,7 @@ export class ActiveCampaignService {
     batchNumber: number,
     totalBatches: number,
     jobId: string
-  ): Promise<{ success: boolean; batchId?: string; error?: string; queuedContacts?: number }> {
+  ): Promise<{ success: boolean; batchId?: string; error?: string; queuedContacts?: number; failureReasons?: string[] }> {
     try {
       await this.addJobLog(jobId, {
         timestamp: new Date(),
@@ -398,7 +398,9 @@ export class ActiveCampaignService {
           : `Error details: ${JSON.stringify(errorDetails)}`
       });
       
-      return { success: false, error: errorMessage };
+      // Return failure reasons for caller to handle
+      const reasonStrings = failedContactDetails.map(fc => `${fc.email}: ${fc.reason}`);
+      return { success: false, error: errorMessage, failureReasons: reasonStrings };
     }
   }
 
@@ -485,14 +487,60 @@ export class ActiveCampaignService {
   private buildTagOnlyBulkImportPayload(
     emails: string[],
     tagNames: string[]
-  ): any {
-    const bulkContacts = emails.map(email => ({
-      email,
-      tags: tagNames // Only include tags, no other fields
-    }));
+  ): { payload: any; skippedEmails: string[] } {
+    const skippedEmails: string[] = [];
+    
+    const bulkContacts = emails
+      .map(rawEmail => {
+        // Apply the same email sanitization as buildBulkImportPayload
+        let cleanEmail = (rawEmail || '')
+          .trim()
+          .toLowerCase()
+          // Remove zero-width characters (U+200B, U+200C, U+200D, U+FEFF, etc.)
+          .replace(/[\u200B-\u200D\uFEFF]/g, '')
+          // Replace non-breaking space with regular space, then trim
+          .replace(/\u00A0/g, ' ')
+          // Remove all control characters (ASCII 0-31 and 127)
+          .replace(/[\x00-\x1F\x7F]/g, '')
+          // Remove any other invisible Unicode characters
+          .replace(/[\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, '')
+          .trim();
+        
+        // Validate email format
+        if (!cleanEmail || !cleanEmail.includes('@')) {
+          skippedEmails.push(`${rawEmail} (invalid format)`);
+          return null;
+        }
+        
+        // Check for whitespace in email (invalid)
+        if (cleanEmail.match(/\s/)) {
+          skippedEmails.push(`${cleanEmail} (contains whitespace)`);
+          return null;
+        }
+        
+        // Check for @ in local part (multiple @)
+        const parts = cleanEmail.split('@');
+        if (parts.length !== 2 || !parts[0] || !parts[1]) {
+          skippedEmails.push(`${cleanEmail} (malformed)`);
+          return null;
+        }
+        
+        // Check for valid domain
+        if (!parts[1].includes('.') || parts[1].endsWith('.')) {
+          skippedEmails.push(`${cleanEmail} (invalid domain)`);
+          return null;
+        }
+        
+        return {
+          email: cleanEmail,
+          tags: tagNames
+        };
+      })
+      .filter(Boolean);
     
     return {
-      contacts: bulkContacts
+      payload: { contacts: bulkContacts },
+      skippedEmails
     };
   }
 
@@ -537,8 +585,28 @@ export class ActiveCampaignService {
     for (let i = 0; i < batches.length; i++) {
       const batchEmails = batches[i];
       
-      // Build tag-only payload
-      const payload = this.buildTagOnlyBulkImportPayload(batchEmails, tags);
+      // Build tag-only payload with email sanitization
+      const { payload, skippedEmails: batchSkipped } = this.buildTagOnlyBulkImportPayload(batchEmails, tags);
+      
+      // Log any skipped emails
+      if (batchSkipped.length > 0) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `⚠️  Batch ${i + 1}/${batches.length}: Skipped ${batchSkipped.length} invalid emails: ${batchSkipped.slice(0, 5).join(', ')}${batchSkipped.length > 5 ? '...' : ''}`
+        });
+        batchSkipped.forEach(email => failedEmails.push(email.split(' ')[0])); // Extract email before reason
+      }
+      
+      // Skip batch if no valid emails remain
+      if (payload.contacts.length === 0) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `⚠️  Batch ${i + 1}/${batches.length}: No valid emails, skipping`
+        });
+        continue;
+      }
       
       const result = await this.submitBulkImportBatch(
         payload,
@@ -550,11 +618,18 @@ export class ActiveCampaignService {
       if (result.success && result.batchId) {
         submittedBatches.push({
           batchId: result.batchId,
-          emails: batchEmails
+          emails: payload.contacts.map((c: any) => c.email) // Use cleaned emails
         });
       } else {
         submissionErrors.push(result.error || 'Unknown error');
-        // Track failed submissions
+        // Track failed submissions - log more details if available
+        if (result.failureReasons && result.failureReasons.length > 0) {
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'error',
+            message: `❌ Batch ${i + 1}/${batches.length} validation errors: ${result.failureReasons.slice(0, 3).join('; ')}${result.failureReasons.length > 3 ? '...' : ''}`
+          });
+        }
         batchEmails.forEach(email => failedEmails.push(email));
       }
       
