@@ -32,6 +32,9 @@ class ScheduledJobsService {
     // Schedule segment exit check (every 10 minutes)
     this.scheduleSegmentExitProcessing();
     
+    // Schedule pixel queue processing (every 5 seconds)
+    this.schedulePixelQueueProcessing();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -102,6 +105,37 @@ class ScheduledJobsService {
       }
     } catch (error: any) {
       console.error('❌ Error processing segment exits:', error.message);
+    }
+  }
+  
+  /**
+   * Schedule pixel queue processing to run every 5 seconds
+   * Processes batches of incoming pixel requests (carts, orders, etc.)
+   */
+  private schedulePixelQueueProcessing() {
+    // Use setInterval for sub-minute scheduling (every 5 seconds)
+    const intervalId = setInterval(async () => {
+      await this.processPixelQueue();
+    }, 5000);
+    
+    // Store the interval so it can be cleared if needed
+    (this.jobs as any).set('pixel_queue_processing', { stop: () => clearInterval(intervalId) });
+    console.log('✅ Scheduled pixel queue processing every 5 seconds');
+  }
+  
+  /**
+   * Process pending pixel queue items in batches
+   */
+  private async processPixelQueue() {
+    try {
+      const { pixelQueueService } = await import('./pixel-queue-service.js');
+      const result = await pixelQueueService.processBatch();
+      
+      if (result.processed > 0) {
+        console.log(`📦 Pixel queue: ${result.succeeded} succeeded, ${result.failed} failed out of ${result.processed} processed`);
+      }
+    } catch (error: any) {
+      console.error('❌ Error processing pixel queue:', error.message);
     }
   }
   

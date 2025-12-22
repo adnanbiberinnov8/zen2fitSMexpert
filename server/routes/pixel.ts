@@ -4,6 +4,7 @@ import { Order } from '../models/Order';
 import { Cart } from '../models/Cart';
 import { OptOut } from '../models/OptOut';
 import { userRepository } from '../services/user-repository';
+import { pixelQueueService } from '../services/pixel-queue-service';
 
 const router = Router();
 
@@ -685,7 +686,7 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/pixel/cart - Track add to cart events
+// POST /api/pixel/cart - Track add to cart events (queued for batch processing)
 router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
   try {
     const parseResult = pixelCartSchema.safeParse(req.body);
@@ -697,64 +698,25 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
     }
     
     const data = parseResult.data;
-    const emailLower = data.email?.toLowerCase().trim();
-    const countryNormalized = data.country?.toUpperCase().trim();
     
-    // Try to match with loyalty user if email provided
-    let loyaltyUserId: string | undefined;
+    // Enqueue for batch processing - fast response to client
+    const queueId = await pixelQueueService.enqueue('cart', data, {
+      userAgent: req.headers['user-agent'] as string,
+      ip: req.ip
+    });
     
-    if (emailLower) {
-      try {
-        const loyaltyUser = await userRepository.getUserByEmail(emailLower);
-        if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
-          loyaltyUserId = loyaltyUser._id;
-        }
-      } catch (err) {
-        // No loyalty user found, continue without matching
-      }
-    }
-    
-    // Upsert cart - update if exists, create if not
-    const cart = await Cart.findOneAndUpdate(
-      { orderNumber: data.orderNumber },
-      {
-        $set: {
-          email: data.email,
-          emailLower,
-          loyaltyUserId,
-          items: data.items,
-          cartTotal: data.cartTotal,
-          currency: data.currency.toUpperCase(),
-          country: countryNormalized,
-          status: 'active',
-          updatedAt: new Date(),
-          metadata: {
-            userAgent: req.headers['user-agent'],
-            ip: req.ip,
-            rawPayload: req.body
-          }
-        },
-        $setOnInsert: {
-          createdAt: new Date(),
-          source: 'pixel'
-        }
-      },
-      { upsert: true, new: true }
-    );
-    
-    console.log(`🛒 Cart ${data.orderNumber} saved/updated (${data.items.length} items, ${data.cartTotal} ${data.currency})`);
-    
-    return res.status(200).json({
+    return res.status(202).json({
       success: true,
-      cartId: cart._id,
+      queued: true,
+      queueId,
       orderNumber: data.orderNumber,
       itemCount: data.items.length,
       cartTotal: data.cartTotal
     });
     
   } catch (error: any) {
-    console.error('❌ Pixel cart error:', error);
-    return res.status(500).json({ error: 'Failed to process cart' });
+    console.error('❌ Pixel cart queue error:', error);
+    return res.status(500).json({ error: 'Failed to queue cart' });
   }
 });
 
@@ -866,6 +828,66 @@ router.delete('/orders/:orderId', validateApiKey, async (req: Request, res: Resp
   } catch (error) {
     console.error('❌ Error deleting order:', error);
     return res.status(500).json({ error: 'Failed to delete order' });
+  }
+});
+
+// GET /api/pixel/queue/stats - Get queue statistics (internal admin use)
+router.get('/queue/stats', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const stats = await pixelQueueService.getStats();
+    return res.json({ success: true, stats });
+  } catch (error) {
+    console.error('❌ Error fetching queue stats:', error);
+    return res.status(500).json({ error: 'Failed to fetch queue stats' });
+  }
+});
+
+// GET /api/pixel/queue/failed - Get failed queue items (internal admin use)
+router.get('/queue/failed', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const items = await pixelQueueService.getFailedItems(limit);
+    return res.json({ success: true, items, count: items.length });
+  } catch (error) {
+    console.error('❌ Error fetching failed queue items:', error);
+    return res.status(500).json({ error: 'Failed to fetch failed items' });
+  }
+});
+
+// POST /api/pixel/queue/retry - Retry all failed queue items (internal admin use)
+router.post('/queue/retry', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const count = await pixelQueueService.retryFailed();
+    console.log(`🔄 Retrying ${count} failed queue items`);
+    return res.json({ success: true, retriedCount: count });
+  } catch (error) {
+    console.error('❌ Error retrying failed queue items:', error);
+    return res.status(500).json({ error: 'Failed to retry items' });
+  }
+});
+
+// POST /api/pixel/queue/cleanup - Clean up old completed items (internal admin use)
+router.post('/queue/cleanup', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const daysOld = parseInt(req.query.days as string) || 7;
+    const count = await pixelQueueService.cleanupOld(daysOld);
+    console.log(`🧹 Cleaned up ${count} old queue items (>${daysOld} days)`);
+    return res.json({ success: true, cleanedCount: count, daysOld });
+  } catch (error) {
+    console.error('❌ Error cleaning up queue:', error);
+    return res.status(500).json({ error: 'Failed to clean up queue' });
+  }
+});
+
+// POST /api/pixel/queue/process - Manually trigger queue processing (internal admin use)
+router.post('/queue/process', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const result = await pixelQueueService.processBatch();
+    console.log(`⚙️ Queue batch processed: ${result.succeeded} succeeded, ${result.failed} failed`);
+    return res.json({ success: true, result });
+  } catch (error) {
+    console.error('❌ Error processing queue:', error);
+    return res.status(500).json({ error: 'Failed to process queue' });
   }
 });
 
