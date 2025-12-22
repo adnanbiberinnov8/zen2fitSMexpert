@@ -398,6 +398,9 @@ export class MongoSegmentationService {
         case "couponCode":
           return this.buildCouponCodeCondition(operator, value);
           
+        case "birthday":
+          return this.buildBirthdayCondition(operator, value);
+          
         default:
           console.warn(`Unknown field: ${field}`);
           return null;
@@ -773,6 +776,94 @@ export class MongoSegmentationService {
         return { [fieldPath]: { $not: { $regex: value, $options: "i" } } };
       default:
         return { [fieldPath]: value };
+    }
+  }
+
+  /**
+   * Resolve date variable to actual date
+   * TODAY, TOMORROW, YESTERDAY, IN_7_DAYS, IN_30_DAYS, DAYS_AGO_7, DAYS_AGO_30
+   */
+  private resolveDateVariable(variable: string): Date {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    
+    switch (variable) {
+      case 'TODAY':
+        return today;
+      case 'TOMORROW':
+        return new Date(today.getTime() + 24 * 60 * 60 * 1000);
+      case 'YESTERDAY':
+        return new Date(today.getTime() - 24 * 60 * 60 * 1000);
+      case 'IN_7_DAYS':
+        return new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+      case 'IN_30_DAYS':
+        return new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+      case 'DAYS_AGO_7':
+        return new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+      case 'DAYS_AGO_30':
+        return new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+      default:
+        return today;
+    }
+  }
+
+  /**
+   * Build birthday condition - compares month and day only (ignores year)
+   * Birthday field is stored as profile.birthday in format "YYYY-MM-DD" or ISO string
+   * We extract MM-DD and compare against the target date's MM-DD
+   */
+  private buildBirthdayCondition(operator: string, value: any): any {
+    // Resolve date variable to actual date
+    const targetDate = this.resolveDateVariable(value);
+    const month = String(targetDate.getMonth() + 1).padStart(2, '0');
+    const day = String(targetDate.getDate()).padStart(2, '0');
+    const mmdd = `${month}-${day}`;
+    
+    // Birthday is stored as "profile.birthday" in format like "1990-05-15" or ISO timestamp
+    // We use $expr with $substr to extract the MM-DD portion and compare
+    // Pattern: Match any string that contains "-MM-DD" at positions 5-10 (after YYYY-)
+    const birthdayRegex = `-${mmdd}`;
+    
+    console.log(`🎂 Building birthday condition: ${operator} ${value} -> MM-DD: ${mmdd}`);
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        // Match birthdays where month-day portion equals target
+        return {
+          $or: [
+            { "profile.birthday": { $regex: birthdayRegex } },
+            { "rawSFData.sitefinityProfile.profileData.birthDate": { $regex: birthdayRegex } }
+          ]
+        };
+      case "!=":
+      case "not_equals":
+        // Match birthdays where month-day portion does NOT equal target
+        return {
+          $and: [
+            { 
+              $or: [
+                { "profile.birthday": { $exists: false } },
+                { "profile.birthday": null },
+                { "profile.birthday": { $not: { $regex: birthdayRegex } } }
+              ]
+            },
+            {
+              $or: [
+                { "rawSFData.sitefinityProfile.profileData.birthDate": { $exists: false } },
+                { "rawSFData.sitefinityProfile.profileData.birthDate": null },
+                { "rawSFData.sitefinityProfile.profileData.birthDate": { $not: { $regex: birthdayRegex } } }
+              ]
+            }
+          ]
+        };
+      default:
+        return {
+          $or: [
+            { "profile.birthday": { $regex: birthdayRegex } },
+            { "rawSFData.sitefinityProfile.profileData.birthDate": { $regex: birthdayRegex } }
+          ]
+        };
     }
   }
 

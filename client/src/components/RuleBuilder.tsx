@@ -18,6 +18,7 @@ const FIELDS = [
   { value: "source", label: "Source (Loyalty/Newsletter)", type: "source" },
   { value: "excludeOptouts", label: "Exclude Opt-Outs", type: "boolean" },
   { value: "createdAt", label: "Creation Date", type: "date" },
+  { value: "birthday", label: "Birthday", type: "birthday" },
   { value: "firstName", label: "First Name", type: "text" },
   { value: "lastName", label: "Last Name", type: "text" },
   { value: "email", label: "Email", type: "text" },
@@ -39,6 +40,16 @@ const FIELDS = [
   { value: "hasPurchased", label: "Has Made Purchase", type: "boolean" },
   { value: "usedCoupon", label: "Has Used Coupon", type: "boolean" },
   { value: "couponCode", label: "Coupon Code Used", type: "text" },
+];
+
+const DATE_VARIABLES = [
+  { value: "TODAY", label: "Today" },
+  { value: "TOMORROW", label: "Tomorrow" },
+  { value: "YESTERDAY", label: "Yesterday" },
+  { value: "IN_7_DAYS", label: "In 7 Days" },
+  { value: "IN_30_DAYS", label: "In 30 Days" },
+  { value: "DAYS_AGO_7", label: "7 Days Ago" },
+  { value: "DAYS_AGO_30", label: "30 Days Ago" },
 ];
 
 const OPERATORS = [
@@ -101,6 +112,11 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
     if (fieldType === 'date') {
       return OPERATORS.filter(op => 
         ['=', '!=', '>', '>=', '<', '<=', 'between'].includes(op.value)
+      );
+    }
+    if (fieldType === 'birthday') {
+      return OPERATORS.filter(op => 
+        ['=', '!='].includes(op.value)
       );
     }
     if (fieldType === 'number') {
@@ -217,6 +233,22 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                   className="w-40"
                   data-testid={`input-date-${index}`}
                 />
+              ) : getFieldType(rule.field) === 'birthday' ? (
+                <Select
+                  value={String(rule.value)}
+                  onValueChange={(value) => updateRule(index, { value })}
+                >
+                  <SelectTrigger className="w-44" data-testid={`select-birthday-${index}`}>
+                    <SelectValue placeholder="Select date..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DATE_VARIABLES.map((dateVar) => (
+                      <SelectItem key={dateVar.value} value={dateVar.value}>
+                        {dateVar.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               ) : getFieldType(rule.field) === 'boolean' ? (
                 <Select
                   value={String(rule.value)}
