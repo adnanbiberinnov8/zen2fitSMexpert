@@ -475,6 +475,19 @@ export class MongoSegmentationService {
   }
 
   /**
+   * Check if value is a date variable and resolve it, otherwise return original
+   */
+  private resolveDateVariableIfNeeded(value: any): any {
+    const dateVariables = ['TODAY', 'TOMORROW', 'YESTERDAY', 'IN_7_DAYS', 'IN_30_DAYS', 'DAYS_AGO_7', 'DAYS_AGO_30'];
+    if (typeof value === 'string' && dateVariables.includes(value)) {
+      const resolved = this.resolveDateVariable(value);
+      console.log(`📅 Resolved date variable ${value} to ${resolved.toISOString().split('T')[0]}`);
+      return resolved;
+    }
+    return value;
+  }
+
+  /**
    * Normalize a date value to YYYY-MM-DD format
    * Handles ISO timestamps, Date objects, and plain date strings
    */
@@ -505,20 +518,27 @@ export class MongoSegmentationService {
     // Special handling for rawSFData.sfUser.creation_date which is stored as ISO string
     const isRawSFData = fieldPath.includes('rawSFData.sfUser.creation_date');
     
+    // Resolve date variables (TODAY, TOMORROW, etc.) to actual dates
+    const resolvedValue = this.resolveDateVariableIfNeeded(value);
+    
     // Handle "between" operator for date ranges
     if (operator === 'between') {
       // Validate that value is an object with from/to fields
-      if (typeof value !== 'object' || !value.from || !value.to) {
-        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, value);
+      if (typeof resolvedValue !== 'object' || !resolvedValue.from || !resolvedValue.to) {
+        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, resolvedValue);
         return null;
       }
       
+      // Resolve date variables in from/to fields
+      const resolvedFrom = this.resolveDateVariableIfNeeded(resolvedValue.from);
+      const resolvedTo = this.resolveDateVariableIfNeeded(resolvedValue.to);
+      
       // Normalize dates to YYYY-MM-DD
-      const fromDate = this.normalizeDateToYYYYMMDD(value.from);
-      const toDate = this.normalizeDateToYYYYMMDD(value.to);
+      const fromDate = this.normalizeDateToYYYYMMDD(resolvedFrom);
+      const toDate = this.normalizeDateToYYYYMMDD(resolvedTo);
       
       if (!fromDate || !toDate) {
-        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        console.warn(`Invalid date values in range: from=${resolvedValue.from}, to=${resolvedValue.to}`);
         return null;
       }
       
@@ -534,12 +554,12 @@ export class MongoSegmentationService {
       }
       
       // For regular Date fields
-      const fromDateObj = new Date(value.from);
-      const toDateObj = new Date(value.to);
+      const fromDateObj = resolvedFrom instanceof Date ? resolvedFrom : new Date(resolvedFrom);
+      const toDateObj = resolvedTo instanceof Date ? resolvedTo : new Date(resolvedTo);
       
       // Validate dates are valid
       if (isNaN(fromDateObj.getTime()) || isNaN(toDateObj.getTime())) {
-        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        console.warn(`Invalid date values in range: from=${resolvedValue.from}, to=${resolvedValue.to}`);
         return null;
       }
       
@@ -555,17 +575,17 @@ export class MongoSegmentationService {
       };
     }
 
-    // For non-between operators, value should be a string or Date
-    // If value is an object (e.g. leftover from "between"), reject it
-    if (typeof value === 'object' && !(value instanceof Date)) {
-      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, value);
+    // For non-between operators, resolvedValue should be a string or Date
+    // If resolvedValue is an object (e.g. leftover from "between"), reject it
+    if (typeof resolvedValue === 'object' && !(resolvedValue instanceof Date)) {
+      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, resolvedValue);
       return null;
     }
 
     // Normalize to YYYY-MM-DD format, handling ISO timestamps and other formats
-    const dateStr = this.normalizeDateToYYYYMMDD(value);
+    const dateStr = this.normalizeDateToYYYYMMDD(resolvedValue);
     if (!dateStr) {
-      console.warn(`Unable to normalize date value: ${value}`);
+      console.warn(`Unable to normalize date value: ${resolvedValue}`);
       return null;
     }
     
@@ -598,17 +618,17 @@ export class MongoSegmentationService {
 
     // For regular Date fields, use Date objects
     let dateValue: Date;
-    if (typeof value === 'string') {
-      dateValue = new Date(value);
+    if (resolvedValue instanceof Date) {
+      dateValue = resolvedValue;
+    } else if (typeof resolvedValue === 'string') {
+      dateValue = new Date(resolvedValue);
       // Validate date is valid
       if (isNaN(dateValue.getTime())) {
-        console.warn(`Invalid date string: ${value}`);
+        console.warn(`Invalid date string: ${resolvedValue}`);
         return null;
       }
-    } else if (value instanceof Date) {
-      dateValue = value;
     } else {
-      console.warn(`Invalid value type for date condition:`, value);
+      console.warn(`Invalid value type for date condition:`, resolvedValue);
       return null;
     }
 
@@ -644,19 +664,26 @@ export class MongoSegmentationService {
     // Newsletter dates use security.registrationDate field
     const fieldPath = 'security.registrationDate';
     
+    // Resolve date variables (TODAY, TOMORROW, etc.) to actual dates
+    const resolvedValue = this.resolveDateVariableIfNeeded(value);
+    
     // Handle "between" operator for date ranges
     if (operator === 'between') {
-      if (typeof value !== 'object' || !value.from || !value.to) {
-        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, value);
+      if (typeof resolvedValue !== 'object' || !resolvedValue.from || !resolvedValue.to) {
+        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, resolvedValue);
         return null;
       }
       
+      // Resolve date variables in from/to fields
+      const resolvedFrom = this.resolveDateVariableIfNeeded(resolvedValue.from);
+      const resolvedTo = this.resolveDateVariableIfNeeded(resolvedValue.to);
+      
       // Normalize dates to YYYY-MM-DD
-      const fromDate = this.normalizeDateToYYYYMMDD(value.from);
-      const toDate = this.normalizeDateToYYYYMMDD(value.to);
+      const fromDate = this.normalizeDateToYYYYMMDD(resolvedFrom);
+      const toDate = this.normalizeDateToYYYYMMDD(resolvedTo);
       
       if (!fromDate || !toDate) {
-        console.warn(`Invalid date values in range: from=${value.from}, to=${value.to}`);
+        console.warn(`Invalid date values in range: from=${resolvedValue.from}, to=${resolvedValue.to}`);
         return null;
       }
       
@@ -671,15 +698,15 @@ export class MongoSegmentationService {
     }
     
     // For non-between operators
-    if (typeof value === 'object' && !(value instanceof Date)) {
-      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, value);
+    if (typeof resolvedValue === 'object' && !(resolvedValue instanceof Date)) {
+      console.warn(`Invalid value type for operator "${operator}". Expected string or Date, got object:`, resolvedValue);
       return null;
     }
     
     // Normalize to YYYY-MM-DD format, handling ISO timestamps and other formats
-    const dateStr = this.normalizeDateToYYYYMMDD(value);
+    const dateStr = this.normalizeDateToYYYYMMDD(resolvedValue);
     if (!dateStr) {
-      console.warn(`Unable to normalize newsletter date value: ${value}`);
+      console.warn(`Unable to normalize newsletter date value: ${resolvedValue}`);
       return null;
     }
     

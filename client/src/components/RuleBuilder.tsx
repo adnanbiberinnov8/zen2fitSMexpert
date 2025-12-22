@@ -225,14 +225,40 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
                   </SelectContent>
                 </Select>
               ) : getFieldType(rule.field) === 'date' ? (
-                <Input
-                  type="date"
-                  placeholder="Date"
-                  value={rule.value as string}
-                  onChange={(e) => updateRule(index, { value: e.target.value })}
-                  className="w-40"
-                  data-testid={`input-date-${index}`}
-                />
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={DATE_VARIABLES.some(d => d.value === rule.value) ? String(rule.value) : '_custom'}
+                    onValueChange={(value) => {
+                      if (value === '_custom') {
+                        updateRule(index, { value: '' });
+                      } else {
+                        updateRule(index, { value });
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="w-36" data-testid={`select-date-var-${index}`}>
+                      <SelectValue placeholder="Select..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="_custom">Custom Date</SelectItem>
+                      {DATE_VARIABLES.map((dateVar) => (
+                        <SelectItem key={dateVar.value} value={dateVar.value}>
+                          {dateVar.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {(!DATE_VARIABLES.some(d => d.value === rule.value)) && (
+                    <Input
+                      type="date"
+                      placeholder="Date"
+                      value={rule.value as string}
+                      onChange={(e) => updateRule(index, { value: e.target.value })}
+                      className="w-40"
+                      data-testid={`input-date-${index}`}
+                    />
+                  )}
+                </div>
               ) : getFieldType(rule.field) === 'birthday' ? (
                 <Select
                   value={String(rule.value)}
