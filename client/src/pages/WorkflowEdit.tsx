@@ -33,6 +33,7 @@ import {
   Search
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { RichTextEditor } from "@/components/RichTextEditor";
 
 interface WorkflowStep {
   _id?: string;
@@ -689,15 +690,13 @@ export default function WorkflowEdit() {
                               
                               <div className="space-y-2">
                                 <Label htmlFor={`content-message-${index}`} className="text-xs">
-                                  Message <span className="text-muted-foreground">({"{{message}}"})</span>
+                                  Message <span className="text-muted-foreground">({"{{message}}"}) - Rich Text</span>
                                 </Label>
-                                <Textarea
-                                  id={`content-message-${index}`}
+                                <RichTextEditor
                                   value={step.contentMessage || ''}
-                                  onChange={(e) => updateStep(index, { contentMessage: e.target.value })}
+                                  onChange={(value) => updateStep(index, { contentMessage: value })}
                                   placeholder="Your message content here..."
-                                  rows={3}
-                                  data-testid={`input-content-message-${index}`}
+                                  className="min-h-[120px]"
                                 />
                               </div>
                               
