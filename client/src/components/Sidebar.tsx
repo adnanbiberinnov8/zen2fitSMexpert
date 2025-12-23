@@ -41,7 +41,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex items-center justify-center">
+      <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex flex-col items-center justify-center">
+        <span className="text-xs font-semibold text-[#1E3A5F] tracking-widest mb-2">CDP</span>
         <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain" />
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
@@ -101,8 +102,11 @@ export function MobileHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
-      <img src={tomTailorLogo} alt="TOM TAILOR" className="h-6 object-contain" />
+    <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-[rgba(30,58,95,0.08)] px-4 py-3 flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-semibold text-[#1E3A5F] tracking-widest">CDP</span>
+        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-6 object-contain" />
+      </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" data-testid="button-mobile-menu">
@@ -125,7 +129,7 @@ export default function Sidebar() {
   }
 
   return (
-    <div className="hidden md:flex w-64 bg-white border-r border-gray-200 flex-col flex-shrink-0">
+    <div className="hidden md:flex w-64 bg-white border-r border-[rgba(30,58,95,0.08)] flex-col flex-shrink-0">
       <SidebarContent />
     </div>
   );
