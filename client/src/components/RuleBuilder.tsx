@@ -40,6 +40,9 @@ const FIELDS = [
   { value: "hasPurchased", label: "Has Made Purchase", type: "boolean" },
   { value: "usedCoupon", label: "Has Used Coupon", type: "boolean" },
   { value: "couponCode", label: "Coupon Code Used", type: "text" },
+  { value: "hasAbandonedCart", label: "Has Abandoned Cart", type: "boolean" },
+  { value: "abandonedCartValue", label: "Abandoned Cart Value (EUR)", type: "number" },
+  { value: "abandonedCartAgeHours", label: "Abandoned Cart Age (Hours)", type: "number" },
 ];
 
 const DATE_VARIABLES = [
