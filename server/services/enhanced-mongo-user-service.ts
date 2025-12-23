@@ -522,6 +522,21 @@ export class EnhancedMongoUserService {
         // Not a valid ObjectId, already tried as string
       }
       
+      // Try unknown_users collection as fallback (for abandoned cart workflows)
+      const unknownUser = await usersDB.collection('unknown_users').findOne({ _id: id });
+      if (unknownUser) {
+        await client.close();
+        // Return minimal user object for unknown users (workflows only need email)
+        return {
+          _id: String(unknownUser._id),
+          email: unknownUser.email,
+          emailLower: unknownUser.emailLower,
+          userType: 'unknown' as any,
+          country: unknownUser.country,
+          currency: unknownUser.currency
+        } as unknown as User;
+      }
+      
       await client.close();
       return undefined;
     } catch (error) {
@@ -552,6 +567,21 @@ export class EnhancedMongoUserService {
       if (user) {
         await client.close();
         return this.transformUserV2({ ...user, _source: 'newsletter' }) as User;
+      }
+      
+      // Try unknown_users collection as fallback (for abandoned cart workflows)
+      const unknownUser = await usersDB.collection('unknown_users').findOne({ emailLower });
+      if (unknownUser) {
+        await client.close();
+        // Return minimal user object for unknown users (workflows only need email)
+        return {
+          _id: String(unknownUser._id),
+          email: unknownUser.email,
+          emailLower: unknownUser.emailLower,
+          userType: 'unknown' as any,
+          country: unknownUser.country,
+          currency: unknownUser.currency
+        } as unknown as User;
       }
       
       await client.close();
