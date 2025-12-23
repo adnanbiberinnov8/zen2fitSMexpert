@@ -82,6 +82,10 @@ class WorkflowService {
       fromName: step.fromName,
       asmGroupId: step.asmGroupId,
       variableMappings: step.variableMappings || [],
+      contentTitle: (step as any).contentTitle,
+      contentMessage: (step as any).contentMessage,
+      contentCtaName: (step as any).contentCtaName,
+      contentCtaLink: (step as any).contentCtaLink,
     }));
 
     const workflow = new Workflow({
@@ -116,6 +120,10 @@ class WorkflowService {
         fromName: step.fromName,
         asmGroupId: step.asmGroupId,
         variableMappings: step.variableMappings || [],
+        contentTitle: step.contentTitle,
+        contentMessage: step.contentMessage,
+        contentCtaName: step.contentCtaName,
+        contentCtaLink: step.contentCtaLink,
       }));
     }
 
@@ -182,6 +190,24 @@ class WorkflowService {
     const delayMs = calculateDelayMs(firstStep.delayAmount, firstStep.delayUnit);
     const scheduledFor = new Date(Date.now() + delayMs);
 
+    // Build personalizations with trigger data and content fields
+    const messagePersonalizations: Record<string, any> = {
+      ...triggerData,
+    };
+    // Add content fields if they exist
+    if ((firstStep as any).contentTitle) {
+      messagePersonalizations.title = (firstStep as any).contentTitle;
+    }
+    if ((firstStep as any).contentMessage) {
+      messagePersonalizations.message = (firstStep as any).contentMessage;
+    }
+    if ((firstStep as any).contentCtaName) {
+      messagePersonalizations.cta_name = (firstStep as any).contentCtaName;
+    }
+    if ((firstStep as any).contentCtaLink) {
+      messagePersonalizations.cta_link = (firstStep as any).contentCtaLink;
+    }
+
     const message = new WorkflowMessage({
       _id: nanoid(),
       workflowId,
@@ -195,7 +221,7 @@ class WorkflowService {
       fromEmail: firstStep.fromEmail,
       fromName: firstStep.fromName,
       asmGroupId: firstStep.asmGroupId,
-      personalizations: triggerData,
+      personalizations: messagePersonalizations,
       scheduledFor,
       status: 'pending',
     });
@@ -280,6 +306,24 @@ class WorkflowService {
           const delayMs = calculateDelayMs(nextStep.delayAmount, nextStep.delayUnit);
           const scheduledFor = new Date(Date.now() + delayMs);
 
+          // Build personalizations for next step with content fields
+          const nextPersonalizations: Record<string, any> = {
+            ...(message.personalizations || {}),
+          };
+          // Add content fields from next step (overriding any from trigger data)
+          if ((nextStep as any).contentTitle) {
+            nextPersonalizations.title = (nextStep as any).contentTitle;
+          }
+          if ((nextStep as any).contentMessage) {
+            nextPersonalizations.message = (nextStep as any).contentMessage;
+          }
+          if ((nextStep as any).contentCtaName) {
+            nextPersonalizations.cta_name = (nextStep as any).contentCtaName;
+          }
+          if ((nextStep as any).contentCtaLink) {
+            nextPersonalizations.cta_link = (nextStep as any).contentCtaLink;
+          }
+
           const nextMessage = new WorkflowMessage({
             _id: nanoid(),
             workflowId: message.workflowId,
@@ -293,7 +337,7 @@ class WorkflowService {
             fromEmail: nextStep.fromEmail,
             fromName: nextStep.fromName,
             asmGroupId: nextStep.asmGroupId,
-            personalizations: message.personalizations,
+            personalizations: nextPersonalizations,
             scheduledFor,
             status: 'pending',
           });

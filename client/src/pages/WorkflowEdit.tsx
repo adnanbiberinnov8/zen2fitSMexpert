@@ -45,6 +45,10 @@ interface WorkflowStep {
   subject?: string;
   fromEmail?: string;
   fromName?: string;
+  contentTitle?: string;
+  contentMessage?: string;
+  contentCtaName?: string;
+  contentCtaLink?: string;
 }
 
 interface Workflow {
@@ -658,6 +662,72 @@ export default function WorkflowEdit() {
                                 </Popover>
                               </div>
                             </div>
+
+                            <Separator className="my-3" />
+                            
+                            <div className="space-y-3">
+                              <Label className="text-xs font-medium flex items-center gap-2">
+                                <Mail className="h-3 w-3" />
+                                Message Content
+                              </Label>
+                              <p className="text-xs text-muted-foreground -mt-1">
+                                These variables will be passed to SendGrid as template data.
+                              </p>
+                              
+                              <div className="space-y-2">
+                                <Label htmlFor={`content-title-${index}`} className="text-xs">
+                                  Title <span className="text-muted-foreground">({"{{title}}"})</span>
+                                </Label>
+                                <Input
+                                  id={`content-title-${index}`}
+                                  value={step.contentTitle || ''}
+                                  onChange={(e) => updateStep(index, { contentTitle: e.target.value })}
+                                  placeholder="e.g., Welcome to our store!"
+                                  data-testid={`input-content-title-${index}`}
+                                />
+                              </div>
+                              
+                              <div className="space-y-2">
+                                <Label htmlFor={`content-message-${index}`} className="text-xs">
+                                  Message <span className="text-muted-foreground">({"{{message}}"})</span>
+                                </Label>
+                                <Textarea
+                                  id={`content-message-${index}`}
+                                  value={step.contentMessage || ''}
+                                  onChange={(e) => updateStep(index, { contentMessage: e.target.value })}
+                                  placeholder="Your message content here..."
+                                  rows={3}
+                                  data-testid={`input-content-message-${index}`}
+                                />
+                              </div>
+                              
+                              <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-2">
+                                  <Label htmlFor={`content-cta-name-${index}`} className="text-xs">
+                                    CTA Button Text <span className="text-muted-foreground">({"{{cta_name}}"})</span>
+                                  </Label>
+                                  <Input
+                                    id={`content-cta-name-${index}`}
+                                    value={step.contentCtaName || ''}
+                                    onChange={(e) => updateStep(index, { contentCtaName: e.target.value })}
+                                    placeholder="e.g., Shop Now"
+                                    data-testid={`input-content-cta-name-${index}`}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor={`content-cta-link-${index}`} className="text-xs">
+                                    CTA Link <span className="text-muted-foreground">({"{{cta_link}}"})</span>
+                                  </Label>
+                                  <Input
+                                    id={`content-cta-link-${index}`}
+                                    value={step.contentCtaLink || ''}
+                                    onChange={(e) => updateStep(index, { contentCtaLink: e.target.value })}
+                                    placeholder="https://..."
+                                    data-testid={`input-content-cta-link-${index}`}
+                                  />
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </CardContent>
@@ -751,9 +821,9 @@ export default function WorkflowEdit() {
                           <p className="text-xs text-muted-foreground mt-1">
                             Entered workflow via segment
                           </p>
-                          {getAllStepsForRun(item.data._id, item.data.currentStepIndex).length > 0 && (
+                          {getAllStepsForRun(item.data._id, (item.data as WorkflowRun).currentStepIndex || 0).length > 0 && (
                             <div className="mt-2 space-y-1.5 border-l-2 border-purple-200 pl-2">
-                              {getAllStepsForRun(item.data._id, item.data.currentStepIndex).map((step, i) => (
+                              {getAllStepsForRun(item.data._id, (item.data as WorkflowRun).currentStepIndex || 0).map((step, i) => (
                                 <div key={i} className="flex items-center gap-2 text-[11px]">
                                   <Badge 
                                     variant="outline" 

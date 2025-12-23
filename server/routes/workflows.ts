@@ -23,6 +23,10 @@ const WorkflowStepSchema = z.object({
   fromName: z.string().optional(),
   asmGroupId: z.number().optional(),
   variableMappings: z.array(VariableMappingSchema).optional(),
+  contentTitle: z.string().optional(),
+  contentMessage: z.string().optional(),
+  contentCtaName: z.string().optional(),
+  contentCtaLink: z.string().optional(),
 });
 
 // Simplified: Workflows are segment-based only
