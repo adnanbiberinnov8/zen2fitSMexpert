@@ -197,6 +197,76 @@ export class MongoDBIndexService {
         { database: 'users', collection: 'system_jobs', index: { status: 1 } as IndexSpecification, name: 'status_1' },
         { database: 'users', collection: 'system_jobs', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
         { database: 'users', collection: 'system_jobs', index: { type: 1, status: 1 } as IndexSpecification, name: 'type_status' },
+        
+        // ================================================================
+        // USERS DATABASE - unknown_users (unmatched pixel contacts)
+        // ================================================================
+        { database: 'users', collection: 'unknown_users', index: { email: 1 } as IndexSpecification, name: 'email_1' },
+        { database: 'users', collection: 'unknown_users', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'unknown_users', index: { country: 1 } as IndexSpecification, name: 'country_1' },
+        { database: 'users', collection: 'unknown_users', index: { currency: 1 } as IndexSpecification, name: 'currency_1' },
+        { database: 'users', collection: 'unknown_users', index: { source: 1 } as IndexSpecification, name: 'source_1' },
+        { database: 'users', collection: 'unknown_users', index: { lastSeenAt: -1 } as IndexSpecification, name: 'lastSeenAt_-1' },
+        { database: 'users', collection: 'unknown_users', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
+        // Compound indexes for segmentation queries
+        { database: 'users', collection: 'unknown_users', index: { source: 1, country: 1, currency: 1, lastSeenAt: -1 } as IndexSpecification, name: 'source_country_currency_lastSeenAt' },
+        { database: 'users', collection: 'unknown_users', index: { country: 1, lastSeenAt: -1 } as IndexSpecification, name: 'country_lastSeenAt' },
+        { database: 'users', collection: 'unknown_users', index: { currency: 1, lastSeenAt: -1 } as IndexSpecification, name: 'currency_lastSeenAt' },
+        { database: 'users', collection: 'unknown_users', index: { emailLower: 1, country: 1 } as IndexSpecification, name: 'emailLower_country' },
+        // Cart tracking
+        { database: 'users', collection: 'unknown_users', index: { cartIds: 1 } as IndexSpecification, name: 'cartIds_1' },
+        
+        // ================================================================
+        // USERS DATABASE - workflowruns
+        // ================================================================
+        { database: 'users', collection: 'workflowruns', index: { workflowId: 1 } as IndexSpecification, name: 'workflowId_1' },
+        { database: 'users', collection: 'workflowruns', index: { userId: 1 } as IndexSpecification, name: 'userId_1' },
+        { database: 'users', collection: 'workflowruns', index: { userEmail: 1 } as IndexSpecification, name: 'userEmail_1' },
+        { database: 'users', collection: 'workflowruns', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'workflowruns', index: { startedAt: -1 } as IndexSpecification, name: 'startedAt_-1' },
+        // Compound indexes
+        { database: 'users', collection: 'workflowruns', index: { workflowId: 1, status: 1 } as IndexSpecification, name: 'workflowId_status' },
+        { database: 'users', collection: 'workflowruns', index: { workflowId: 1, userId: 1 } as IndexSpecification, name: 'workflowId_userId' },
+        
+        // ================================================================
+        // USERS DATABASE - workflowmessages
+        // ================================================================
+        { database: 'users', collection: 'workflowmessages', index: { workflowId: 1 } as IndexSpecification, name: 'workflowId_1' },
+        { database: 'users', collection: 'workflowmessages', index: { workflowRunId: 1 } as IndexSpecification, name: 'workflowRunId_1' },
+        { database: 'users', collection: 'workflowmessages', index: { userEmail: 1 } as IndexSpecification, name: 'userEmail_1' },
+        { database: 'users', collection: 'workflowmessages', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'workflowmessages', index: { scheduledFor: 1 } as IndexSpecification, name: 'scheduledFor_1' },
+        { database: 'users', collection: 'workflowmessages', index: { sentAt: -1 } as IndexSpecification, name: 'sentAt_-1' },
+        // CRITICAL compound index for message processing (claim-before-send pattern)
+        { database: 'users', collection: 'workflowmessages', index: { status: 1, scheduledFor: 1 } as IndexSpecification, name: 'status_scheduledFor' },
+        { database: 'users', collection: 'workflowmessages', index: { workflowId: 1, status: 1 } as IndexSpecification, name: 'workflowId_status' },
+        
+        // ================================================================
+        // USERS DATABASE - workflowprocessedentries
+        // ================================================================
+        { database: 'users', collection: 'workflowprocessedentries', index: { workflowId: 1 } as IndexSpecification, name: 'workflowId_1' },
+        { database: 'users', collection: 'workflowprocessedentries', index: { userId: 1 } as IndexSpecification, name: 'userId_1' },
+        { database: 'users', collection: 'workflowprocessedentries', index: { userEmail: 1 } as IndexSpecification, name: 'userEmail_1' },
+        { database: 'users', collection: 'workflowprocessedentries', index: { processedAt: -1 } as IndexSpecification, name: 'processedAt_-1' },
+        // Compound index for deduplication check
+        { database: 'users', collection: 'workflowprocessedentries', index: { workflowId: 1, userId: 1 } as IndexSpecification, name: 'workflowId_userId' },
+        
+        // ================================================================
+        // USERS DATABASE - workflows
+        // ================================================================
+        { database: 'users', collection: 'workflows', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'workflows', index: { segmentId: 1 } as IndexSpecification, name: 'segmentId_1' },
+        { database: 'users', collection: 'workflows', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
+        
+        // ================================================================
+        // USERS DATABASE - pixelqueues (high-volume cart tracking queue)
+        // ================================================================
+        { database: 'users', collection: 'pixelqueues', index: { status: 1 } as IndexSpecification, name: 'status_1' },
+        { database: 'users', collection: 'pixelqueues', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
+        { database: 'users', collection: 'pixelqueues', index: { processedAt: -1 } as IndexSpecification, name: 'processedAt_-1' },
+        // CRITICAL compound index for batch processing
+        { database: 'users', collection: 'pixelqueues', index: { status: 1, attempts: 1, createdAt: 1 } as IndexSpecification, name: 'status_attempts_createdAt' },
+        { database: 'users', collection: 'pixelqueues', index: { status: 1, processedAt: -1 } as IndexSpecification, name: 'status_processedAt' },
       ];
 
       console.log(`\n🔧 MongoDB Index Service: Creating ${allIndexes.length} indexes across all collections...\n`);
