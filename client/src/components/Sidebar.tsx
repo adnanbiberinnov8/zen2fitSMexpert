@@ -41,7 +41,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-6 border-b border-gray-200 flex items-center justify-center">
+      <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex items-center justify-center">
         <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain" />
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
@@ -56,10 +56,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   href={item.href} 
                   onClick={onNavigate}
                   className={cn(
-                    "flex items-center px-4 py-3 rounded-lg border transition-colors",
+                    "flex items-center px-4 py-3 rounded-xl transition-all",
                     isActive 
-                      ? "bg-blue-600 bg-opacity-10 text-blue-600 border-blue-200" 
-                      : "text-gray-700 hover:bg-gray-100 border-transparent hover:border-gray-200"
+                      ? "bg-[#1E3A5F] text-white shadow-md" 
+                      : "text-[#4B5563] hover:bg-[rgba(30,58,95,0.05)] hover:text-[#1E3A5F]"
                   )}
                 >
                   <Icon className="w-5 h-5 mr-3 flex-shrink-0" />
@@ -70,15 +70,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           })}
         </ul>
       </nav>
-      <div className="p-4 border-t border-gray-200">
+      <div className="p-4 border-t border-[rgba(30,58,95,0.08)]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center">
-            <div className="w-8 h-8 bg-gray-300 rounded-full border border-gray-400 flex items-center justify-center flex-shrink-0">
-              <Users className="text-gray-600 text-sm" />
+            <div className="w-8 h-8 bg-[#F5F6F8] rounded-full border border-[rgba(30,58,95,0.08)] flex items-center justify-center flex-shrink-0">
+              <Users className="text-[#4B5563] text-sm" />
             </div>
             <div className="ml-3">
-              <p className="text-sm font-medium text-gray-700">Admin User</p>
-              <p className="text-xs text-gray-500">Authenticated</p>
+              <p className="text-sm font-medium text-[#1E3A5F]">Admin User</p>
+              <p className="text-xs text-[#9CA3AF]">Authenticated</p>
             </div>
           </div>
         </div>
@@ -86,7 +86,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           onClick={logout}
           variant="outline" 
           size="sm" 
-          className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300"
+          className="w-full border-[#DC2626] text-[#DC2626] hover:bg-red-50 hover:border-[#DC2626]"
           data-testid="button-signout"
         >
           <LogOut className="w-4 h-4 mr-2" />

@@ -1,0 +1,177 @@
+Tom Tailor Premium Navy Theme
+A professional, corporate design system featuring deep navy tones with clean, modern styling.
+
+Core Brand Colors
+Primary Colors (Deep Navy)
+Name	Hex	RGB	Usage
+Primary	#1E3A5F	rgb(30, 58, 95)	Main brand color, buttons, headings
+Primary Dark	#0F1F33	rgb(15, 31, 51)	Hover states, dark backgrounds
+Primary Light	#2A4A70	rgb(42, 74, 112)	Secondary accents, highlights
+Primary Soft	rgba(30, 58, 95, 0.05)	-	Subtle backgrounds, hover states
+Primary Foreground	#FFFFFF	rgb(255, 255, 255)	Text on primary backgrounds
+Background Colors
+Name	Hex	Usage
+Background	#FAFBFC	Main page background
+Card	#FFFFFF	Card backgrounds
+Muted	#F5F6F8	Secondary backgrounds
+Text Colors
+Name	Hex	Usage
+Foreground	#4B5563	Body text
+Card Foreground	#1E3A5F	Card text
+Muted Foreground	#9CA3AF	Secondary/placeholder text
+Secondary & Accent
+Name	Hex	Usage
+Secondary	#4B5563	Secondary buttons
+Secondary Foreground	#FFFFFF	Text on secondary
+Accent	rgba(30, 58, 95, 0.05)	Hover highlights
+Accent Foreground	#1E3A5F	Text on accent
+Status Colors
+Name	Hex	Usage
+Success	#059669	Success states, ready status
+Warning	#D97706	Warning states, pending status
+Error / Destructive	#DC2626	Error states, delete actions
+Info	#0284C7	Informational messages
+Border & Input
+Name	Value	Usage
+Border	rgba(30, 58, 95, 0.08)	Default borders
+Border Hover	rgba(30, 58, 95, 0.15)	Hover borders
+Input	#E8EAED	Input field borders
+Ring	#1E3A5F	Focus rings
+Dark Mode Colors
+Primary (Dark Mode)
+Name	Hex	Usage
+Primary	#2A4A70	Main brand color
+Primary Dark	#1E3A5F	Deeper elements
+Primary Light	#3A5A80	Highlights
+Backgrounds (Dark Mode)
+Name	Hex	Usage
+Background	#0F1F33	Main page background
+Card	rgba(255, 255, 255, 0.05)	Card backgrounds
+Muted	#1A2332	Secondary backgrounds
+Popover	#1A2332	Dropdown/modal backgrounds
+Text (Dark Mode)
+Name	Hex	Usage
+Foreground	#E5E7EB	Body text
+Card Foreground	#E5E7EB	Card text
+Muted Foreground	#9CA3AF	Secondary text
+Borders (Dark Mode)
+Name	Value	Usage
+Border	rgba(255, 255, 255, 0.1)	Default borders
+Border Hover	rgba(255, 255, 255, 0.2)	Hover borders
+Sidebar Colors
+Light Mode
+Name	Value
+Sidebar Background	rgba(255, 255, 255, 0.85)
+Sidebar Foreground	#4B5563
+Sidebar Accent	#1E3A5F
+Sidebar Accent Foreground	#FFFFFF
+Dark Mode
+Name	Value
+Sidebar Background	rgba(26, 35, 50, 0.85)
+Sidebar Foreground	#E5E7EB
+Sidebar Accent	#2A4A70
+Sidebar Accent Foreground	#FFFFFF
+Stats Card Colors
+Name	Hex	Usage
+Navy	#1E3A5F	Primary stats
+Amber	#D97706	Warning/pending stats
+Green	#059669	Success stats
+Purple	#7C3AED	Special stats
+Shadows
+--shadow-sm: 0 2px 4px rgba(30, 58, 95, 0.03);
+--shadow-md: 0 4px 12px rgba(30, 58, 95, 0.05);
+--shadow-lg: 0 12px 24px rgba(30, 58, 95, 0.08);
+--shadow-xl: 0 24px 48px rgba(30, 58, 95, 0.12);
+Design Tokens
+Token	Value
+Border Radius	0.75rem (12px)
+Font Family	'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif
+Letter Spacing (Body)	-0.01em
+Letter Spacing (Headings)	-0.02em
+Line Height	1.6
+Status Badge Styles
+/* Success */
+background: rgba(5, 150, 105, 0.1);
+color: #059669;
+border: 1px solid #059669;
+/* Pending/Warning */
+background: rgba(217, 119, 6, 0.1);
+color: #D97706;
+border: 1px solid #D97706;
+/* Error */
+background: rgba(220, 38, 38, 0.1);
+color: #DC2626;
+border: 1px solid #DC2626;
+/* Not Ready (Navy) */
+background: rgba(30, 58, 95, 0.1);
+color: #1E3A5F;
+border: 1px solid #1E3A5F;
+/* Archived */
+background: rgba(75, 85, 99, 0.1);
+color: #4B5563;
+border: 1px solid rgba(30, 58, 95, 0.08);
+CSS Variables (Copy-Paste Ready)
+:root {
+  --primary: #1E3A5F;
+  --primary-dark: #0F1F33;
+  --primary-light: #2A4A70;
+  --primary-soft: rgba(30, 58, 95, 0.05);
+  --primary-foreground: #FFFFFF;
+  
+  --background: #FAFBFC;
+  --foreground: #4B5563;
+  --muted: #F5F6F8;
+  --muted-foreground: #9CA3AF;
+  
+  --card: #FFFFFF;
+  --card-foreground: #1E3A5F;
+  
+  --secondary: #4B5563;
+  --secondary-foreground: #FFFFFF;
+  
+  --accent: rgba(30, 58, 95, 0.05);
+  --accent-foreground: #1E3A5F;
+  
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
+  
+  --border: rgba(30, 58, 95, 0.08);
+  --border-hover: rgba(30, 58, 95, 0.15);
+  --input: #E8EAED;
+  --ring: #1E3A5F;
+  --radius: 0.75rem;
+  
+  --success: #059669;
+  --warning: #D97706;
+  --error: #DC2626;
+  --info: #0284C7;
+  
+  --shadow-sm: 0 2px 4px rgba(30, 58, 95, 0.03);
+  --shadow-md: 0 4px 12px rgba(30, 58, 95, 0.05);
+  --shadow-lg: 0 12px 24px rgba(30, 58, 95, 0.08);
+  --shadow-xl: 0 24px 48px rgba(30, 58, 95, 0.12);
+}
+Tailwind Color Classes
+When using Tailwind CSS, map these to your config:
+
+// tailwind.config.js
+module.exports = {
+  theme: {
+    extend: {
+      colors: {
+        primary: {
+          DEFAULT: '#1E3A5F',
+          dark: '#0F1F33',
+          light: '#2A4A70',
+          foreground: '#FFFFFF',
+        },
+        secondary: {
+          DEFAULT: '#4B5563',
+          foreground: '#FFFFFF',
+        },
+        success: '#059669',
+        warning: '#D97706',
+        error: '#DC2626',
+        info: '#0284C7',
+      },
+    },
