@@ -442,8 +442,9 @@ export default function Segments() {
                       <div className="modern-card border border-gray-200 bg-gradient-to-r from-purple-50 to-pink-50">
                         <div className="grid grid-cols-12 gap-4 p-4 text-sm font-semibold text-gray-700">
                           <div className="col-span-2">Segment Name</div>
-                          <div className="col-span-4">Conditions</div>
+                          <div className="col-span-3">Conditions</div>
                           <div className="col-span-1 text-center">Users</div>
+                          <div className="col-span-1 text-center">Refresh</div>
                           <div className="col-span-2 text-center">Last Calculated</div>
                           <div className="col-span-3 text-right">Actions</div>
                         </div>
@@ -470,7 +471,7 @@ export default function Segments() {
                             </div>
 
                             {/* Conditions */}
-                            <div className="col-span-4">
+                            <div className="col-span-3">
                               <div className="space-y-1">
                                 {segment.rules.map((rule, ruleIndex) => (
                                   <div key={ruleIndex} className="text-xs bg-gradient-to-r from-gray-50 to-white p-2 rounded border border-gray-100">
@@ -499,6 +500,25 @@ export default function Segments() {
                                   {segment.userCount?.toLocaleString() || 0}
                                 </span>
                               </div>
+                            </div>
+
+                            {/* Refresh Interval */}
+                            <div className="col-span-1 text-center">
+                              <Badge 
+                                variant="outline" 
+                                className={`text-xs ${
+                                  segment.refreshInterval === '5min' 
+                                    ? 'border-green-500 text-green-600 bg-green-50' 
+                                    : segment.refreshInterval === '1hour' 
+                                      ? 'border-blue-500 text-blue-600 bg-blue-50' 
+                                      : 'border-gray-400 text-gray-600 bg-gray-50'
+                                }`}
+                                data-testid={`badge-refresh-${segment._id}`}
+                              >
+                                {segment.refreshInterval === '5min' ? '5 min' 
+                                  : segment.refreshInterval === '1hour' ? '1 hour' 
+                                  : 'Daily'}
+                              </Badge>
                             </div>
 
                             {/* Last Calculated */}
