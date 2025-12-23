@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 import {
   Table,
   TableBody,
@@ -25,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Search, ShoppingCart, DollarSign, Clock, CheckCircle, XCircle, ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
+import { Search, ShoppingCart, DollarSign, Clock, CheckCircle, XCircle, ChevronLeft, ChevronRight, AlertCircle, Trash2 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
 interface CartItem {
@@ -70,13 +72,14 @@ interface CartsResponse {
 }
 
 export default function Carts() {
+  const { toast } = useToast();
   const [page, setPage] = useState(1);
   const [emailSearch, setEmailSearch] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedCart, setSelectedCart] = useState<Cart | null>(null);
 
-  const { data, isLoading } = useQuery<CartsResponse>({
+  const { data, isLoading, refetch } = useQuery<CartsResponse>({
     queryKey: ["/api/pixel/carts", page, emailSearch, statusFilter],
     queryFn: async () => {
       const params = new URLSearchParams({
@@ -88,6 +91,32 @@ export default function Carts() {
       const res = await fetch(`/api/pixel/carts?${params}`);
       return res.json();
     },
+  });
+
+  const deleteCartMutation = useMutation({
+    mutationFn: async (cartId: string) => {
+      const res = await fetch(`/api/pixel/carts/${cartId}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) throw new Error('Failed to delete cart');
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Cart deleted successfully",
+      });
+      setSelectedCart(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/pixel/carts"] });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete cart",
+        variant: "destructive",
+      });
+    }
   });
 
   const handleSearch = () => {
@@ -304,10 +333,28 @@ export default function Carts() {
       <Dialog open={!!selectedCart} onOpenChange={() => setSelectedCart(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Cart Details
-            </DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="flex items-center gap-2">
+                <ShoppingCart className="h-5 w-5" />
+                Cart Details
+              </DialogTitle>
+              {selectedCart && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    if (confirm('Are you sure you want to delete this cart? This action cannot be undone.')) {
+                      deleteCartMutation.mutate(selectedCart._id);
+                    }
+                  }}
+                  disabled={deleteCartMutation.isPending}
+                  data-testid="button-delete-cart"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  {deleteCartMutation.isPending ? 'Deleting...' : 'Delete'}
+                </Button>
+              )}
+            </div>
           </DialogHeader>
           
           {selectedCart && (

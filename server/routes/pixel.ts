@@ -807,6 +807,30 @@ router.get('/carts/:orderNumber', validateInternalAccess, async (req: Request, r
   }
 });
 
+// DELETE /api/pixel/carts/:cartId - Delete a cart by ID (admin only)
+router.delete('/carts/:cartId', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const { cartId } = req.params;
+    
+    const result = await Cart.deleteOne({ _id: cartId });
+    
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ error: 'Cart not found' });
+    }
+    
+    console.log(`🗑️ Cart ${cartId} deleted`);
+    return res.json({ 
+      success: true, 
+      message: `Cart deleted`,
+      deletedCount: result.deletedCount 
+    });
+    
+  } catch (error) {
+    console.error('❌ Error deleting cart:', error);
+    return res.status(500).json({ error: 'Failed to delete cart' });
+  }
+});
+
 // DELETE /api/pixel/orders/:orderId - Delete an order by orderId (admin only)
 router.delete('/orders/:orderId', validateApiKey, async (req: Request, res: Response) => {
   try {
