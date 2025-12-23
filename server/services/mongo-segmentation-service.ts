@@ -4,6 +4,7 @@ import type { PipelineStage } from "mongoose";
 import { MongoClient, ObjectId } from "mongodb";
 import { newsletterUserService } from "./newsletter-user-service";
 import { OptOut } from "../models/OptOut";
+import { Cart } from "../models/Cart";
 
 const LOYALTY_COLLECTION = 'all_users_v2';
 const NEWSLETTER_COLLECTION = 'all_users_newsletter';
@@ -78,22 +79,87 @@ export class MongoSegmentationService {
         }
       }
       
-      // Filter out source and excludeOptouts rules from conditions (handled separately)
+      // Filter out source, excludeOptouts, and cart-related rules from conditions (handled separately)
       // NOTE: lifetimeValue now uses activity.totalSpentEur stored on user documents
-      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'excludeOptouts');
+      const cartFields = ['hasAbandonedCart', 'abandonedCartValue', 'abandonedCartAgeHours'];
+      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'excludeOptouts' && !cartFields.includes(r.field));
+      const cartRules = rules.filter(r => cartFields.includes(r.field));
       
       // Build match conditions - now using single collection approach
       // Since all users are in all_users_v2, we just need one set of conditions
       const baseConditions = this.buildMongoConditions(nonSpecialRules, 'loyalty');
       
-      // Combine base conditions with userType filter
-      let finalConditions: any = baseConditions;
-      if (userTypeFilter) {
-        if (Object.keys(baseConditions).length > 0) {
-          finalConditions = { $and: [userTypeFilter, baseConditions] };
-        } else {
-          finalConditions = userTypeFilter;
+      // Handle cart-related rules by querying the carts collection
+      let cartEmailFilter: any = null;
+      if (cartRules.length > 0) {
+        console.log(`🛒 Processing ${cartRules.length} cart-related rules`);
+        
+        // Build cart conditions from the rules
+        const cartConditions: any[] = [];
+        let invertCartMatch = false; // For "hasAbandonedCart = false"
+        
+        for (const rule of cartRules) {
+          const condition = this.buildSingleCondition(rule, 'loyalty');
+          if (condition && condition.__cartCondition) {
+            if (condition.__cartCondition.type === 'hasAbandonedCart' && !condition.__cartCondition.hasAbandoned) {
+              invertCartMatch = true;
+            } else {
+              cartConditions.push(condition.__cartCondition);
+            }
+          }
         }
+        
+        // Get emails with matching abandoned carts
+        if (cartConditions.length > 0 || invertCartMatch) {
+          const abandonedCartEmails = await this.getAbandonedCartEmails(
+            cartConditions.length > 0 ? cartConditions : [{ type: 'hasAbandonedCart', hasAbandoned: true }]
+          );
+          
+          if (invertCartMatch) {
+            // For "hasAbandonedCart = false", we need to EXCLUDE these emails
+            if (abandonedCartEmails.size > 0) {
+              cartEmailFilter = { emailLower: { $nin: Array.from(abandonedCartEmails) } };
+            }
+          } else {
+            // For positive cart matches, include only these emails
+            if (abandonedCartEmails.size > 0) {
+              cartEmailFilter = { emailLower: { $in: Array.from(abandonedCartEmails) } };
+            } else {
+              // No matching carts found, close client and return empty result
+              console.log('🛒 No users found with matching abandoned carts');
+              await client.close();
+              return { userIds: [], userCount: 0, loyaltyCount: 0, newsletterCount: 0 };
+            }
+          }
+        }
+      }
+      
+      // NOTE: Cart rules are combined with AND semantics. For OR-based segments
+      // (e.g., "hasAbandonedCart = true OR lifetimeValue > 100"), create separate
+      // segments and merge results externally.
+      
+      // Combine base conditions with userType filter and cart filter
+      let finalConditions: any = baseConditions;
+      
+      // Build array of conditions to combine
+      const conditionsToMerge: any[] = [];
+      if (Object.keys(baseConditions).length > 0) {
+        conditionsToMerge.push(baseConditions);
+      }
+      if (userTypeFilter) {
+        conditionsToMerge.push(userTypeFilter);
+      }
+      if (cartEmailFilter) {
+        conditionsToMerge.push(cartEmailFilter);
+      }
+      
+      // Combine all conditions
+      if (conditionsToMerge.length > 1) {
+        finalConditions = { $and: conditionsToMerge };
+      } else if (conditionsToMerge.length === 1) {
+        finalConditions = conditionsToMerge[0];
+      } else {
+        finalConditions = {};
       }
       
       console.log('📋 Final conditions:', JSON.stringify(finalConditions).substring(0, 500));
@@ -400,6 +466,16 @@ export class MongoSegmentationService {
           
         case "birthday":
           return this.buildBirthdayCondition(operator, value);
+          
+        // Abandoned cart fields - these use special handling with cart collection lookup
+        case "hasAbandonedCart":
+          return this.buildHasAbandonedCartCondition(operator, value);
+          
+        case "abandonedCartValue":
+          return this.buildAbandonedCartValueCondition(operator, value);
+          
+        case "abandonedCartAgeHours":
+          return this.buildAbandonedCartAgeCondition(operator, value);
           
         default:
           console.warn(`Unknown field: ${field}`);
@@ -804,6 +880,178 @@ export class MongoSegmentationService {
       default:
         return { [fieldPath]: value };
     }
+  }
+
+  /**
+   * Build condition for hasAbandonedCart field
+   * This queries the carts collection and returns an emailLower filter
+   */
+  private buildHasAbandonedCartCondition(operator: string, value: any): any {
+    const boolValue = value === "0" || value === 0 || value === false || value === "false" ? false : Boolean(value);
+    const hasAbandoned = boolValue;
+    
+    // This is a special marker that will be handled in calculateSegment
+    // The actual cart lookup happens during segment calculation
+    switch (operator) {
+      case "=":
+      case "equals":
+        return { __cartCondition: { type: 'hasAbandonedCart', hasAbandoned } };
+      case "!=":
+      case "not_equals":
+        return { __cartCondition: { type: 'hasAbandonedCart', hasAbandoned: !hasAbandoned } };
+      default:
+        return { __cartCondition: { type: 'hasAbandonedCart', hasAbandoned } };
+    }
+  }
+
+  /**
+   * Build condition for abandonedCartValue field
+   * Filters users based on the total value of their abandoned cart
+   */
+  private buildAbandonedCartValueCondition(operator: string, value: any): any {
+    const numValue = Number(value);
+    
+    // Map operator to MongoDB comparison
+    let comparison: any;
+    switch (operator) {
+      case "=":
+      case "equals":
+        comparison = { $eq: numValue };
+        break;
+      case "!=":
+      case "not_equals":
+        comparison = { $ne: numValue };
+        break;
+      case ">":
+      case "greater_than":
+        comparison = { $gt: numValue };
+        break;
+      case ">=":
+      case "greater_than_or_equal":
+        comparison = { $gte: numValue };
+        break;
+      case "<":
+      case "less_than":
+        comparison = { $lt: numValue };
+        break;
+      case "<=":
+      case "less_than_or_equal":
+        comparison = { $lte: numValue };
+        break;
+      default:
+        comparison = { $eq: numValue };
+    }
+    
+    return { __cartCondition: { type: 'abandonedCartValue', comparison } };
+  }
+
+  /**
+   * Build condition for abandonedCartAgeHours field
+   * Filters users based on how long ago their cart was abandoned (in hours)
+   */
+  private buildAbandonedCartAgeCondition(operator: string, value: any): any {
+    const numValue = Number(value);
+    
+    // Map operator to MongoDB comparison
+    let comparison: any;
+    switch (operator) {
+      case "=":
+      case "equals":
+        comparison = { $eq: numValue };
+        break;
+      case "!=":
+      case "not_equals":
+        comparison = { $ne: numValue };
+        break;
+      case ">":
+      case "greater_than":
+        comparison = { $gt: numValue };
+        break;
+      case ">=":
+      case "greater_than_or_equal":
+        comparison = { $gte: numValue };
+        break;
+      case "<":
+      case "less_than":
+        comparison = { $lt: numValue };
+        break;
+      case "<=":
+      case "less_than_or_equal":
+        comparison = { $lte: numValue };
+        break;
+      default:
+        comparison = { $eq: numValue };
+    }
+    
+    return { __cartCondition: { type: 'abandonedCartAgeHours', comparison } };
+  }
+
+  /**
+   * Get emails with abandoned carts matching the specified conditions
+   * This is used during segment calculation
+   */
+  async getAbandonedCartEmails(conditions: any[]): Promise<Set<string>> {
+    const emails = new Set<string>();
+    
+    if (conditions.length === 0) {
+      return emails;
+    }
+    
+    try {
+      // Build cart query from conditions
+      let cartQuery: any = { status: 'abandoned', emailLower: { $exists: true, $ne: null } };
+      
+      for (const condition of conditions) {
+        if (condition.type === 'hasAbandonedCart') {
+          // hasAbandonedCart is handled by the base query (status: 'abandoned')
+          // If hasAbandoned is false, we'll invert the result in the caller
+        } else if (condition.type === 'abandonedCartValue') {
+          cartQuery.cartTotal = condition.comparison;
+        } else if (condition.type === 'abandonedCartAgeHours') {
+          // Calculate the time threshold based on hours
+          // For "greater_than X hours", we want carts older than X hours ago
+          const now = Date.now();
+          
+          if (condition.comparison.$gt !== undefined) {
+            // Older than X hours = updatedAt < (now - X hours)
+            const cutoff = new Date(now - condition.comparison.$gt * 60 * 60 * 1000);
+            cartQuery.updatedAt = { $lt: cutoff };
+          } else if (condition.comparison.$gte !== undefined) {
+            const cutoff = new Date(now - condition.comparison.$gte * 60 * 60 * 1000);
+            cartQuery.updatedAt = { $lte: cutoff };
+          } else if (condition.comparison.$lt !== undefined) {
+            // Younger than X hours = updatedAt > (now - X hours)
+            const cutoff = new Date(now - condition.comparison.$lt * 60 * 60 * 1000);
+            cartQuery.updatedAt = { $gt: cutoff };
+          } else if (condition.comparison.$lte !== undefined) {
+            const cutoff = new Date(now - condition.comparison.$lte * 60 * 60 * 1000);
+            cartQuery.updatedAt = { $gte: cutoff };
+          } else if (condition.comparison.$eq !== undefined) {
+            // Approximately X hours old (within the same hour)
+            const lowerBound = new Date(now - (condition.comparison.$eq + 1) * 60 * 60 * 1000);
+            const upperBound = new Date(now - condition.comparison.$eq * 60 * 60 * 1000);
+            cartQuery.updatedAt = { $gte: lowerBound, $lt: upperBound };
+          }
+        }
+      }
+      
+      console.log(`🛒 Querying abandoned carts with:`, JSON.stringify(cartQuery));
+      
+      const carts = await Cart.find(cartQuery, { emailLower: 1 }).lean();
+      
+      for (const cart of carts) {
+        if (cart.emailLower) {
+          emails.add(cart.emailLower);
+        }
+      }
+      
+      console.log(`🛒 Found ${emails.size} users with matching abandoned carts`);
+      
+    } catch (error) {
+      console.error('Error querying abandoned carts:', error);
+    }
+    
+    return emails;
   }
 
   /**
@@ -1394,6 +1642,25 @@ export class MongoSegmentationService {
         label: "Coupon Code Used",
         type: "string",
         operators: ["equals", "not_equals", "contains", "not_contains"]
+      },
+      // Abandoned Cart fields
+      {
+        id: "hasAbandonedCart",
+        label: "Has Abandoned Cart",
+        type: "boolean",
+        operators: ["equals", "not_equals"]
+      },
+      {
+        id: "abandonedCartValue",
+        label: "Abandoned Cart Value (EUR)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      {
+        id: "abandonedCartAgeHours",
+        label: "Abandoned Cart Age (Hours)",
+        type: "number",
+        operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
       }
     ];
   }
