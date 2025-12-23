@@ -367,7 +367,16 @@ class ScheduledJobsService {
       for (const segment of segments) {
         try {
           const segmentId = (segment._id as any).toString();
-          await mongoSegmentationService.calculateSegment(segmentId);
+          // Pass segment rules array, not segment ID
+          const result = await mongoSegmentationService.calculateSegment(segment.rules);
+          
+          // Update the segment with the new user count
+          await Segment.findByIdAndUpdate(segmentId, {
+            userCount: result.userCount,
+            lastCalculated: new Date()
+          });
+          
+          console.log(`✅ Recalculated segment ${segment.name}: ${result.userCount} users`);
         } catch (error: any) {
           console.error(`❌ Error recalculating segment ${segment.name}:`, error.message);
         }
