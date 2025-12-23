@@ -38,6 +38,7 @@ export default function Segments() {
       name: segment.name,
       description: segment.description,
       folder: segment.folder,
+      refreshInterval: segment.refreshInterval || 'daily',
       rules: segment.rules,
       isActive: segment.isActive
     }));
