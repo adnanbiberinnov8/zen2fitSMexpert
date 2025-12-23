@@ -137,6 +137,17 @@ class WorkflowService {
 
   async delete(id: string): Promise<boolean> {
     await ensureMongoConnection();
+    
+    // Cascade delete: remove all related data first
+    const [runsResult, messagesResult, processedResult] = await Promise.all([
+      WorkflowRun.deleteMany({ workflowId: id }),
+      WorkflowMessage.deleteMany({ workflowId: id }),
+      WorkflowProcessedEntry.deleteMany({ workflowId: id }),
+    ]);
+    
+    console.log(`Cascade delete for workflow ${id}: ${runsResult.deletedCount} runs, ${messagesResult.deletedCount} messages, ${processedResult.deletedCount} processed entries`);
+    
+    // Now delete the workflow itself
     const result = await Workflow.deleteOne({ _id: id });
     return result.deletedCount > 0;
   }
