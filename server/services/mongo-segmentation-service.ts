@@ -5,15 +5,18 @@ import { MongoClient, ObjectId } from "mongodb";
 import { newsletterUserService } from "./newsletter-user-service";
 import { OptOut } from "../models/OptOut";
 import { Cart } from "../models/Cart";
+import { UnknownUser } from "../models/UnknownUser";
 
 const LOYALTY_COLLECTION = 'all_users_v2';
 const NEWSLETTER_COLLECTION = 'all_users_newsletter';
+const UNKNOWN_USERS_COLLECTION = 'unknown_users';
 
 export interface SegmentCalculationResult {
   userIds: string[];
   userCount: number;
   loyaltyCount?: number;
   newsletterCount?: number;
+  unknownCount?: number;
   preview?: any[];
 }
 
@@ -229,11 +232,103 @@ export class MongoSegmentationService {
         console.log(`🚫 Excluded ${beforeCount - matchingUsers.length} opt-out users from ${beforeCount} total`);
       }
       
+      // If cart rules are present OR userType is specifically 'unknown', include unknown users
+      let unknownUsers: any[] = [];
+      const isUnknownTypeRequested = userTypeFilter?.userType === 'unknown';
+      
+      // Query unknown users if: 
+      // 1. Cart rules with email filter exist, OR
+      // 2. userType='unknown' is specifically requested
+      if ((cartEmailFilter && cartEmailFilter.emailLower?.$in) || isUnknownTypeRequested) {
+        let unknownEmailFilter: any = {};
+        
+        if (cartEmailFilter && cartEmailFilter.emailLower?.$in) {
+          const cartEmails = cartEmailFilter.emailLower.$in as string[];
+          // Find unknown users whose emails are in the cart filter but NOT already in matchingUsers
+          const existingEmails = new Set(matchingUsers.map(u => (u.emailLower || u.email || '').toLowerCase()));
+          const unmatchedCartEmails = cartEmails.filter(e => !existingEmails.has(e));
+          if (unmatchedCartEmails.length > 0) {
+            unknownEmailFilter = { emailLower: { $in: unmatchedCartEmails } };
+          }
+        }
+        
+        // If only userType='unknown' is requested (no cart filter), fetch all unknown users
+        const shouldFetchAll = isUnknownTypeRequested && !cartEmailFilter;
+        
+        if (shouldFetchAll || Object.keys(unknownEmailFilter).length > 0) {
+          // Build query filter for unknown users, applying relevant segment rules
+          const queryFilter: any = Object.keys(unknownEmailFilter).length > 0 ? { ...unknownEmailFilter } : {};
+          
+          // Apply applicable filters from segment rules to unknown users
+          // Map field names from loyalty schema to unknown_users schema
+          for (const rule of nonSpecialRules) {
+            if (rule.field === 'country') {
+              // Map address.country to just country for unknown users
+              const op = rule.operator;
+              const val = rule.value;
+              if (op === '=' || op === 'equals') {
+                queryFilter.country = val;
+              } else if (op === '!=' || op === 'not_equals') {
+                queryFilter.country = { $ne: val };
+              } else if (op === 'in' && Array.isArray(val)) {
+                queryFilter.country = { $in: val };
+              } else if (op === 'not_in' && Array.isArray(val)) {
+                queryFilter.country = { $nin: val };
+              }
+            }
+            // Add other mappable fields as needed (email, currency, etc.)
+            if (rule.field === 'currency') {
+              const op = rule.operator;
+              const val = rule.value;
+              if (op === '=' || op === 'equals') {
+                queryFilter.currency = val;
+              } else if (op === '!=' || op === 'not_equals') {
+                queryFilter.currency = { $ne: val };
+              }
+            }
+          }
+          
+          const unknownUsersFromDb = await UnknownUser.find(
+            queryFilter,
+            { _id: 1, email: 1, emailLower: 1, source: 1, country: 1, currency: 1, firstSeenAt: 1, lastSeenAt: 1 }
+          ).lean();
+          
+          unknownUsers = unknownUsersFromDb.map(u => ({
+            _id: u._id,
+            email: u.email,
+            emailLower: u.emailLower,
+            userType: 'unknown',
+            country: u.country,
+            source: u.source,
+            firstSeenAt: u.firstSeenAt,
+            lastSeenAt: u.lastSeenAt
+          }));
+          
+          // Filter out opt-outs from unknown users too
+          if (optoutEmails.length > 0) {
+            const optoutSet = new Set(optoutEmails);
+            unknownUsers = unknownUsers.filter(u => !optoutSet.has(u.emailLower));
+          }
+          
+          // Add unknown users to matching users and update seenEmails
+          for (const u of unknownUsers) {
+            if (!seenEmails.has(u.emailLower)) {
+              matchingUsers.push(u);
+              seenEmails.add(u.emailLower);
+            }
+          }
+          
+          const logSource = isUnknownTypeRequested && !cartEmailFilter ? 'unknown_users collection' : 'abandoned carts';
+          console.log(`👤 Added ${unknownUsers.length} unknown users from ${logSource}`);
+        }
+      }
+      
       // Count by userType
       const loyaltyCount = matchingUsers.filter(u => u.userType === 'loyalty').length;
       const newsletterCount = matchingUsers.filter(u => u.userType === 'newsletter').length;
+      const unknownCount = matchingUsers.filter(u => u.userType === 'unknown').length;
       
-      console.log(`✅ Found ${matchingUsers.length} users (${loyaltyCount} loyalty + ${newsletterCount} newsletter)`);
+      console.log(`✅ Found ${matchingUsers.length} users (${loyaltyCount} loyalty + ${newsletterCount} newsletter + ${unknownCount} unknown)`);
       
       await client.close();
       
@@ -255,6 +350,7 @@ export class MongoSegmentationService {
         userCount: usersWithSource.length,
         loyaltyCount,
         newsletterCount,
+        unknownCount,
         preview: usersWithSource.slice(0, 10)
       };
     } catch (error) {

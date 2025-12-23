@@ -40,6 +40,9 @@ class ScheduledJobsService {
     // Schedule abandoned cart detection (every 15 minutes)
     this.scheduleAbandonedCartCheck();
     
+    // Schedule unknown users cleanup (monthly - 1st at 3 AM)
+    this.scheduleUnknownUsersCleanup();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -110,6 +113,62 @@ class ScheduledJobsService {
       return { markedAbandoned: result.modifiedCount };
     } catch (error: any) {
       console.error('❌ Error in manual abandoned cart check:', error.message);
+      throw error;
+    }
+  }
+  
+  /**
+   * Schedule unknown users cleanup to run monthly
+   * Removes unknown users older than 3 months
+   */
+  private scheduleUnknownUsersCleanup() {
+    const task = cron.schedule('0 3 1 * *', async () => {
+      await this.cleanupUnknownUsers();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('unknown_users_cleanup', task);
+    console.log('✅ Scheduled unknown users cleanup monthly (1st at 3 AM UTC)');
+  }
+  
+  /**
+   * Clean up unknown users older than 3 months
+   */
+  private async cleanupUnknownUsers() {
+    try {
+      const { UnknownUser } = await import('../models/UnknownUser.js');
+      
+      // 3 months ago
+      const cutoffTime = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      
+      const result = await UnknownUser.deleteMany({
+        lastSeenAt: { $lt: cutoffTime }
+      });
+      
+      console.log(`🧹 Unknown users cleanup: ${result.deletedCount} users older than 3 months removed`);
+    } catch (error: any) {
+      console.error('❌ Error cleaning up unknown users:', error.message);
+    }
+  }
+  
+  /**
+   * Manually run unknown users cleanup
+   * Returns the number of unknown users removed
+   */
+  async runUnknownUsersCleanup(): Promise<{ deletedCount: number }> {
+    try {
+      const { UnknownUser } = await import('../models/UnknownUser.js');
+      
+      // 3 months ago
+      const cutoffTime = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      
+      const result = await UnknownUser.deleteMany({
+        lastSeenAt: { $lt: cutoffTime }
+      });
+      
+      console.log(`🧹 Manual unknown users cleanup: ${result.deletedCount} users older than 3 months removed`);
+      return { deletedCount: result.deletedCount };
+    } catch (error: any) {
+      console.error('❌ Error in manual unknown users cleanup:', error.message);
       throw error;
     }
   }

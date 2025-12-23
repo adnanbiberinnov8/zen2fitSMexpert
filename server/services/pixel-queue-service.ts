@@ -2,6 +2,7 @@ import { PixelQueue, IPixelQueue, PixelQueueType } from '../models/PixelQueue';
 import { Order } from '../models/Order';
 import { Cart } from '../models/Cart';
 import { OptOut } from '../models/OptOut';
+import { UnknownUser } from '../models/UnknownUser';
 import { userRepository } from './user-repository';
 
 const MAX_BATCH_SIZE = 100;
@@ -174,6 +175,70 @@ class PixelQueueService {
     });
     
     await cart.save();
+
+    if (!loyaltyUserId && emailLower) {
+      await this.upsertUnknownUser(emailLower, payload.email, 'cart', countryNormalized, payload.currency?.toUpperCase() || 'EUR', cart._id, payload.cartTotal);
+    }
+  }
+
+  private async upsertUnknownUser(
+    emailLower: string, 
+    email: string, 
+    source: 'cart' | 'order', 
+    country?: string, 
+    currency?: string,
+    recordId?: string,
+    amount?: number
+  ): Promise<void> {
+    try {
+      const existingUser = await userRepository.getUserByEmail(emailLower);
+      if (existingUser) {
+        return;
+      }
+
+      const now = new Date();
+      const updateData: any = {
+        email,
+        emailLower,
+        source,
+        lastSeenAt: now
+      };
+      
+      if (country) updateData.country = country;
+      if (currency) updateData.currency = currency;
+      
+      if (source === 'cart') {
+        updateData.lastCartTotal = amount;
+        if (recordId) {
+          updateData.$addToSet = { cartIds: recordId };
+        }
+      } else {
+        updateData.lastOrderTotal = amount;
+        if (recordId) {
+          updateData.$addToSet = { orderIds: recordId };
+        }
+      }
+
+      await UnknownUser.findOneAndUpdate(
+        { emailLower },
+        {
+          $set: {
+            email,
+            source,
+            lastSeenAt: now,
+            ...(country && { country }),
+            ...(currency && { currency }),
+            ...(source === 'cart' && amount !== undefined && { lastCartTotal: amount }),
+            ...(source === 'order' && amount !== undefined && { lastOrderTotal: amount })
+          },
+          $setOnInsert: { firstSeenAt: now },
+          ...(source === 'cart' && recordId && { $addToSet: { cartIds: recordId } }),
+          ...(source === 'order' && recordId && { $addToSet: { orderIds: recordId } })
+        },
+        { upsert: true, new: true }
+      );
+    } catch (err) {
+    }
   }
 
   private async processOrder(payload: any, metadata?: any): Promise<void> {
@@ -241,6 +306,10 @@ class PixelQueueService {
         }
       );
     }
+
+    if (status === 'unmatched' && emailLower) {
+      await this.upsertUnknownUser(emailLower, payload.email, 'order', countryNormalized, payload.currency?.toUpperCase() || 'EUR', order._id, payload.totalPrice);
+    }
   }
 
   private async processReturn(payload: any, metadata?: any): Promise<void> {
@@ -302,6 +371,10 @@ class PixelQueueService {
     });
     
     await returnOrder.save();
+
+    if (status === 'unmatched' && emailLower) {
+      await this.upsertUnknownUser(emailLower, payload.email, 'order', countryNormalized, payload.currency?.toUpperCase() || 'EUR', returnOrder._id, Math.abs(payload.totalPrice));
+    }
   }
 
   private async processOptOut(payload: any): Promise<void> {

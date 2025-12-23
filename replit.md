@@ -32,7 +32,7 @@ Preferred communication style: Simple, everyday language.
 
 ### Feature Specifications
 - **Unified Customer Data Management**: Single interface for all customer data with advanced search, filtering, sorting, pagination, and CSV export.
-- **Enhanced Segmentation**: Rule-based dynamic segmentation with complex logical operators, user ID filtering, consent field filtering, and folder organization.
+- **Enhanced Segmentation**: Rule-based dynamic segmentation with complex logical operators, user ID filtering, consent field filtering, and folder organization. Supports unknown_users collection via userType='unknown' filter with country/currency rule support (uses AND-only semantics; OR combinations require separate segments).
 - **E-commerce Order Tracking Pixel**: JavaScript pixel for collecting e-commerce orders, loyalty customer matching, and duplicate detection. Uses MongoDB-based queue for high-volume cart requests (batch processed every 5 seconds).
 - **Workflow Automation**: Segment-based email workflows triggered when users enter segments. Features exit-on-segment-leave with 40-minute grace period to protect against temporary recalculation issues.
 - **Opt-Out Management**: Dedicated page for viewing, importing, exporting, and managing email opt-outs with automatic exclusion from campaigns.

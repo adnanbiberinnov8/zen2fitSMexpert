@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Order } from '../models/Order';
 import { Cart } from '../models/Cart';
 import { OptOut } from '../models/OptOut';
+import { UnknownUser } from '../models/UnknownUser';
 import { userRepository } from '../services/user-repository';
 import { pixelQueueService } from '../services/pixel-queue-service';
 
@@ -276,6 +277,31 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     }
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
+    
+    // Upsert unknown user if unmatched
+    if (status === 'unmatched') {
+      try {
+        const now = new Date();
+        await UnknownUser.findOneAndUpdate(
+          { emailLower },
+          {
+            $set: {
+              email: data.email,
+              source: 'order',
+              lastSeenAt: now,
+              country: countryNormalized,
+              currency: data.currency.toUpperCase(),
+              lastOrderTotal: data.totalPrice
+            },
+            $setOnInsert: { firstSeenAt: now },
+            $addToSet: { orderIds: order._id }
+          },
+          { upsert: true }
+        );
+      } catch (err) {
+        // Silently ignore unknown user upsert errors
+      }
+    }
     
     // Note: Workflows are now segment-based only.
     // The scheduled job processes segment entries every 5 minutes and triggers workflows.
@@ -660,6 +686,31 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
     await returnOrder.save();
     
     console.log(`🔄 Return ${data.orderId} saved (${status}, -${data.totalPrice} ${data.currency}, original: ${data.originalOrderId})`);
+    
+    // Upsert unknown user if unmatched
+    if (status === 'unmatched') {
+      try {
+        const now = new Date();
+        await UnknownUser.findOneAndUpdate(
+          { emailLower },
+          {
+            $set: {
+              email: data.email,
+              source: 'order',
+              lastSeenAt: now,
+              country: countryNormalized,
+              currency: data.currency.toUpperCase(),
+              lastOrderTotal: Math.abs(data.totalPrice)
+            },
+            $setOnInsert: { firstSeenAt: now },
+            $addToSet: { orderIds: returnOrder._id }
+          },
+          { upsert: true }
+        );
+      } catch (err) {
+        // Silently ignore unknown user upsert errors
+      }
+    }
     
     return res.status(201).json({
       success: true,

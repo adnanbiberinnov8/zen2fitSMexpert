@@ -608,6 +608,19 @@ export class UnifiedBuilderService {
         progress.processed += batch.length;
       }
       
+      // Promote unknown users: remove from unknown_users if they now exist as loyalty users
+      console.log('🔄 Promoting unknown users: checking for matches with new loyalty users...');
+      try {
+        const { UnknownUser } = await import('../models/UnknownUser.js');
+        const seenEmailsArray = Array.from(seenEmails);
+        const promoted = await UnknownUser.deleteMany({ emailLower: { $in: seenEmailsArray } });
+        if (promoted.deletedCount > 0) {
+          console.log(`👤 Promoted ${promoted.deletedCount} unknown users (now registered as loyalty users)`);
+        }
+      } catch (err: any) {
+        console.log('⚠️ Could not check unknown users for promotion:', err.message);
+      }
+      
       if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
       
       const duration = ((Date.now() - startTime) / 1000 / 60).toFixed(1);
