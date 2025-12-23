@@ -298,6 +298,7 @@ class WorkflowService {
         status: 'sent',
         sentAt: new Date(),
         sendgridMessageId,
+        error: null,
         $inc: { attempts: 1 }
       },
       { new: true }

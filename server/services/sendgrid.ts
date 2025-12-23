@@ -2,7 +2,11 @@ import sgMail from '@sendgrid/mail';
 import type { User } from '@shared/schema';
 
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY || process.env.SENDGRID_KEY;
-const FROM_EMAIL = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+
+// Helper function to get FROM_EMAIL at runtime (not module load time)
+function getFromEmail(): string {
+  return process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+}
 
 if (!SENDGRID_API_KEY) {
   console.warn('SENDGRID_API_KEY not found in environment variables');
@@ -32,7 +36,7 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
   try {
     await sgMail.send({
       to: params.to,
-      from: params.from || FROM_EMAIL,
+      from: params.from || getFromEmail(),
       subject: params.subject,
       text: params.text,
       html: params.html,
@@ -173,7 +177,7 @@ export async function sendTemplateEmail(params: TemplateEmailParams): Promise<{ 
   try {
     const msg: any = {
       to: params.to,
-      from: params.from || { email: FROM_EMAIL },
+      from: params.from || { email: getFromEmail() },
       templateId: params.templateId,
       dynamicTemplateData: params.dynamicTemplateData || {},
     };
