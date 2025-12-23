@@ -292,8 +292,9 @@ class WorkflowService {
   ): Promise<IWorkflowMessage | null> {
     await ensureMongoConnection();
     
-    const message = await WorkflowMessage.findByIdAndUpdate(
-      messageId,
+    // Atomic update: only update if status is still 'pending' to prevent race conditions
+    const message = await WorkflowMessage.findOneAndUpdate(
+      { _id: messageId, status: 'pending' },
       {
         status: 'sent',
         sentAt: new Date(),
@@ -303,74 +304,79 @@ class WorkflowService {
       },
       { new: true }
     );
+    
+    // If message is null, it was already processed (race condition avoided)
+    if (!message) {
+      console.log(`⚠️ Message ${messageId} already processed, skipping duplicate`);
+      return null;
+    }
 
-    if (message) {
-      await Workflow.findByIdAndUpdate(message.workflowId, {
-        $inc: { 'stats.totalMessagesSent': 1 }
-      });
+    // Update workflow stats
+    await Workflow.findByIdAndUpdate(message.workflowId, {
+      $inc: { 'stats.totalMessagesSent': 1 }
+    });
 
-      const workflow = await Workflow.findById(message.workflowId);
-      if (workflow) {
-        const nextStepIndex = message.stepIndex + 1;
-        
-        if (nextStepIndex < workflow.steps.length) {
-          const nextStep = workflow.steps[nextStepIndex];
-          const delayMs = calculateDelayMs(nextStep.delayAmount, nextStep.delayUnit);
-          const scheduledFor = new Date(Date.now() + delayMs);
+    const workflow = await Workflow.findById(message.workflowId);
+    if (workflow) {
+      const nextStepIndex = message.stepIndex + 1;
+      
+      if (nextStepIndex < workflow.steps.length) {
+        const nextStep = workflow.steps[nextStepIndex];
+        const delayMs = calculateDelayMs(nextStep.delayAmount, nextStep.delayUnit);
+        const scheduledFor = new Date(Date.now() + delayMs);
 
-          // Build personalizations for next step with content fields
-          const nextPersonalizations: Record<string, any> = {
-            ...(message.personalizations || {}),
-          };
-          // Add content fields from next step (overriding any from trigger data)
-          if ((nextStep as any).contentTitle) {
-            nextPersonalizations.title = (nextStep as any).contentTitle;
-          }
-          if ((nextStep as any).contentMessage) {
-            nextPersonalizations.message = (nextStep as any).contentMessage;
-          }
-          if ((nextStep as any).contentCtaName) {
-            nextPersonalizations.cta_name = (nextStep as any).contentCtaName;
-          }
-          if ((nextStep as any).contentCtaLink) {
-            nextPersonalizations.cta_link = (nextStep as any).contentCtaLink;
-          }
-
-          const nextMessage = new WorkflowMessage({
-            _id: nanoid(),
-            workflowId: message.workflowId,
-            workflowRunId: message.workflowRunId,
-            stepId: nextStep._id,
-            stepIndex: nextStepIndex,
-            userId: message.userId,
-            userEmail: message.userEmail,
-            sendgridTemplateId: nextStep.sendgridTemplateId,
-            subject: nextStep.subject,
-            fromEmail: nextStep.fromEmail,
-            fromName: nextStep.fromName,
-            asmGroupId: nextStep.asmGroupId,
-            personalizations: nextPersonalizations,
-            scheduledFor,
-            status: 'pending',
-          });
-
-          await nextMessage.save();
-
-          await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
-            currentStepIndex: nextStepIndex,
-            lastMessageSentAt: new Date()
-          });
-        } else {
-          await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
-            status: 'completed',
-            completedAt: new Date(),
-            lastMessageSentAt: new Date()
-          });
-
-          await Workflow.findByIdAndUpdate(message.workflowId, {
-            $inc: { 'stats.activeRuns': -1, 'stats.completedRuns': 1 }
-          });
+        // Build personalizations for next step with content fields
+        const nextPersonalizations: Record<string, any> = {
+          ...(message.personalizations || {}),
+        };
+        // Add content fields from next step (overriding any from trigger data)
+        if ((nextStep as any).contentTitle) {
+          nextPersonalizations.title = (nextStep as any).contentTitle;
         }
+        if ((nextStep as any).contentMessage) {
+          nextPersonalizations.message = (nextStep as any).contentMessage;
+        }
+        if ((nextStep as any).contentCtaName) {
+          nextPersonalizations.cta_name = (nextStep as any).contentCtaName;
+        }
+        if ((nextStep as any).contentCtaLink) {
+          nextPersonalizations.cta_link = (nextStep as any).contentCtaLink;
+        }
+
+        const nextMessage = new WorkflowMessage({
+          _id: nanoid(),
+          workflowId: message.workflowId,
+          workflowRunId: message.workflowRunId,
+          stepId: nextStep._id,
+          stepIndex: nextStepIndex,
+          userId: message.userId,
+          userEmail: message.userEmail,
+          sendgridTemplateId: nextStep.sendgridTemplateId,
+          subject: nextStep.subject,
+          fromEmail: nextStep.fromEmail,
+          fromName: nextStep.fromName,
+          asmGroupId: nextStep.asmGroupId,
+          personalizations: nextPersonalizations,
+          scheduledFor,
+          status: 'pending',
+        });
+
+        await nextMessage.save();
+
+        await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
+          currentStepIndex: nextStepIndex,
+          lastMessageSentAt: new Date()
+        });
+      } else {
+        await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
+          status: 'completed',
+          completedAt: new Date(),
+          lastMessageSentAt: new Date()
+        });
+
+        await Workflow.findByIdAndUpdate(message.workflowId, {
+          $inc: { 'stats.activeRuns': -1, 'stats.completedRuns': 1 }
+        });
       }
     }
 
