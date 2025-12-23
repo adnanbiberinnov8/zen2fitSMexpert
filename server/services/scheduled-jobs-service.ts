@@ -290,8 +290,16 @@ class ScheduledJobsService {
       
       console.log(`📧 Processing ${pendingMessages.length} workflow messages...`);
       
+      let sentCount = 0;
       for (const message of pendingMessages) {
         try {
+          // First, atomically claim the message to prevent race conditions
+          const claimed = await workflowService.claimMessage(message._id);
+          if (!claimed) {
+            // Already claimed by another process, skip
+            continue;
+          }
+          
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
@@ -307,6 +315,7 @@ class ScheduledJobsService {
           if (result.success && result.messageId) {
             await workflowService.markMessageSent(message._id, result.messageId);
             console.log(`✅ Sent workflow message to ${message.userEmail}`);
+            sentCount++;
           } else {
             await workflowService.markMessageFailed(message._id, result.error || 'Unknown error');
             console.error(`❌ Failed to send workflow message to ${message.userEmail}: ${result.error}`);
@@ -317,7 +326,7 @@ class ScheduledJobsService {
         }
       }
       
-      console.log(`✅ Processed ${pendingMessages.length} workflow messages`);
+      console.log(`✅ Processed ${sentCount} workflow messages (${pendingMessages.length} checked)`);
     } catch (error: any) {
       console.error('❌ Error processing workflow messages:', error.message);
     }

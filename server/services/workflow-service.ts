@@ -286,28 +286,47 @@ class WorkflowService {
       .lean();
   }
 
+  /**
+   * Atomically claim a message for sending to prevent race conditions.
+   * Returns the claimed message or null if already claimed by another process.
+   */
+  async claimMessage(messageId: string): Promise<IWorkflowMessage | null> {
+    await ensureMongoConnection();
+    
+    const message = await WorkflowMessage.findOneAndUpdate(
+      { _id: messageId, status: 'pending' },
+      { status: 'sending', $inc: { attempts: 1 } },
+      { new: true }
+    );
+    
+    if (!message) {
+      console.log(`⚠️ Message ${messageId} already claimed, skipping`);
+      return null;
+    }
+    
+    return message.toObject();
+  }
+
   async markMessageSent(
     messageId: string, 
     sendgridMessageId: string
   ): Promise<IWorkflowMessage | null> {
     await ensureMongoConnection();
     
-    // Atomic update: only update if status is still 'pending' to prevent race conditions
+    // Update message from 'sending' to 'sent' (message was claimed first)
     const message = await WorkflowMessage.findOneAndUpdate(
-      { _id: messageId, status: 'pending' },
+      { _id: messageId, status: 'sending' },
       {
         status: 'sent',
         sentAt: new Date(),
         sendgridMessageId,
-        error: null,
-        $inc: { attempts: 1 }
+        error: null
       },
       { new: true }
     );
     
-    // If message is null, it was already processed (race condition avoided)
     if (!message) {
-      console.log(`⚠️ Message ${messageId} already processed, skipping duplicate`);
+      console.log(`⚠️ Message ${messageId} not in 'sending' state, cannot mark sent`);
       return null;
     }
 
@@ -386,12 +405,12 @@ class WorkflowService {
   async markMessageFailed(messageId: string, error: string): Promise<IWorkflowMessage | null> {
     await ensureMongoConnection();
     
-    const message = await WorkflowMessage.findByIdAndUpdate(
-      messageId,
+    // Only update if message is in 'sending' status (was claimed)
+    const message = await WorkflowMessage.findOneAndUpdate(
+      { _id: messageId, status: 'sending' },
       {
         status: 'failed',
-        error,
-        $inc: { attempts: 1 }
+        error
       },
       { new: true }
     );
