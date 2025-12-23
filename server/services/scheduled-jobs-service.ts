@@ -35,7 +35,81 @@ class ScheduledJobsService {
     // Schedule pixel queue processing (every 5 seconds)
     this.schedulePixelQueueProcessing();
     
+    // Schedule abandoned cart detection (every 15 minutes)
+    this.scheduleAbandonedCartCheck();
+    
     console.log('✅ Scheduled jobs initialized');
+  }
+  
+  /**
+   * Schedule abandoned cart check to run every 15 minutes
+   * Marks carts as 'abandoned' if they've been 'active' for over 1 hour
+   */
+  private scheduleAbandonedCartCheck() {
+    const task = cron.schedule('*/15 * * * *', async () => {
+      await this.processAbandonedCarts();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('abandoned_cart_check', task);
+    console.log('✅ Scheduled abandoned cart check every 15 minutes');
+  }
+  
+  /**
+   * Process and mark abandoned carts
+   * Finds carts with status 'active' that haven't been updated in 1 hour
+   */
+  private async processAbandonedCarts() {
+    try {
+      const { Cart } = await import('../models/Cart.js');
+      
+      // 1 hour ago
+      const cutoffTime = new Date(Date.now() - 60 * 60 * 1000);
+      
+      const result = await Cart.updateMany(
+        {
+          status: 'active',
+          updatedAt: { $lt: cutoffTime }
+        },
+        {
+          $set: { status: 'abandoned' }
+        }
+      );
+      
+      if (result.modifiedCount > 0) {
+        console.log(`🛒 Abandoned cart check: ${result.modifiedCount} carts marked as abandoned`);
+      }
+    } catch (error: any) {
+      console.error('❌ Error processing abandoned carts:', error.message);
+    }
+  }
+  
+  /**
+   * Manually run abandoned cart check
+   * Returns the number of carts marked as abandoned
+   */
+  async runAbandonedCartCheck(): Promise<{ markedAbandoned: number }> {
+    try {
+      const { Cart } = await import('../models/Cart.js');
+      
+      // 1 hour ago
+      const cutoffTime = new Date(Date.now() - 60 * 60 * 1000);
+      
+      const result = await Cart.updateMany(
+        {
+          status: 'active',
+          updatedAt: { $lt: cutoffTime }
+        },
+        {
+          $set: { status: 'abandoned' }
+        }
+      );
+      
+      console.log(`🛒 Manual abandoned cart check: ${result.modifiedCount} carts marked as abandoned`);
+      return { markedAbandoned: result.modifiedCount };
+    } catch (error: any) {
+      console.error('❌ Error in manual abandoned cart check:', error.message);
+      throw error;
+    }
   }
   
   /**

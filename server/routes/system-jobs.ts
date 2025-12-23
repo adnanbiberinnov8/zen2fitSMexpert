@@ -508,4 +508,29 @@ router.delete('/batch/by-type', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/jobs/system/abandoned-cart-check
+ * Manually trigger abandoned cart detection
+ * Marks carts as 'abandoned' if they've been 'active' for over 1 hour
+ */
+router.post('/abandoned-cart-check', async (req, res) => {
+  try {
+    console.log('🛒 Manual abandoned cart check triggered...');
+    
+    const result = await scheduledJobsService.runAbandonedCartCheck();
+    
+    res.json({
+      success: true,
+      message: `Marked ${result.markedAbandoned} carts as abandoned`,
+      data: result
+    });
+  } catch (error: any) {
+    console.error('Error running abandoned cart check:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 export default router;
