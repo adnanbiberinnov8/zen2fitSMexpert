@@ -26,6 +26,11 @@ export interface IWorkflowStep {
     fieldPath: string;
     fallback?: string;
   }>;
+  // Inline message content fields
+  contentTitle?: string;
+  contentMessage?: string;
+  contentCtaName?: string;
+  contentCtaLink?: string;
 }
 
 export interface IWorkflowStats {
@@ -92,6 +97,11 @@ const WorkflowStepSchema = new Schema({
   fromName: { type: String },
   asmGroupId: { type: Number },
   variableMappings: { type: [VariableMappingSchema], default: [] },
+  // Inline message content fields
+  contentTitle: { type: String },
+  contentMessage: { type: String },
+  contentCtaName: { type: String },
+  contentCtaLink: { type: String },
 }, { _id: false });
 
 const WorkflowStatsSchema = new Schema({
