@@ -523,7 +523,17 @@ export class EnhancedMongoUserService {
       }
       
       // Try unknown_users collection as fallback (for abandoned cart workflows)
-      const unknownUser = await usersDB.collection('unknown_users').findOne({ _id: id });
+      // First try string ID, then try ObjectId
+      let unknownUser = await usersDB.collection('unknown_users').findOne({ _id: id });
+      if (!unknownUser) {
+        try {
+          const objectId = new ObjectId(id);
+          unknownUser = await usersDB.collection('unknown_users').findOne({ _id: objectId });
+        } catch (e) {
+          // Not a valid ObjectId
+        }
+      }
+      
       if (unknownUser) {
         await client.close();
         // Return minimal user object for unknown users (workflows only need email)
