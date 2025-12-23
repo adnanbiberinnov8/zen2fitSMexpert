@@ -20,6 +20,7 @@ const SegmentSchema: Schema = new Schema({
   userIds: [{ type: String }],
   userCount: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
+  refreshInterval: { type: String, enum: ['5min', '1hour', 'daily'], default: 'daily' },
   lastCalculated: { type: Date },
 }, {
   timestamps: true,

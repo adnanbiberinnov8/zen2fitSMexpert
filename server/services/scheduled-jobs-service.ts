@@ -14,8 +14,10 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule segment recalculation for 06:00 daily
+    // Schedule segment recalculation (interval-based: 5min, 1hour, daily)
     this.scheduleSegmentRecalculation();
+    this.scheduleSegmentRecalculation5Min();
+    this.scheduleSegmentRecalculation1Hour();
     
     // Schedule nightly user data refresh (dual-collection architecture)
     // 02:00 UTC - Rebuild profile cache
@@ -293,19 +295,88 @@ class ScheduledJobsService {
   }
 
   /**
-   * Schedule segment recalculation to run daily at 07:30
+   * Schedule segment recalculation to run daily at 07:30 for 'daily' segments
    */
   private scheduleSegmentRecalculation() {
     // Cron expression: 30 7 * * * = At 07:30 every day
     const task = cron.schedule('30 7 * * *', async () => {
-      console.log('🕐 Scheduled segment recalculation starting...');
-      await this.runSegmentRecalculation('scheduled');
+      console.log('🕐 Scheduled segment recalculation (daily) starting...');
+      await this.runSegmentRecalculationByInterval('daily', 'scheduled');
     }, {
       timezone: 'UTC'
     });
 
-    this.jobs.set('segment_recalculation', task);
-    console.log('✅ Scheduled segment recalculation for 07:30 UTC daily');
+    this.jobs.set('segment_recalculation_daily', task);
+    console.log('✅ Scheduled daily segment recalculation for 07:30 UTC');
+  }
+
+  /**
+   * Schedule segment recalculation every 5 minutes for '5min' segments
+   */
+  private scheduleSegmentRecalculation5Min() {
+    const task = cron.schedule('*/5 * * * *', async () => {
+      await this.runSegmentRecalculationByInterval('5min', 'scheduled');
+    }, {
+      timezone: 'UTC'
+    });
+
+    this.jobs.set('segment_recalculation_5min', task);
+    console.log('✅ Scheduled 5-minute segment recalculation');
+  }
+
+  /**
+   * Schedule segment recalculation every hour for '1hour' segments
+   */
+  private scheduleSegmentRecalculation1Hour() {
+    const task = cron.schedule('0 * * * *', async () => {
+      await this.runSegmentRecalculationByInterval('1hour', 'scheduled');
+    }, {
+      timezone: 'UTC'
+    });
+
+    this.jobs.set('segment_recalculation_1hour', task);
+    console.log('✅ Scheduled hourly segment recalculation');
+  }
+
+  /**
+   * Run segment recalculation for specific interval
+   */
+  async runSegmentRecalculationByInterval(
+    interval: '5min' | '1hour' | 'daily',
+    triggeredBy: 'scheduled' | 'manual' = 'manual'
+  ): Promise<void> {
+    try {
+      const { Segment } = await import('../models/Segment.js');
+      
+      // Find segments with the specified refresh interval
+      const segments = await Segment.find({ 
+        isActive: true,
+        $or: [
+          { refreshInterval: interval },
+          // Also include segments without refreshInterval set if this is daily (for backwards compatibility)
+          ...(interval === 'daily' ? [{ refreshInterval: { $exists: false } }] : [])
+        ]
+      });
+
+      if (segments.length === 0) {
+        return;
+      }
+
+      console.log(`🔄 Recalculating ${segments.length} segments with ${interval} interval...`);
+
+      for (const segment of segments) {
+        try {
+          const segmentId = (segment._id as any).toString();
+          await mongoSegmentationService.calculateSegment(segmentId);
+        } catch (error: any) {
+          console.error(`❌ Error recalculating segment ${segment.name}:`, error.message);
+        }
+      }
+
+      console.log(`✅ Completed ${interval} segment recalculation for ${segments.length} segments`);
+    } catch (error: any) {
+      console.error(`❌ Error in ${interval} segment recalculation:`, error.message);
+    }
   }
 
   /**

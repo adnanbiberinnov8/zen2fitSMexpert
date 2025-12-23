@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { Settings2, Save, Eye, Plus, FolderPlus, Folder } from "lucide-react";
+import { Settings2, Save, Eye, Plus, FolderPlus, Folder, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import Header from "@/components/Header";
 import RuleBuilder from "@/components/RuleBuilder";
@@ -20,6 +20,7 @@ export default function RuleEngine() {
   const [segmentName, setSegmentName] = useState("");
   const [segmentDescription, setSegmentDescription] = useState("");
   const [segmentFolder, setSegmentFolder] = useState("");
+  const [refreshInterval, setRefreshInterval] = useState<'5min' | '1hour' | 'daily'>('daily');
   const [newFolderName, setNewFolderName] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [previewData, setPreviewData] = useState<{ users: User[]; count: number } | null>(null);
@@ -57,6 +58,7 @@ export default function RuleEngine() {
         setSegmentName(segmentData.name || '');
         setSegmentDescription(segmentData.description || '');
         setSegmentFolder(segmentData.folder || '');
+        setRefreshInterval(segmentData.refreshInterval || 'daily');
         setRules(segmentData.rules || []);
         toast({
           title: "Edit Mode",
@@ -77,6 +79,7 @@ export default function RuleEngine() {
       setSegmentName('');
       setSegmentDescription('');
       setSegmentFolder('');
+      setRefreshInterval('daily');
       setRules([]);
     }
   }, [location, toast]);
@@ -115,6 +118,7 @@ export default function RuleEngine() {
           name: segmentName,
           description: segmentDescription,
           folder: folderToUse,
+          refreshInterval,
           rules,
         });
       } else {
@@ -122,6 +126,7 @@ export default function RuleEngine() {
           name: segmentName,
           description: segmentDescription,
           folder: folderToUse,
+          refreshInterval,
           rules,
         });
       }
@@ -137,6 +142,7 @@ export default function RuleEngine() {
         setSegmentName("");
         setSegmentDescription("");
         setSegmentFolder("");
+        setRefreshInterval('daily');
         setNewFolderName("");
         setIsCreatingFolder(false);
         setPreviewData(null);
@@ -372,6 +378,29 @@ export default function RuleEngine() {
                         </Button>
                       </div>
                     )}
+                  </div>
+
+                  <div>
+                    <Label htmlFor="refreshInterval" className="flex items-center gap-2">
+                      <Clock className="h-4 w-4" />
+                      Auto Refresh
+                    </Label>
+                    <Select
+                      value={refreshInterval}
+                      onValueChange={(val) => setRefreshInterval(val as '5min' | '1hour' | 'daily')}
+                    >
+                      <SelectTrigger data-testid="select-refresh-interval">
+                        <SelectValue placeholder="Select refresh interval" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5min">Every 5 minutes</SelectItem>
+                        <SelectItem value="1hour">Every hour</SelectItem>
+                        <SelectItem value="daily">Daily (07:30 UTC)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      How often this segment should be recalculated
+                    </p>
                   </div>
 
                   <div className="space-y-3 pt-4">

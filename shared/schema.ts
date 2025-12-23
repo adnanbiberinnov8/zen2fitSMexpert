@@ -224,6 +224,7 @@ export const segmentSchema = z.object({
   userIds: z.array(z.string()).optional(),
   userCount: z.number().default(0),
   isActive: z.boolean().default(true),
+  refreshInterval: z.enum(['5min', '1hour', 'daily']).default('daily'),
   lastCalculated: z.date().optional(),
   createdAt: z.date().optional(),
   updatedAt: z.date().optional(),
