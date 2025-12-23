@@ -41,8 +41,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-6 border-b border-gray-200">
-        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-8 object-contain" />
+      <div className="p-6 border-b border-gray-200 flex items-center justify-center">
+        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain" />
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
