@@ -38,7 +38,7 @@ interface CartItem {
 
 interface Cart {
   _id: string;
-  orderId: string;
+  orderNumber: string;
   email?: string;
   emailLower?: string;
   loyaltyUserId?: string;
@@ -221,7 +221,7 @@ export default function Carts() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Order ID</TableHead>
+                    <TableHead>Order Number</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Items</TableHead>
                     <TableHead>Cart Total</TableHead>
@@ -238,7 +238,7 @@ export default function Carts() {
                       onClick={() => setSelectedCart(cart)}
                       data-testid={`row-cart-${cart._id}`}
                     >
-                      <TableCell className="font-mono text-sm">{cart.orderId}</TableCell>
+                      <TableCell className="font-mono text-sm">{cart.orderNumber}</TableCell>
                       <TableCell>{cart.email || <span className="text-gray-400">No email</span>}</TableCell>
                       <TableCell>
                         <Badge variant="secondary">{cart.items.length} items</Badge>
@@ -314,8 +314,8 @@ export default function Carts() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-sm text-gray-500">Order ID</p>
-                  <p className="font-mono">{selectedCart.orderId}</p>
+                  <p className="text-sm text-gray-500">Order Number</p>
+                  <p className="font-mono">{selectedCart.orderNumber}</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-500">Status</p>
