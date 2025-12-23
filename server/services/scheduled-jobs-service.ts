@@ -370,8 +370,9 @@ class ScheduledJobsService {
           // Pass segment rules array, not segment ID
           const result = await mongoSegmentationService.calculateSegment(segment.rules);
           
-          // Update the segment with the new user count
+          // Update the segment with the new user count and userIds
           await Segment.findByIdAndUpdate(segmentId, {
+            userIds: result.userIds,
             userCount: result.userCount,
             lastCalculated: new Date()
           });
