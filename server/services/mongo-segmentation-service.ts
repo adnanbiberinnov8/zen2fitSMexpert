@@ -236,6 +236,8 @@ export class MongoSegmentationService {
       let unknownUsers: any[] = [];
       const isUnknownTypeRequested = userTypeFilter?.userType === 'unknown';
       
+      console.log(`🔍 Unknown users check: cartEmailFilter exists=${!!cartEmailFilter}, isUnknownTypeRequested=${isUnknownTypeRequested}`);
+      
       // Query unknown users if: 
       // 1. Cart rules with email filter exist, OR
       // 2. userType='unknown' is specifically requested
@@ -247,6 +249,8 @@ export class MongoSegmentationService {
           // Find unknown users whose emails are in the cart filter but NOT already in matchingUsers
           const existingEmails = new Set(matchingUsers.map(u => (u.emailLower || u.email || '').toLowerCase()));
           const unmatchedCartEmails = cartEmails.filter(e => !existingEmails.has(e));
+          console.log(`🔍 Cart emails: ${cartEmails.length}, Existing in loyalty: ${existingEmails.size}, Unmatched: ${unmatchedCartEmails.length}`);
+          console.log(`🔍 Unmatched emails: ${unmatchedCartEmails.join(', ')}`);
           if (unmatchedCartEmails.length > 0) {
             unknownEmailFilter = { emailLower: { $in: unmatchedCartEmails } };
           }
@@ -254,6 +258,8 @@ export class MongoSegmentationService {
         
         // If only userType='unknown' is requested (no cart filter), fetch all unknown users
         const shouldFetchAll = isUnknownTypeRequested && !cartEmailFilter;
+        
+        console.log(`🔍 shouldFetchAll=${shouldFetchAll}, unknownEmailFilter keys=${Object.keys(unknownEmailFilter).length}`);
         
         if (shouldFetchAll || Object.keys(unknownEmailFilter).length > 0) {
           // Build query filter for unknown users, applying relevant segment rules
@@ -288,10 +294,14 @@ export class MongoSegmentationService {
             }
           }
           
+          console.log(`🔍 Unknown users query filter: ${JSON.stringify(queryFilter)}`);
+          
           const unknownUsersFromDb = await UnknownUser.find(
             queryFilter,
             { _id: 1, email: 1, emailLower: 1, source: 1, country: 1, currency: 1, firstSeenAt: 1, lastSeenAt: 1 }
           ).lean();
+          
+          console.log(`🔍 Unknown users query returned: ${unknownUsersFromDb.length} users`);
           
           unknownUsers = unknownUsersFromDb.map(u => ({
             _id: u._id,
