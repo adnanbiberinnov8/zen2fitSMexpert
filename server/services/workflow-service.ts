@@ -675,6 +675,90 @@ class WorkflowService {
   }
 
   /**
+   * Process segment entries for a specific workflow (manual trigger)
+   */
+  async processSegmentEntriesForWorkflow(workflowId: string): Promise<{ processed: number; errors: number }> {
+    await ensureMongoConnection();
+    
+    let processed = 0;
+    let errors = 0;
+    
+    try {
+      const workflow = await Workflow.findById(workflowId).lean();
+      if (!workflow) {
+        throw new Error('Workflow not found');
+      }
+      
+      if (!workflow.segmentId || workflow.steps.length === 0) {
+        return { processed: 0, errors: 0 };
+      }
+      
+      // Get the segment
+      const segment = await Segment.findById(workflow.segmentId).lean();
+      if (!segment) {
+        throw new Error(`Segment ${workflow.segmentId} not found`);
+      }
+      
+      // Get current segment members (user IDs)
+      const segmentUserIds = segment.userIds || [];
+      if (segmentUserIds.length === 0) {
+        console.log(`📭 Workflow "${workflow.name}": No users in segment`);
+        return { processed: 0, errors: 0 };
+      }
+      
+      console.log(`🔍 Workflow "${workflow.name}": Checking ${segmentUserIds.length} segment members`);
+      
+      // Get already processed users for this workflow
+      const processedEntries = await WorkflowProcessedEntry.find({ 
+        workflowId: workflow._id 
+      }).select('userId').lean();
+      const processedUserIds = new Set(processedEntries.map(e => e.userId));
+      
+      // Find new entries
+      const newEntries = segmentUserIds.filter(userId => !processedUserIds.has(userId));
+      
+      if (newEntries.length === 0) {
+        console.log(`📭 Workflow "${workflow.name}": No new entries to process`);
+        return { processed: 0, errors: 0 };
+      }
+      
+      console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new entries to process`);
+      
+      // Trigger workflow for each new entry
+      for (const userId of newEntries) {
+        try {
+          const user = await enhancedMongoUserService.getUser(userId);
+          if (!user || !user.email) {
+            console.log(`⚠️ No email found for user ${userId}, skipping`);
+            continue;
+          }
+          
+          const run = await this.triggerWorkflow(
+            workflow._id,
+            userId,
+            user.email,
+            { source: 'manual_trigger', segmentId: segment._id }
+          );
+          
+          if (run) {
+            processed++;
+            console.log(`✅ Triggered workflow "${workflow.name}" for ${user.email}`);
+          }
+        } catch (error) {
+          console.error(`❌ Error triggering for ${userId}:`, error);
+          errors++;
+        }
+      }
+      
+      console.log(`📊 Manual processing complete: ${processed} triggered, ${errors} errors`);
+      return { processed, errors };
+    } catch (error) {
+      console.error('❌ Error in processSegmentEntriesForWorkflow:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Check segment membership for active runs and handle exits with grace period
    * Grace period: 40 minutes (protects against temporary segment recalculation issues)
    */

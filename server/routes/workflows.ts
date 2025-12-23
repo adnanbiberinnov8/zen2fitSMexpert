@@ -249,4 +249,34 @@ router.post('/:id/messages/retry-failed', async (req: Request, res: Response) =>
   }
 });
 
+router.post('/:id/process-now', async (req: Request, res: Response) => {
+  try {
+    const workflow = await workflowService.getById(req.params.id);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    if (workflow.status !== 'active') {
+      return res.status(400).json({ success: false, error: 'Workflow must be active to process' });
+    }
+    
+    console.log(`🔄 Manual trigger: Processing workflow "${workflow.name}"...`);
+    
+    const result = await workflowService.processSegmentEntriesForWorkflow(req.params.id);
+    
+    res.json({ 
+      success: true, 
+      data: { 
+        processed: result.processed, 
+        errors: result.errors,
+        message: `Processed ${result.processed} new entries for workflow "${workflow.name}"`
+      } 
+    });
+  } catch (error: any) {
+    console.error('Error manually processing workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;

@@ -30,7 +30,8 @@ import {
   Users,
   Check,
   ChevronsUpDown,
-  Search
+  Search,
+  Zap
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
@@ -276,6 +277,25 @@ export default function WorkflowEdit() {
     },
   });
 
+  const processNowMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/workflows/${id}/process-now`, 'POST', {});
+    },
+    onSuccess: (data: any) => {
+      const result = data?.data;
+      toast({ 
+        title: "Processing complete", 
+        description: result?.message || `Processed ${result?.processed || 0} entries`
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id, 'runs'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id, 'messages'] });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   const handleSave = () => {
     if (!formData.name.trim()) {
       toast({ title: "Error", description: "Please enter a workflow name", variant: "destructive" });
@@ -399,6 +419,21 @@ export default function WorkflowEdit() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {workflow.status === 'active' && (
+            <Button
+              variant="outline"
+              onClick={() => processNowMutation.mutate()}
+              disabled={processNowMutation.isPending}
+              data-testid="button-process-now"
+            >
+              {processNowMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Zap className="h-4 w-4 mr-2" />
+              )}
+              Process Now
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={handleStatusToggle}
