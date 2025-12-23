@@ -20,7 +20,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState } from "react";
 
-import logotomtailor_ikona from "@assets/logotomtailor-ikona.png";
+import tomTailorLogo from "@assets/tom-tailor-logo_1766469744141.png";
 
 const navigation = [
   { name: "Customer Data", href: "/", icon: Database },
@@ -42,15 +42,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex flex-col h-full">
       <div className="p-6 border-b border-gray-200">
-        <div className="flex items-center">
-          <div className="w-10 h-10 bg-white rounded-lg border border-gray-300 flex items-center justify-center p-2">
-            <img src={logotomtailor_ikona} alt="Logo" className="w-full h-full object-contain" />
-          </div>
-          <div className="ml-3">
-            <h1 className="text-xl font-medium text-gray-900">CDP Admin</h1>
-            <p className="text-sm text-gray-500">Customer Data Platform</p>
-          </div>
-        </div>
+        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-8 object-contain" />
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
@@ -110,12 +102,7 @@ export function MobileHeader() {
 
   return (
     <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
-      <div className="flex items-center">
-        <div className="w-8 h-8 bg-white rounded-lg border border-gray-300 flex items-center justify-center p-1">
-          <img src={logotomtailor_ikona} alt="Logo" className="w-full h-full object-contain" />
-        </div>
-        <span className="ml-2 font-medium text-gray-900">CDP Admin</span>
-      </div>
+      <img src={tomTailorLogo} alt="TOM TAILOR" className="h-6 object-contain" />
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" data-testid="button-mobile-menu">
