@@ -41,9 +41,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex flex-col items-center justify-center">
-        <span className="text-xs font-semibold text-[#1E3A5F] tracking-widest mb-2">CDP</span>
-        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain" />
+      <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex items-center justify-center">
+        <div className="relative">
+          <span className="absolute -left-8 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1.5 py-0.5 rounded">CDP</span>
+          <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain" />
+        </div>
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
@@ -103,8 +105,8 @@ export function MobileHeader() {
 
   return (
     <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-[rgba(30,58,95,0.08)] px-4 py-3 flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-semibold text-[#1E3A5F] tracking-widest">CDP</span>
+      <div className="relative">
+        <span className="absolute -left-6 top-1/2 -translate-y-1/2 text-[8px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1 py-0.5 rounded">CDP</span>
         <img src={tomTailorLogo} alt="TOM TAILOR" className="h-6 object-contain" />
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
