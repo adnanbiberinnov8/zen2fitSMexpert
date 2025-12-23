@@ -79,19 +79,17 @@ export default function Orders() {
   const [page, setPage] = useState(1);
   const [emailSearch, setEmailSearch] = useState("");
   const [emailInput, setEmailInput] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
   const [countryFilter, setCountryFilter] = useState("");
   const [loyaltyOnlyFilter, setLoyaltyOnlyFilter] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery<OrdersResponse>({
-    queryKey: ["/api/pixel/orders", page, emailSearch, statusFilter, countryFilter, loyaltyOnlyFilter],
+    queryKey: ["/api/pixel/orders", page, emailSearch, countryFilter, loyaltyOnlyFilter],
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
         limit: "50",
         ...(emailSearch && { email: emailSearch }),
-        ...(statusFilter && { status: statusFilter }),
         ...(countryFilter && { country: countryFilter }),
         ...(loyaltyOnlyFilter && { loyaltyOnly: "true" }),
       });
@@ -206,17 +204,6 @@ export default function Orders() {
               </Button>
             </div>
             
-            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v === "all" ? "" : v); setPage(1); }}>
-              <SelectTrigger className="w-[150px]" data-testid="select-status">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="matched">Matched</SelectItem>
-                <SelectItem value="unmatched">Unmatched</SelectItem>
-              </SelectContent>
-            </Select>
-
             <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v === "all" ? "" : v); setPage(1); }}>
               <SelectTrigger className="w-[150px]" data-testid="select-country">
                 <SelectValue placeholder="Country" />
