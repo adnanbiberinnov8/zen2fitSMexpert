@@ -623,16 +623,27 @@ class WorkflowService {
             continue;
           }
 
-          // Get already processed users for this workflow (by userId)
+          // Get already processed users for this workflow (by email - stable identifier)
           const processedEntries = await WorkflowProcessedEntry.find({ 
             workflowId: workflow._id 
-          }).select('userId').lean();
-          const processedUserIds = new Set(processedEntries.map(e => e.userId));
+          }).select('userEmail').lean();
+          const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
 
-          // Find new entries (users in segment but not yet processed)
-          const newEntries = segmentUserIds.filter(userId => 
-            !processedUserIds.has(userId)
-          );
+          // Build a map of userId -> email for filtering
+          // We need to look up emails first to compare against processed emails
+          const userEmailMap = new Map<string, string>();
+          for (const userId of segmentUserIds) {
+            const user = await enhancedMongoUserService.getUser(userId);
+            if (user?.email) {
+              userEmailMap.set(userId, user.email.toLowerCase());
+            }
+          }
+
+          // Find new entries (users in segment whose email has not been processed)
+          const newEntries = segmentUserIds.filter(userId => {
+            const email = userEmailMap.get(userId);
+            return email && !processedEmails.has(email);
+          });
 
           if (newEntries.length > 0) {
             console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new segment entries`);
@@ -727,14 +738,26 @@ class WorkflowService {
       
       console.log(`🔍 Workflow "${workflow.name}": Checking ${segmentUserIds.length} segment members`);
       
-      // Get already processed users for this workflow
+      // Get already processed users for this workflow (by email - stable identifier)
       const processedEntries = await WorkflowProcessedEntry.find({ 
         workflowId: workflow._id 
-      }).select('userId').lean();
-      const processedUserIds = new Set(processedEntries.map(e => e.userId));
+      }).select('userEmail').lean();
+      const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
       
-      // Find new entries
-      const newEntries = segmentUserIds.filter(userId => !processedUserIds.has(userId));
+      // Build a map of userId -> email and filter out already processed
+      const userEmailMap = new Map<string, string>();
+      for (const userId of segmentUserIds) {
+        const user = await enhancedMongoUserService.getUser(userId);
+        if (user?.email) {
+          userEmailMap.set(userId, user.email.toLowerCase());
+        }
+      }
+      
+      // Find new entries (users whose email has not been processed)
+      const newEntries = segmentUserIds.filter(userId => {
+        const email = userEmailMap.get(userId);
+        return email && !processedEmails.has(email);
+      });
       
       if (newEntries.length === 0) {
         console.log(`📭 Workflow "${workflow.name}": No new entries to process`);
@@ -746,8 +769,8 @@ class WorkflowService {
       // Trigger workflow for each new entry
       for (const userId of newEntries) {
         try {
-          const user = await enhancedMongoUserService.getUser(userId);
-          if (!user || !user.email) {
+          const userEmail = userEmailMap.get(userId);
+          if (!userEmail) {
             console.log(`⚠️ No email found for user ${userId}, skipping`);
             continue;
           }
@@ -755,13 +778,13 @@ class WorkflowService {
           const run = await this.triggerWorkflow(
             workflow._id,
             userId,
-            user.email,
+            userEmail,
             { source: 'manual_trigger', segmentId: segment._id }
           );
           
           if (run) {
             processed++;
-            console.log(`✅ Triggered workflow "${workflow.name}" for ${user.email}`);
+            console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
           }
         } catch (error) {
           console.error(`❌ Error triggering for ${userId}:`, error);
