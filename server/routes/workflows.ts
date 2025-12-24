@@ -263,24 +263,44 @@ router.post('/:id/process-now', async (req: Request, res: Response) => {
     
     console.log(`🔄 Manual trigger: Processing workflow "${workflow.name}"...`);
     
-    // Process new segment entries
     const result = await workflowService.processSegmentEntriesForWorkflow(req.params.id);
-    
-    // Complete all active runs and cancel pending messages
-    const completionResult = await workflowService.completeAllActiveRuns(req.params.id);
     
     res.json({ 
       success: true, 
       data: { 
         processed: result.processed, 
         errors: result.errors,
-        completedRuns: completionResult.completedRuns,
-        cancelledMessages: completionResult.cancelledMessages,
-        message: `Processed ${result.processed} new entries, completed ${completionResult.completedRuns} active runs, cancelled ${completionResult.cancelledMessages} messages for workflow "${workflow.name}"`
+        message: `Processed ${result.processed} new entries for workflow "${workflow.name}"`
       } 
     });
   } catch (error: any) {
     console.error('Error manually processing workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/:id/complete-all', async (req: Request, res: Response) => {
+  try {
+    const workflow = await workflowService.getById(req.params.id);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    console.log(`✅ Completing all active runs for workflow "${workflow.name}"...`);
+    
+    const result = await workflowService.completeAllActiveRuns(req.params.id);
+    
+    res.json({ 
+      success: true, 
+      data: { 
+        completedRuns: result.completedRuns,
+        cancelledMessages: result.cancelledMessages,
+        message: `Completed ${result.completedRuns} active runs and cancelled ${result.cancelledMessages} pending messages for workflow "${workflow.name}"`
+      } 
+    });
+  } catch (error: any) {
+    console.error('Error completing workflow runs:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
