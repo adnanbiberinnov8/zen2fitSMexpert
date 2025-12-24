@@ -876,6 +876,43 @@ class WorkflowService {
       return { checked, exited, cancelled };
     }
   }
+
+  /**
+   * Complete all active runs and cancel pending messages for a workflow
+   */
+  async completeAllActiveRuns(workflowId: string): Promise<{ completedRuns: number; cancelledMessages: number }> {
+    await ensureMongoConnection();
+    
+    try {
+      // Mark all active runs as completed
+      const runResult = await WorkflowRun.updateMany(
+        { workflowId, status: 'active' },
+        { $set: { status: 'completed', completedAt: new Date() } }
+      );
+      
+      // Cancel all pending/sending messages
+      const msgResult = await WorkflowMessage.updateMany(
+        { workflowId, status: { $in: ['pending', 'sending'] } },
+        { $set: { status: 'cancelled' } }
+      );
+      
+      // Update workflow stats
+      const completedCount = await WorkflowRun.countDocuments({ workflowId, status: 'completed' });
+      await Workflow.findByIdAndUpdate(workflowId, {
+        $set: { 'stats.activeRuns': 0, 'stats.completedRuns': completedCount }
+      });
+      
+      console.log(`✅ Completed ${runResult.modifiedCount} active runs and cancelled ${msgResult.modifiedCount} pending messages`);
+      
+      return { 
+        completedRuns: runResult.modifiedCount, 
+        cancelledMessages: msgResult.modifiedCount 
+      };
+    } catch (error: any) {
+      console.error('❌ Error completing active runs:', error);
+      throw error;
+    }
+  }
 }
 
 export const workflowService = new WorkflowService();

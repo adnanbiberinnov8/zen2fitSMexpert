@@ -263,14 +263,20 @@ router.post('/:id/process-now', async (req: Request, res: Response) => {
     
     console.log(`🔄 Manual trigger: Processing workflow "${workflow.name}"...`);
     
+    // Process new segment entries
     const result = await workflowService.processSegmentEntriesForWorkflow(req.params.id);
+    
+    // Complete all active runs and cancel pending messages
+    const completionResult = await workflowService.completeAllActiveRuns(req.params.id);
     
     res.json({ 
       success: true, 
       data: { 
         processed: result.processed, 
         errors: result.errors,
-        message: `Processed ${result.processed} new entries for workflow "${workflow.name}"`
+        completedRuns: completionResult.completedRuns,
+        cancelledMessages: completionResult.cancelledMessages,
+        message: `Processed ${result.processed} new entries, completed ${completionResult.completedRuns} active runs, cancelled ${completionResult.cancelledMessages} messages for workflow "${workflow.name}"`
       } 
     });
   } catch (error: any) {
