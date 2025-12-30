@@ -11,6 +11,13 @@ const VariableMappingSchema = z.object({
   fallback: z.string().optional(),
 });
 
+const LocalizedContentSchema = z.object({
+  title: z.string().optional(),
+  message: z.string().optional(),
+  ctaName: z.string().optional(),
+  ctaLink: z.string().optional(),
+});
+
 const WorkflowStepSchema = z.object({
   _id: z.string().optional(),
   name: z.string().min(1),
@@ -27,6 +34,7 @@ const WorkflowStepSchema = z.object({
   contentMessage: z.string().optional(),
   contentCtaName: z.string().optional(),
   contentCtaLink: z.string().optional(),
+  localizedContent: z.record(z.string(), LocalizedContentSchema).optional(),
 });
 
 // Simplified: Workflows are segment-based only
