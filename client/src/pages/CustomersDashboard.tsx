@@ -98,7 +98,7 @@ export default function CustomersDashboard() {
   const [selectorOpen, setSelectorOpen] = useState(false);
 
   const { data: historyData, isLoading: historyLoading } = useQuery<{ success: boolean; data: HistoryOverview }>({
-    queryKey: ["/api/segments/history/overview", range, granularity],
+    queryKey: [`/api/segments/history/overview?range=${range}&granularity=${granularity}`],
   });
 
   const { data: segmentsData } = useQuery<{ success: boolean; data: any[] }>({
@@ -114,7 +114,7 @@ export default function CustomersDashboard() {
         title: "Snapshot recorded",
         description: data?.data?.message || "Segment snapshots captured successfully",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/segments/history/overview"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/segments/history/overview?range=${range}&granularity=${granularity}`] });
     },
     onError: (error: any) => {
       toast({
@@ -219,7 +219,7 @@ export default function CustomersDashboard() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => queryClient.invalidateQueries({ queryKey: ["/api/segments/history/overview"] })}
+            onClick={() => queryClient.invalidateQueries({ queryKey: [`/api/segments/history/overview?range=${range}&granularity=${granularity}`] })}
             data-testid="button-refresh"
           >
             <RefreshCw className="h-4 w-4 mr-2" />
