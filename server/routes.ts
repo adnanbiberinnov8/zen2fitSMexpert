@@ -922,6 +922,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Dashboard settings endpoints
+  const { DashboardSettings } = await import("./models/DashboardSettings");
+  
+  app.get("/api/dashboard/settings/analytics", async (req, res) => {
+    try {
+      const settings = await DashboardSettings.findOne({ key: "analytics" });
+      res.json({ 
+        success: true, 
+        data: {
+          selectedSegments: settings?.analyticsSelectedSegments || []
+        }
+      });
+    } catch (error: any) {
+      console.error('Error fetching dashboard settings:', error);
+      res.status(500).json({ success: false, error: error.message || "Failed to fetch settings" });
+    }
+  });
+
+  app.post("/api/dashboard/settings/analytics/segments", async (req, res) => {
+    try {
+      const { segmentIds } = req.body;
+      if (!Array.isArray(segmentIds)) {
+        return res.status(400).json({ success: false, error: "segmentIds must be an array" });
+      }
+      
+      await DashboardSettings.findOneAndUpdate(
+        { key: "analytics" },
+        { 
+          key: "analytics",
+          analyticsSelectedSegments: segmentIds,
+          updatedAt: new Date()
+        },
+        { upsert: true, new: true }
+      );
+      
+      res.json({ success: true, data: { segmentIds } });
+    } catch (error: any) {
+      console.error('Error saving dashboard settings:', error);
+      res.status(500).json({ success: false, error: error.message || "Failed to save settings" });
+    }
+  });
+
   // Segment preview endpoint - now uses MongoDB with enriched data
   app.post("/api/segments/preview", async (req, res) => {
     try {

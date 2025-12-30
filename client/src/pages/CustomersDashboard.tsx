@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -104,6 +104,22 @@ export default function CustomersDashboard() {
     queryKey: ["/api/segments"],
   });
 
+  const { data: settingsData } = useQuery<{ success: boolean; data: { selectedSegments: string[] } }>({
+    queryKey: ["/api/dashboard/settings/analytics"],
+  });
+
+  useEffect(() => {
+    if (settingsData?.data?.selectedSegments) {
+      setSelectedSegmentIds(settingsData.data.selectedSegments);
+    }
+  }, [settingsData]);
+
+  const saveSegmentsMutation = useMutation({
+    mutationFn: async (segmentIds: string[]) => {
+      return apiRequest("/api/dashboard/settings/analytics/segments", "POST", { segmentIds });
+    },
+  });
+
   const snapshotMutation = useMutation({
     mutationFn: async () => {
       return apiRequest("/api/segments/history/snapshot", "POST", {});
@@ -130,13 +146,17 @@ export default function CustomersDashboard() {
 
   const addSegment = (segmentId: string) => {
     if (!selectedSegmentIds.includes(segmentId)) {
-      setSelectedSegmentIds((prev) => [...prev, segmentId]);
+      const newIds = [...selectedSegmentIds, segmentId];
+      setSelectedSegmentIds(newIds);
+      saveSegmentsMutation.mutate(newIds);
     }
     setSelectorOpen(false);
   };
 
   const removeSegment = (segmentId: string) => {
-    setSelectedSegmentIds((prev) => prev.filter((id) => id !== segmentId));
+    const newIds = selectedSegmentIds.filter((id) => id !== segmentId);
+    setSelectedSegmentIds(newIds);
+    saveSegmentsMutation.mutate(newIds);
   };
 
   const getSegmentHistory = (segmentId: string): SegmentHistory | undefined => {
