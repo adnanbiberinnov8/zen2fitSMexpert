@@ -326,6 +326,9 @@ class ScheduledJobsService {
             continue;
           }
           
+          // Debug: Log personalizations being sent
+          console.log(`📤 Sending to ${message.userEmail} with cart data:`, JSON.stringify(message.personalizations?.cart || {}, null, 2));
+          
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
