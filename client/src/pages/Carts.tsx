@@ -119,6 +119,34 @@ export default function Carts() {
     }
   });
 
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ cartId, status }: { cartId: string; status: string }) => {
+      const res = await fetch(`/api/pixel/carts/${cartId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      if (!res.ok) throw new Error('Failed to update cart status');
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Success",
+        description: `Cart status updated to ${data.cart.status}`,
+      });
+      setSelectedCart(data.cart);
+      queryClient.invalidateQueries({ queryKey: ["/api/pixel/carts"] });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update cart status",
+        variant: "destructive",
+      });
+    }
+  });
+
   const handleSearch = () => {
     setEmailSearch(emailInput);
     setPage(1);
@@ -366,7 +394,50 @@ export default function Carts() {
                 </div>
                 <div>
                   <p className="text-sm text-gray-500">Status</p>
-                  {getStatusBadge(selectedCart.status)}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {getStatusBadge(selectedCart.status)}
+                    <div className="flex gap-1">
+                      {selectedCart.status !== 'active' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'active' })}
+                          disabled={updateStatusMutation.isPending}
+                          className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                          data-testid="button-set-active"
+                        >
+                          <Clock className="h-3 w-3 mr-1" />
+                          Set Active
+                        </Button>
+                      )}
+                      {selectedCart.status !== 'abandoned' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'abandoned' })}
+                          disabled={updateStatusMutation.isPending}
+                          className="text-red-600 border-red-200 hover:bg-red-50"
+                          data-testid="button-set-abandoned"
+                        >
+                          <XCircle className="h-3 w-3 mr-1" />
+                          Set Abandoned
+                        </Button>
+                      )}
+                      {selectedCart.status !== 'converted' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'converted' })}
+                          disabled={updateStatusMutation.isPending}
+                          className="text-green-600 border-green-200 hover:bg-green-50"
+                          data-testid="button-set-converted"
+                        >
+                          <CheckCircle className="h-3 w-3 mr-1" />
+                          Set Converted
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <p className="text-sm text-gray-500">Email</p>

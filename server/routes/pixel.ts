@@ -858,6 +858,44 @@ router.get('/carts/:orderNumber', validateInternalAccess, async (req: Request, r
   }
 });
 
+// PATCH /api/pixel/carts/:cartId/status - Update cart status (admin only)
+router.patch('/carts/:cartId/status', validateInternalAccess, async (req: Request, res: Response) => {
+  try {
+    const { cartId } = req.params;
+    const { status } = req.body;
+    
+    if (!status || !['active', 'converted', 'abandoned'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status. Must be: active, converted, or abandoned' });
+    }
+    
+    const updateData: any = { 
+      status, 
+      updatedAt: new Date() 
+    };
+    
+    if (status === 'converted') {
+      updateData.convertedAt = new Date();
+    }
+    
+    const cart = await Cart.findByIdAndUpdate(cartId, updateData, { new: true });
+    
+    if (!cart) {
+      return res.status(404).json({ error: 'Cart not found' });
+    }
+    
+    console.log(`🔄 Cart ${cartId} status updated to ${status}`);
+    return res.json({ 
+      success: true, 
+      message: `Cart status updated to ${status}`,
+      cart
+    });
+    
+  } catch (error) {
+    console.error('❌ Error updating cart status:', error);
+    return res.status(500).json({ error: 'Failed to update cart status' });
+  }
+});
+
 // DELETE /api/pixel/carts/:cartId - Delete a cart by ID (admin only)
 router.delete('/carts/:cartId', validateInternalAccess, async (req: Request, res: Response) => {
   try {
