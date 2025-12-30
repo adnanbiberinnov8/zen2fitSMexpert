@@ -35,12 +35,21 @@ export async function ensureMongoConnection(): Promise<void> {
   // If connection+readiness is in progress, wait for that promise
   // This serializes all concurrent callers to wait on the same promise
   if (readyPromise) {
-    await readyPromise;
-    return;
+    try {
+      await readyPromise;
+      // After waiting, verify we're actually connected
+      if (mongoose.connection.readyState === 1) {
+        return;
+      }
+      // If not connected, fall through to create new connection attempt
+    } catch (e) {
+      // Previous connection attempt failed, fall through to try again
+    }
   }
   
   // Create a serialized promise for connection + readiness
-  readyPromise = (async () => {
+  // Store locally first to avoid race between assignment and await
+  const connectPromise = (async () => {
     try {
       // Start the connection
       await connectToMongoDB();
@@ -55,13 +64,23 @@ export async function ensureMongoConnection(): Promise<void> {
       if (mongoose.connection.readyState !== 1) {
         throw new Error('MongoDB connection not ready after waiting');
       }
-    } finally {
-      // Clear the promise once done (success or failure)
-      readyPromise = null;
+    } catch (error) {
+      // Clear promise on error so next caller can retry
+      if (readyPromise === connectPromise) {
+        readyPromise = null;
+      }
+      throw error;
     }
   })();
   
-  await readyPromise;
+  // Store the promise for other concurrent callers
+  readyPromise = connectPromise;
+  
+  // Wait for connection
+  await connectPromise;
+  
+  // Keep readyPromise set (don't clear on success) so concurrent callers
+  // can still reference it until connection state check passes
 }
 
 export async function connectToMongoDB(): Promise<void> {

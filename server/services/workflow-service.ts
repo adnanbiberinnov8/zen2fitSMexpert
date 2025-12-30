@@ -1,5 +1,5 @@
 import { Workflow, WorkflowRun, WorkflowMessage, WorkflowProcessedEntry, IWorkflow, IWorkflowRun, IWorkflowMessage, WorkflowStatus, IWorkflowStep, DelayUnit } from '../models/Workflow.js';
-import { ensureMongoConnection } from './mongodb.js';
+import { ensureMongoConnection, mongoose } from './mongodb.js';
 import { nanoid } from 'nanoid';
 import { Segment } from '../models/Segment.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
@@ -46,6 +46,11 @@ function calculateDelayMs(amount: number, unit: DelayUnit): number {
   }
 }
 
+// Helper to check if a string is a valid MongoDB ObjectId
+function isValidObjectId(str: string): boolean {
+  return /^[a-fA-F0-9]{24}$/.test(str);
+}
+
 // Helper to get user profile data with fallback to unknown_users collection
 async function getUserProfileWithFallback(userId: string): Promise<{ email: string; first_name: string; last_name: string; country: string; currency: string } | null> {
   // Try regular user lookup first
@@ -60,13 +65,32 @@ async function getUserProfileWithFallback(userId: string): Promise<{ email: stri
     };
   }
   
-  // Fallback to unknown_users collection - userId might be an email or _id
+  // Fallback to unknown_users collection
+  // Build query conditions based on what userId looks like
+  const queryConditions: any[] = [];
+  
+  // If userId looks like an ObjectId (24 hex chars), query by _id
+  if (isValidObjectId(userId)) {
+    try {
+      queryConditions.push({ _id: new mongoose.Types.ObjectId(userId) });
+    } catch (e) {
+      // Invalid ObjectId format, skip this condition
+    }
+  }
+  
+  // Also check if userId is an email
+  if (userId.includes('@')) {
+    queryConditions.push({ email: userId });
+    queryConditions.push({ emailLower: userId.toLowerCase() });
+  }
+  
+  // If no conditions, try as string _id anyway (for nanoid-based IDs)
+  if (queryConditions.length === 0) {
+    queryConditions.push({ _id: userId });
+  }
+  
   const unknownUser = await UnknownUser.findOne({
-    $or: [
-      { email: userId },
-      { emailLower: userId.toLowerCase() },
-      { _id: userId }
-    ]
+    $or: queryConditions
   }).lean();
   
   if (unknownUser?.email) {
