@@ -21,14 +21,31 @@ export interface ILocalizedContent {
   ctaLink?: string;
 }
 
-// Country code to language code mapping
+// Country code to language code mapping (includes alternate codes used by various systems)
 export const COUNTRY_TO_LANGUAGE: Record<string, WorkflowLanguage> = {
-  'RO': 'ro', // Romania
-  'RS': 'sr', // Serbia  
-  'HR': 'hr', // Croatia
-  'SI': 'sl', // Slovenia (ISO 3166-1)
-  'SL': 'sl', // Slovenia (alternate code used by some systems)
-  'BG': 'bg', // Bulgaria
+  // Romania
+  'RO': 'ro',
+  'ROM': 'ro',
+  'ROU': 'ro', // ISO 3166-1 alpha-3
+  
+  // Serbia
+  'RS': 'sr',
+  'SRB': 'sr', // ISO 3166-1 alpha-3
+  'SR': 'sr',  // Alternate
+  
+  // Croatia
+  'HR': 'hr',
+  'HRV': 'hr', // ISO 3166-1 alpha-3
+  'CRO': 'hr', // Common alternate
+  
+  // Slovenia
+  'SI': 'sl',
+  'SL': 'sl',  // Alternate (language code often confused with country)
+  'SVN': 'sl', // ISO 3166-1 alpha-3
+  
+  // Bulgaria
+  'BG': 'bg',
+  'BGR': 'bg', // ISO 3166-1 alpha-3
 };
 
 export interface IWorkflowStep {
