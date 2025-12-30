@@ -32,11 +32,47 @@ import pixelRouter from "./routes/pixel";
 import csvExportRouter from "./routes/csv-export";
 import workflowsRouter from "./routes/workflows";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
+import { segmentHistoryService, Granularity } from "./services/segment-history-service";
 import path from "path";
 import fs from "fs";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
+
+// Helper function to parse date range strings
+function getDateRange(range: string): { startDate: Date; endDate: Date } {
+  const endDate = new Date();
+  endDate.setUTCHours(23, 59, 59, 999);
+  
+  const startDate = new Date();
+  startDate.setUTCHours(0, 0, 0, 0);
+  
+  const match = range.match(/^(\d+)(d|w|m|y)$/);
+  if (match) {
+    const value = parseInt(match[1]);
+    const unit = match[2];
+    
+    switch (unit) {
+      case 'd':
+        startDate.setDate(startDate.getDate() - value);
+        break;
+      case 'w':
+        startDate.setDate(startDate.getDate() - (value * 7));
+        break;
+      case 'm':
+        startDate.setMonth(startDate.getMonth() - value);
+        break;
+      case 'y':
+        startDate.setFullYear(startDate.getFullYear() - value);
+        break;
+    }
+  } else {
+    // Default to 30 days
+    startDate.setDate(startDate.getDate() - 30);
+  }
+  
+  return { startDate, endDate };
+}
 
 // Simple in-memory cache for dashboard stats
 let statsCache: { data: any; timestamp: number } | null = null;
@@ -805,6 +841,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to delete segment" });
+    }
+  });
+
+  // Segment History endpoints for Customers Dashboard
+  app.get("/api/segments/history/overview", async (req, res) => {
+    try {
+      const range = (req.query.range as string) || '30d';
+      const granularity = (req.query.granularity as Granularity) || 'daily';
+      
+      const { startDate, endDate } = getDateRange(range);
+      
+      const allSegmentsHistory = await segmentHistoryService.getAllSegmentsHistory(
+        startDate,
+        endDate,
+        granularity
+      );
+      
+      const totalUsersHistory = await segmentHistoryService.getTotalUsersHistory(
+        startDate,
+        endDate,
+        granularity
+      );
+      
+      res.json({ 
+        success: true, 
+        data: {
+          segments: allSegmentsHistory,
+          totalUsers: totalUsersHistory,
+          range,
+          granularity
+        }
+      });
+    } catch (error: any) {
+      console.error('Error fetching segment history overview:', error);
+      res.status(500).json({ success: false, error: error.message || "Failed to fetch segment history" });
+    }
+  });
+
+  app.get("/api/segments/history/:segmentId", async (req, res) => {
+    try {
+      const { segmentId } = req.params;
+      const range = (req.query.range as string) || '30d';
+      const granularity = (req.query.granularity as Granularity) || 'daily';
+      
+      const { startDate, endDate } = getDateRange(range);
+      
+      const history = await segmentHistoryService.getHistory(
+        segmentId,
+        startDate,
+        endDate,
+        granularity
+      );
+      
+      if (!history) {
+        return res.status(404).json({ success: false, error: "Segment not found" });
+      }
+      
+      res.json({ success: true, data: history });
+    } catch (error: any) {
+      console.error('Error fetching segment history:', error);
+      res.status(500).json({ success: false, error: error.message || "Failed to fetch segment history" });
+    }
+  });
+
+  app.post("/api/segments/history/snapshot", async (req, res) => {
+    try {
+      const result = await segmentHistoryService.recordAllSegmentsSnapshot();
+      res.json({ 
+        success: true, 
+        data: {
+          recorded: result.recorded,
+          errors: result.errors,
+          message: `Recorded snapshots for ${result.recorded} segments`
+        }
+      });
+    } catch (error: any) {
+      console.error('Error recording segment snapshots:', error);
+      res.status(500).json({ success: false, error: error.message || "Failed to record snapshots" });
     }
   });
 
