@@ -38,7 +38,7 @@ class PixelQueueService {
       createdAt: new Date()
     });
     await item.save();
-    return item._id.toString();
+    return (item._id as string).toString();
   }
 
   async processBatch(): Promise<ProcessResult> {

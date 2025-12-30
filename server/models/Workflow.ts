@@ -26,7 +26,8 @@ export const COUNTRY_TO_LANGUAGE: Record<string, WorkflowLanguage> = {
   'RO': 'ro', // Romania
   'RS': 'sr', // Serbia  
   'HR': 'hr', // Croatia
-  'SI': 'sl', // Slovenia
+  'SI': 'sl', // Slovenia (ISO 3166-1)
+  'SL': 'sl', // Slovenia (alternate code used by some systems)
   'BG': 'bg', // Bulgaria
 };
 
