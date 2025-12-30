@@ -133,18 +133,33 @@ function substituteVariables(content: string, variables: Record<string, any>): s
   });
 }
 
+// Convert cart SKU to CDN format (1048003-10668 -> 1048003_10668)
+function formatSkuForCdn(sku: string): string {
+  return sku ? sku.replace(/-/g, '_') : '';
+}
+
+// Build CDN image URL from SKU
+function buildCdnImageUrl(sku: string): string {
+  if (!sku) return '';
+  const cdnSku = formatSkuForCdn(sku);
+  return `https://cdn.tom-tailor.com/products/${cdnSku}_1.jpg?fwidth=416&quality=100`;
+}
+
 // Build cart variables for template substitution
 function buildCartVariables(cart: any): Record<string, any> {
   if (!cart) return {};
   
   const items = cart.items || [];
   const firstItem = items[0] || {};
+  const firstSku = firstItem.sku || '';
   
   return {
     productName: firstItem.name || '',
     firstProductName: firstItem.name || '',
     productNames: items.map((i: any) => i.name).join(', '),
     productPrice: firstItem.price ? `${firstItem.price}` : '',
+    productSku: firstSku,
+    productImage: buildCdnImageUrl(firstSku),
     total: cart.cartTotal ? `${cart.cartTotal}` : '',
     currency: cart.currency || 'EUR',
     itemCount: items.length.toString(),
@@ -155,6 +170,7 @@ function buildCartVariables(cart: any): Record<string, any> {
       price: item.price ? `${item.price}` : '',
       quantity: item.quantity || 1,
       sku: item.sku || '',
+      image: buildCdnImageUrl(item.sku || ''),
     })),
   };
 }

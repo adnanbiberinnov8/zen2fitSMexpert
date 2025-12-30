@@ -1035,6 +1035,8 @@ export default function WorkflowEdit() {
                   <VariableRow variable="cart.productName" description="First product name" />
                   <VariableRow variable="cart.productNames" description="All product names" />
                   <VariableRow variable="cart.productPrice" description="First product price" />
+                  <VariableRow variable="cart.productSku" description="First product SKU" />
+                  <VariableRow variable="cart.productImage" description="First product image URL" />
                   <VariableRow variable="cart.total" description="Cart total" />
                   <VariableRow variable="cart.currency" description="Cart currency" />
                   <VariableRow variable="cart.itemCount" description="Number of items" />
@@ -1044,8 +1046,9 @@ export default function WorkflowEdit() {
               
               <Separator />
               
-              <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded">
-                <strong>Example:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!
+              <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded space-y-1">
+                <div><strong>Text example:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!</div>
+                <div><strong>Image example:</strong> {"<img src=\"{{cart.productImage}}\" alt=\"Product\" />"}</div>
               </div>
             </CardContent>
           </Card>
