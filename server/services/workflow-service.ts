@@ -57,25 +57,39 @@ function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title
   const countryUpper = (userCountry || '').toUpperCase();
   const language = COUNTRY_TO_LANGUAGE[countryUpper];
   
+  console.log(`🌍 Localization: country="${userCountry}" → countryUpper="${countryUpper}" → language="${language}"`);
+  console.log(`🌍 Step localizedContent exists: ${!!step.localizedContent}, type: ${step.localizedContent ? typeof step.localizedContent : 'undefined'}`);
+  
   // Get localized content for the language if available
   let localized: ILocalizedContent | undefined;
   if (language && step.localizedContent) {
     // Handle both Map and plain object (Mongoose Map is converted to object when lean())
     const localizedMap = step.localizedContent as any;
-    if (localizedMap instanceof Map) {
+    const isMap = localizedMap instanceof Map;
+    console.log(`🌍 localizedContent isMap: ${isMap}`);
+    
+    if (isMap) {
       localized = localizedMap.get(language);
+      console.log(`🌍 Map.get("${language}") result: ${localized ? 'found' : 'undefined'}`);
     } else if (typeof localizedMap === 'object') {
+      // Check what keys are available
+      const availableKeys = Object.keys(localizedMap);
+      console.log(`🌍 Object keys: ${availableKeys.join(', ')}`);
       localized = localizedMap[language];
+      console.log(`🌍 Object["${language}"] result: ${localized ? 'found' : 'undefined'}`);
     }
   }
   
-  // Return localized content with fallback to default
-  return {
+  const result = {
     title: localized?.title || step.contentTitle,
     message: localized?.message || step.contentMessage,
     ctaName: localized?.ctaName || step.contentCtaName,
     ctaLink: localized?.ctaLink || step.contentCtaLink,
   };
+  
+  console.log(`🌍 Final content: using ${localized ? 'localized' : 'default'} content, message preview: "${(result.message || '').substring(0, 50)}..."`);
+  
+  return result;
 }
 
 // Helper to get user profile data with fallback to unknown_users collection
