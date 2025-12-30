@@ -92,6 +92,73 @@ function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title
   return result;
 }
 
+// Helper to get user's most recent abandoned cart for variable substitution
+async function getUserAbandonedCart(email: string): Promise<any | null> {
+  try {
+    const { Cart } = await import('../models/Cart.js');
+    const cart = await Cart.findOne({ 
+      emailLower: email.toLowerCase(),
+      status: 'abandoned'
+    }).sort({ updatedAt: -1 }).lean();
+    return cart;
+  } catch (err) {
+    console.error('Error fetching user cart:', err);
+    return null;
+  }
+}
+
+// Helper to substitute variables in content
+// Supports: {{user.firstName}}, {{user.lastName}}, {{user.email}}, {{user.country}}, {{user.currency}}
+// Cart: {{cart.productName}}, {{cart.productNames}}, {{cart.firstProductName}}, {{cart.productPrice}}, {{cart.total}}, {{cart.currency}}, {{cart.itemCount}}
+function substituteVariables(content: string, variables: Record<string, any>): string {
+  if (!content) return content;
+  
+  return content.replace(/\{\{([^}]+)\}\}/g, (match, varPath) => {
+    const path = varPath.trim();
+    const parts = path.split('.');
+    let value: any = variables;
+    
+    for (const part of parts) {
+      if (value === null || value === undefined) {
+        return match; // Keep original if path doesn't exist
+      }
+      value = value[part];
+    }
+    
+    if (value === null || value === undefined) {
+      return ''; // Replace with empty if value not found
+    }
+    
+    return String(value);
+  });
+}
+
+// Build cart variables for template substitution
+function buildCartVariables(cart: any): Record<string, any> {
+  if (!cart) return {};
+  
+  const items = cart.items || [];
+  const firstItem = items[0] || {};
+  
+  return {
+    productName: firstItem.name || '',
+    firstProductName: firstItem.name || '',
+    productNames: items.map((i: any) => i.name).join(', '),
+    productPrice: firstItem.price ? `${firstItem.price}` : '',
+    total: cart.cartTotal ? `${cart.cartTotal}` : '',
+    currency: cart.currency || 'EUR',
+    itemCount: items.length.toString(),
+    orderNumber: cart.orderNumber || '',
+    // All items as an array (for advanced templates)
+    items: items.map((item: any) => ({
+      name: item.name || '',
+      price: item.price ? `${item.price}` : '',
+      quantity: item.quantity || 1,
+      sku: item.sku || '',
+    })),
+  };
+}
+
 // Helper to get user profile data with fallback to unknown_users collection and cart data
 async function getUserProfileWithFallback(userId: string): Promise<{ email: string; first_name: string; last_name: string; country: string; currency: string } | null> {
   let profileEmail = '';
@@ -340,18 +407,21 @@ class WorkflowService {
     const userCountry = triggerData?.country;
     const localizedContent = getLocalizedContent(firstStep, userCountry);
     
-    // Add content fields if they exist
+    // Apply variable substitution to content fields
+    const substitutionVars = triggerData || {};
+    
+    // Add content fields with variable substitution
     if (localizedContent.title) {
-      messagePersonalizations.title = localizedContent.title;
+      messagePersonalizations.title = substituteVariables(localizedContent.title, substitutionVars);
     }
     if (localizedContent.message) {
-      messagePersonalizations.message = localizedContent.message;
+      messagePersonalizations.message = substituteVariables(localizedContent.message, substitutionVars);
     }
     if (localizedContent.ctaName) {
-      messagePersonalizations.cta_name = localizedContent.ctaName;
+      messagePersonalizations.cta_name = substituteVariables(localizedContent.ctaName, substitutionVars);
     }
     if (localizedContent.ctaLink) {
-      messagePersonalizations.cta_link = localizedContent.ctaLink;
+      messagePersonalizations.cta_link = substituteVariables(localizedContent.ctaLink, substitutionVars);
     }
     // Add language code for template logic
     if (userCountry) {
@@ -495,18 +565,21 @@ class WorkflowService {
         const userCountry = message.personalizations?.country;
         const nextLocalizedContent = getLocalizedContent(nextStep, userCountry);
         
-        // Add content fields from next step (overriding any from trigger data)
+        // Apply variable substitution using stored personalizations (which contain user/cart data)
+        const substitutionVars = message.personalizations || {};
+        
+        // Add content fields from next step with variable substitution
         if (nextLocalizedContent.title) {
-          nextPersonalizations.title = nextLocalizedContent.title;
+          nextPersonalizations.title = substituteVariables(nextLocalizedContent.title, substitutionVars);
         }
         if (nextLocalizedContent.message) {
-          nextPersonalizations.message = nextLocalizedContent.message;
+          nextPersonalizations.message = substituteVariables(nextLocalizedContent.message, substitutionVars);
         }
         if (nextLocalizedContent.ctaName) {
-          nextPersonalizations.cta_name = nextLocalizedContent.ctaName;
+          nextPersonalizations.cta_name = substituteVariables(nextLocalizedContent.ctaName, substitutionVars);
         }
         if (nextLocalizedContent.ctaLink) {
-          nextPersonalizations.cta_link = nextLocalizedContent.ctaLink;
+          nextPersonalizations.cta_link = substituteVariables(nextLocalizedContent.ctaLink, substitutionVars);
         }
 
         const nextMessage = new WorkflowMessage({
@@ -806,16 +879,30 @@ class WorkflowService {
                 continue;
               }
               
+              // Fetch cart data for abandoned cart workflows
+              const cart = await getUserAbandonedCart(profile.email);
+              const cartVars = buildCartVariables(cart);
+              
               // Build trigger data with user profile info for SendGrid personalizations
               const triggerData: Record<string, any> = { 
                 source: 'segment_entry', 
                 segmentId: segment._id,
-                // Include user fields for SendGrid template variables
+                // User fields for template variables
+                user: {
+                  firstName: profile.first_name,
+                  lastName: profile.last_name,
+                  email: profile.email,
+                  country: profile.country,
+                  currency: profile.currency,
+                },
+                // Also include flat fields for backward compatibility
                 first_name: profile.first_name,
                 last_name: profile.last_name,
                 country: profile.country,
                 currency: profile.currency,
                 email: profile.email,
+                // Cart variables for abandoned cart workflows
+                cart: cartVars,
               };
               
               // Trigger the workflow - it now handles its own atomic deduplication
@@ -933,16 +1020,30 @@ class WorkflowService {
             continue;
           }
           
+          // Fetch cart data for abandoned cart workflows
+          const cart = await getUserAbandonedCart(profile.email);
+          const cartVars = buildCartVariables(cart);
+          
           // Build trigger data with user profile info for SendGrid personalizations
           const triggerData: Record<string, any> = { 
             source: 'manual_trigger', 
             segmentId: segment._id,
-            // Include user fields for SendGrid template variables
+            // User fields for template variables
+            user: {
+              firstName: profile.first_name,
+              lastName: profile.last_name,
+              email: profile.email,
+              country: profile.country,
+              currency: profile.currency,
+            },
+            // Also include flat fields for backward compatibility
             first_name: profile.first_name,
             last_name: profile.last_name,
             country: profile.country,
             currency: profile.currency,
             email: profile.email,
+            // Cart variables for abandoned cart workflows
+            cart: cartVars,
           };
           
           const run = await this.triggerWorkflow(

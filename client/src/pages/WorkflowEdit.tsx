@@ -31,7 +31,11 @@ import {
   Check,
   ChevronsUpDown,
   Search,
-  Zap
+  Zap,
+  Braces,
+  Copy,
+  ShoppingCart,
+  User
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
@@ -144,6 +148,38 @@ const statusColors: Record<string, string> = {
   paused: 'bg-yellow-100 text-yellow-700',
   archived: 'bg-red-100 text-red-700',
 };
+
+function VariableRow({ variable, description }: { variable: string; description: string }) {
+  const [copied, setCopied] = useState(false);
+  
+  const copyVariable = () => {
+    navigator.clipboard.writeText(`{{${variable}}}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  
+  return (
+    <div 
+      className="flex items-center justify-between group cursor-pointer hover:bg-accent/50 px-1 py-0.5 rounded"
+      onClick={copyVariable}
+      title="Click to copy"
+    >
+      <div className="flex items-center gap-1.5">
+        <code className="text-[10px] bg-muted px-1 py-0.5 rounded font-mono text-purple-600">
+          {`{{${variable}}}`}
+        </code>
+        <span className="text-muted-foreground">{description}</span>
+      </div>
+      <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+        {copied ? (
+          <Check className="h-3 w-3 text-green-500" />
+        ) : (
+          <Copy className="h-3 w-3 text-muted-foreground" />
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function WorkflowEdit() {
   const { id } = useParams<{ id: string }>();
@@ -958,6 +994,58 @@ export default function WorkflowEdit() {
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Messages Failed</span>
                 <span className="font-medium text-red-600">{workflow.stats?.totalMessagesFailed || 0}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Variables Reference Panel */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Braces className="h-4 w-4" />
+                Available Variables
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Use these in your message content with {"{{variable}}"} syntax
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div>
+                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                  <User className="h-3 w-3" />
+                  User Data
+                </div>
+                <div className="space-y-1 ml-4">
+                  <VariableRow variable="user.firstName" description="First name" />
+                  <VariableRow variable="user.lastName" description="Last name" />
+                  <VariableRow variable="user.email" description="Email address" />
+                  <VariableRow variable="user.country" description="Country code" />
+                  <VariableRow variable="user.currency" description="Currency" />
+                </div>
+              </div>
+              
+              <Separator />
+              
+              <div>
+                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                  <ShoppingCart className="h-3 w-3" />
+                  Cart Data (Abandoned Cart)
+                </div>
+                <div className="space-y-1 ml-4">
+                  <VariableRow variable="cart.productName" description="First product name" />
+                  <VariableRow variable="cart.productNames" description="All product names" />
+                  <VariableRow variable="cart.productPrice" description="First product price" />
+                  <VariableRow variable="cart.total" description="Cart total" />
+                  <VariableRow variable="cart.currency" description="Cart currency" />
+                  <VariableRow variable="cart.itemCount" description="Number of items" />
+                  <VariableRow variable="cart.orderNumber" description="Order/cart number" />
+                </div>
+              </div>
+              
+              <Separator />
+              
+              <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded">
+                <strong>Example:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!
               </div>
             </CardContent>
           </Card>
