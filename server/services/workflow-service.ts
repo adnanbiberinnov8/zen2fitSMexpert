@@ -92,59 +92,85 @@ function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title
   return result;
 }
 
-// Helper to get user profile data with fallback to unknown_users collection
+// Helper to get user profile data with fallback to unknown_users collection and cart data
 async function getUserProfileWithFallback(userId: string): Promise<{ email: string; first_name: string; last_name: string; country: string; currency: string } | null> {
+  let profileEmail = '';
+  let firstName = '';
+  let lastName = '';
+  let country = '';
+  let currency = '';
+  
   // Try regular user lookup first
   const user = await enhancedMongoUserService.getUser(userId);
   if (user?.email) {
-    return {
-      email: user.email,
-      first_name: (user as any).firstName || (user as any).first_name || '',
-      last_name: (user as any).lastName || (user as any).last_name || '',
-      country: (user as any).country || '',
-      currency: (user as any).currency || '',
-    };
+    profileEmail = user.email;
+    firstName = (user as any).firstName || (user as any).first_name || '';
+    lastName = (user as any).lastName || (user as any).last_name || '';
+    country = (user as any).country || '';
+    currency = (user as any).currency || '';
   }
   
-  // Fallback to unknown_users collection
-  // Build query conditions based on what userId looks like
-  const queryConditions: any[] = [];
-  
-  // If userId looks like an ObjectId (24 hex chars), query by _id
-  if (isValidObjectId(userId)) {
-    try {
-      queryConditions.push({ _id: new mongoose.Types.ObjectId(userId) });
-    } catch (e) {
-      // Invalid ObjectId format, skip this condition
+  // If no user found, fallback to unknown_users collection
+  if (!profileEmail) {
+    const queryConditions: any[] = [];
+    
+    if (isValidObjectId(userId)) {
+      try {
+        queryConditions.push({ _id: new mongoose.Types.ObjectId(userId) });
+      } catch (e) {}
+    }
+    
+    if (userId.includes('@')) {
+      queryConditions.push({ email: userId });
+      queryConditions.push({ emailLower: userId.toLowerCase() });
+    }
+    
+    if (queryConditions.length === 0) {
+      queryConditions.push({ _id: userId });
+    }
+    
+    const unknownUser = await UnknownUser.findOne({
+      $or: queryConditions
+    }).lean();
+    
+    if (unknownUser?.email) {
+      profileEmail = unknownUser.email;
+      country = unknownUser.country || '';
+      currency = unknownUser.currency || '';
     }
   }
   
-  // Also check if userId is an email
-  if (userId.includes('@')) {
-    queryConditions.push({ email: userId });
-    queryConditions.push({ emailLower: userId.toLowerCase() });
+  if (!profileEmail) {
+    return null;
   }
   
-  // If no conditions, try as string _id anyway (for nanoid-based IDs)
-  if (queryConditions.length === 0) {
-    queryConditions.push({ _id: userId });
+  // If country is still empty, try to get it from the user's most recent cart
+  if (!country && profileEmail) {
+    try {
+      const { Cart } = await import('../models/Cart.js');
+      const recentCart = await Cart.findOne({ 
+        emailLower: profileEmail.toLowerCase() 
+      }).sort({ updatedAt: -1 }).select('country currency').lean();
+      
+      if (recentCart?.country) {
+        country = recentCart.country;
+        console.log(`🌍 Enriched country from cart: ${country} for ${profileEmail}`);
+      }
+      if (!currency && recentCart?.currency) {
+        currency = recentCart.currency;
+      }
+    } catch (err) {
+      // Cart lookup failed, continue without it
+    }
   }
   
-  const unknownUser = await UnknownUser.findOne({
-    $or: queryConditions
-  }).lean();
-  
-  if (unknownUser?.email) {
-    return {
-      email: unknownUser.email,
-      first_name: '', // Unknown users don't have names
-      last_name: '',
-      country: unknownUser.country || '',
-      currency: unknownUser.currency || '',
-    };
-  }
-  
-  return null;
+  return {
+    email: profileEmail,
+    first_name: firstName,
+    last_name: lastName,
+    country,
+    currency,
+  };
 }
 
 class WorkflowService {
