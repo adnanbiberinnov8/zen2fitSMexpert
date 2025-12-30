@@ -6,33 +6,31 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   LineChart,
   Line,
-  AreaChart,
-  Area,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   Legend,
   ResponsiveContainer,
-  BarChart,
-  Bar,
 } from "recharts";
 import {
   TrendingUp,
-  TrendingDown,
-  Users,
   RefreshCw,
   Calendar,
   Loader2,
   BarChart3,
-  ArrowUpRight,
-  ArrowDownRight,
   Camera,
+  ChevronDown,
+  X,
+  Plus,
 } from "lucide-react";
 
 type Granularity = "daily" | "weekly" | "monthly" | "yearly";
@@ -86,13 +84,18 @@ const COLORS = [
   "#ec4899",
   "#6366f1",
   "#84cc16",
+  "#14b8a6",
+  "#f97316",
+  "#a855f7",
+  "#3b82f6",
 ];
 
 export default function CustomersDashboard() {
   const { toast } = useToast();
   const [range, setRange] = useState<Range>("30d");
   const [granularity, setGranularity] = useState<Granularity>("daily");
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
+  const [selectedSegmentIds, setSelectedSegmentIds] = useState<string[]>([]);
+  const [selectorOpen, setSelectorOpen] = useState(false);
 
   const { data: historyData, isLoading: historyLoading } = useQuery<{ success: boolean; data: HistoryOverview }>({
     queryKey: ["/api/segments/history/overview", range, granularity],
@@ -124,20 +127,52 @@ export default function CustomersDashboard() {
 
   const overview = historyData?.data;
   const segments = segmentsData?.data || [];
-
-  const totalUsersData = overview?.totalUsers || [];
   const segmentHistories = overview?.segments || [];
 
-  const latestTotal = totalUsersData.length > 0 ? totalUsersData[totalUsersData.length - 1] : null;
-  const firstTotal = totalUsersData.length > 0 ? totalUsersData[0] : null;
-  const totalGrowth = latestTotal && firstTotal ? latestTotal.total - firstTotal.total : 0;
-  const growthPercentage = firstTotal && firstTotal.total > 0 
-    ? ((totalGrowth / firstTotal.total) * 100).toFixed(1)
-    : "0";
+  const toggleSegment = (segmentId: string) => {
+    setSelectedSegmentIds((prev) =>
+      prev.includes(segmentId)
+        ? prev.filter((id) => id !== segmentId)
+        : [...prev, segmentId]
+    );
+  };
 
-  const selectedSegmentHistory = selectedSegmentId 
-    ? segmentHistories.find(s => s.segmentId === selectedSegmentId)
-    : null;
+  const removeSegment = (segmentId: string) => {
+    setSelectedSegmentIds((prev) => prev.filter((id) => id !== segmentId));
+  };
+
+  const clearAllSegments = () => {
+    setSelectedSegmentIds([]);
+  };
+
+  const selectedHistories = segmentHistories.filter((h) =>
+    selectedSegmentIds.includes(h.segmentId)
+  );
+
+  const allDates = new Set<string>();
+  selectedHistories.forEach((h) => {
+    h.data.forEach((d) => allDates.add(d.date));
+  });
+  const sortedDates = Array.from(allDates).sort();
+
+  const chartData = sortedDates.map((date) => {
+    const point: Record<string, any> = { date };
+    selectedHistories.forEach((h) => {
+      const dataPoint = h.data.find((d) => d.date === date);
+      point[h.segmentId] = dataPoint?.total ?? null;
+    });
+    return point;
+  });
+
+  const getSegmentColor = (segmentId: string) => {
+    const index = selectedSegmentIds.indexOf(segmentId);
+    return COLORS[index % COLORS.length];
+  };
+
+  const getSegmentName = (segmentId: string) => {
+    const hist = segmentHistories.find((h) => h.segmentId === segmentId);
+    return hist?.segmentName || segmentId;
+  };
 
   const formatDate = (dateStr: string) => {
     if (dateStr.includes("W")) {
@@ -163,7 +198,7 @@ export default function CustomersDashboard() {
             Customers Dashboard
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Track segment changes and customer growth over time
+            Track segment trends over time
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -220,363 +255,157 @@ export default function CustomersDashboard() {
         </Tabs>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Current Total
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {historyLoading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-bold" data-testid="text-current-total">
-                  {latestTotal?.total?.toLocaleString() || 0}
-                </span>
-                <Users className="h-5 w-5 text-muted-foreground" />
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Growth ({range})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {historyLoading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className="flex items-center gap-2">
-                <span className={`text-2xl font-bold ${totalGrowth >= 0 ? "text-green-600" : "text-red-600"}`} data-testid="text-growth">
-                  {totalGrowth >= 0 ? "+" : ""}{totalGrowth.toLocaleString()}
-                </span>
-                {totalGrowth >= 0 ? (
-                  <ArrowUpRight className="h-5 w-5 text-green-600" />
-                ) : (
-                  <ArrowDownRight className="h-5 w-5 text-red-600" />
-                )}
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">
-              {growthPercentage}% change
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Loyalty Users
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {historyLoading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <span className="text-2xl font-bold text-purple-600" data-testid="text-loyalty">
-                {latestTotal?.loyalty?.toLocaleString() || 0}
-              </span>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Newsletter Users
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {historyLoading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <span className="text-2xl font-bold text-cyan-600" data-testid="text-newsletter">
-                {latestTotal?.newsletter?.toLocaleString() || 0}
-              </span>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-purple-600" />
-            Total Users Over Time
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {historyLoading ? (
-            <div className="h-[300px] flex items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-            </div>
-          ) : totalUsersData.length === 0 ? (
-            <div className="h-[300px] flex flex-col items-center justify-center text-muted-foreground">
-              <BarChart3 className="h-12 w-12 mb-4 opacity-50" />
-              <p>No historical data available</p>
-              <p className="text-sm">Click "Take Snapshot" to start recording segment history</p>
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={totalUsersData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis 
-                  dataKey="date" 
-                  tickFormatter={formatDate}
-                  tick={{ fontSize: 12 }}
-                />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip 
-                  labelFormatter={(label) => `Date: ${label}`}
-                  formatter={(value: number, name: string) => [value.toLocaleString(), name]}
-                />
-                <Legend />
-                <Area
-                  type="monotone"
-                  dataKey="loyalty"
-                  name="Loyalty"
-                  stackId="1"
-                  stroke="#8b5cf6"
-                  fill="#8b5cf6"
-                  fillOpacity={0.6}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="newsletter"
-                  name="Newsletter"
-                  stackId="1"
-                  stroke="#06b6d4"
-                  fill="#06b6d4"
-                  fillOpacity={0.6}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="unknown"
-                  name="Unknown"
-                  stackId="1"
-                  stroke="#94a3b8"
-                  fill="#94a3b8"
-                  fillOpacity={0.6}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-green-600" />
-            Entered vs Exited Users
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {historyLoading ? (
-            <div className="h-[250px] flex items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-            </div>
-          ) : totalUsersData.length === 0 ? (
-            <div className="h-[250px] flex items-center justify-center text-muted-foreground">
-              <p>No data available</p>
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={totalUsersData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis 
-                  dataKey="date" 
-                  tickFormatter={formatDate}
-                  tick={{ fontSize: 12 }}
-                />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip 
-                  labelFormatter={(label) => `Date: ${label}`}
-                  formatter={(value: number, name: string) => [value.toLocaleString(), name]}
-                />
-                <Legend />
-                <Bar dataKey="entered" name="Entered" fill="#10b981" />
-                <Bar dataKey="exited" name="Exited" fill="#ef4444" />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <CardTitle className="flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-purple-600" />
               Segment Trends
             </CardTitle>
-            <Select 
-              value={selectedSegmentId || "all"} 
-              onValueChange={(v) => setSelectedSegmentId(v === "all" ? null : v)}
-            >
-              <SelectTrigger className="w-[200px]" data-testid="select-segment">
-                <SelectValue placeholder="Select segment" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Segments</SelectItem>
-                {segments.map((seg: any) => (
-                  <SelectItem key={seg._id} value={seg._id}>
-                    {seg.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <Popover open={selectorOpen} onOpenChange={setSelectorOpen}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" data-testid="button-add-segments">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Segments
+                    <ChevronDown className="h-4 w-4 ml-2" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[280px] p-0" align="end">
+                  <div className="p-3 border-b">
+                    <p className="text-sm font-medium">Select segments to track</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {selectedSegmentIds.length} selected
+                    </p>
+                  </div>
+                  <ScrollArea className="h-[300px]">
+                    <div className="p-2 space-y-1">
+                      {segments.map((seg: any) => {
+                        const isSelected = selectedSegmentIds.includes(seg._id);
+                        const hasHistory = segmentHistories.some(
+                          (h) => h.segmentId === seg._id
+                        );
+                        return (
+                          <div
+                            key={seg._id}
+                            className={`flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 cursor-pointer ${
+                              !hasHistory ? "opacity-50" : ""
+                            }`}
+                            onClick={() => hasHistory && toggleSegment(seg._id)}
+                            data-testid={`checkbox-segment-${seg._id}`}
+                          >
+                            <Checkbox
+                              checked={isSelected}
+                              disabled={!hasHistory}
+                              onCheckedChange={() => hasHistory && toggleSegment(seg._id)}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium truncate">{seg.name}</p>
+                              {!hasHistory && (
+                                <p className="text-xs text-muted-foreground">No history data</p>
+                              )}
+                            </div>
+                            {isSelected && (
+                              <div
+                                className="w-3 h-3 rounded-full"
+                                style={{ backgroundColor: getSegmentColor(seg._id) }}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
+                </PopoverContent>
+              </Popover>
+              {selectedSegmentIds.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearAllSegments}
+                  data-testid="button-clear-segments"
+                >
+                  Clear all
+                </Button>
+              )}
+            </div>
           </div>
+
+          {selectedSegmentIds.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-4">
+              {selectedSegmentIds.map((segId) => (
+                <Badge
+                  key={segId}
+                  variant="secondary"
+                  className="flex items-center gap-1 pr-1"
+                  style={{ borderLeft: `3px solid ${getSegmentColor(segId)}` }}
+                >
+                  <span className="truncate max-w-[150px]">{getSegmentName(segId)}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-4 w-4 p-0 hover:bg-transparent"
+                    onClick={() => removeSegment(segId)}
+                    data-testid={`button-remove-segment-${segId}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </Badge>
+              ))}
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {historyLoading ? (
-            <div className="h-[300px] flex items-center justify-center">
+            <div className="h-[400px] flex items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
             </div>
-          ) : segmentHistories.length === 0 ? (
-            <div className="h-[300px] flex flex-col items-center justify-center text-muted-foreground">
-              <BarChart3 className="h-12 w-12 mb-4 opacity-50" />
-              <p>No segment history available</p>
+          ) : selectedSegmentIds.length === 0 ? (
+            <div className="h-[400px] flex flex-col items-center justify-center text-muted-foreground">
+              <BarChart3 className="h-16 w-16 mb-4 opacity-30" />
+              <p className="text-lg font-medium">No segments selected</p>
+              <p className="text-sm mt-1">Click "Add Segments" to select segments to track</p>
             </div>
-          ) : selectedSegmentHistory ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-4">
-                <Badge variant="outline">{selectedSegmentHistory.segmentName}</Badge>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span>Growth: <span className={selectedSegmentHistory.summary.totalGrowth >= 0 ? "text-green-600" : "text-red-600"}>
-                    {selectedSegmentHistory.summary.totalGrowth >= 0 ? "+" : ""}{selectedSegmentHistory.summary.totalGrowth}
-                  </span></span>
-                  <span>Avg: {selectedSegmentHistory.summary.averageCount}</span>
-                  <span>Max: {selectedSegmentHistory.summary.maxCount}</span>
-                </div>
-              </div>
-              <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={selectedSegmentHistory.data}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="date" 
-                    tickFormatter={formatDate}
-                    tick={{ fontSize: 12 }}
-                  />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip 
-                    labelFormatter={(label) => `Date: ${label}`}
-                    formatter={(value: number) => [value.toLocaleString(), "Users"]}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="total"
-                    name="Total"
-                    stroke="#8b5cf6"
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+          ) : chartData.length === 0 ? (
+            <div className="h-[400px] flex flex-col items-center justify-center text-muted-foreground">
+              <BarChart3 className="h-16 w-16 mb-4 opacity-30" />
+              <p className="text-lg font-medium">No historical data available</p>
+              <p className="text-sm mt-1">Click "Take Snapshot" to start recording segment history</p>
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart>
+            <ResponsiveContainer width="100%" height={400}>
+              <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis 
+                <XAxis
                   dataKey="date"
                   tickFormatter={formatDate}
                   tick={{ fontSize: 12 }}
-                  allowDuplicatedCategory={false}
                 />
                 <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip 
+                <Tooltip
                   labelFormatter={(label) => `Date: ${label}`}
-                  formatter={(value: number, name: string) => [value.toLocaleString(), name]}
+                  formatter={(value: number, name: string) => [
+                    value?.toLocaleString() ?? "N/A",
+                    getSegmentName(name),
+                  ]}
                 />
-                <Legend />
-                {segmentHistories.slice(0, 8).map((segHist, index) => (
+                <Legend
+                  formatter={(value) => getSegmentName(value)}
+                />
+                {selectedSegmentIds.map((segId) => (
                   <Line
-                    key={segHist.segmentId}
-                    data={segHist.data}
+                    key={segId}
                     type="monotone"
-                    dataKey="total"
-                    name={segHist.segmentName}
-                    stroke={COLORS[index % COLORS.length]}
+                    dataKey={segId}
+                    name={segId}
+                    stroke={getSegmentColor(segId)}
                     strokeWidth={2}
                     dot={false}
+                    connectNulls
                   />
                 ))}
               </LineChart>
             </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Segment Summary</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {historyLoading ? (
-            <div className="space-y-2">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : segmentHistories.length === 0 ? (
-            <p className="text-muted-foreground text-center py-4">No segment data available</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-3 px-2 font-medium">Segment</th>
-                    <th className="text-right py-3 px-2 font-medium">Current</th>
-                    <th className="text-right py-3 px-2 font-medium">Growth</th>
-                    <th className="text-right py-3 px-2 font-medium">Average</th>
-                    <th className="text-right py-3 px-2 font-medium">Max</th>
-                    <th className="text-right py-3 px-2 font-medium">Min</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {segmentHistories.map((segHist) => {
-                    const latestData = segHist.data.length > 0 
-                      ? segHist.data[segHist.data.length - 1] 
-                      : null;
-                    return (
-                      <tr 
-                        key={segHist.segmentId} 
-                        className="border-b hover:bg-muted/50 cursor-pointer"
-                        onClick={() => setSelectedSegmentId(segHist.segmentId)}
-                        data-testid={`row-segment-${segHist.segmentId}`}
-                      >
-                        <td className="py-3 px-2">
-                          <span className="font-medium">{segHist.segmentName}</span>
-                        </td>
-                        <td className="text-right py-3 px-2">
-                          {latestData?.total?.toLocaleString() || 0}
-                        </td>
-                        <td className="text-right py-3 px-2">
-                          <span className={segHist.summary.totalGrowth >= 0 ? "text-green-600" : "text-red-600"}>
-                            {segHist.summary.totalGrowth >= 0 ? "+" : ""}{segHist.summary.totalGrowth}
-                          </span>
-                        </td>
-                        <td className="text-right py-3 px-2">
-                          {segHist.summary.averageCount}
-                        </td>
-                        <td className="text-right py-3 px-2">
-                          {segHist.summary.maxCount}
-                        </td>
-                        <td className="text-right py-3 px-2">
-                          {segHist.summary.minCount}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
           )}
         </CardContent>
       </Card>
