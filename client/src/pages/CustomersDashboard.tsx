@@ -195,7 +195,7 @@ export default function CustomersDashboard() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-7 w-7 text-purple-600" />
-            Customers Dashboard
+            Analytics
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Track segment trends over time

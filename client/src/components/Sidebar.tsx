@@ -25,7 +25,7 @@ import tomTailorLogo from "@assets/tom-tailor-logo_1766469744141.png";
 
 const navigation = [
   { name: "Customer Data", href: "/", icon: Database },
-  { name: "Customers Dashboard", href: "/customers", icon: BarChart3 },
+  { name: "Analytics", href: "/customers", icon: BarChart3 },
   { name: "Rule Engine", href: "/rules", icon: Settings2 },
   { name: "Segments", href: "/segments", icon: Layers },
   { name: "Campaigns", href: "/campaigns", icon: Mail },
