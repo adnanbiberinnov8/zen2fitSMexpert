@@ -36,6 +36,25 @@ import {
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
 
+// Supported languages for workflow localization
+const WORKFLOW_LANGUAGES = [
+  { code: 'default', name: 'Default', flag: '🌐' },
+  { code: 'ro', name: 'Romanian', flag: '🇷🇴' },
+  { code: 'sr', name: 'Serbian', flag: '🇷🇸' },
+  { code: 'hr', name: 'Croatian', flag: '🇭🇷' },
+  { code: 'sl', name: 'Slovenian', flag: '🇸🇮' },
+  { code: 'bg', name: 'Bulgarian', flag: '🇧🇬' },
+] as const;
+
+type WorkflowLanguageCode = typeof WORKFLOW_LANGUAGES[number]['code'];
+
+interface LocalizedContent {
+  title?: string;
+  message?: string;
+  ctaName?: string;
+  ctaLink?: string;
+}
+
 interface WorkflowStep {
   _id?: string;
   order: number;
@@ -51,6 +70,7 @@ interface WorkflowStep {
   contentMessage?: string;
   contentCtaName?: string;
   contentCtaLink?: string;
+  localizedContent?: Record<string, LocalizedContent>;
 }
 
 interface Workflow {
@@ -130,6 +150,8 @@ export default function WorkflowEdit() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [openTemplatePopover, setOpenTemplatePopover] = useState<number | null>(null);
+  // Track selected language per step (stepIndex -> language code)
+  const [selectedLanguages, setSelectedLanguages] = useState<Record<number, WorkflowLanguageCode>>({});
   
   const [formData, setFormData] = useState<{
     name: string;
@@ -400,6 +422,60 @@ export default function WorkflowEdit() {
     [newSteps[index], newSteps[newIndex]] = [newSteps[newIndex], newSteps[index]];
     newSteps.forEach((step, i) => step.order = i);
     setFormData({ ...formData, steps: newSteps });
+  };
+
+  // Get selected language for a step (default to 'default')
+  const getSelectedLanguage = (stepIndex: number): WorkflowLanguageCode => {
+    return selectedLanguages[stepIndex] || 'default';
+  };
+
+  // Set selected language for a step
+  const setSelectedLanguage = (stepIndex: number, lang: WorkflowLanguageCode) => {
+    setSelectedLanguages({ ...selectedLanguages, [stepIndex]: lang });
+  };
+
+  // Get content value based on selected language
+  const getContentValue = (step: WorkflowStep, field: keyof LocalizedContent, selectedLang: WorkflowLanguageCode): string => {
+    if (selectedLang === 'default') {
+      // Return default content
+      switch (field) {
+        case 'title': return step.contentTitle || '';
+        case 'message': return step.contentMessage || '';
+        case 'ctaName': return step.contentCtaName || '';
+        case 'ctaLink': return step.contentCtaLink || '';
+        default: return '';
+      }
+    }
+    // Return localized content or empty string
+    return step.localizedContent?.[selectedLang]?.[field] || '';
+  };
+
+  // Update content value based on selected language
+  const updateContentValue = (stepIndex: number, field: keyof LocalizedContent, value: string, selectedLang: WorkflowLanguageCode) => {
+    const step = formData.steps[stepIndex];
+    
+    if (selectedLang === 'default') {
+      // Update default content
+      const fieldMap: Record<keyof LocalizedContent, keyof WorkflowStep> = {
+        title: 'contentTitle',
+        message: 'contentMessage',
+        ctaName: 'contentCtaName',
+        ctaLink: 'contentCtaLink',
+      };
+      updateStep(stepIndex, { [fieldMap[field]]: value });
+    } else {
+      // Update localized content
+      const currentLocalized = step.localizedContent || {};
+      const langContent = currentLocalized[selectedLang] || {};
+      const updatedLocalized = {
+        ...currentLocalized,
+        [selectedLang]: {
+          ...langContent,
+          [field]: value,
+        },
+      };
+      updateStep(stepIndex, { localizedContent: updatedLocalized });
+    }
   };
 
   if (isLoading) {
@@ -741,18 +817,56 @@ export default function WorkflowEdit() {
                                 Message Content
                               </Label>
                               <p className="text-xs text-muted-foreground -mt-1">
-                                These variables will be passed to SendGrid as template data.
+                                These variables will be passed to SendGrid as template data. Content is selected based on user's country.
                               </p>
                               
+                              {/* Language Tabs */}
+                              <div className="flex flex-wrap gap-1 border rounded-md p-1 bg-muted/30">
+                                {WORKFLOW_LANGUAGES.map((lang) => {
+                                  const isSelected = getSelectedLanguage(index) === lang.code;
+                                  const hasContent = lang.code === 'default' 
+                                    ? !!(step.contentTitle || step.contentMessage)
+                                    : !!(step.localizedContent?.[lang.code]?.title || step.localizedContent?.[lang.code]?.message);
+                                  
+                                  return (
+                                    <button
+                                      key={lang.code}
+                                      type="button"
+                                      onClick={() => setSelectedLanguage(index, lang.code)}
+                                      className={cn(
+                                        "px-2 py-1 text-xs rounded transition-colors flex items-center gap-1",
+                                        isSelected 
+                                          ? "bg-background shadow-sm font-medium" 
+                                          : "hover:bg-background/50",
+                                        hasContent && !isSelected && "text-green-600"
+                                      )}
+                                      data-testid={`btn-lang-${lang.code}-${index}`}
+                                    >
+                                      <span>{lang.flag}</span>
+                                      <span>{lang.name}</span>
+                                      {hasContent && !isSelected && <span className="text-[10px]">✓</span>}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              
+                              {/* Content Fields for Selected Language */}
                               <div className="space-y-2">
                                 <Label htmlFor={`content-title-${index}`} className="text-xs">
                                   Title <span className="text-muted-foreground">({"{{title}}"})</span>
+                                  {getSelectedLanguage(index) !== 'default' && (
+                                    <span className="ml-1 text-purple-600">
+                                      ({WORKFLOW_LANGUAGES.find(l => l.code === getSelectedLanguage(index))?.name})
+                                    </span>
+                                  )}
                                 </Label>
                                 <Input
                                   id={`content-title-${index}`}
-                                  value={step.contentTitle || ''}
-                                  onChange={(e) => updateStep(index, { contentTitle: e.target.value })}
-                                  placeholder="e.g., Welcome to our store!"
+                                  value={getContentValue(step, 'title', getSelectedLanguage(index))}
+                                  onChange={(e) => updateContentValue(index, 'title', e.target.value, getSelectedLanguage(index))}
+                                  placeholder={getSelectedLanguage(index) === 'default' 
+                                    ? "e.g., Welcome to our store!" 
+                                    : `Title in ${WORKFLOW_LANGUAGES.find(l => l.code === getSelectedLanguage(index))?.name}...`}
                                   data-testid={`input-content-title-${index}`}
                                 />
                               </div>
@@ -760,11 +874,19 @@ export default function WorkflowEdit() {
                               <div className="space-y-2">
                                 <Label htmlFor={`content-message-${index}`} className="text-xs">
                                   Message <span className="text-muted-foreground">({"{{message}}"}) - Rich Text</span>
+                                  {getSelectedLanguage(index) !== 'default' && (
+                                    <span className="ml-1 text-purple-600">
+                                      ({WORKFLOW_LANGUAGES.find(l => l.code === getSelectedLanguage(index))?.name})
+                                    </span>
+                                  )}
                                 </Label>
                                 <RichTextEditor
-                                  value={step.contentMessage || ''}
-                                  onChange={(value) => updateStep(index, { contentMessage: value })}
-                                  placeholder="Your message content here..."
+                                  key={`${index}-${getSelectedLanguage(index)}`}
+                                  value={getContentValue(step, 'message', getSelectedLanguage(index))}
+                                  onChange={(value) => updateContentValue(index, 'message', value, getSelectedLanguage(index))}
+                                  placeholder={getSelectedLanguage(index) === 'default'
+                                    ? "Your message content here..."
+                                    : `Message in ${WORKFLOW_LANGUAGES.find(l => l.code === getSelectedLanguage(index))?.name}...`}
                                   className="min-h-[120px]"
                                 />
                               </div>
@@ -776,8 +898,8 @@ export default function WorkflowEdit() {
                                   </Label>
                                   <Input
                                     id={`content-cta-name-${index}`}
-                                    value={step.contentCtaName || ''}
-                                    onChange={(e) => updateStep(index, { contentCtaName: e.target.value })}
+                                    value={getContentValue(step, 'ctaName', getSelectedLanguage(index))}
+                                    onChange={(e) => updateContentValue(index, 'ctaName', e.target.value, getSelectedLanguage(index))}
                                     placeholder="e.g., Shop Now"
                                     data-testid={`input-content-cta-name-${index}`}
                                   />
@@ -788,8 +910,8 @@ export default function WorkflowEdit() {
                                   </Label>
                                   <Input
                                     id={`content-cta-link-${index}`}
-                                    value={step.contentCtaLink || ''}
-                                    onChange={(e) => updateStep(index, { contentCtaLink: e.target.value })}
+                                    value={getContentValue(step, 'ctaLink', getSelectedLanguage(index))}
+                                    onChange={(e) => updateContentValue(index, 'ctaLink', e.target.value, getSelectedLanguage(index))}
                                     placeholder="https://..."
                                     data-testid={`input-content-cta-link-${index}`}
                                   />

@@ -1,4 +1,4 @@
-import { Workflow, WorkflowRun, WorkflowMessage, WorkflowProcessedEntry, IWorkflow, IWorkflowRun, IWorkflowMessage, WorkflowStatus, IWorkflowStep, DelayUnit } from '../models/Workflow.js';
+import { Workflow, WorkflowRun, WorkflowMessage, WorkflowProcessedEntry, IWorkflow, IWorkflowRun, IWorkflowMessage, WorkflowStatus, IWorkflowStep, DelayUnit, COUNTRY_TO_LANGUAGE, WorkflowLanguage, ILocalizedContent } from '../models/Workflow.js';
 import { ensureMongoConnection, mongoose } from './mongodb.js';
 import { nanoid } from 'nanoid';
 import { Segment } from '../models/Segment.js';
@@ -49,6 +49,33 @@ function calculateDelayMs(amount: number, unit: DelayUnit): number {
 // Helper to check if a string is a valid MongoDB ObjectId
 function isValidObjectId(str: string): boolean {
   return /^[a-fA-F0-9]{24}$/.test(str);
+}
+
+// Helper to get localized content based on user's country
+function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title?: string; message?: string; ctaName?: string; ctaLink?: string } {
+  // Determine language from country
+  const countryUpper = (userCountry || '').toUpperCase();
+  const language = COUNTRY_TO_LANGUAGE[countryUpper];
+  
+  // Get localized content for the language if available
+  let localized: ILocalizedContent | undefined;
+  if (language && step.localizedContent) {
+    // Handle both Map and plain object (Mongoose Map is converted to object when lean())
+    const localizedMap = step.localizedContent as any;
+    if (localizedMap instanceof Map) {
+      localized = localizedMap.get(language);
+    } else if (typeof localizedMap === 'object') {
+      localized = localizedMap[language];
+    }
+  }
+  
+  // Return localized content with fallback to default
+  return {
+    title: localized?.title || step.contentTitle,
+    message: localized?.message || step.contentMessage,
+    ctaName: localized?.ctaName || step.contentCtaName,
+    ctaLink: localized?.ctaLink || step.contentCtaLink,
+  };
 }
 
 // Helper to get user profile data with fallback to unknown_users collection
@@ -147,6 +174,7 @@ class WorkflowService {
       contentMessage: (step as any).contentMessage,
       contentCtaName: (step as any).contentCtaName,
       contentCtaLink: (step as any).contentCtaLink,
+      localizedContent: (step as any).localizedContent,
     }));
 
     const workflow = new Workflow({
@@ -185,6 +213,7 @@ class WorkflowService {
         contentMessage: step.contentMessage,
         contentCtaName: step.contentCtaName,
         contentCtaLink: step.contentCtaLink,
+        localizedContent: step.localizedContent,
       }));
     }
 
@@ -266,18 +295,30 @@ class WorkflowService {
     const messagePersonalizations: Record<string, any> = {
       ...triggerData,
     };
+    
+    // Get localized content based on user's country from triggerData
+    const userCountry = triggerData?.country;
+    const localizedContent = getLocalizedContent(firstStep, userCountry);
+    
     // Add content fields if they exist
-    if ((firstStep as any).contentTitle) {
-      messagePersonalizations.title = (firstStep as any).contentTitle;
+    if (localizedContent.title) {
+      messagePersonalizations.title = localizedContent.title;
     }
-    if ((firstStep as any).contentMessage) {
-      messagePersonalizations.message = (firstStep as any).contentMessage;
+    if (localizedContent.message) {
+      messagePersonalizations.message = localizedContent.message;
     }
-    if ((firstStep as any).contentCtaName) {
-      messagePersonalizations.cta_name = (firstStep as any).contentCtaName;
+    if (localizedContent.ctaName) {
+      messagePersonalizations.cta_name = localizedContent.ctaName;
     }
-    if ((firstStep as any).contentCtaLink) {
-      messagePersonalizations.cta_link = (firstStep as any).contentCtaLink;
+    if (localizedContent.ctaLink) {
+      messagePersonalizations.cta_link = localizedContent.ctaLink;
+    }
+    // Add language code for template logic
+    if (userCountry) {
+      const lang = COUNTRY_TO_LANGUAGE[(userCountry || '').toUpperCase()];
+      if (lang) {
+        messagePersonalizations.language_code = lang;
+      }
     }
 
     const message = new WorkflowMessage({
@@ -409,18 +450,23 @@ class WorkflowService {
         const nextPersonalizations: Record<string, any> = {
           ...(message.personalizations || {}),
         };
+        
+        // Get localized content based on user's country from existing personalizations
+        const userCountry = message.personalizations?.country;
+        const nextLocalizedContent = getLocalizedContent(nextStep, userCountry);
+        
         // Add content fields from next step (overriding any from trigger data)
-        if ((nextStep as any).contentTitle) {
-          nextPersonalizations.title = (nextStep as any).contentTitle;
+        if (nextLocalizedContent.title) {
+          nextPersonalizations.title = nextLocalizedContent.title;
         }
-        if ((nextStep as any).contentMessage) {
-          nextPersonalizations.message = (nextStep as any).contentMessage;
+        if (nextLocalizedContent.message) {
+          nextPersonalizations.message = nextLocalizedContent.message;
         }
-        if ((nextStep as any).contentCtaName) {
-          nextPersonalizations.cta_name = (nextStep as any).contentCtaName;
+        if (nextLocalizedContent.ctaName) {
+          nextPersonalizations.cta_name = nextLocalizedContent.ctaName;
         }
-        if ((nextStep as any).contentCtaLink) {
-          nextPersonalizations.cta_link = (nextStep as any).contentCtaLink;
+        if (nextLocalizedContent.ctaLink) {
+          nextPersonalizations.cta_link = nextLocalizedContent.ctaLink;
         }
 
         const nextMessage = new WorkflowMessage({

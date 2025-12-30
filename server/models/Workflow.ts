@@ -9,6 +9,27 @@ export type DelayUnit = 'hours' | 'days' | 'weeks';
 
 export type WorkflowStatus = 'draft' | 'active' | 'paused' | 'archived';
 
+// Supported languages for workflow message localization
+export const WORKFLOW_LANGUAGES = ['ro', 'sr', 'hr', 'sl', 'bg'] as const;
+export type WorkflowLanguage = typeof WORKFLOW_LANGUAGES[number];
+
+// Localized content for a single language
+export interface ILocalizedContent {
+  title?: string;
+  message?: string;
+  ctaName?: string;
+  ctaLink?: string;
+}
+
+// Country code to language code mapping
+export const COUNTRY_TO_LANGUAGE: Record<string, WorkflowLanguage> = {
+  'RO': 'ro', // Romania
+  'RS': 'sr', // Serbia  
+  'HR': 'hr', // Croatia
+  'SI': 'sl', // Slovenia
+  'BG': 'bg', // Bulgaria
+};
+
 export interface IWorkflowStep {
   _id: string;
   order: number;
@@ -26,11 +47,13 @@ export interface IWorkflowStep {
     fieldPath: string;
     fallback?: string;
   }>;
-  // Inline message content fields
+  // Default content (fallback when no localized version)
   contentTitle?: string;
   contentMessage?: string;
   contentCtaName?: string;
   contentCtaLink?: string;
+  // Localized content per language
+  localizedContent?: Partial<Record<WorkflowLanguage, ILocalizedContent>>;
 }
 
 export interface IWorkflowStats {
@@ -84,6 +107,13 @@ const VariableMappingSchema = new Schema({
   fallback: { type: String, default: null },
 }, { _id: false });
 
+const LocalizedContentSchema = new Schema({
+  title: { type: String },
+  message: { type: String },
+  ctaName: { type: String },
+  ctaLink: { type: String },
+}, { _id: false });
+
 const WorkflowStepSchema = new Schema({
   _id: { type: String, required: true, default: () => nanoid() },
   order: { type: Number, required: true },
@@ -97,11 +127,17 @@ const WorkflowStepSchema = new Schema({
   fromName: { type: String },
   asmGroupId: { type: Number },
   variableMappings: { type: [VariableMappingSchema], default: [] },
-  // Inline message content fields
+  // Default content (fallback when no localized version)
   contentTitle: { type: String },
   contentMessage: { type: String },
   contentCtaName: { type: String },
   contentCtaLink: { type: String },
+  // Localized content per language (ro, sr, hr, sl, bg)
+  localizedContent: {
+    type: Map,
+    of: LocalizedContentSchema,
+    default: {},
+  },
 }, { _id: false });
 
 const WorkflowStatsSchema = new Schema({
