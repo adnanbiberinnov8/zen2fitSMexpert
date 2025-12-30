@@ -25,6 +25,7 @@ import Orders from "@/pages/Orders";
 import Carts from "@/pages/Carts";
 import Workflows from "@/pages/Workflows";
 import WorkflowEdit from "@/pages/WorkflowEdit";
+import CustomersDashboard from "@/pages/CustomersDashboard";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -67,6 +68,7 @@ function Router() {
           <Route path="/optouts" component={OptOuts} />
           <Route path="/orders" component={Orders} />
           <Route path="/carts" component={Carts} />
+          <Route path="/customers" component={CustomersDashboard} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>

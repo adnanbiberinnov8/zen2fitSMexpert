@@ -2,6 +2,7 @@ import * as cron from 'node-cron';
 import { SystemJob } from '../models/SystemJob';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { mongoDBIndexService } from './mongodb-index-service';
+import { segmentHistoryService } from './segment-history-service';
 import { storage } from '../storage';
 import type { ScheduledTask } from 'node-cron';
 
@@ -43,7 +44,32 @@ class ScheduledJobsService {
     // Schedule unknown users cleanup (monthly - 1st at 3 AM)
     this.scheduleUnknownUsersCleanup();
     
+    // Schedule segment history snapshots (daily at 08:00 UTC after segment recalculation)
+    this.scheduleSegmentHistorySnapshot();
+    
     console.log('✅ Scheduled jobs initialized');
+  }
+  
+  /**
+   * Schedule segment history snapshots to run daily at 08:00 UTC
+   * This runs after segment recalculation (07:30) to capture accurate counts
+   */
+  private scheduleSegmentHistorySnapshot() {
+    const task = cron.schedule('0 8 * * *', async () => {
+      console.log('📸 Taking daily segment history snapshot...');
+      try {
+        const result = await segmentHistoryService.recordAllSegmentsSnapshot();
+        console.log(`📸 Segment history snapshot completed: ${result.recorded} segments recorded`);
+        if (result.errors.length > 0) {
+          console.warn(`⚠️ Segment history snapshot had ${result.errors.length} errors:`, result.errors);
+        }
+      } catch (error: any) {
+        console.error('❌ Error in segment history snapshot:', error.message);
+      }
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('segment_history_snapshot', task);
+    console.log('✅ Scheduled daily segment history snapshot for 08:00 UTC');
   }
   
   /**
