@@ -43,6 +43,7 @@ Preferred communication style: Simple, everyday language.
 - **Unified Jobs Dashboard**: Centralized monitoring for Export, Sending, Campaign, and System Jobs with real-time progress and logs.
 - **System Jobs**: Manual trigger and automated scheduling for user generation and segment recalculation, with detailed progress reporting.
 - **Phone Number Validation**: Comprehensive phone validation service for 8 European markets with auto-correction and country-specific rules.
+- **Customers Dashboard**: Visual dashboard for tracking segment changes over time with daily/weekly/monthly/yearly granularity. Uses MongoDB segment_history collection for daily snapshots captured after segment recalculation. Features Recharts visualizations including stacked area charts for user types and bar charts for net growth metrics.
 
 ## External Dependencies
 
