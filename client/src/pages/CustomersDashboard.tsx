@@ -6,7 +6,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
@@ -18,11 +17,11 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from "recharts";
 import {
   TrendingUp,
+  TrendingDown,
   RefreshCw,
   Calendar,
   Loader2,
@@ -129,49 +128,23 @@ export default function CustomersDashboard() {
   const segments = segmentsData?.data || [];
   const segmentHistories = overview?.segments || [];
 
-  const toggleSegment = (segmentId: string) => {
-    setSelectedSegmentIds((prev) =>
-      prev.includes(segmentId)
-        ? prev.filter((id) => id !== segmentId)
-        : [...prev, segmentId]
-    );
+  const addSegment = (segmentId: string) => {
+    if (!selectedSegmentIds.includes(segmentId)) {
+      setSelectedSegmentIds((prev) => [...prev, segmentId]);
+    }
+    setSelectorOpen(false);
   };
 
   const removeSegment = (segmentId: string) => {
     setSelectedSegmentIds((prev) => prev.filter((id) => id !== segmentId));
   };
 
-  const clearAllSegments = () => {
-    setSelectedSegmentIds([]);
+  const getSegmentHistory = (segmentId: string): SegmentHistory | undefined => {
+    return segmentHistories.find((h) => h.segmentId === segmentId);
   };
 
-  const selectedHistories = segmentHistories.filter((h) =>
-    selectedSegmentIds.includes(h.segmentId)
-  );
-
-  const allDates = new Set<string>();
-  selectedHistories.forEach((h) => {
-    h.data.forEach((d) => allDates.add(d.date));
-  });
-  const sortedDates = Array.from(allDates).sort();
-
-  const chartData = sortedDates.map((date) => {
-    const point: Record<string, any> = { date };
-    selectedHistories.forEach((h) => {
-      const dataPoint = h.data.find((d) => d.date === date);
-      point[h.segmentId] = dataPoint?.total ?? null;
-    });
-    return point;
-  });
-
-  const getSegmentColor = (segmentId: string) => {
-    const index = selectedSegmentIds.indexOf(segmentId);
+  const getSegmentColor = (index: number) => {
     return COLORS[index % COLORS.length];
-  };
-
-  const getSegmentName = (segmentId: string) => {
-    const hist = segmentHistories.find((h) => h.segmentId === segmentId);
-    return hist?.segmentName || segmentId;
   };
 
   const formatDate = (dateStr: string) => {
@@ -188,6 +161,12 @@ export default function CustomersDashboard() {
     const date = new Date(dateStr);
     return `${date.getMonth() + 1}/${date.getDate()}`;
   };
+
+  const availableSegments = segments.filter((seg: any) => {
+    const hasHistory = segmentHistories.some((h) => h.segmentId === seg._id);
+    const notSelected = !selectedSegmentIds.includes(seg._id);
+    return hasHistory && notSelected;
+  });
 
   return (
     <div className="px-4 sm:px-6 py-4 sm:py-6 space-y-6">
@@ -228,7 +207,7 @@ export default function CustomersDashboard() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
           <Calendar className="h-4 w-4 text-muted-foreground" />
           <Select value={range} onValueChange={(v) => setRange(v as Range)}>
@@ -253,162 +232,168 @@ export default function CustomersDashboard() {
             <TabsTrigger value="yearly" data-testid="tab-yearly">Yearly</TabsTrigger>
           </TabsList>
         </Tabs>
+
+        <Popover open={selectorOpen} onOpenChange={setSelectorOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="default" size="sm" data-testid="button-add-segment">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Segment
+              <ChevronDown className="h-4 w-4 ml-2" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-[300px] p-0" align="start">
+            <div className="p-3 border-b">
+              <p className="text-sm font-medium">Select a segment to track</p>
+            </div>
+            <ScrollArea className="h-[300px]">
+              <div className="p-2 space-y-1">
+                {historyLoading ? (
+                  <div className="p-4 flex items-center justify-center">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                  </div>
+                ) : availableSegments.length === 0 ? (
+                  <div className="p-4 text-center text-sm text-muted-foreground">
+                    {segmentHistories.length === 0 
+                      ? "No segment history available. Click 'Take Snapshot' to record data."
+                      : "All segments with history are already added."}
+                  </div>
+                ) : (
+                  availableSegments.map((seg: any) => (
+                    <div
+                      key={seg._id}
+                      className="flex items-center gap-3 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors"
+                      onClick={() => addSegment(seg._id)}
+                      data-testid={`option-segment-${seg._id}`}
+                    >
+                      <Plus className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium truncate">{seg.name}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+          </PopoverContent>
+        </Popover>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-purple-600" />
-              Segment Trends
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              <Popover open={selectorOpen} onOpenChange={setSelectorOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" data-testid="button-add-segments">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Segments
-                    <ChevronDown className="h-4 w-4 ml-2" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[280px] p-0" align="end">
-                  <div className="p-3 border-b">
-                    <p className="text-sm font-medium">Select segments to track</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {selectedSegmentIds.length} selected
-                    </p>
-                  </div>
-                  <ScrollArea className="h-[300px]">
-                    <div className="p-2 space-y-1">
-                      {segments.map((seg: any) => {
-                        const isSelected = selectedSegmentIds.includes(seg._id);
-                        const hasHistory = segmentHistories.some(
-                          (h) => h.segmentId === seg._id
-                        );
-                        return (
-                          <div
-                            key={seg._id}
-                            className={`flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 cursor-pointer ${
-                              !hasHistory ? "opacity-50" : ""
-                            }`}
-                            onClick={() => hasHistory && toggleSegment(seg._id)}
-                            data-testid={`checkbox-segment-${seg._id}`}
-                          >
-                            <Checkbox
-                              checked={isSelected}
-                              disabled={!hasHistory}
-                              onCheckedChange={() => hasHistory && toggleSegment(seg._id)}
-                            />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium truncate">{seg.name}</p>
-                              {!hasHistory && (
-                                <p className="text-xs text-muted-foreground">No history data</p>
-                              )}
-                            </div>
-                            {isSelected && (
-                              <div
-                                className="w-3 h-3 rounded-full"
-                                style={{ backgroundColor: getSegmentColor(seg._id) }}
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
+      {selectedSegmentIds.length === 0 ? (
+        <Card>
+          <CardContent className="py-16">
+            <div className="flex flex-col items-center justify-center text-muted-foreground">
+              <BarChart3 className="h-16 w-16 mb-4 opacity-30" />
+              <p className="text-lg font-medium">No segments added</p>
+              <p className="text-sm mt-1">Click "Add Segment" to start tracking segment trends</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {selectedSegmentIds.map((segId, index) => {
+            const history = getSegmentHistory(segId);
+            const color = getSegmentColor(index);
+            
+            if (!history) {
+              return (
+                <Card key={segId}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base font-medium">Loading...</CardTitle>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 w-6 p-0"
+                        onClick={() => removeSegment(segId)}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
                     </div>
-                  </ScrollArea>
-                </PopoverContent>
-              </Popover>
-              {selectedSegmentIds.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearAllSegments}
-                  data-testid="button-clear-segments"
-                >
-                  Clear all
-                </Button>
-              )}
-            </div>
-          </div>
+                  </CardHeader>
+                  <CardContent>
+                    <Skeleton className="h-[200px] w-full" />
+                  </CardContent>
+                </Card>
+              );
+            }
 
-          {selectedSegmentIds.length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-4">
-              {selectedSegmentIds.map((segId) => (
-                <Badge
-                  key={segId}
-                  variant="secondary"
-                  className="flex items-center gap-1 pr-1"
-                  style={{ borderLeft: `3px solid ${getSegmentColor(segId)}` }}
-                >
-                  <span className="truncate max-w-[150px]">{getSegmentName(segId)}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-4 w-4 p-0 hover:bg-transparent"
-                    onClick={() => removeSegment(segId)}
-                    data-testid={`button-remove-segment-${segId}`}
-                  >
-                    <X className="h-3 w-3" />
-                  </Button>
-                </Badge>
-              ))}
-            </div>
-          )}
-        </CardHeader>
-        <CardContent>
-          {historyLoading ? (
-            <div className="h-[400px] flex items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-            </div>
-          ) : selectedSegmentIds.length === 0 ? (
-            <div className="h-[400px] flex flex-col items-center justify-center text-muted-foreground">
-              <BarChart3 className="h-16 w-16 mb-4 opacity-30" />
-              <p className="text-lg font-medium">No segments selected</p>
-              <p className="text-sm mt-1">Click "Add Segments" to select segments to track</p>
-            </div>
-          ) : chartData.length === 0 ? (
-            <div className="h-[400px] flex flex-col items-center justify-center text-muted-foreground">
-              <BarChart3 className="h-16 w-16 mb-4 opacity-30" />
-              <p className="text-lg font-medium">No historical data available</p>
-              <p className="text-sm mt-1">Click "Take Snapshot" to start recording segment history</p>
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={400}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={formatDate}
-                  tick={{ fontSize: 12 }}
-                />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip
-                  labelFormatter={(label) => `Date: ${label}`}
-                  formatter={(value: number, name: string) => [
-                    value?.toLocaleString() ?? "N/A",
-                    getSegmentName(name),
-                  ]}
-                />
-                <Legend
-                  formatter={(value) => getSegmentName(value)}
-                />
-                {selectedSegmentIds.map((segId) => (
-                  <Line
-                    key={segId}
-                    type="monotone"
-                    dataKey={segId}
-                    name={segId}
-                    stroke={getSegmentColor(segId)}
-                    strokeWidth={2}
-                    dot={false}
-                    connectNulls
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
+            const latestData = history.data.length > 0 ? history.data[history.data.length - 1] : null;
+            const growth = history.summary.totalGrowth;
+            
+            return (
+              <Card key={segId}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div 
+                        className="w-3 h-3 rounded-full" 
+                        style={{ backgroundColor: color }}
+                      />
+                      <CardTitle className="text-base font-medium truncate max-w-[250px]">
+                        {history.segmentName}
+                      </CardTitle>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 w-6 p-0"
+                      onClick={() => removeSegment(segId)}
+                      data-testid={`button-remove-segment-${segId}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="flex items-center gap-4 mt-2">
+                    <div className="flex items-center gap-1">
+                      <span className="text-2xl font-bold">{latestData?.total?.toLocaleString() || 0}</span>
+                      <span className="text-sm text-muted-foreground">users</span>
+                    </div>
+                    <Badge 
+                      variant={growth >= 0 ? "default" : "destructive"}
+                      className={growth >= 0 ? "bg-green-100 text-green-700 hover:bg-green-100" : ""}
+                    >
+                      {growth >= 0 ? (
+                        <TrendingUp className="h-3 w-3 mr-1" />
+                      ) : (
+                        <TrendingDown className="h-3 w-3 mr-1" />
+                      )}
+                      {growth >= 0 ? "+" : ""}{growth}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {history.data.length === 0 ? (
+                    <div className="h-[200px] flex items-center justify-center text-muted-foreground text-sm">
+                      No data points available
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height={200}>
+                      <LineChart data={history.data}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis
+                          dataKey="date"
+                          tickFormatter={formatDate}
+                          tick={{ fontSize: 11 }}
+                        />
+                        <YAxis tick={{ fontSize: 11 }} width={50} />
+                        <Tooltip
+                          labelFormatter={(label) => `Date: ${label}`}
+                          formatter={(value: number) => [value?.toLocaleString(), "Users"]}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="total"
+                          stroke={color}
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
