@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import { Segment } from '../models/Segment.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
 import { enhancedMongoUserService } from './enhanced-mongo-user-service.js';
+import { UnknownUser } from '../models/UnknownUser.js';
 
 // Simplified: Workflows are segment-based only
 export interface CreateWorkflowInput {
@@ -43,6 +44,42 @@ function calculateDelayMs(amount: number, unit: DelayUnit): number {
     default:
       return amount * 60 * 60 * 1000;
   }
+}
+
+// Helper to get user profile data with fallback to unknown_users collection
+async function getUserProfileWithFallback(userId: string): Promise<{ email: string; first_name: string; last_name: string; country: string; currency: string } | null> {
+  // Try regular user lookup first
+  const user = await enhancedMongoUserService.getUser(userId);
+  if (user?.email) {
+    return {
+      email: user.email,
+      first_name: (user as any).firstName || (user as any).first_name || '',
+      last_name: (user as any).lastName || (user as any).last_name || '',
+      country: (user as any).country || '',
+      currency: (user as any).currency || '',
+    };
+  }
+  
+  // Fallback to unknown_users collection - userId might be an email or _id
+  const unknownUser = await UnknownUser.findOne({
+    $or: [
+      { email: userId },
+      { emailLower: userId.toLowerCase() },
+      { _id: userId }
+    ]
+  }).lean();
+  
+  if (unknownUser?.email) {
+    return {
+      email: unknownUser.email,
+      first_name: '', // Unknown users don't have names
+      last_name: '',
+      country: unknownUser.country || '',
+      currency: unknownUser.currency || '',
+    };
+  }
+  
+  return null;
 }
 
 class WorkflowService {
@@ -633,9 +670,9 @@ class WorkflowService {
           // We need to look up emails first to compare against processed emails
           const userEmailMap = new Map<string, string>();
           for (const userId of segmentUserIds) {
-            const user = await enhancedMongoUserService.getUser(userId);
-            if (user?.email) {
-              userEmailMap.set(userId, user.email.toLowerCase());
+            const profile = await getUserProfileWithFallback(userId);
+            if (profile?.email) {
+              userEmailMap.set(userId, profile.email.toLowerCase());
             }
           }
 
@@ -652,38 +689,36 @@ class WorkflowService {
           // Trigger workflow for each new entry (userIds are user IDs, need to look up emails)
           for (const userId of newEntries) {
             try {
-              // Look up the actual email from the user database
-              const user = await enhancedMongoUserService.getUser(userId);
-              if (!user || !user.email) {
+              // Look up user profile with fallback to unknown_users
+              const profile = await getUserProfileWithFallback(userId);
+              if (!profile?.email) {
                 console.log(`⚠️ No email found for user ${userId}, skipping workflow trigger`);
                 continue;
               }
-              
-              const userEmail = user.email;
               
               // Build trigger data with user profile info for SendGrid personalizations
               const triggerData: Record<string, any> = { 
                 source: 'segment_entry', 
                 segmentId: segment._id,
                 // Include user fields for SendGrid template variables
-                first_name: (user as any).firstName || (user as any).first_name || '',
-                last_name: (user as any).lastName || (user as any).last_name || '',
-                country: (user as any).country || '',
-                currency: (user as any).currency || '',
-                email: userEmail,
+                first_name: profile.first_name,
+                last_name: profile.last_name,
+                country: profile.country,
+                currency: profile.currency,
+                email: profile.email,
               };
               
               // Trigger the workflow - it now handles its own atomic deduplication
               const run = await this.triggerWorkflow(
                 workflow._id,
                 userId,
-                userEmail,
+                profile.email,
                 triggerData
               );
 
               if (run) {
                 processed++;
-                console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
+                console.log(`✅ Triggered workflow "${workflow.name}" for ${profile.email}`);
               }
             } catch (error) {
               console.error(`❌ Error triggering workflow for ${userId}:`, error);
@@ -759,9 +794,9 @@ class WorkflowService {
       // Build a map of userId -> email and filter out already processed
       const userEmailMap = new Map<string, string>();
       for (const userId of segmentUserIds) {
-        const user = await enhancedMongoUserService.getUser(userId);
-        if (user?.email) {
-          userEmailMap.set(userId, user.email.toLowerCase());
+        const profile = await getUserProfileWithFallback(userId);
+        if (profile?.email) {
+          userEmailMap.set(userId, profile.email.toLowerCase());
         }
       }
       
@@ -781,37 +816,35 @@ class WorkflowService {
       // Trigger workflow for each new entry
       for (const userId of newEntries) {
         try {
-          const userEmail = userEmailMap.get(userId);
-          if (!userEmail) {
+          // Look up user profile with fallback to unknown_users
+          const profile = await getUserProfileWithFallback(userId);
+          if (!profile?.email) {
             console.log(`⚠️ No email found for user ${userId}, skipping`);
             continue;
           }
-          
-          // Fetch full user data for personalizations
-          const user = await enhancedMongoUserService.getUser(userId);
           
           // Build trigger data with user profile info for SendGrid personalizations
           const triggerData: Record<string, any> = { 
             source: 'manual_trigger', 
             segmentId: segment._id,
             // Include user fields for SendGrid template variables
-            first_name: (user as any)?.firstName || (user as any)?.first_name || '',
-            last_name: (user as any)?.lastName || (user as any)?.last_name || '',
-            country: (user as any)?.country || '',
-            currency: (user as any)?.currency || '',
-            email: userEmail,
+            first_name: profile.first_name,
+            last_name: profile.last_name,
+            country: profile.country,
+            currency: profile.currency,
+            email: profile.email,
           };
           
           const run = await this.triggerWorkflow(
             workflow._id,
             userId,
-            userEmail,
+            profile.email,
             triggerData
           );
           
           if (run) {
             processed++;
-            console.log(`✅ Triggered workflow "${workflow.name}" for ${userEmail}`);
+            console.log(`✅ Triggered workflow "${workflow.name}" for ${profile.email}`);
           }
         } catch (error) {
           console.error(`❌ Error triggering for ${userId}:`, error);

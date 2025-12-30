@@ -23,37 +23,45 @@ export function isMongoConnected(): boolean {
   return isConnected && mongoose.connection.readyState === 1;
 }
 
+// Serialized connection promise that includes readiness check
+let readyPromise: Promise<void> | null = null;
+
 export async function ensureMongoConnection(): Promise<void> {
-  // If already connected, return immediately
+  // If already connected and ready, return immediately
   if (isConnected && mongoose.connection.readyState === 1) {
     return;
   }
   
-  // If connection is in progress, wait for it
-  if (connectionPromise) {
-    await connectionPromise;
-    // After promise resolves, verify the connection is truly ready
-    if (mongoose.connection.readyState !== 1) {
-      // Connection failed, try again
-      connectionPromise = null;
-      await connectToMongoDB();
-    }
+  // If connection+readiness is in progress, wait for that promise
+  // This serializes all concurrent callers to wait on the same promise
+  if (readyPromise) {
+    await readyPromise;
     return;
   }
   
-  // Start a new connection
-  await connectToMongoDB();
+  // Create a serialized promise for connection + readiness
+  readyPromise = (async () => {
+    try {
+      // Start the connection
+      await connectToMongoDB();
+      
+      // Wait for readyState to be 1 (connected) with timeout
+      const maxWait = 10000;
+      const startTime = Date.now();
+      while (mongoose.connection.readyState !== 1 && Date.now() - startTime < maxWait) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      
+      if (mongoose.connection.readyState !== 1) {
+        throw new Error('MongoDB connection not ready after waiting');
+      }
+    } finally {
+      // Clear the promise once done (success or failure)
+      readyPromise = null;
+    }
+  })();
   
-  // Wait for readyState to be 1 (connected) with a brief timeout
-  const maxWait = 5000;
-  const startTime = Date.now();
-  while (mongoose.connection.readyState !== 1 && Date.now() - startTime < maxWait) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  
-  if (mongoose.connection.readyState !== 1) {
-    throw new Error('MongoDB connection not ready after waiting');
-  }
+  await readyPromise;
 }
 
 export async function connectToMongoDB(): Promise<void> {
