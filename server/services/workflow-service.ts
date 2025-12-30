@@ -661,12 +661,24 @@ class WorkflowService {
               
               const userEmail = user.email;
               
+              // Build trigger data with user profile info for SendGrid personalizations
+              const triggerData: Record<string, any> = { 
+                source: 'segment_entry', 
+                segmentId: segment._id,
+                // Include user fields for SendGrid template variables
+                first_name: (user as any).firstName || (user as any).first_name || '',
+                last_name: (user as any).lastName || (user as any).last_name || '',
+                country: (user as any).country || '',
+                currency: (user as any).currency || '',
+                email: userEmail,
+              };
+              
               // Trigger the workflow - it now handles its own atomic deduplication
               const run = await this.triggerWorkflow(
                 workflow._id,
                 userId,
                 userEmail,
-                { source: 'segment_entry', segmentId: segment._id }
+                triggerData
               );
 
               if (run) {
@@ -775,11 +787,26 @@ class WorkflowService {
             continue;
           }
           
+          // Fetch full user data for personalizations
+          const user = await enhancedMongoUserService.getUser(userId);
+          
+          // Build trigger data with user profile info for SendGrid personalizations
+          const triggerData: Record<string, any> = { 
+            source: 'manual_trigger', 
+            segmentId: segment._id,
+            // Include user fields for SendGrid template variables
+            first_name: (user as any)?.firstName || (user as any)?.first_name || '',
+            last_name: (user as any)?.lastName || (user as any)?.last_name || '',
+            country: (user as any)?.country || '',
+            currency: (user as any)?.currency || '',
+            email: userEmail,
+          };
+          
           const run = await this.triggerWorkflow(
             workflow._id,
             userId,
             userEmail,
-            { source: 'manual_trigger', segmentId: segment._id }
+            triggerData
           );
           
           if (run) {

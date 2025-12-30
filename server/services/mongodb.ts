@@ -24,18 +24,36 @@ export function isMongoConnected(): boolean {
 }
 
 export async function ensureMongoConnection(): Promise<void> {
-  if (isMongoConnected()) {
+  // If already connected, return immediately
+  if (isConnected && mongoose.connection.readyState === 1) {
     return;
   }
   
   // If connection is in progress, wait for it
   if (connectionPromise) {
     await connectionPromise;
+    // After promise resolves, verify the connection is truly ready
+    if (mongoose.connection.readyState !== 1) {
+      // Connection failed, try again
+      connectionPromise = null;
+      await connectToMongoDB();
+    }
     return;
   }
   
   // Start a new connection
   await connectToMongoDB();
+  
+  // Wait for readyState to be 1 (connected) with a brief timeout
+  const maxWait = 5000;
+  const startTime = Date.now();
+  while (mongoose.connection.readyState !== 1 && Date.now() - startTime < maxWait) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  
+  if (mongoose.connection.readyState !== 1) {
+    throw new Error('MongoDB connection not ready after waiting');
+  }
 }
 
 export async function connectToMongoDB(): Promise<void> {
