@@ -109,28 +109,32 @@ async function getUserAbandonedCart(email: string): Promise<any | null> {
 
 // Helper to substitute variables in content
 // Supports: {{user.firstName}}, {{user.lastName}}, {{user.email}}, {{user.country}}, {{user.currency}}
-// Cart: {{cart.productName}}, {{cart.productNames}}, {{cart.firstProductName}}, {{cart.productPrice}}, {{cart.total}}, {{cart.currency}}, {{cart.itemCount}}
+// Cart: {{cart.productName}}, {{cart.productNames}}, {{cart.firstProductName}}, {{cart.productPrice}}, {{cart.total}}, {{cart.currency}}, {{cart.itemCount}}, {{cart.productSku}}, {{cart.productImage}}
 function substituteVariables(content: string, variables: Record<string, any>): string {
   if (!content) return content;
   
-  return content.replace(/\{\{([^}]+)\}\}/g, (match, varPath) => {
+  const result = content.replace(/\{\{([^}]+)\}\}/g, (match, varPath) => {
     const path = varPath.trim();
     const parts = path.split('.');
     let value: any = variables;
     
     for (const part of parts) {
       if (value === null || value === undefined) {
-        return match; // Keep original if path doesn't exist
+        console.log(`⚠️ Variable substitution: path "${path}" not found at "${part}"`);
+        return ''; // Replace with empty if path doesn't exist
       }
       value = value[part];
     }
     
-    if (value === null || value === undefined) {
+    if (value === null || value === undefined || value === '') {
+      console.log(`⚠️ Variable substitution: "${path}" resolved to empty`);
       return ''; // Replace with empty if value not found
     }
     
     return String(value);
   });
+  
+  return result;
 }
 
 // Convert cart SKU to CDN format (1048003-10668 -> 1048003_10668)
