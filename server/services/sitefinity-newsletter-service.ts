@@ -439,6 +439,9 @@ export class SitefinityNewsletterService {
         address: {
           country: user.address?.country || null
         },
+        preferences: {
+          interests: user.preferences?.interests || null
+        },
         consents: {
           consent_email: user.consents?.consent_email ?? true,
           consent_sms: false
