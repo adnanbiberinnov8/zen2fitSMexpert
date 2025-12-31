@@ -1124,10 +1124,13 @@ export class EnhancedUserAggregationService {
     };
     
     // Enhanced V2 format with proper structure
+    // Join interests array into comma-separated string (CSV export expects string)
+    const interestsString = [...new Set(interests)].join(',');
+    
     const enhancedUser: AggregatedUser = {
       ...user,
       preferences: {
-        interests: [...new Set(interests)] // Remove duplicates
+        interests: interestsString || user.preferences?.interests || ''
       },
       consents: consents,
       // Ensure metadata includes Enhanced V2 flag
