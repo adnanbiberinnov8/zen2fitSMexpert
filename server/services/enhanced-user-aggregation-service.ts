@@ -1190,7 +1190,6 @@ export class EnhancedUserAggregationService {
       // Filter by specific user IDs (for segments)
       // Handle both string IDs and ObjectId IDs
       if (filters.userIds && filters.userIds.length > 0) {
-        const { ObjectId } = require('mongodb');
         const idValues: any[] = [];
         for (const id of filters.userIds) {
           // Add the string version
