@@ -15,8 +15,10 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule segment recalculation (interval-based: 5min, 1hour, daily)
-    this.scheduleSegmentRecalculation();
+    // Schedule full segment recalculation (ALL segments daily at 07:30 UTC)
+    this.scheduleFullSegmentRecalculationDaily();
+    
+    // Schedule interval-based segment recalculation (5min, 1hour)
     this.scheduleSegmentRecalculation5Min();
     this.scheduleSegmentRecalculation1Hour();
     
@@ -392,19 +394,20 @@ class ScheduledJobsService {
   }
 
   /**
-   * Schedule segment recalculation to run daily at 07:30 for 'daily' segments
+   * Schedule full segment recalculation to run daily at 07:30 UTC
+   * This recalculates ALL segments (not just those with 'daily' interval)
    */
-  private scheduleSegmentRecalculation() {
+  private scheduleFullSegmentRecalculationDaily() {
     // Cron expression: 30 7 * * * = At 07:30 every day
     const task = cron.schedule('30 7 * * *', async () => {
-      console.log('🕐 Scheduled segment recalculation (daily) starting...');
-      await this.runSegmentRecalculationByInterval('daily', 'scheduled');
+      console.log('🕐 Scheduled full segment recalculation (ALL segments) starting...');
+      await this.runSegmentRecalculation('scheduled');
     }, {
       timezone: 'UTC'
     });
 
     this.jobs.set('segment_recalculation_daily', task);
-    console.log('✅ Scheduled daily segment recalculation for 07:30 UTC');
+    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 07:30 UTC');
   }
 
   /**
