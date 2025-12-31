@@ -843,17 +843,15 @@ export class MongoSegmentationService {
    */
   private buildCreatedAtCondition(operator: string, value: any): any {
     // Build conditions for all field paths and combine with $or
+    // Note: metadata.createdAt is CDP import date, NOT original registration - don't use it
     const loyaltyCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
     const acNewsletterCondition = this.buildNewsletterDateCondition(operator, value);
     const sfNewsletterCondition = this.buildSitefinityNewsletterDateCondition(operator, value);
-    // Enhanced V2 newsletter users have metadata.createdAt as ISO string
-    const v2NewsletterCondition = this.buildISOStringDateCondition("metadata.createdAt", operator, value);
     
     const conditions: any[] = [];
     if (loyaltyCondition) conditions.push(loyaltyCondition);
     if (acNewsletterCondition) conditions.push(acNewsletterCondition);
     if (sfNewsletterCondition) conditions.push(sfNewsletterCondition);
-    if (v2NewsletterCondition) conditions.push(v2NewsletterCondition);
     
     if (conditions.length === 0) {
       return null;
