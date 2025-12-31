@@ -1838,6 +1838,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Debug endpoint to check form_entry collection (for language/country data)
+  app.get('/api/debug/form-entry', async (req, res) => {
+    try {
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Get sample from form_entry collection
+      const sample = await usersDB.collection('airbyte_raw_sf_form_entry').findOne({});
+      const count = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments();
+      const fields = sample?._airbyte_data ? Object.keys(sample._airbyte_data) : [];
+      
+      // Check how many have lnguage field
+      const withLanguage = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments({
+        '_airbyte_data.lnguage': { $exists: true, $ne: null, $ne: '' }
+      });
+      
+      await client.close();
+      
+      res.json({ 
+        success: true, 
+        collection: 'airbyte_raw_sf_form_entry',
+        totalCount: count,
+        withLanguageCount: withLanguage,
+        fields,
+        sampleData: sample?._airbyte_data
+      });
+    } catch (error: any) {
+      console.error('Debug form entry error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
