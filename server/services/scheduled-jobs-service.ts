@@ -1091,17 +1091,51 @@ class ScheduledJobsService {
 
       await SystemJob.findByIdAndUpdate(jobId, { progress: 90 });
 
+      // Take snapshot for analytics after recalculation
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '📸 Taking segment history snapshot for analytics...'
+      });
+
+      let snapshotRecorded = 0;
+      try {
+        const snapshotResult = await segmentHistoryService.recordAllSegmentsSnapshot();
+        snapshotRecorded = snapshotResult.recorded;
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'info',
+          message: `📸 Snapshot complete: ${snapshotResult.recorded} segments recorded`
+        });
+        if (snapshotResult.errors.length > 0) {
+          await this.addJobLog(jobId, {
+            timestamp: new Date(),
+            level: 'warning',
+            message: `⚠️ Snapshot had ${snapshotResult.errors.length} errors`
+          });
+        }
+      } catch (snapshotError: any) {
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `⚠️ Snapshot failed: ${snapshotError.message}`
+        });
+      }
+
+      await SystemJob.findByIdAndUpdate(jobId, { progress: 95 });
+
       const executionTimeMs = Date.now() - startTime;
       const executionTimeSec = Math.round(executionTimeMs / 1000);
 
       await this.addJobLog(jobId, {
         timestamp: new Date(),
         level: 'success',
-        message: `✅ Segment recalculation completed in ${executionTimeSec}s - ${recalculated} succeeded, ${failed} failed`,
+        message: `✅ Segment recalculation completed in ${executionTimeSec}s - ${recalculated} succeeded, ${failed} failed, ${snapshotRecorded} snapshots`,
         metadata: {
           totalSegments,
           recalculated,
           failed,
+          snapshotRecorded,
           topSegments: segmentResults.slice(0, 5)
         }
       });
@@ -1115,6 +1149,7 @@ class ScheduledJobsService {
           totalSegments,
           recalculated,
           failed,
+          snapshotRecorded,
           executionTimeMs,
           segments: segmentResults
         }
