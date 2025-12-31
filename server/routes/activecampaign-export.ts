@@ -109,21 +109,53 @@ export function setupActiveCampaignExportRoutes(app: Express) {
               }
             }
             
-            // Get data from either customFields (new structure) or sitefinityProfile (old structure)
-            const country = customFields.country || sitefinityProfile.country;
-            const consent = customFields.consent !== undefined ? customFields.consent : sitefinityProfile.consent;
-            const consentSms = customFields.consent_sms !== undefined ? customFields.consent_sms : sitefinityProfile.consent_sms;
-            const interests = customFields.Interests || profileData.Interests;
+            // Get data from Enhanced V2 schema (direct fields) or legacy structures
+            const address = (user as any).address || {};
+            const consents = (user as any).consents || {};
+            const preferences = (user as any).preferences || {};
             
-            // Map Interest field (0 & 1 = both, 2 = woman, 3 = man)
-            // Note: Interests field is stored as string, not number
+            // Country: check address.country first, then customFields, then sitefinityProfile
+            const country = address.country || customFields.country || sitefinityProfile.country || profileData.Country;
+            
+            // Consent email: check consents.consent_email first, then legacy fields
+            const consent = consents.consent_email !== undefined ? consents.consent_email : 
+                           (customFields.consent !== undefined ? customFields.consent : sitefinityProfile.consent);
+            
+            // SMS consent: check consents.consent_sms first, then legacy fields
+            const consentSms = consents.consent_sms !== undefined ? consents.consent_sms :
+                              (customFields.consent_sms !== undefined ? customFields.consent_sms : sitefinityProfile.consent_sms);
+            
+            // Interests: check preferences.interests first, then legacy numeric Interest field
+            const interests = preferences.interests || customFields.Interests || profileData.Interests;
+            
+            // Map Interest field - handle multiple formats:
+            // - Numeric codes: 0/1 = both, 2 = woman, 3 = man
+            // - Text values: "Women", "Men", "Women and Men"
+            // - tt* format: "ttWomanInterest", "ttManInterest", "ttWomanManInterest"
             let interestValue = '';
-            if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
-              interestValue = 'ttWomanInterest,ttManInterest';
-            } else if (interests === '2' || interests === 2) {
-              interestValue = 'ttWomanInterest';
-            } else if (interests === '3' || interests === 3) {
-              interestValue = 'ttManInterest';
+            if (interests) {
+              const strInterests = String(interests).toLowerCase();
+              
+              // If already in tt* format, use as-is
+              if (strInterests.includes('ttwoman') || strInterests.includes('ttman')) {
+                interestValue = interests;
+              }
+              // Map numeric codes
+              else if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
+                interestValue = 'ttWomanInterest,ttManInterest';
+              } else if (interests === '2' || interests === 2) {
+                interestValue = 'ttWomanInterest';
+              } else if (interests === '3' || interests === 3) {
+                interestValue = 'ttManInterest';
+              }
+              // Map text values
+              else if (strInterests === 'women and men' || strInterests === 'woman and man') {
+                interestValue = 'ttWomanInterest,ttManInterest';
+              } else if (strInterests === 'women' || strInterests === 'woman') {
+                interestValue = 'ttWomanInterest';
+              } else if (strInterests === 'men' || strInterests === 'man') {
+                interestValue = 'ttManInterest';
+              }
             }
             
             // Build custom fields array for ActiveCampaign
