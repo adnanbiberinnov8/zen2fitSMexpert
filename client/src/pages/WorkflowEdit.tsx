@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -531,7 +532,7 @@ export default function WorkflowEdit() {
   }
 
   return (
-    <div className="px-4 sm:px-6 py-4 sm:py-6 max-w-5xl mx-auto">
+    <div className="px-4 sm:px-6 py-4 sm:py-6 max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => navigate('/workflows')} data-testid="button-back">
@@ -998,84 +999,97 @@ export default function WorkflowEdit() {
             </CardContent>
           </Card>
 
-          {/* Variables Reference Panel */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <Braces className="h-4 w-4" />
-                Available Variables
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Use these in your message content with {"{{variable}}"} syntax
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <div>
-                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
-                  <User className="h-3 w-3" />
-                  User Data
-                </div>
-                <div className="space-y-1 ml-4">
-                  <VariableRow variable="user.firstName" description="First name" />
-                  <VariableRow variable="user.lastName" description="Last name" />
-                  <VariableRow variable="user.email" description="Email address" />
-                  <VariableRow variable="user.country" description="Country code" />
-                  <VariableRow variable="user.currency" description="Currency" />
-                </div>
-              </div>
-              
-              <Separator />
-              
-              <div>
-                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
-                  <ShoppingCart className="h-3 w-3" />
-                  Cart Data (Abandoned Cart)
-                </div>
-                <div className="space-y-1 ml-4">
-                  <VariableRow variable="cart.productName" description="First product name" />
-                  <VariableRow variable="cart.productNames" description="All product names" />
-                  <VariableRow variable="cart.productPrice" description="First product price" />
-                  <VariableRow variable="cart.productSku" description="First product SKU" />
-                  <VariableRow variable="cart.productImage" description="First product image URL" />
-                  <VariableRow variable="cart.total" description="Cart total" />
-                  <VariableRow variable="cart.currency" description="Cart currency" />
-                  <VariableRow variable="cart.itemCount" description="Number of items" />
-                  <VariableRow variable="cart.orderNumber" description="Order/cart number" />
-                </div>
-              </div>
-              
-              <Separator />
-              
-              <div>
-                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
-                  <Braces className="h-3 w-3" />
-                  Conditionals
-                </div>
-                <div className="space-y-1 ml-4 text-muted-foreground">
-                  <div className="flex gap-2">
-                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{/if}}"}</code>
-                    <span>Show if exists</span>
+          {/* Variables Reference Panel - Collapsible */}
+          <Collapsible defaultOpen={false}>
+            <Card>
+              <CollapsibleTrigger asChild>
+                <CardHeader className="pb-2 cursor-pointer hover:bg-accent/50 transition-colors">
+                  <CardTitle className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <Braces className="h-4 w-4" />
+                      Available Variables
+                    </div>
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Click to expand - use {"{{variable}}"} syntax in messages
+                  </p>
+                </CardHeader>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <CardContent className="space-y-3 text-xs pt-0">
+                  <div>
+                    <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                      <User className="h-3 w-3" />
+                      User Data
+                    </div>
+                    <div className="space-y-1 ml-4">
+                      <VariableRow variable="user.firstName" description="First name" />
+                      <VariableRow variable="user.lastName" description="Last name" />
+                      <VariableRow variable="user.email" description="Email address" />
+                      <VariableRow variable="user.country" description="Country code (RO, SR, HR, SL, BG)" />
+                      <VariableRow variable="user.currency" description="Currency (EUR, RON, RSD, etc.)" />
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if !var}}...{{/if}}"}</code>
-                    <span>Show if empty</span>
+                  
+                  <Separator />
+                  
+                  <div>
+                    <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                      <ShoppingCart className="h-3 w-3" />
+                      Cart Data (Abandoned Cart)
+                    </div>
+                    <div className="space-y-1 ml-4">
+                      <VariableRow variable="cart.productName" description="First product name" />
+                      <VariableRow variable="cart.productNames" description="All product names (comma separated)" />
+                      <VariableRow variable="cart.productPrice" description="First product price" />
+                      <VariableRow variable="cart.productSku" description="First product SKU" />
+                      <VariableRow variable="cart.productImage" description="First product image URL (CDN)" />
+                      <VariableRow variable="cart.total" description="Cart total value" />
+                      <VariableRow variable="cart.currency" description="Cart currency" />
+                      <VariableRow variable="cart.itemCount" description="Number of items in cart" />
+                      <VariableRow variable="cart.orderNumber" description="Order/cart reference number" />
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{else}}...{{/if}}"}</code>
-                    <span>If/else</span>
+                  
+                  <Separator />
+                  
+                  <div>
+                    <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                      <Braces className="h-3 w-3" />
+                      Conditionals
+                    </div>
+                    <div className="space-y-1 ml-4 text-muted-foreground">
+                      <div className="flex gap-2">
+                        <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{/if}}"}</code>
+                        <span>Show content if variable exists</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <code className="bg-muted px-1 rounded text-[10px]">{"{{#if !var}}...{{/if}}"}</code>
+                        <span>Show content if variable is empty</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{else}}...{{/if}}"}</code>
+                        <span>If/else conditional</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-              
-              <Separator />
-              
-              <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded space-y-1">
-                <div><strong>Text:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!</div>
-                <div><strong>Image:</strong> {"<img src=\"{{cart.productImage}}\" alt=\"Product\" />"}</div>
-                <div><strong>Conditional:</strong> {"{{#if user.firstName}}Hi {{user.firstName}}{{else}}Hi there{{/if}}"}</div>
-              </div>
-            </CardContent>
-          </Card>
+                  
+                  <Separator />
+                  
+                  <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded space-y-2">
+                    <div className="font-medium text-foreground mb-1">Examples:</div>
+                    <div><strong>Greeting:</strong> {"{{#if user.firstName}}Hi {{user.firstName}}{{else}}Hello{{/if}}"}</div>
+                    <div><strong>Cart reminder:</strong> You left {"{{cart.productName}}"} in your cart!</div>
+                    <div><strong>Show total:</strong> {"{{#if cart.total}}Total: {{cart.total}} {{cart.currency}}{{/if}}"}</div>
+                    <div><strong>Product image:</strong> {'<img src="{{cart.productImage}}" alt="{{cart.productName}}" />'}</div>
+                    <div><strong>Multiple items:</strong> {"{{#if cart.itemCount}}You have {{cart.itemCount}} items waiting{{/if}}"}</div>
+                    <div><strong>Fallback name:</strong> {"{{#if !user.firstName}}Dear customer{{/if}}"}</div>
+                  </div>
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
 
           <Card>
             <CardHeader>
