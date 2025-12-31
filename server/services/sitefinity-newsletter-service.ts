@@ -52,6 +52,63 @@ const WRITE_BATCH_SIZE = 5000;
 const TARGET_COLLECTION = 'all_users_newsletter_sitefinity';
 const CUTOFF_DATE = new Date('2025-07-01T00:00:00Z');
 
+// Form-specific field mappings for consent and interests
+// Each form may have different field names
+interface FormFieldMapping {
+  consentField: string;        // Field containing consent (0/1)
+  interestsField: string;      // Field containing interests (0=both, 2=women, 3=men)
+}
+
+const FORM_FIELD_MAPPINGS: Record<string, FormFieldMapping> = {
+  'airbyte_raw_sf_fm_sf_subscribeshopstest': {
+    consentField: 'checkboxes_field_controller_2',
+    interestsField: 'checkboxes_field_controller'
+  },
+  'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  },
+  'airbyte_raw_sf_fm_sf_newslettersubscription': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  },
+  'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  },
+  'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  },
+  'airbyte_raw_sf_fm_sf_newslettersubscriptionbg': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  },
+  'airbyte_raw_sf_fm_sf_newslettersubscriptionro': {
+    consentField: 'checkboxes_field_controller',
+    interestsField: 'checkboxes_field_controller_0'
+  }
+};
+
+// Interest mapping to match Sitefinity user format
+// 0 or 1 = both (ttWomanInterest,ttManInterest)
+// 2 = women only (ttWomanInterest)
+// 3 = men only (ttManInterest)
+function mapInterests(interestCode: any): string {
+  if (interestCode === null || interestCode === undefined || interestCode === '') {
+    return 'ttWomanInterest,ttManInterest'; // Default to both
+  }
+  
+  const strValue = String(interestCode).trim();
+  
+  if (strValue === '0' || strValue === '1') return 'ttWomanInterest,ttManInterest';
+  if (strValue === '2') return 'ttWomanInterest';
+  if (strValue === '3') return 'ttManInterest';
+  
+  // Return as-is if already a readable value
+  return strValue || 'ttWomanInterest,ttManInterest';
+}
+
 const FORM_COLLECTIONS = [
   'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
   'airbyte_raw_sf_fm_sf_newslettersubscription',
@@ -236,11 +293,20 @@ export class SitefinityNewsletterService {
               if (country === 'rs') country = 'sr';
 
               const rawPhone = rawForm._airbyte_data?.text_field_controller_0 || '';
-              const interests = rawForm._airbyte_data?.checkboxes_field_controller || '';
               
-              // Read consent from checkboxes_field_controller_2 (0 or 1)
-              const rawConsent = rawForm._airbyte_data?.checkboxes_field_controller_2;
+              // Get form-specific field mapping
+              const fieldMapping = FORM_FIELD_MAPPINGS[formCollectionName] || {
+                consentField: 'checkboxes_field_controller',
+                interestsField: 'checkboxes_field_controller_0'
+              };
+              
+              // Read consent from form-specific field (0/1)
+              const rawConsent = rawForm._airbyte_data?.[fieldMapping.consentField];
               const consentEmail = rawConsent === 1 || rawConsent === '1' || rawConsent === true;
+              
+              // Read interests from form-specific field and map to Sitefinity format
+              const rawInterests = rawForm._airbyte_data?.[fieldMapping.interestsField];
+              const mappedInterests = mapInterests(rawInterests);
 
               const { phone, phoneNormalized } = this.formatPhone(rawPhone, country);
 
@@ -263,7 +329,7 @@ export class SitefinityNewsletterService {
                   country: country.toUpperCase() || undefined
                 },
                 preferences: {
-                  interests: interests || undefined
+                  interests: mappedInterests
                 },
                 consents: {
                   consent_email: consentEmail
