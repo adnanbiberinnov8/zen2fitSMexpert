@@ -1902,6 +1902,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         'airbyte_raw_sf_fm_sf_newslettersubscriptionro'
       ];
       
+      // Form field mappings (same as in sitefinity-newsletter-service.ts)
+      const FORM_FIELD_MAPPINGS: Record<string, { consentField: string; interestsField: string }> = {
+        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl': {
+          consentField: 'checkboxes_field_controller_2',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_newslettersubscription': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_subscribeshopstest': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        },
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionro': {
+          consentField: 'chckboxes_field_controller_2_0',
+          interestsField: 'checkboxes_field_controller'
+        }
+      };
+      
       const results: any = {};
       
       for (const col of formCollections) {
@@ -1909,6 +1941,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const sample = await usersDB.collection(col).findOne({});
           if (sample?._airbyte_data) {
             const data = sample._airbyte_data;
+            const mapping = FORM_FIELD_MAPPINGS[col] || { consentField: 'checkboxes_field_controller', interestsField: 'checkboxes_field_controller_0' };
+            
             // Find all checkbox fields
             const checkboxFields: Record<string, any> = {};
             for (const [key, value] of Object.entries(data)) {
@@ -1916,10 +1950,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 checkboxFields[key] = value;
               }
             }
+            
+            // Show what the mapping would extract
+            const extractedConsent = data[mapping.consentField];
+            const extractedInterests = data[mapping.interestsField];
+            
             results[col] = {
               allFields: Object.keys(data),
               checkboxFields,
-              email: data.email_text_field_controller_0
+              email: data.email_text_field_controller_0,
+              mapping: mapping,
+              extractedConsent: extractedConsent,
+              extractedConsentType: typeof extractedConsent,
+              extractedInterests: extractedInterests,
+              extractedInterestsType: typeof extractedInterests,
+              wouldConsentBeTrue: extractedConsent === 1 || extractedConsent === '1' || extractedConsent === true
             };
           }
         } catch (e) {
