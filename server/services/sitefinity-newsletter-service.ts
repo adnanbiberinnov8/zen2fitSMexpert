@@ -447,6 +447,7 @@ export class SitefinityNewsletterService {
               'metadata.updatedAt': new Date().toISOString()
             },
             $setOnInsert: {
+              _id: user._id,
               'activity.totalSpentEur': 0,
               'activity.orderCount': 0,
               'metadata.createdAt': new Date().toISOString()

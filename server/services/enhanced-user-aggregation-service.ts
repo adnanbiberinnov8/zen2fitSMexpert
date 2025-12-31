@@ -1083,6 +1083,11 @@ export class EnhancedUserAggregationService {
     // Handle preferences: PRESERVE existing interests from user.preferences.interests first
     const interests: string[] = [];
     
+    // DEBUG: Log first few users to trace interests
+    if (Math.random() < 0.001) { // Log ~0.1% of users
+      console.log(`🔍 Transform DEBUG: email=${user.email}, preferences.interests=${user.preferences?.interests}, userType=${user.userType}`);
+    }
+    
     // First check if user already has preferences.interests (newsletter users from all_users_v2)
     if (user.preferences?.interests) {
       interests.push(user.preferences.interests);
