@@ -1849,15 +1849,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sample = await usersDB.collection('all_users_newsletter').findOne({});
       const count = await usersDB.collection('all_users_newsletter').countDocuments();
       
-      // Check how many have these fields
-      const withConsents = await usersDB.collection('all_users_newsletter').countDocuments({
-        'consents.consent_email': { $exists: true }
+      // Check how many have these fields with actual values (not null)
+      const withConsentsTrue = await usersDB.collection('all_users_newsletter').countDocuments({
+        'consents.consent_email': true
       });
-      const withPreferences = await usersDB.collection('all_users_newsletter').countDocuments({
-        'preferences.interests': { $exists: true }
+      const withConsentsFalse = await usersDB.collection('all_users_newsletter').countDocuments({
+        'consents.consent_email': false
+      });
+      const withPreferencesNotNull = await usersDB.collection('all_users_newsletter').countDocuments({
+        'preferences.interests': { $ne: null, $exists: true }
+      });
+      const withPreferencesNull = await usersDB.collection('all_users_newsletter').countDocuments({
+        'preferences.interests': null
       });
       const withAddress = await usersDB.collection('all_users_newsletter').countDocuments({
-        'address.country': { $exists: true }
+        'address.country': { $exists: true, $ne: null }
       });
       
       await client.close();
@@ -1866,13 +1872,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: true, 
         collection: 'all_users_newsletter',
         totalCount: count,
-        withConsentsCount: withConsents,
-        withPreferencesCount: withPreferences,
+        consentsTrue: withConsentsTrue,
+        consentsFalse: withConsentsFalse,
+        preferencesNotNull: withPreferencesNotNull,
+        preferencesNull: withPreferencesNull,
         withAddressCount: withAddress,
         sampleUser: sample
       });
     } catch (error: any) {
       console.error('Debug newsletter user error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+  
+  // Debug endpoint to check raw form data fields for consent/interests
+  app.get('/api/debug/form-fields-sample', async (req, res) => {
+    try {
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      const formCollections = [
+        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
+        'airbyte_raw_sf_fm_sf_newslettersubscription',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl',
+        'airbyte_raw_sf_fm_sf_subscribeshopstest',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionro'
+      ];
+      
+      const results: any = {};
+      
+      for (const col of formCollections) {
+        try {
+          const sample = await usersDB.collection(col).findOne({});
+          if (sample?._airbyte_data) {
+            const data = sample._airbyte_data;
+            // Find all checkbox fields
+            const checkboxFields: Record<string, any> = {};
+            for (const [key, value] of Object.entries(data)) {
+              if (key.includes('checkbox') || key.includes('chckbox')) {
+                checkboxFields[key] = value;
+              }
+            }
+            results[col] = {
+              allFields: Object.keys(data),
+              checkboxFields,
+              email: data.email_text_field_controller_0
+            };
+          }
+        } catch (e) {
+          results[col] = { error: 'Collection not found' };
+        }
+      }
+      
+      await client.close();
+      
+      res.json({ success: true, formData: results });
+    } catch (error: any) {
+      console.error('Debug form fields error:', error);
       res.status(500).json({ success: false, error: error.message });
     }
   });
