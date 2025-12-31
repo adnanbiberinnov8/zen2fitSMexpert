@@ -1188,8 +1188,23 @@ export class EnhancedUserAggregationService {
       }
       
       // Filter by specific user IDs (for segments)
+      // Handle both string IDs and ObjectId IDs
       if (filters.userIds && filters.userIds.length > 0) {
-        matchConditions._id = { $in: filters.userIds };
+        const { ObjectId } = require('mongodb');
+        const idValues: any[] = [];
+        for (const id of filters.userIds) {
+          // Add the string version
+          idValues.push(id);
+          // If it looks like an ObjectId hex string, also add the ObjectId version
+          if (typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id)) {
+            try {
+              idValues.push(new ObjectId(id));
+            } catch (e) {
+              // Not a valid ObjectId, skip
+            }
+          }
+        }
+        matchConditions._id = { $in: idValues };
       }
       
       // Determine which collections to query based on source filter
