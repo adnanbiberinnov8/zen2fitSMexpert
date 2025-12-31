@@ -514,7 +514,8 @@ export class MongoSegmentationService {
           return this.buildConsentCondition("sms", operator, value);
           
         case "consent":
-          return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.consent", operator, value);
+          // Use the unified consent builder that checks all paths including Enhanced V2 schema
+          return this.buildConsentCondition("email", operator, value);
           
         case "newConsent":
           return this.buildConsentBooleanCondition("rawSFData.sitefinityProfile.profileData.NewConsent", operator, value);
@@ -845,11 +846,14 @@ export class MongoSegmentationService {
     const loyaltyCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
     const acNewsletterCondition = this.buildNewsletterDateCondition(operator, value);
     const sfNewsletterCondition = this.buildSitefinityNewsletterDateCondition(operator, value);
+    // Enhanced V2 newsletter users have metadata.createdAt as ISO string
+    const v2NewsletterCondition = this.buildISOStringDateCondition("metadata.createdAt", operator, value);
     
     const conditions: any[] = [];
     if (loyaltyCondition) conditions.push(loyaltyCondition);
     if (acNewsletterCondition) conditions.push(acNewsletterCondition);
     if (sfNewsletterCondition) conditions.push(sfNewsletterCondition);
+    if (v2NewsletterCondition) conditions.push(v2NewsletterCondition);
     
     if (conditions.length === 0) {
       return null;
@@ -860,6 +864,78 @@ export class MongoSegmentationService {
     
     // Combine with $or to match users from any source
     return { $or: conditions };
+  }
+  
+  /**
+   * Build date condition for ISO string fields (stored as "2025-12-31T11:34:42.586Z")
+   * Uses string comparison since these are stored as strings not Date objects
+   */
+  private buildISOStringDateCondition(fieldPath: string, operator: string, value: any): any {
+    // Resolve date variables (TODAY, TOMORROW, etc.) to actual dates
+    const resolvedValue = this.resolveDateVariableIfNeeded(value);
+    
+    // Handle "between" operator for date ranges
+    if (operator === 'between') {
+      if (typeof resolvedValue !== 'object' || !resolvedValue.from || !resolvedValue.to) {
+        return null;
+      }
+      
+      const resolvedFrom = this.resolveDateVariableIfNeeded(resolvedValue.from);
+      const resolvedTo = this.resolveDateVariableIfNeeded(resolvedValue.to);
+      
+      const fromDate = new Date(resolvedFrom);
+      const toDate = new Date(resolvedTo);
+      toDate.setHours(23, 59, 59, 999);
+      
+      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+        return null;
+      }
+      
+      return {
+        [fieldPath]: {
+          $gte: fromDate.toISOString(),
+          $lte: toDate.toISOString()
+        }
+      };
+    }
+    
+    // Convert to ISO string for comparison
+    let dateStr: string;
+    if (resolvedValue instanceof Date) {
+      dateStr = resolvedValue.toISOString().split('T')[0];
+    } else if (typeof resolvedValue === 'string') {
+      const parsed = new Date(resolvedValue);
+      if (isNaN(parsed.getTime())) {
+        return null;
+      }
+      dateStr = resolvedValue.split('T')[0]; // Get YYYY-MM-DD part
+    } else {
+      return null;
+    }
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        // Match any time on that day using string prefix
+        return { [fieldPath]: { $regex: `^${dateStr}` } };
+      case "!=":
+      case "not_equals":
+        return { [fieldPath]: { $not: { $regex: `^${dateStr}` } } };
+      case ">":
+      case "after":
+        return { [fieldPath]: { $gt: dateStr + 'T23:59:59.999Z' } };
+      case "<":
+      case "before":
+        return { [fieldPath]: { $lt: dateStr + 'T00:00:00.000Z' } };
+      case ">=":
+      case "on_or_after":
+        return { [fieldPath]: { $gte: dateStr + 'T00:00:00.000Z' } };
+      case "<=":
+      case "on_or_before":
+        return { [fieldPath]: { $lte: dateStr + 'T23:59:59.999Z' } };
+      default:
+        return { [fieldPath]: { $regex: `^${dateStr}` } };
+    }
   }
 
   /**
