@@ -492,14 +492,10 @@ export class MongoSegmentationService {
           
         case "registeredAt":
         case "createdAt":
-          // Different field paths for loyalty vs newsletter users
+          // Since all users are in the same collection, we need to match BOTH field paths
           // Loyalty: rawSFData.sfUser.creation_date (ISO string)
-          // Newsletter: security.registrationDate or metadata.createdAt (from "Date Created" CSV field)
-          if (collectionType === 'newsletter') {
-            // Newsletter uses security.registrationDate which comes from "Date Created" field
-            return this.buildNewsletterDateCondition(operator, value);
-          }
-          return this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
+          // Newsletter: security.registrationDate (from "Date Created" CSV field)
+          return this.buildCreatedAtCondition(operator, value);
           
         // Enriched profile fields from Sitefinity (flattened in all_users)
         case "enriched_company":
@@ -836,6 +832,31 @@ export class MongoSegmentationService {
       default:
         return { [fieldPath]: dateValue };
     }
+  }
+
+  /**
+   * Build createdAt condition that works for BOTH loyalty and newsletter users
+   * Loyalty: rawSFData.sfUser.creation_date (ISO string like "2023-11-20T12:03:59.000Z")
+   * Newsletter: security.registrationDate (string like "2023-11-20 12:03:59")
+   */
+  private buildCreatedAtCondition(operator: string, value: any): any {
+    // Build conditions for both field paths and combine with $or
+    const loyaltyCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
+    const newsletterCondition = this.buildNewsletterDateCondition(operator, value);
+    
+    // If either condition is null, return the other one
+    if (!loyaltyCondition && !newsletterCondition) {
+      return null;
+    }
+    if (!loyaltyCondition) {
+      return newsletterCondition;
+    }
+    if (!newsletterCondition) {
+      return loyaltyCondition;
+    }
+    
+    // Combine with $or to match users from either collection type
+    return { $or: [loyaltyCondition, newsletterCondition] };
   }
 
   /**
