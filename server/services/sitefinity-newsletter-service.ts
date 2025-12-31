@@ -56,7 +56,8 @@ const FORM_COLLECTIONS = [
   'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
   'airbyte_raw_sf_fm_sf_newslettersubscription',
   'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl',
-  'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl'
+  'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl',
+  'airbyte_raw_sf_fm_sf_subscribeshopstest'
 ];
 
 export class SitefinityNewsletterService {
