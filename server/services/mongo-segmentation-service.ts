@@ -837,26 +837,104 @@ export class MongoSegmentationService {
   /**
    * Build createdAt condition that works for BOTH loyalty and newsletter users
    * Loyalty: rawSFData.sfUser.creation_date (ISO string like "2023-11-20T12:03:59.000Z")
-   * Newsletter: security.registrationDate (string like "2023-11-20 12:03:59")
+   * Newsletter (ActiveCampaign): metadata.customFields.Date Created (string like "2023-11-20 12:03:59")
+   * Newsletter (Sitefinity): metadata.submittedOn (Date object)
    */
   private buildCreatedAtCondition(operator: string, value: any): any {
-    // Build conditions for both field paths and combine with $or
+    // Build conditions for all field paths and combine with $or
     const loyaltyCondition = this.buildDateCondition("rawSFData.sfUser.creation_date", operator, value);
-    const newsletterCondition = this.buildNewsletterDateCondition(operator, value);
+    const acNewsletterCondition = this.buildNewsletterDateCondition(operator, value);
+    const sfNewsletterCondition = this.buildSitefinityNewsletterDateCondition(operator, value);
     
-    // If either condition is null, return the other one
-    if (!loyaltyCondition && !newsletterCondition) {
+    const conditions: any[] = [];
+    if (loyaltyCondition) conditions.push(loyaltyCondition);
+    if (acNewsletterCondition) conditions.push(acNewsletterCondition);
+    if (sfNewsletterCondition) conditions.push(sfNewsletterCondition);
+    
+    if (conditions.length === 0) {
       return null;
     }
-    if (!loyaltyCondition) {
-      return newsletterCondition;
-    }
-    if (!newsletterCondition) {
-      return loyaltyCondition;
+    if (conditions.length === 1) {
+      return conditions[0];
     }
     
-    // Combine with $or to match users from either collection type
-    return { $or: [loyaltyCondition, newsletterCondition] };
+    // Combine with $or to match users from any source
+    return { $or: conditions };
+  }
+
+  /**
+   * Build date condition for Sitefinity newsletter users
+   * Sitefinity dates are stored in "metadata.submittedOn" as Date objects
+   */
+  private buildSitefinityNewsletterDateCondition(operator: string, value: any): any {
+    const fieldPath = 'metadata.submittedOn';
+    
+    // Resolve date variables (TODAY, TOMORROW, etc.) to actual dates
+    const resolvedValue = this.resolveDateVariableIfNeeded(value);
+    
+    // Handle "between" operator for date ranges
+    if (operator === 'between') {
+      if (typeof resolvedValue !== 'object' || !resolvedValue.from || !resolvedValue.to) {
+        console.warn(`Invalid date range for "between" operator. Expected {from, to}, got:`, resolvedValue);
+        return null;
+      }
+      
+      const resolvedFrom = this.resolveDateVariableIfNeeded(resolvedValue.from);
+      const resolvedTo = this.resolveDateVariableIfNeeded(resolvedValue.to);
+      
+      const fromDate = new Date(resolvedFrom);
+      const toDate = new Date(resolvedTo);
+      toDate.setHours(23, 59, 59, 999); // End of day
+      
+      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+        console.warn(`Invalid date values in range: from=${resolvedValue.from}, to=${resolvedValue.to}`);
+        return null;
+      }
+      
+      return {
+        [fieldPath]: {
+          $gte: fromDate,
+          $lte: toDate
+        }
+      };
+    }
+    
+    // For non-between operators
+    const dateValue = new Date(resolvedValue);
+    if (isNaN(dateValue.getTime())) {
+      console.warn(`Invalid date value: ${resolvedValue}`);
+      return null;
+    }
+    
+    switch (operator) {
+      case "=":
+      case "equals":
+        // Match entire day
+        const nextDay = new Date(dateValue);
+        nextDay.setDate(nextDay.getDate() + 1);
+        return { [fieldPath]: { $gte: dateValue, $lt: nextDay } };
+      case "!=":
+      case "not_equals":
+        const nextDayNe = new Date(dateValue);
+        nextDayNe.setDate(nextDayNe.getDate() + 1);
+        return { $or: [{ [fieldPath]: { $lt: dateValue } }, { [fieldPath]: { $gte: nextDayNe } }] };
+      case ">":
+      case "after":
+        return { [fieldPath]: { $gt: dateValue } };
+      case "<":
+      case "before":
+        return { [fieldPath]: { $lt: dateValue } };
+      case ">=":
+      case "on_or_after":
+        return { [fieldPath]: { $gte: dateValue } };
+      case "<=":
+      case "on_or_before":
+        const endOfDay = new Date(dateValue);
+        endOfDay.setHours(23, 59, 59, 999);
+        return { [fieldPath]: { $lte: endOfDay } };
+      default:
+        return { [fieldPath]: dateValue };
+    }
   }
 
   /**
