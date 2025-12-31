@@ -237,6 +237,10 @@ export class SitefinityNewsletterService {
 
               const rawPhone = rawForm._airbyte_data?.text_field_controller_0 || '';
               const interests = rawForm._airbyte_data?.checkboxes_field_controller || '';
+              
+              // Read consent from checkboxes_field_controller_2 (0 or 1)
+              const rawConsent = rawForm._airbyte_data?.checkboxes_field_controller_2;
+              const consentEmail = rawConsent === 1 || rawConsent === '1' || rawConsent === true;
 
               const { phone, phoneNormalized } = this.formatPhone(rawPhone, country);
 
@@ -262,7 +266,7 @@ export class SitefinityNewsletterService {
                   interests: interests || undefined
                 },
                 consents: {
-                  consent_email: true
+                  consent_email: consentEmail
                 },
                 metadata: {
                   source: 'sitefinity_form',
