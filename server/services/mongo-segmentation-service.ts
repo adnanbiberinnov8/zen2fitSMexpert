@@ -861,11 +861,11 @@ export class MongoSegmentationService {
 
   /**
    * Build date condition for newsletter users
-   * Newsletter dates are stored in "security.registrationDate" as strings like "2023-11-20 12:03:59"
+   * Newsletter dates are stored in "metadata.customFields.Date Created" as strings like "2023-11-20 12:03:59"
    */
   private buildNewsletterDateCondition(operator: string, value: any): any {
-    // Newsletter dates use security.registrationDate field
-    const fieldPath = 'security.registrationDate';
+    // Newsletter dates use metadata.customFields["Date Created"] field
+    const fieldPath = 'metadata.customFields.Date Created';
     
     // Resolve date variables (TODAY, TOMORROW, etc.) to actual dates
     const resolvedValue = this.resolveDateVariableIfNeeded(value);
