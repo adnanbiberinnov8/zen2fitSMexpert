@@ -131,6 +131,63 @@ class SegmentHistoryService {
     return { recorded, errors };
   }
 
+  /**
+   * Record a snapshot immediately after segment recalculation
+   * This captures the current state for analytics/history tracking
+   */
+  async recordSnapshotAfterRecalculation(data: {
+    segmentId: string;
+    segmentName: string;
+    userCount: number;
+    userIds: string[];
+  }): Promise<void> {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    // Get previous snapshot for entered/exited calculation
+    const previousSnapshot = await SegmentHistory.findOne({
+      segmentId: data.segmentId,
+      snapshotDate: { $lt: new Date() }
+    }).sort({ snapshotDate: -1 });
+
+    let entered = 0;
+    let exited = 0;
+
+    if (previousSnapshot) {
+      const prevTotal = previousSnapshot.counts.total;
+      const currTotal = data.userCount;
+      const netChange = currTotal - prevTotal;
+      entered = Math.max(0, netChange);
+      exited = Math.max(0, -netChange);
+    }
+
+    // Count users by type
+    const loyaltyCount = await this.countUsersByType(data.userIds, 'loyalty');
+    const newsletterCount = await this.countUsersByType(data.userIds, 'newsletter');
+    const unknownCount = await this.countUsersByType(data.userIds, 'unknown');
+
+    await this.recordDailySnapshot({
+      segmentId: data.segmentId,
+      segmentName: data.segmentName,
+      snapshotDate: today,
+      counts: {
+        total: data.userCount,
+        byType: {
+          loyalty: loyaltyCount,
+          newsletter: newsletterCount,
+          unknown: unknownCount,
+        },
+      },
+      totalEntered24h: entered,
+      totalExited24h: exited,
+    });
+
+    console.log(`📸 Snapshot recorded for ${data.segmentName}: ${data.userCount} users (${loyaltyCount} loyalty, ${newsletterCount} newsletter, ${unknownCount} unknown)`);
+  }
+
   private async countUsersByType(userIds: string[], userType: 'loyalty' | 'newsletter' | 'unknown'): Promise<number> {
     if (userIds.length === 0) return 0;
 

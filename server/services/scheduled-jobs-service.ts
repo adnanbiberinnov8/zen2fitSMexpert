@@ -475,6 +475,18 @@ class ScheduledJobsService {
           });
           
           console.log(`✅ Recalculated segment ${segment.name}: ${result.userCount} users`);
+          
+          // Capture snapshot after each recalculation
+          try {
+            await segmentHistoryService.recordSnapshotAfterRecalculation({
+              segmentId,
+              segmentName: segment.name,
+              userCount: result.userCount,
+              userIds: result.userIds,
+            });
+          } catch (snapshotErr: any) {
+            console.warn(`⚠️ Failed to record snapshot for ${segment.name}:`, snapshotErr.message);
+          }
         } catch (error: any) {
           console.error(`❌ Error recalculating segment ${segment.name}:`, error.message);
         }
