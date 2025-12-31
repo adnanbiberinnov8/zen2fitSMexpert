@@ -424,43 +424,40 @@ export class SitefinityNewsletterService {
   private async insertToMainCollection(collection: any, batch: SitefinityNewsletterUser[]): Promise<void> {
     if (batch.length === 0) return;
     try {
-      const mainDocs = batch.map(user => ({
-        email: user.email,
-        emailLower: user.emailLower,
-        userType: 'newsletter' as const,
-        profile: {
-          firstName: user.profile.firstName,
-          lastName: user.profile.lastName
-        },
-        contact: {
-          phone: user.contact?.phone || null,
-          phoneNormalized: user.contact?.phoneNormalized || null
-        },
-        address: {
-          country: user.address?.country || null
-        },
-        preferences: {
-          interests: user.preferences?.interests || null
-        },
-        consents: {
-          consent_email: user.consents?.consent_email ?? true,
-          consent_sms: false
-        },
-        activity: {
-          totalSpentEur: 0,
-          orderCount: 0
-        },
-        metadata: {
-          source: 'sitefinity_form',
-          formName: user.metadata?.formName,
-          submittedOn: user.metadata?.submittedOn,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
+      // Use bulkWrite with upsert to update existing records with new data
+      const operations = batch.map(user => ({
+        updateOne: {
+          filter: { emailLower: user.emailLower },
+          update: {
+            $set: {
+              email: user.email,
+              emailLower: user.emailLower,
+              userType: 'newsletter',
+              'profile.firstName': user.profile.firstName,
+              'profile.lastName': user.profile.lastName,
+              'contact.phone': user.contact?.phone || null,
+              'contact.phoneNormalized': user.contact?.phoneNormalized || null,
+              'address.country': user.address?.country || null,
+              'preferences.interests': user.preferences?.interests || null,
+              'consents.consent_email': user.consents?.consent_email ?? true,
+              'consents.consent_sms': false,
+              'metadata.source': 'sitefinity_form',
+              'metadata.formName': user.metadata?.formName,
+              'metadata.submittedOn': user.metadata?.submittedOn,
+              'metadata.updatedAt': new Date().toISOString()
+            },
+            $setOnInsert: {
+              'activity.totalSpentEur': 0,
+              'activity.orderCount': 0,
+              'metadata.createdAt': new Date().toISOString()
+            }
+          },
+          upsert: true
         }
       }));
-      await collection.insertMany(mainDocs, { ordered: false });
+      await collection.bulkWrite(operations, { ordered: false });
     } catch (error: any) {
-      if (error.code !== 11000) throw error;
+      console.error('Error in insertToMainCollection:', error.message);
     }
   }
 
