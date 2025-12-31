@@ -1472,14 +1472,16 @@ export class MongoSegmentationService {
     const isMenOnly = (strValue === 'men' || strValue === 'man' || strValue === '3') && !isWomenAndMen;
     
     if (isWomenAndMen) {
-      // "Women and Men" - check for codes 0, 1
-      valuesToCheck.push('0', '1', 'Women and Men', 'Woman and Man');
+      // "Women and Men" - check for codes 0, 1 and tt* format values
+      valuesToCheck.push('0', '1', 'Women and Men', 'Woman and Man', 
+        'ttWomanManInterest', 'ttWomanInterest,ttManInterest', 'ttManInterest,ttWomanInterest',
+        'ttWomanInterest,ttManInterest,ttWomanManInterest');
     } else if (isWomenOnly) {
-      // "Women" only - check for code 2
-      valuesToCheck.push('2', 'Women', 'Woman', 'women', 'woman');
+      // "Women" only - check for code 2 and tt* format
+      valuesToCheck.push('2', 'Women', 'Woman', 'women', 'woman', 'ttWomanInterest');
     } else if (isMenOnly) {
-      // "Men" only - check for code 3
-      valuesToCheck.push('3', 'Men', 'Man', 'men', 'man');
+      // "Men" only - check for code 3 and tt* format
+      valuesToCheck.push('3', 'Men', 'Man', 'men', 'man', 'ttManInterest');
     }
     
     // Remove duplicates
