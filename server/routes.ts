@@ -1838,6 +1838,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Debug endpoint to check what newsletter users look like in database
+  app.get('/api/debug/newsletter-user', async (req, res) => {
+    try {
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Get a sample newsletter user
+      const sample = await usersDB.collection('all_users_newsletter').findOne({});
+      const count = await usersDB.collection('all_users_newsletter').countDocuments();
+      
+      // Check how many have these fields
+      const withConsents = await usersDB.collection('all_users_newsletter').countDocuments({
+        'consents.consent_email': { $exists: true }
+      });
+      const withPreferences = await usersDB.collection('all_users_newsletter').countDocuments({
+        'preferences.interests': { $exists: true }
+      });
+      const withAddress = await usersDB.collection('all_users_newsletter').countDocuments({
+        'address.country': { $exists: true }
+      });
+      
+      await client.close();
+      
+      res.json({ 
+        success: true, 
+        collection: 'all_users_newsletter',
+        totalCount: count,
+        withConsentsCount: withConsents,
+        withPreferencesCount: withPreferences,
+        withAddressCount: withAddress,
+        sampleUser: sample
+      });
+    } catch (error: any) {
+      console.error('Debug newsletter user error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   // Debug endpoint to check form_entry collection (for language/country data)
   app.get('/api/debug/form-entry', async (req, res) => {
     try {
