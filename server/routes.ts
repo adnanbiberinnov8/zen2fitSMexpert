@@ -1797,6 +1797,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Debug endpoint to check form_entry collection fields
+  app.get('/api/debug/form-entry-fields', async (req, res) => {
+    try {
+      const client = new MongoClient(process.env.MONGODB_URI!);
+      await client.connect();
+      const usersDB = client.db('users');
+      
+      // Get sample from form_entry collection
+      const formEntrySample = await usersDB.collection('airbyte_raw_sf_form_entry').findOne({});
+      const formEntryCount = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments();
+      
+      // Get all field names from _airbyte_data
+      const allFields = formEntrySample?._airbyte_data ? Object.keys(formEntrySample._airbyte_data) : [];
+      
+      await client.close();
+      
+      res.json({ 
+        success: true, 
+        collection: 'airbyte_raw_sf_form_entry',
+        totalCount: formEntryCount,
+        fields: allFields,
+        sampleData: formEntrySample?._airbyte_data
+      });
+    } catch (error: any) {
+      console.error('Debug form entry fields error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
