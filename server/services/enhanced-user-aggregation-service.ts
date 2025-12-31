@@ -1080,29 +1080,34 @@ export class EnhancedUserAggregationService {
    * Transform old format user data to Enhanced V2 schema format
    */
   private transformToEnhancedV2Format(user: any): AggregatedUser {
-    // Handle preferences: use proper SF interest mapping if available
+    // Handle preferences: PRESERVE existing interests from user.preferences.interests first
     const interests: string[] = [];
     
-    // Try to get interest code from SF data and map it properly
-    const interestCode = user.rawSFData?.sitefinityProfile?.interest_code || 
-                        user.rawSFData?.userProfile?.interest ||
-                        user.rawSFData?.sfUser?.interest_code;
-    
-    if (interestCode !== undefined && interestCode !== null) {
-      // Use proper interest mapping based on SF codes
-      const mappedInterest = this.mapInterests(interestCode);
-      if (mappedInterest) {
-        interests.push(mappedInterest);
-      }
+    // First check if user already has preferences.interests (newsletter users from all_users_v2)
+    if (user.preferences?.interests) {
+      interests.push(user.preferences.interests);
     } else {
-      // For users with both newsletter and marketing preferences, assume they have both interests
-      if (user.preferences?.newsletter && user.preferences?.marketing) {
-        // Map users with both newsletter and marketing to both interests (like code '0' or '1')
-        interests.push('ttWomanInterest,ttManInterest');
+      // Try to get interest code from SF data and map it properly
+      const interestCode = user.rawSFData?.sitefinityProfile?.interest_code || 
+                          user.rawSFData?.userProfile?.interest ||
+                          user.rawSFData?.sfUser?.interest_code;
+      
+      if (interestCode !== undefined && interestCode !== null) {
+        // Use proper interest mapping based on SF codes
+        const mappedInterest = this.mapInterests(interestCode);
+        if (mappedInterest) {
+          interests.push(mappedInterest);
+        }
       } else {
-        // Fallback to old logic for users without SF interest codes
-        if (user.preferences?.newsletter) interests.push('newsletter');
-        if (user.preferences?.marketing) interests.push('marketing');
+        // For users with both newsletter and marketing preferences, assume they have both interests
+        if (user.preferences?.newsletter && user.preferences?.marketing) {
+          // Map users with both newsletter and marketing to both interests (like code '0' or '1')
+          interests.push('ttWomanInterest,ttManInterest');
+        } else {
+          // Fallback to old logic for users without SF interest codes
+          if (user.preferences?.newsletter) interests.push('newsletter');
+          if (user.preferences?.marketing) interests.push('marketing');
+        }
       }
     }
     
@@ -1110,12 +1115,12 @@ export class EnhancedUserAggregationService {
       interests.push(...user.interests);
     }
     
-    // Handle consents: extract from old structure and create Enhanced V2 consents object
+    // Handle consents: PRESERVE existing consents from user.consents first, then fall back to old paths
     const consents = {
-      consent_sms: user.preferences?.smsConsent || user.smsConsent || false,
-      consent_email: user.preferences?.emailConsent || user.emailConsent || user.preferences?.newsletter || false,
-      consent: user.preferences?.marketing || user.generalConsent || false,
-      request_delete: user.requestDelete || false
+      consent_sms: user.consents?.consent_sms ?? user.preferences?.smsConsent ?? user.smsConsent ?? false,
+      consent_email: user.consents?.consent_email ?? user.preferences?.emailConsent ?? user.emailConsent ?? user.preferences?.newsletter ?? false,
+      consent: user.consents?.consent ?? user.preferences?.marketing ?? user.generalConsent ?? false,
+      request_delete: user.consents?.request_delete ?? user.requestDelete ?? false
     };
     
     // Enhanced V2 format with proper structure
