@@ -864,7 +864,7 @@ export class MongoSegmentationService {
 
   /**
    * Build date condition for Sitefinity newsletter users
-   * Sitefinity dates are stored in "metadata.submittedOn" as Date objects
+   * Sitefinity dates are stored in "metadata.submittedOn" as ISO strings like "2025-12-06T12:42:47.063Z"
    */
   private buildSitefinityNewsletterDateCondition(operator: string, value: any): any {
     const fieldPath = 'metadata.submittedOn';
@@ -884,17 +884,21 @@ export class MongoSegmentationService {
       
       const fromDate = new Date(resolvedFrom);
       const toDate = new Date(resolvedTo);
-      toDate.setHours(23, 59, 59, 999); // End of day
+      toDate.setHours(23, 59, 59, 999);
       
       if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
         console.warn(`Invalid date values in range: from=${resolvedValue.from}, to=${resolvedValue.to}`);
         return null;
       }
       
+      // Use ISO string comparison for string dates
+      const fromStr = fromDate.toISOString();
+      const toStr = toDate.toISOString();
+      
       return {
         [fieldPath]: {
-          $gte: fromDate,
-          $lte: toDate
+          $gte: fromStr,
+          $lte: toStr
         }
       };
     }
@@ -906,34 +910,38 @@ export class MongoSegmentationService {
       return null;
     }
     
+    // Use ISO string comparison for string dates
     switch (operator) {
       case "=":
       case "equals":
-        // Match entire day
-        const nextDay = new Date(dateValue);
-        nextDay.setDate(nextDay.getDate() + 1);
-        return { [fieldPath]: { $gte: dateValue, $lt: nextDay } };
+        // Match entire day using string prefix
+        const datePrefix = dateValue.toISOString().substring(0, 10); // "YYYY-MM-DD"
+        return { [fieldPath]: { $regex: `^${datePrefix}` } };
       case "!=":
       case "not_equals":
-        const nextDayNe = new Date(dateValue);
-        nextDayNe.setDate(nextDayNe.getDate() + 1);
-        return { $or: [{ [fieldPath]: { $lt: dateValue } }, { [fieldPath]: { $gte: nextDayNe } }] };
+        const datePrefixNe = dateValue.toISOString().substring(0, 10);
+        return { [fieldPath]: { $not: { $regex: `^${datePrefixNe}` } } };
       case ">":
       case "after":
-        return { [fieldPath]: { $gt: dateValue } };
+        const nextDay = new Date(dateValue);
+        nextDay.setDate(nextDay.getDate() + 1);
+        nextDay.setHours(0, 0, 0, 0);
+        return { [fieldPath]: { $gte: nextDay.toISOString() } };
       case "<":
       case "before":
-        return { [fieldPath]: { $lt: dateValue } };
+        dateValue.setHours(0, 0, 0, 0);
+        return { [fieldPath]: { $lt: dateValue.toISOString() } };
       case ">=":
       case "on_or_after":
-        return { [fieldPath]: { $gte: dateValue } };
+        dateValue.setHours(0, 0, 0, 0);
+        return { [fieldPath]: { $gte: dateValue.toISOString() } };
       case "<=":
       case "on_or_before":
         const endOfDay = new Date(dateValue);
         endOfDay.setHours(23, 59, 59, 999);
-        return { [fieldPath]: { $lte: endOfDay } };
+        return { [fieldPath]: { $lte: endOfDay.toISOString() } };
       default:
-        return { [fieldPath]: dateValue };
+        return { [fieldPath]: dateValue.toISOString() };
     }
   }
 
