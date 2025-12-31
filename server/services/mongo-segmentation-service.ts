@@ -1670,7 +1670,10 @@ export class MongoSegmentationService {
   }
 
   private buildConsentCondition(consentType: "email" | "sms", operator: string, value: any): any {
-    const boolValue = Boolean(value);
+    // Properly convert UI values to boolean:
+    // UI sends: 1/"1"/true/"yes" for Yes, 0/"0"/false/"no" for No
+    // Note: Boolean("0") returns true (non-empty string), so we need explicit check
+    const boolValue = value === 1 || value === "1" || value === true || value === "true" || value === "yes";
     
     if (consentType === "email") {
       // Check multiple possible paths for email consent:
