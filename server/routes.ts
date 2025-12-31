@@ -1797,31 +1797,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Debug endpoint to check form_entry collection fields
-  app.get('/api/debug/form-entry-fields', async (req, res) => {
+  // Debug endpoint to check form collection fields (actual form data with consent)
+  app.get('/api/debug/form-fields', async (req, res) => {
     try {
       const client = new MongoClient(process.env.MONGODB_URI!);
       await client.connect();
       const usersDB = client.db('users');
       
-      // Get sample from form_entry collection
-      const formEntrySample = await usersDB.collection('airbyte_raw_sf_form_entry').findOne({});
-      const formEntryCount = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments();
+      const formCollections = [
+        'airbyte_raw_sf_fm_sf_subscribeshopstest',
+        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
+        'airbyte_raw_sf_fm_sf_newslettersubscription',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg',
+        'airbyte_raw_sf_fm_sf_newslettersubscriptionro'
+      ];
       
-      // Get all field names from _airbyte_data
-      const allFields = formEntrySample?._airbyte_data ? Object.keys(formEntrySample._airbyte_data) : [];
+      const results: any[] = [];
+      
+      for (const colName of formCollections) {
+        const sample = await usersDB.collection(colName).findOne({});
+        const count = await usersDB.collection(colName).countDocuments();
+        const fields = sample?._airbyte_data ? Object.keys(sample._airbyte_data) : [];
+        results.push({
+          collection: colName,
+          count,
+          fields,
+          sampleData: sample?._airbyte_data
+        });
+      }
       
       await client.close();
       
       res.json({ 
         success: true, 
-        collection: 'airbyte_raw_sf_form_entry',
-        totalCount: formEntryCount,
-        fields: allFields,
-        sampleData: formEntrySample?._airbyte_data
+        formCollections: results
       });
     } catch (error: any) {
-      console.error('Debug form entry fields error:', error);
+      console.error('Debug form fields error:', error);
       res.status(500).json({ success: false, error: error.message });
     }
   });
