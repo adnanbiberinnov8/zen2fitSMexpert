@@ -1599,8 +1599,13 @@ export class MongoSegmentationService {
     const boolValue = Boolean(value);
     
     if (consentType === "email") {
+      // Check multiple possible paths for email consent:
+      // - consents.consent_email (Enhanced V2 schema for newsletter users)
+      // - consent_email (legacy schema at root)
+      // - consent (alternative legacy field)
       const condition = {
         $or: [
+          { "consents.consent_email": boolValue },
           { "consent_email": boolValue },
           { "consent": boolValue }
         ]
@@ -1608,7 +1613,15 @@ export class MongoSegmentationService {
       
       return operator === "not_equals" ? { $not: condition } : condition;
     } else if (consentType === "sms") {
-      const condition = { "consent_sms": boolValue };
+      // Check multiple possible paths for SMS consent:
+      // - consents.consent_sms (Enhanced V2 schema for newsletter users)
+      // - consent_sms (legacy schema at root)
+      const condition = {
+        $or: [
+          { "consents.consent_sms": boolValue },
+          { "consent_sms": boolValue }
+        ]
+      };
       return operator === "not_equals" ? { $not: condition } : condition;
     }
     
