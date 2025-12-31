@@ -240,12 +240,25 @@ class CsvExportService {
       const rawSFData = user.rawSFData || {};
       const sitefinityProfile = rawSFData.sitefinityProfile || {};
       const profileData = sitefinityProfile.profileData || {};
+      const address = user.address || {};
+      const preferences = user.preferences || {};
+      const consents = user.consents || {};
       
-      const country = customFields.country || sitefinityProfile.country || profileData.country;
-      const consent = customFields.consent !== undefined ? customFields.consent : (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent);
-      const consentSms = customFields.consent_sms !== undefined ? customFields.consent_sms : (sitefinityProfile.consent_sms || profileData.consent_sms);
-      const interests = customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests;
+      // Country: check multiple paths including newsletter user path (address.country)
+      const country = address.country || customFields.country || sitefinityProfile.country || profileData.country || profile.country;
       
+      // Consent: check newsletter path (consents.consent_email) first
+      const consent = consents.consent_email !== undefined ? consents.consent_email : 
+        (customFields.consent !== undefined ? customFields.consent : 
+        (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent));
+      const consentSms = consents.consent_sms !== undefined ? consents.consent_sms :
+        (customFields.consent_sms !== undefined ? customFields.consent_sms : 
+        (sitefinityProfile.consent_sms || profileData.consent_sms));
+      
+      // Interests: check newsletter path (preferences.interests) first
+      const interests = preferences.interests || customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests;
+      
+      // Map interest values to readable format
       let interestValue = '';
       if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
         interestValue = 'Both (Women & Men)';
@@ -254,14 +267,23 @@ class CsvExportService {
       } else if (interests === '3' || interests === 3) {
         interestValue = 'Men';
       } else if (typeof interests === 'string' && interests.length > 0) {
-        interestValue = interests;
+        // Handle ttWomanInterest, ttManInterest format from newsletter forms
+        if (interests.includes('ttWomanInterest') && interests.includes('ttManInterest')) {
+          interestValue = 'Both (Women & Men)';
+        } else if (interests.includes('ttWomanInterest')) {
+          interestValue = 'Women';
+        } else if (interests.includes('ttManInterest')) {
+          interestValue = 'Men';
+        } else {
+          interestValue = interests;
+        }
       }
       
       const email = user.email || '';
       const firstName = profile.firstName || user.firstName || '';
       const lastName = profile.lastName || user.lastName || '';
       
-      const userCountry = country || profile.country;
+      const userCountry = country || '';
       const contactPhone = user.contact?.phone;
       const userPhone = user.phone;
       const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
