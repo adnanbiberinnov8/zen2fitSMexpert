@@ -59,41 +59,52 @@ interface FormFieldMapping {
   interestsField: string;      // Field containing interests (0=both, 2=women, 3=men)
 }
 
+// Field mappings based on actual form data from production
+// Note: interests already come in correct format (ttWomanInterest, ttManInterest)
 const FORM_FIELD_MAPPINGS: Record<string, FormFieldMapping> = {
   'airbyte_raw_sf_fm_sf_subscribeshopstest': {
+    // consent: checkboxes_field_controller_2 (0/1)
+    // interests: checkboxes_field_controller (already in ttManInterest format)
     consentField: 'checkboxes_field_controller_2',
     interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // consent: chckboxes_field_controller_2_0 (note: typo in original field name!)
+    // interests: checkboxes_field_controller (already in correct format)
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newslettersubscription': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // consent: chckboxes_field_controller_2_0 (note: typo in original field name!)
+    // interests: checkboxes_field_controller
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // Assumed same structure as newslettersubscription
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // Assumed same structure as newslettersubscription
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newslettersubscriptionbg': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // Assumed same structure as newslettersubscription
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   },
   'airbyte_raw_sf_fm_sf_newslettersubscriptionro': {
-    consentField: 'checkboxes_field_controller',
-    interestsField: 'checkboxes_field_controller_0'
+    // Assumed same structure as newslettersubscription
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   }
 };
 
 // Interest mapping to match Sitefinity user format
-// 0 or 1 = both (ttWomanInterest,ttManInterest)
-// 2 = women only (ttWomanInterest)
-// 3 = men only (ttManInterest)
+// Most forms already return interests in correct format (ttWomanInterest, ttManInterest)
+// But some might use numeric codes: 0/1 = both, 2 = women, 3 = men
 function mapInterests(interestCode: any): string {
   if (interestCode === null || interestCode === undefined || interestCode === '') {
     return 'ttWomanInterest,ttManInterest'; // Default to both
@@ -101,11 +112,17 @@ function mapInterests(interestCode: any): string {
   
   const strValue = String(interestCode).trim();
   
+  // If already in correct format, return as-is
+  if (strValue.includes('ttWomanInterest') || strValue.includes('ttManInterest')) {
+    return strValue;
+  }
+  
+  // Map numeric codes if needed
   if (strValue === '0' || strValue === '1') return 'ttWomanInterest,ttManInterest';
   if (strValue === '2') return 'ttWomanInterest';
   if (strValue === '3') return 'ttManInterest';
   
-  // Return as-is if already a readable value
+  // Return as-is for any other value
   return strValue || 'ttWomanInterest,ttManInterest';
 }
 
