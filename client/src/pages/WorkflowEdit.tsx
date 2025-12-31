@@ -1046,9 +1046,33 @@ export default function WorkflowEdit() {
               
               <Separator />
               
+              <div>
+                <div className="flex items-center gap-1 font-medium text-foreground mb-1">
+                  <Braces className="h-3 w-3" />
+                  Conditionals
+                </div>
+                <div className="space-y-1 ml-4 text-muted-foreground">
+                  <div className="flex gap-2">
+                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{/if}}"}</code>
+                    <span>Show if exists</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if !var}}...{{/if}}"}</code>
+                    <span>Show if empty</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <code className="bg-muted px-1 rounded text-[10px]">{"{{#if var}}...{{else}}...{{/if}}"}</code>
+                    <span>If/else</span>
+                  </div>
+                </div>
+              </div>
+              
+              <Separator />
+              
               <div className="text-[10px] text-muted-foreground bg-muted/50 p-2 rounded space-y-1">
-                <div><strong>Text example:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!</div>
-                <div><strong>Image example:</strong> {"<img src=\"{{cart.productImage}}\" alt=\"Product\" />"}</div>
+                <div><strong>Text:</strong> Hi {"{{user.firstName}}"}, you left {"{{cart.productName}}"} in your cart!</div>
+                <div><strong>Image:</strong> {"<img src=\"{{cart.productImage}}\" alt=\"Product\" />"}</div>
+                <div><strong>Conditional:</strong> {"{{#if user.firstName}}Hi {{user.firstName}}{{else}}Hi there{{/if}}"}</div>
               </div>
             </CardContent>
           </Card>

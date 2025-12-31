@@ -107,24 +107,99 @@ async function getUserAbandonedCart(email: string): Promise<any | null> {
   }
 }
 
+// Helper to get variable value from nested path
+function getVariableValue(variables: Record<string, any>, path: string): any {
+  const parts = path.split('.');
+  let value: any = variables;
+  
+  for (const part of parts) {
+    if (value === null || value === undefined) {
+      return undefined;
+    }
+    value = value[part];
+  }
+  
+  return value;
+}
+
+// Helper to check if a value is "truthy" for conditionals
+function isTruthy(value: any): boolean {
+  if (value === null || value === undefined || value === '' || value === false || value === 0) {
+    return false;
+  }
+  if (Array.isArray(value) && value.length === 0) {
+    return false;
+  }
+  return true;
+}
+
 // Helper to substitute variables in content
 // Supports: {{user.firstName}}, {{user.lastName}}, {{user.email}}, {{user.country}}, {{user.currency}}
 // Cart: {{cart.productName}}, {{cart.productNames}}, {{cart.firstProductName}}, {{cart.productPrice}}, {{cart.total}}, {{cart.currency}}, {{cart.itemCount}}, {{cart.productSku}}, {{cart.productImage}}
+// Conditionals: {{#if variable}}content{{/if}}, {{#if variable}}content{{else}}other{{/if}}, {{#if !variable}}negated{{/if}}
 function substituteVariables(content: string, variables: Record<string, any>): string {
   if (!content) return content;
   
-  const result = content.replace(/\{\{([^}]+)\}\}/g, (match, varPath) => {
-    const path = varPath.trim();
-    const parts = path.split('.');
-    let value: any = variables;
+  // First, process conditionals: {{#if variable}}...{{else}}...{{/if}} or {{#if variable}}...{{/if}}
+  // Also supports negation: {{#if !variable}}...{{/if}}
+  let result = content;
+  
+  // Regex to match {{#if condition}}...{{/if}} with optional {{else}}
+  // Using a loop to handle nested conditions from innermost to outermost
+  let iterations = 0;
+  const maxIterations = 50; // Prevent infinite loops
+  
+  while (result.includes('{{#if') && iterations < maxIterations) {
+    iterations++;
     
-    for (const part of parts) {
-      if (value === null || value === undefined) {
-        console.log(`⚠️ Variable substitution: path "${path}" not found at "${part}"`);
-        return ''; // Replace with empty if path doesn't exist
-      }
-      value = value[part];
+    // Find the innermost {{#if}}...{{/if}} block (one without nested #if inside)
+    const ifPattern = /\{\{#if\s+(!?)([^}]+)\}\}((?:(?!\{\{#if)[\s\S])*?)\{\{\/if\}\}/;
+    const match = result.match(ifPattern);
+    
+    if (!match) break;
+    
+    const [fullMatch, negation, conditionPath, innerContent] = match;
+    const trimmedPath = conditionPath.trim();
+    
+    // Get the variable value
+    const value = getVariableValue(variables, trimmedPath);
+    let conditionMet = isTruthy(value);
+    
+    // Apply negation if present
+    if (negation === '!') {
+      conditionMet = !conditionMet;
     }
+    
+    // Check for {{else}} block
+    const elsePattern = /^([\s\S]*?)\{\{else\}\}([\s\S]*)$/;
+    const elseMatch = innerContent.match(elsePattern);
+    
+    let replacement: string;
+    if (elseMatch) {
+      const [, ifContent, elseContent] = elseMatch;
+      replacement = conditionMet ? ifContent : elseContent;
+    } else {
+      replacement = conditionMet ? innerContent : '';
+    }
+    
+    result = result.replace(fullMatch, replacement);
+  }
+  
+  if (iterations >= maxIterations) {
+    console.warn('⚠️ Max iterations reached in conditional processing - possible malformed template');
+  }
+  
+  // Then, substitute simple variables: {{variable}}
+  result = result.replace(/\{\{([^}#\/]+)\}\}/g, (match, varPath) => {
+    const path = varPath.trim();
+    
+    // Skip if this looks like a malformed conditional
+    if (path.startsWith('if') || path.startsWith('else') || path.startsWith('/')) {
+      console.warn(`⚠️ Possible malformed conditional: ${match}`);
+      return match;
+    }
+    
+    const value = getVariableValue(variables, path);
     
     if (value === null || value === undefined || value === '') {
       console.log(`⚠️ Variable substitution: "${path}" resolved to empty`);
