@@ -15,7 +15,8 @@ router.get('/', async (req, res) => {
       status, 
       jobType, 
       limit = 50, 
-      offset = 0 
+      offset = 0,
+      includeFrequent = 'false' // By default, exclude 5-minute and hourly scheduled jobs
     } = req.query;
 
     const query: any = {};
@@ -26,6 +27,15 @@ router.get('/', async (req, res) => {
     
     if (jobType) {
       query.jobType = jobType;
+    }
+    
+    // Exclude 5-minute and hourly interval jobs unless explicitly requested
+    if (includeFrequent !== 'true') {
+      query.$or = [
+        { 'metadata.interval': { $exists: false } },
+        { 'metadata.interval': 'daily' },
+        { 'metadata.interval': { $nin: ['5min', '1hour'] } }
+      ];
     }
 
     const jobs = await SystemJob.find(query)
