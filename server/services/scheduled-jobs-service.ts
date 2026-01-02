@@ -49,7 +49,23 @@ class ScheduledJobsService {
     // Schedule segment history snapshots (daily at 08:00 UTC after segment recalculation)
     this.scheduleSegmentHistorySnapshot();
     
+    // Schedule Sitefinity Newsletter users generation (daily at 08:00 UTC)
+    this.scheduleSitefinityNewsletterGeneration();
+    
     console.log('✅ Scheduled jobs initialized');
+  }
+  
+  /**
+   * Schedule Sitefinity Newsletter users generation to run daily at 08:00 UTC
+   */
+  private scheduleSitefinityNewsletterGeneration() {
+    const task = cron.schedule('0 8 * * *', async () => {
+      console.log('🕐 Scheduled Sitefinity Newsletter users generation starting at 08:00 UTC...');
+      await this.runGenerateSitefinityNewsletterUsers('scheduled');
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('sitefinity_newsletter_generation', task);
+    console.log('✅ Scheduled Sitefinity Newsletter users generation for 08:00 UTC daily');
   }
   
   /**
