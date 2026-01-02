@@ -20,6 +20,13 @@ interface BulkImportBatch {
   contacts: Array<{ email: string; firstName?: string; lastName?: string; phone?: string; userId?: string; fieldValues?: Array<{ field: string; value: string }> }>;
 }
 
+class JobCancelledException extends Error {
+  constructor(jobId: string) {
+    super(`Job ${jobId} was cancelled`);
+    this.name = 'JobCancelledException';
+  }
+}
+
 export class ActiveCampaignService {
   private client: AxiosInstance;
   private bulkBatchSize = 250; // ActiveCampaign bulk API max
@@ -27,6 +34,23 @@ export class ActiveCampaignService {
   private importTagId: string | null = null;
   private fieldIdMap: Map<string, string> = new Map(); // Map field names to IDs
   private fieldMappingInitialized = false;
+
+  /**
+   * Check if a job has been cancelled by the user
+   */
+  private async isJobCancelled(jobId: string): Promise<boolean> {
+    const job = await ExportJob.findById(jobId).select('status').lean();
+    return job?.status === 'cancelled';
+  }
+
+  /**
+   * Throws JobCancelledException if job was cancelled
+   */
+  private async checkCancellation(jobId: string): Promise<void> {
+    if (await this.isJobCancelled(jobId)) {
+      throw new JobCancelledException(jobId);
+    }
+  }
 
   constructor() {
     const apiKey = process.env.ACTIVECAMPAIGN_API_KEY;
@@ -596,6 +620,9 @@ export class ActiveCampaignService {
     const RATE_LIMIT = 600; // 600ms between requests = 100 req/min
     
     for (let i = 0; i < batches.length; i++) {
+      // Check if job was cancelled before processing next tag batch
+      await this.checkCancellation(jobId);
+      
       const batchEmails = batches[i];
       
       // Build tag-only payload with email sanitization
@@ -713,6 +740,9 @@ export class ActiveCampaignService {
     });
 
     for (let i = 0; i < submittedBatches.length; i++) {
+      // Check if job was cancelled before polling next tag batch
+      await this.checkCancellation(jobId);
+      
       const batch = submittedBatches[i];
       
       const pollResult = await this.pollBatchStatus(batch.batchId, jobId);
@@ -833,6 +863,9 @@ export class ActiveCampaignService {
       let totalSubmitted = 0;
 
       for (let i = 0; i < bulkBatches.length; i++) {
+        // Check if job was cancelled before processing next batch
+        await this.checkCancellation(jobId);
+        
         const batch = bulkBatches[i];
         
         // Build bulk import payload with segment name tag
@@ -920,6 +953,9 @@ export class ActiveCampaignService {
       const successfulEmails: string[] = []; // Store successful emails for Phase 3
 
       for (let i = 0; i < submittedBatches.length; i++) {
+        // Check if job was cancelled before polling next batch
+        await this.checkCancellation(jobId);
+        
         const batch = submittedBatches[i];
         
         await this.addJobLog(jobId, {
@@ -1124,6 +1160,20 @@ export class ActiveCampaignService {
       });
 
     } catch (error: any) {
+      // Check if this was a cancellation - don't overwrite cancelled status
+      if (error instanceof JobCancelledException) {
+        console.log(`🛑 Export job ${jobId} was cancelled by user`);
+        
+        await this.addJobLog(jobId, {
+          timestamp: new Date(),
+          level: 'warning',
+          message: `🛑 Export stopped: Job was cancelled by user`
+        });
+        
+        // Don't throw - cancellation is expected behavior
+        return;
+      }
+      
       console.error('Error exporting contacts:', error);
       
       await ExportJob.findByIdAndUpdate(jobId, {
