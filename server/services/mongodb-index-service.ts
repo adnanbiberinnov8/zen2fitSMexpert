@@ -57,6 +57,13 @@ export class MongoDBIndexService {
         { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'userType_totalSpentEur' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_consent_email' },
         
+        // TOP-LEVEL consent fields (documents have both nested and top-level consent fields)
+        // Recommended by MongoDB Performance Advisor for 7600ms queries
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent_email: 1, userType: 1 } as IndexSpecification, name: 'consent_email_userType' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent: 1, userType: 1 } as IndexSpecification, name: 'consent_userType' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent_email: 1 } as IndexSpecification, name: 'consent_email_toplevel' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent: 1 } as IndexSpecification, name: 'consent_toplevel' },
+        
         // Activity fields for segment rules
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalPurchases': 1 } as IndexSpecification, name: 'activity_totalPurchases' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalSpent': -1 } as IndexSpecification, name: 'activity_totalSpent' },
