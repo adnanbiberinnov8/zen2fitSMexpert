@@ -456,7 +456,8 @@ class ScheduledJobsService {
 
   /**
    * Run segment recalculation for specific interval
-   * Creates a SystemJob record so it appears in the jobs list
+   * For 5min/1hour intervals: executes silently without creating SystemJob records
+   * For daily interval: creates SystemJob record for visibility in jobs list
    */
   async runSegmentRecalculationByInterval(
     interval: '5min' | '1hour' | 'daily',
@@ -479,22 +480,30 @@ class ScheduledJobsService {
         return;
       }
 
-      // Create a SystemJob record to track this recalculation
-      const job = new SystemJob({
-        jobType: 'segment_recalculation',
-        status: 'processing',
-        triggeredBy,
-        scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
-        progress: 0,
-        metadata: { interval },
-        logs: [{
-          timestamp: new Date(),
-          level: 'info',
-          message: `🔄 Starting ${interval} segment recalculation for ${segments.length} segments`
-        }]
-      });
-      await job.save();
-      const jobId = (job._id as any).toString();
+      // For 5min and 1hour intervals, execute silently without creating SystemJob records
+      // This keeps the jobs list clean while still running the recalculations
+      const isFrequentInterval = interval === '5min' || interval === '1hour';
+      
+      let jobId: string | null = null;
+      
+      if (!isFrequentInterval) {
+        // Create a SystemJob record only for daily/manual recalculations
+        const job = new SystemJob({
+          jobType: 'segment_recalculation',
+          status: 'processing',
+          triggeredBy,
+          scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+          progress: 0,
+          metadata: { interval },
+          logs: [{
+            timestamp: new Date(),
+            level: 'info',
+            message: `🔄 Starting ${interval} segment recalculation for ${segments.length} segments`
+          }]
+        });
+        await job.save();
+        jobId = (job._id as any).toString();
+      }
 
       console.log(`🔄 Recalculating ${segments.length} segments with ${interval} interval...`);
 
@@ -529,44 +538,48 @@ class ScheduledJobsService {
             console.warn(`⚠️ Failed to record snapshot for ${segment.name}:`, snapshotErr.message);
           }
 
-          // Update job progress
-          await SystemJob.findByIdAndUpdate(jobId, {
-            progress: Math.round((processed / segments.length) * 100),
-            logs: { 
-              $push: { 
-                timestamp: new Date(), 
-                level: 'info', 
-                message: `✅ Recalculated ${segment.name}: ${result.userCount} users` 
-              } 
-            }
-          });
+          // Update job progress (only if we created a job record)
+          if (jobId) {
+            await SystemJob.findByIdAndUpdate(jobId, {
+              progress: Math.round((processed / segments.length) * 100),
+              logs: { 
+                $push: { 
+                  timestamp: new Date(), 
+                  level: 'info', 
+                  message: `✅ Recalculated ${segment.name}: ${result.userCount} users` 
+                } 
+              }
+            });
+          }
         } catch (error: any) {
           console.error(`❌ Error recalculating segment ${segment.name}:`, error.message);
           errors.push(`${segment.name}: ${error.message}`);
         }
       }
 
-      // Mark job as completed
-      await SystemJob.findByIdAndUpdate(jobId, {
-        status: 'completed',
-        progress: 100,
-        completedAt: new Date(),
-        result: {
-          segmentsProcessed: processed,
-          errors: errors.length,
-          interval
-        },
-        $push: {
-          logs: {
-            timestamp: new Date(),
-            level: 'info',
-            message: `✅ Completed ${interval} segment recalculation: ${processed} segments processed`
+      // Mark job as completed (only if we created a job record)
+      if (jobId) {
+        await SystemJob.findByIdAndUpdate(jobId, {
+          status: 'completed',
+          progress: 100,
+          completedAt: new Date(),
+          result: {
+            segmentsProcessed: processed,
+            errors: errors.length,
+            interval
+          },
+          $push: {
+            logs: {
+              timestamp: new Date(),
+              level: 'info',
+              message: `✅ Completed ${interval} segment recalculation: ${processed} segments processed`
+            }
           }
-        }
-      });
+        });
+      }
 
       console.log(`✅ Completed ${interval} segment recalculation for ${segments.length} segments`);
-      return jobId;
+      return jobId || undefined;
     } catch (error: any) {
       console.error(`❌ Error in ${interval} segment recalculation:`, error.message);
     }
