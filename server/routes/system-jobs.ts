@@ -31,11 +31,8 @@ router.get('/', async (req, res) => {
     
     // Exclude 5-minute and hourly interval jobs unless explicitly requested
     if (includeFrequent !== 'true') {
-      query.$or = [
-        { 'metadata.interval': { $exists: false } },
-        { 'metadata.interval': 'daily' },
-        { 'metadata.interval': { $nin: ['5min', '1hour'] } }
-      ];
+      // Exclude jobs with metadata.interval of '5min' or '1hour'
+      query['metadata.interval'] = { $nin: ['5min', '1hour'] };
     }
 
     const jobs = await SystemJob.find(query)
