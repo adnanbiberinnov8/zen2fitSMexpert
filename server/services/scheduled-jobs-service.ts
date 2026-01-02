@@ -56,16 +56,16 @@ class ScheduledJobsService {
   }
   
   /**
-   * Schedule Sitefinity Newsletter users generation to run daily at 08:00 UTC
+   * Schedule Sitefinity Newsletter users generation to run daily at 06:30 UTC
    */
   private scheduleSitefinityNewsletterGeneration() {
-    const task = cron.schedule('0 8 * * *', async () => {
-      console.log('🕐 Scheduled Sitefinity Newsletter users generation starting at 08:00 UTC...');
+    const task = cron.schedule('30 6 * * *', async () => {
+      console.log('🕐 Scheduled Sitefinity Newsletter users generation starting at 06:30 UTC...');
       await this.runGenerateSitefinityNewsletterUsers('scheduled');
     }, { timezone: 'UTC' });
 
     this.jobs.set('sitefinity_newsletter_generation', task);
-    console.log('✅ Scheduled Sitefinity Newsletter users generation for 08:00 UTC daily');
+    console.log('✅ Scheduled Sitefinity Newsletter users generation for 06:30 UTC daily');
   }
   
   /**
