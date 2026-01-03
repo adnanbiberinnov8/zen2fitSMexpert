@@ -88,6 +88,27 @@ export class MongoDBIndexService {
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'country_consent_email' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'country_totalSpentEur' },
         
+        // MongoDB Performance Advisor recommendations - compound indexes for segment queries
+        // These reduce 3.9GB disk reads per execution for userType + Active + consent filtering
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 
+          userType: 1, 
+          'rawSFData.sitefinityProfile.profileData.Active': 1, 
+          'rawSFData.sitefinityProfile.profileData.Country': 1, 
+          'rawSFData.sitefinityProfile.profileData.NewConsent': 1 
+        } as IndexSpecification, name: 'userType_sfActive_sfCountry_sfConsent' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 
+          userType: 1, 
+          'address.country': 1, 
+          'rawSFData.sitefinityProfile.profileData.Active': 1, 
+          'rawSFData.sitefinityProfile.profileData.NewConsent': 1 
+        } as IndexSpecification, name: 'userType_addrCountry_sfActive_sfConsent' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 
+          userType: 1, 
+          'metadata.customFields.Language': 1, 
+          'rawSFData.sitefinityProfile.profileData.Active': 1, 
+          'rawSFData.sitefinityProfile.profileData.NewConsent': 1 
+        } as IndexSpecification, name: 'userType_cfLanguage_sfActive_sfConsent' },
+        
         // Source tracking
         { database: 'users', collection: LOYALTY_COLLECTION, index: { source: 1 } as IndexSpecification, name: 'source' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'security.createdAt': -1 } as IndexSpecification, name: 'createdAt' },
