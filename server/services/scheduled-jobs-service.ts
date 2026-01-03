@@ -15,7 +15,7 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule full segment recalculation (ALL segments daily at 07:30 UTC)
+    // Schedule full segment recalculation (ALL segments daily at 04:00 UTC)
     this.scheduleFullSegmentRecalculationDaily();
     
     // Schedule interval-based segment recalculation (5min, 1hour)
@@ -23,9 +23,9 @@ class ScheduledJobsService {
     this.scheduleSegmentRecalculation1Hour();
     
     // Schedule nightly user data refresh (dual-collection architecture)
-    // 02:00 UTC - Rebuild profile cache
-    // 07:00 UTC - Generate loyalty users (7am)
-    // 07:20 UTC - Generate newsletter users
+    // 02:00 UTC - Generate newsletter users (every 5 days)
+    // 03:00 UTC - Rebuild profile cache
+    // 07:00 UTC - Generate loyalty users
     this.scheduleNightlyDataRefresh();
     
     // Schedule workflow message processing (every minute)
@@ -43,37 +43,37 @@ class ScheduledJobsService {
     // Schedule abandoned cart detection (every 15 minutes)
     this.scheduleAbandonedCartCheck();
     
-    // Schedule unknown users cleanup (monthly - 1st at 3 AM)
+    // Schedule unknown users cleanup (every 3 months - 1st at 3 AM)
     this.scheduleUnknownUsersCleanup();
     
-    // Schedule segment history snapshots (daily at 08:00 UTC after segment recalculation)
+    // Schedule segment history snapshots (daily at 05:00 UTC after segment recalculation)
     this.scheduleSegmentHistorySnapshot();
     
-    // Schedule Sitefinity Newsletter users generation (daily at 08:00 UTC)
+    // Schedule Sitefinity Newsletter users generation (daily at 03:30 UTC)
     this.scheduleSitefinityNewsletterGeneration();
     
     console.log('✅ Scheduled jobs initialized');
   }
   
   /**
-   * Schedule Sitefinity Newsletter users generation to run daily at 06:30 UTC
+   * Schedule Sitefinity Newsletter users generation to run daily at 03:30 UTC
    */
   private scheduleSitefinityNewsletterGeneration() {
-    const task = cron.schedule('30 6 * * *', async () => {
-      console.log('🕐 Scheduled Sitefinity Newsletter users generation starting at 06:30 UTC...');
+    const task = cron.schedule('30 3 * * *', async () => {
+      console.log('🕐 Scheduled Sitefinity Newsletter users generation starting at 03:30 UTC...');
       await this.runGenerateSitefinityNewsletterUsers('scheduled');
     }, { timezone: 'UTC' });
 
     this.jobs.set('sitefinity_newsletter_generation', task);
-    console.log('✅ Scheduled Sitefinity Newsletter users generation for 06:30 UTC daily');
+    console.log('✅ Scheduled Sitefinity Newsletter users generation for 03:30 UTC daily');
   }
   
   /**
-   * Schedule segment history snapshots to run daily at 08:00 UTC
-   * This runs after segment recalculation (07:30) to capture accurate counts
+   * Schedule segment history snapshots to run daily at 05:00 UTC
+   * This runs after segment recalculation (04:00) to capture accurate counts
    */
   private scheduleSegmentHistorySnapshot() {
-    const task = cron.schedule('0 8 * * *', async () => {
+    const task = cron.schedule('0 5 * * *', async () => {
       console.log('📸 Taking daily segment history snapshot...');
       try {
         const result = await segmentHistoryService.recordAllSegmentsSnapshot();
@@ -87,7 +87,7 @@ class ScheduledJobsService {
     }, { timezone: 'UTC' });
 
     this.jobs.set('segment_history_snapshot', task);
-    console.log('✅ Scheduled daily segment history snapshot for 08:00 UTC');
+    console.log('✅ Scheduled daily segment history snapshot for 05:00 UTC');
   }
   
   /**
@@ -162,16 +162,16 @@ class ScheduledJobsService {
   }
   
   /**
-   * Schedule unknown users cleanup to run monthly
+   * Schedule unknown users cleanup to run every 3 months
    * Removes unknown users older than 3 months
    */
   private scheduleUnknownUsersCleanup() {
-    const task = cron.schedule('0 3 1 * *', async () => {
+    const task = cron.schedule('0 3 1 */3 *', async () => {
       await this.cleanupUnknownUsers();
     }, { timezone: 'UTC' });
 
     this.jobs.set('unknown_users_cleanup', task);
-    console.log('✅ Scheduled unknown users cleanup monthly (1st at 3 AM UTC)');
+    console.log('✅ Scheduled unknown users cleanup every 3 months (1st at 3 AM UTC)');
   }
   
   /**
@@ -384,13 +384,13 @@ class ScheduledJobsService {
    * Runs in sequence: cache rebuild → loyalty users → newsletter users
    */
   private scheduleNightlyDataRefresh() {
-    // 05:30 UTC - Rebuild SF profile cache
-    const cacheTask = cron.schedule('30 5 * * *', async () => {
-      console.log('🕐 Scheduled profile cache rebuild starting at 05:30 UTC...');
+    // 03:00 UTC - Rebuild SF profile cache
+    const cacheTask = cron.schedule('0 3 * * *', async () => {
+      console.log('🕐 Scheduled profile cache rebuild starting at 03:00 UTC...');
       await this.runRebuildProfileCache('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_cache_rebuild', cacheTask);
-    console.log('✅ Scheduled profile cache rebuild for 05:30 UTC daily');
+    console.log('✅ Scheduled profile cache rebuild for 03:00 UTC daily');
     
     // 07:00 UTC - Generate loyalty users (7am daily)
     const loyaltyTask = cron.schedule('0 7 * * *', async () => {
@@ -400,22 +400,22 @@ class ScheduledJobsService {
     this.jobs.set('nightly_loyalty_users', loyaltyTask);
     console.log('✅ Scheduled loyalty users generation for 07:00 UTC daily');
     
-    // 07:20 UTC - Generate newsletter users (every 5 days after loyalty generation)
-    const newsletterTask = cron.schedule('20 7 */5 * *', async () => {
-      console.log('🕐 Scheduled newsletter users generation starting at 07:20 UTC (every 5 days)...');
+    // 02:00 UTC - Generate newsletter users (every 5 days)
+    const newsletterTask = cron.schedule('0 2 */5 * *', async () => {
+      console.log('🕐 Scheduled newsletter users generation starting at 02:00 UTC (every 5 days)...');
       await this.runGenerateNewsletterUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_newsletter_users', newsletterTask);
-    console.log('✅ Scheduled newsletter users generation for 07:20 UTC every 5 days');
+    console.log('✅ Scheduled newsletter users generation for 02:00 UTC every 5 days');
   }
 
   /**
-   * Schedule full segment recalculation to run daily at 08:35 UTC
+   * Schedule full segment recalculation to run daily at 04:00 UTC
    * This recalculates ALL segments (not just those with 'daily' interval)
    */
   private scheduleFullSegmentRecalculationDaily() {
-    // Cron expression: 35 8 * * * = At 08:35 every day
-    const task = cron.schedule('35 8 * * *', async () => {
+    // Cron expression: 0 4 * * * = At 04:00 every day
+    const task = cron.schedule('0 4 * * *', async () => {
       console.log('🕐 Scheduled full segment recalculation (ALL segments) starting...');
       await this.runSegmentRecalculation('scheduled');
     }, {
@@ -423,7 +423,7 @@ class ScheduledJobsService {
     });
 
     this.jobs.set('segment_recalculation_daily', task);
-    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 08:35 UTC');
+    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 04:00 UTC');
   }
 
   /**
