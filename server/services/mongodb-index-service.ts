@@ -162,7 +162,6 @@ export class MongoDBIndexService {
         // ================================================================
         // USERS DATABASE - user_email_interactions (webhook processing)
         // ================================================================
-        { database: 'users', collection: 'user_email_interactions', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
         { database: 'users', collection: 'user_email_interactions', index: { 'recentEvents.sgEventId': 1 } as IndexSpecification, name: 'sgEventId_1' },
         // CRITICAL compound index for webhook duplicate detection
         { database: 'users', collection: 'user_email_interactions', index: { emailLower: 1, 'recentEvents.sgEventId': 1 } as IndexSpecification, name: 'emailLower_sgEventId' },
@@ -172,7 +171,6 @@ export class MongoDBIndexService {
         // ================================================================
         // USERS DATABASE - campaigns
         // ================================================================
-        { database: 'users', collection: 'campaigns', index: { status: 1 } as IndexSpecification, name: 'status_1' },
         { database: 'users', collection: 'campaigns', index: { category: 1 } as IndexSpecification, name: 'category_1' },
         { database: 'users', collection: 'campaigns', index: { send_at: 1 } as IndexSpecification, name: 'send_at_1' },
         { database: 'users', collection: 'campaigns', index: { created_at: -1 } as IndexSpecification, name: 'created_at_-1' },
@@ -236,7 +234,6 @@ export class MongoDBIndexService {
         // ================================================================
         { database: 'users', collection: 'unknown_users', index: { email: 1 } as IndexSpecification, name: 'email_1' },
         { database: 'users', collection: 'unknown_users', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
-        { database: 'users', collection: 'unknown_users', index: { country: 1 } as IndexSpecification, name: 'country_1' },
         { database: 'users', collection: 'unknown_users', index: { currency: 1 } as IndexSpecification, name: 'currency_1' },
         { database: 'users', collection: 'unknown_users', index: { source: 1 } as IndexSpecification, name: 'source_1' },
         { database: 'users', collection: 'unknown_users', index: { lastSeenAt: -1 } as IndexSpecification, name: 'lastSeenAt_-1' },
