@@ -402,7 +402,15 @@ export class MongoDBIndexService {
     return result.results;
   }
 
-  async getIndexStats(): Promise<{collection: string; indexes: any[]}[]> {
+  async getIndexStats(): Promise<{
+    collections: {collection: string; indexes: any[]; indexCount: number}[];
+    summary: {
+      totalIndexes: number;
+      maxIndexesPerCollection: number;
+      indexLimit: number;
+      warnings: string[];
+    };
+  }> {
     try {
       const client = await this.getClient();
       const usersDB = client.db('users');
@@ -420,14 +428,20 @@ export class MongoDBIndexService {
         'segments'
       ];
       
-      const stats = [];
+      const stats: {collection: string; indexes: any[]; indexCount: number}[] = [];
+      const warnings: string[] = [];
+      const INDEX_LIMIT = 64;
+      const WARNING_THRESHOLD = 55;
       
       for (const collName of collections) {
         try {
           const collection = usersDB.collection(collName);
           const indexes = await collection.indexes();
+          const indexCount = indexes.length;
+          
           stats.push({
             collection: collName,
+            indexCount,
             indexes: indexes.map(idx => ({
               name: idx.name,
               key: idx.key,
@@ -435,18 +449,79 @@ export class MongoDBIndexService {
               sparse: idx.sparse || false
             }))
           });
+          
+          // Warn if approaching limit
+          if (indexCount >= WARNING_THRESHOLD) {
+            warnings.push(`${collName}: ${indexCount}/${INDEX_LIMIT} indexes (${INDEX_LIMIT - indexCount} remaining)`);
+          }
         } catch (error) {
           stats.push({
             collection: collName,
+            indexCount: 0,
             indexes: []
           });
         }
       }
       
-      return stats;
+      const totalIndexes = stats.reduce((sum, s) => sum + s.indexCount, 0);
+      const maxIndexesPerCollection = Math.max(...stats.map(s => s.indexCount), 0);
+      
+      return {
+        collections: stats,
+        summary: {
+          totalIndexes,
+          maxIndexesPerCollection,
+          indexLimit: INDEX_LIMIT,
+          warnings
+        }
+      };
     } catch (error: any) {
       console.error('Error getting index stats:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Check if we can safely create more indexes on a collection
+   */
+  async checkIndexLimit(collectionName: string): Promise<{
+    canCreate: boolean;
+    currentCount: number;
+    remaining: number;
+    warning?: string;
+  }> {
+    const INDEX_LIMIT = 64;
+    const WARNING_THRESHOLD = 55;
+    
+    try {
+      const client = await this.getClient();
+      const usersDB = client.db('users');
+      const collection = usersDB.collection(collectionName);
+      const indexes = await collection.indexes();
+      const currentCount = indexes.length;
+      const remaining = INDEX_LIMIT - currentCount;
+      
+      let warning: string | undefined;
+      if (currentCount >= INDEX_LIMIT) {
+        warning = `Cannot create more indexes: ${collectionName} has reached the ${INDEX_LIMIT} index limit`;
+      } else if (currentCount >= WARNING_THRESHOLD) {
+        warning = `Warning: ${collectionName} has ${currentCount}/${INDEX_LIMIT} indexes (${remaining} remaining)`;
+      }
+      
+      return {
+        canCreate: currentCount < INDEX_LIMIT,
+        currentCount,
+        remaining,
+        warning
+      };
+    } catch (error: any) {
+      console.error(`Error checking index limit for ${collectionName}:`, error);
+      return {
+        canCreate: false,
+        currentCount: 0,
+        remaining: 0,
+        warning: `Error checking indexes: ${error.message}`
+      };
     }
   }
 
