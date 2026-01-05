@@ -456,6 +456,328 @@ export class MongoDBIndexService {
       this.client = null;
     }
   }
+
+  // ================================================================
+  // DYNAMIC SEGMENT INDEX MANAGEMENT
+  // ================================================================
+
+  /**
+   * Map segment rule field names to MongoDB field paths
+   * These are the primary fields used for indexing (not all possible query paths)
+   */
+  private ruleFieldToMongoPath(field: string): string | null {
+    const fieldMap: Record<string, string> = {
+      'source': 'userType',
+      'email': 'emailLower',
+      'firstName': 'profile.firstName',
+      'lastName': 'profile.lastName',
+      'city': 'address.city',
+      'state': 'address.state',
+      'country': 'address.country',
+      'newsletter': 'preferences.newsletter',
+      'marketing': 'preferences.marketing',
+      'company': 'profile.company',
+      'jobTitle': 'profile.jobTitle',
+      'totalSpent': 'activity.totalSpent',
+      'lastPurchase': 'activity.lastPurchaseDate',
+      'consent_email': 'consents.consent_email',
+      'consent_sms': 'consents.consent_sms',
+      'consent': 'consents.consent_email',
+      'newConsent': 'rawSFData.sitefinityProfile.profileData.NewConsent',
+      'kvizConsent': 'rawSFData.sitefinityProfile.profileData.KvizConsent',
+      'active': 'rawSFData.sitefinityProfile.profileData.Active',
+      'lifetimeValue': 'activity.totalSpentEur',
+      'spent30Days': 'activity.spent30Days',
+      'spent90Days': 'activity.spent90Days',
+      'spent365Days': 'activity.spent365Days',
+      'orders30Days': 'activity.orders30Days',
+      'orders90Days': 'activity.orders90Days',
+      'lastOrderDaysAgo': 'activity.lastOrderDaysAgo',
+      'averageOrderValue': 'activity.averageOrderValueEur',
+      'totalPurchases': 'activity.totalPurchases',
+      'hasPurchased': 'activity.totalPurchases',
+      'usedCoupon': 'activity.usedCoupon',
+      'interest': 'rawSFData.sitefinityProfile.profileData.Interest',
+      'birthday': 'rawSFData.sitefinityProfile.profileData.birthDate',
+      'registeredAt': 'rawSFData.sfUser.creation_date',
+      'createdAt': 'rawSFData.sfUser.creation_date',
+    };
+    
+    return fieldMap[field] || null;
+  }
+
+  /**
+   * Extract MongoDB field paths from segment rules
+   * Returns sorted array of unique field paths for consistent index naming
+   */
+  extractFieldPathsFromRules(rules: Array<{ field: string; operator: string; value: any }>): string[] {
+    const fieldPaths = new Set<string>();
+    
+    // Always include userType as first field since most queries filter by it
+    fieldPaths.add('userType');
+    
+    for (const rule of rules) {
+      // Skip special fields that don't translate to direct MongoDB paths
+      const skipFields = ['excludeOptouts', 'hasAbandonedCart', 'abandonedCartValue', 'abandonedCartAgeHours', 'phone', 'age', 'couponCode'];
+      if (skipFields.includes(rule.field)) continue;
+      
+      const mongoPath = this.ruleFieldToMongoPath(rule.field);
+      if (mongoPath) {
+        fieldPaths.add(mongoPath);
+      }
+    }
+    
+    // Convert to array and sort for consistent naming
+    // Keep userType first, then sort the rest alphabetically
+    const paths = Array.from(fieldPaths);
+    const userTypeIndex = paths.indexOf('userType');
+    if (userTypeIndex > 0) {
+      paths.splice(userTypeIndex, 1);
+      paths.unshift('userType');
+    }
+    
+    // Limit to 6 fields max (MongoDB compound index limit considerations)
+    return paths.slice(0, 6);
+  }
+
+  /**
+   * Generate a consistent index name from field paths
+   */
+  generateIndexName(fieldPaths: string[]): string {
+    // Create a short hash-like name from sorted field paths
+    const shortNames = fieldPaths.map(path => {
+      // Shorten long paths
+      const parts = path.split('.');
+      if (parts.length === 1) return parts[0].substring(0, 8);
+      // For nested paths, take last part
+      return parts[parts.length - 1].substring(0, 8);
+    });
+    
+    return 'seg_' + shortNames.join('_');
+  }
+
+  /**
+   * Create or reuse a segment index based on rule field combination
+   * Returns the index name used (existing or newly created)
+   */
+  async createOrReuseSegmentIndex(
+    rules: Array<{ field: string; operator: string; value: any }>
+  ): Promise<{ indexName: string | null; created: boolean; error?: string }> {
+    try {
+      const fieldPaths = this.extractFieldPathsFromRules(rules);
+      
+      // Skip if only userType (no useful compound index)
+      if (fieldPaths.length <= 1) {
+        return { indexName: null, created: false };
+      }
+      
+      const indexName = this.generateIndexName(fieldPaths);
+      const client = await this.getClient();
+      const usersDB = client.db('users');
+      const collection = usersDB.collection(LOYALTY_COLLECTION);
+      
+      // Check if index already exists
+      const existingIndexes = await collection.indexes();
+      const indexExists = existingIndexes.some(idx => idx.name === indexName);
+      
+      if (indexExists) {
+        console.log(`📊 Reusing existing index: ${indexName}`);
+        return { indexName, created: false };
+      }
+      
+      // Check index count before creating
+      if (existingIndexes.length >= 60) {
+        console.warn(`⚠️ Approaching MongoDB index limit (${existingIndexes.length}/64). Skipping index creation.`);
+        return { indexName: null, created: false, error: 'Index limit approaching' };
+      }
+      
+      // Build index spec
+      const indexSpec: Record<string, 1 | -1> = {};
+      for (const path of fieldPaths) {
+        indexSpec[path] = 1;
+      }
+      
+      // Create index in background
+      console.log(`📊 Creating segment index: ${indexName} on fields: ${fieldPaths.join(', ')}`);
+      await collection.createIndex(indexSpec, { 
+        name: indexName, 
+        background: true 
+      });
+      
+      console.log(`✅ Created segment index: ${indexName}`);
+      return { indexName, created: true };
+      
+    } catch (error: any) {
+      console.error('Error creating segment index:', error.message);
+      return { indexName: null, created: false, error: error.message };
+    }
+  }
+
+  /**
+   * Drop a segment index if no other segments are using it
+   */
+  async dropSegmentIndexIfUnused(
+    indexName: string | null,
+    currentSegmentId: string
+  ): Promise<{ dropped: boolean; error?: string }> {
+    if (!indexName) {
+      return { dropped: false };
+    }
+    
+    try {
+      // Import Segment model dynamically to avoid circular dependency
+      const { Segment } = await import('../models/Segment');
+      
+      // Check if any other segments use this index
+      const otherSegmentsWithIndex = await Segment.countDocuments({
+        indexName: indexName,
+        _id: { $ne: currentSegmentId }
+      });
+      
+      if (otherSegmentsWithIndex > 0) {
+        console.log(`📊 Index ${indexName} still used by ${otherSegmentsWithIndex} other segments, not dropping`);
+        return { dropped: false };
+      }
+      
+      // Drop the index
+      const client = await this.getClient();
+      const usersDB = client.db('users');
+      const collection = usersDB.collection(LOYALTY_COLLECTION);
+      
+      try {
+        await collection.dropIndex(indexName);
+        console.log(`🗑️ Dropped unused segment index: ${indexName}`);
+        return { dropped: true };
+      } catch (dropError: any) {
+        // Index might not exist
+        if (dropError.code === 27 || dropError.message?.includes('index not found')) {
+          return { dropped: false };
+        }
+        throw dropError;
+      }
+      
+    } catch (error: any) {
+      console.error('Error dropping segment index:', error.message);
+      return { dropped: false, error: error.message };
+    }
+  }
+
+  /**
+   * Analyze all existing segments and create/deduplicate indexes
+   * Returns summary of indexes created
+   */
+  async analyzeAndCreateIndexesForAllSegments(): Promise<{
+    segmentsAnalyzed: number;
+    uniqueFieldCombinations: number;
+    indexesCreated: number;
+    indexesReused: number;
+    segmentsUpdated: number;
+    errors: string[];
+  }> {
+    const result = {
+      segmentsAnalyzed: 0,
+      uniqueFieldCombinations: 0,
+      indexesCreated: 0,
+      indexesReused: 0,
+      segmentsUpdated: 0,
+      errors: [] as string[]
+    };
+    
+    try {
+      const { Segment } = await import('../models/Segment');
+      
+      // Get all active segments
+      const segments = await Segment.find({ isActive: true });
+      result.segmentsAnalyzed = segments.length;
+      
+      // Track unique field combinations
+      const indexNameToSegments: Map<string, string[]> = new Map();
+      
+      for (const segment of segments) {
+        try {
+          const fieldPaths = this.extractFieldPathsFromRules(segment.rules || []);
+          
+          if (fieldPaths.length <= 1) {
+            // Skip segments with no useful compound index
+            continue;
+          }
+          
+          const indexName = this.generateIndexName(fieldPaths);
+          
+          // Track which segments share this index
+          if (!indexNameToSegments.has(indexName)) {
+            indexNameToSegments.set(indexName, []);
+          }
+          indexNameToSegments.get(indexName)!.push(segment._id.toString());
+          
+        } catch (segmentError: any) {
+          result.errors.push(`Segment ${segment.name}: ${segmentError.message}`);
+        }
+      }
+      
+      result.uniqueFieldCombinations = indexNameToSegments.size;
+      
+      // Create indexes and update segments
+      for (const [indexName, segmentIds] of indexNameToSegments) {
+        try {
+          // Get field paths from first segment in group
+          const segment = segments.find(s => s._id.toString() === segmentIds[0]);
+          if (!segment) continue;
+          
+          const { created, error } = await this.createOrReuseSegmentIndex(segment.rules || []);
+          
+          if (error) {
+            result.errors.push(`Index ${indexName}: ${error}`);
+            continue;
+          }
+          
+          if (created) {
+            result.indexesCreated++;
+          } else {
+            result.indexesReused++;
+          }
+          
+          // Update all segments with this index name
+          const updateResult = await Segment.updateMany(
+            { _id: { $in: segmentIds } },
+            { $set: { indexName: indexName } }
+          );
+          result.segmentsUpdated += updateResult.modifiedCount;
+          
+        } catch (indexError: any) {
+          result.errors.push(`Creating index ${indexName}: ${indexError.message}`);
+        }
+      }
+      
+      console.log(`📊 Segment index analysis complete: ${result.indexesCreated} created, ${result.indexesReused} reused, ${result.segmentsUpdated} segments updated`);
+      
+      return result;
+      
+    } catch (error: any) {
+      result.errors.push(`Analysis failed: ${error.message}`);
+      return result;
+    }
+  }
+
+  /**
+   * Get current index count for the loyalty users collection
+   */
+  async getIndexCount(): Promise<{ count: number; limit: number; warning: boolean }> {
+    try {
+      const client = await this.getClient();
+      const usersDB = client.db('users');
+      const collection = usersDB.collection(LOYALTY_COLLECTION);
+      const indexes = await collection.indexes();
+      
+      return {
+        count: indexes.length,
+        limit: 64,
+        warning: indexes.length >= 55
+      };
+    } catch (error) {
+      return { count: 0, limit: 64, warning: false };
+    }
+  }
 }
 
 export const mongoDBIndexService = new MongoDBIndexService();
