@@ -116,32 +116,6 @@ router.get('/indexes', async (req, res) => {
 });
 
 /**
- * POST /api/jobs/system/indexes/segments
- * Analyze all segments and create optimized compound indexes for each unique rule combination
- */
-router.post('/indexes/segments', async (req, res) => {
-  try {
-    console.log('🔧 Starting segment index analysis and creation...');
-    
-    const result = await mongoDBIndexService.analyzeAndCreateIndexesForAllSegments();
-    
-    console.log(`✅ Segment index analysis complete: ${result.indexesCreated} created, ${result.segmentsUpdated} segments updated, ${result.segmentsAnalyzed} segments analyzed`);
-    
-    res.json({
-      success: true,
-      message: `Segment index analysis complete: ${result.indexesCreated} indexes created, ${result.segmentsUpdated} segments updated`,
-      data: result
-    });
-  } catch (error: any) {
-    console.error('Error analyzing segment indexes:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
  * GET /api/jobs/system/:id
  * Get system job details by ID
  */

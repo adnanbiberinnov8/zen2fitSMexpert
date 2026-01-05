@@ -33,7 +33,6 @@ import csvExportRouter from "./routes/csv-export";
 import workflowsRouter from "./routes/workflows";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
-import { mongoDBIndexService } from "./services/mongodb-index-service";
 import path from "path";
 import fs from "fs";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
@@ -778,19 +777,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`🔍 Calculating users for new segment with ${segmentData.rules?.length || 0} rules`);
       const result = await mongoSegmentationService.calculateSegment(segmentData.rules || []);
       
-      // Create or reuse a compound index for this segment's rule combination
-      const indexResult = await mongoDBIndexService.createOrReuseSegmentIndex(segmentData.rules || []);
-      
       await storage.updateSegment(segment._id!, {
         userIds: result.userIds,
         userCount: result.userCount,
-        lastCalculated: new Date(),
-        ...(indexResult.indexName && { indexName: indexResult.indexName })
+        lastCalculated: new Date()
       });
-      
-      if (indexResult.indexName) {
-        console.log(`📊 Segment ${segment.name} using index: ${indexResult.indexName} (${indexResult.created ? 'created' : 'reused'})`);
-      }
       
       // Fetch updated segment
       const updatedSegment = await storage.getSegment(segment._id!);
@@ -818,11 +809,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/segments/:id", async (req, res) => {
     try {
       const updates = req.body;
-      const existingSegment = await storage.getSegment(req.params.id);
-      if (!existingSegment) {
-        return res.status(404).json({ success: false, error: "Segment not found" });
-      }
-      
       const segment = await storage.updateSegment(req.params.id, updates);
       if (!segment) {
         return res.status(404).json({ success: false, error: "Segment not found" });
@@ -833,25 +819,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
         const result = await mongoSegmentationService.calculateSegment(updates.rules);
         
-        // Check if we need to update the index (rules changed)
-        const oldIndexName = existingSegment.indexName;
-        const newIndexResult = await mongoDBIndexService.createOrReuseSegmentIndex(updates.rules);
-        
-        // If index changed, drop old one if unused
-        if (oldIndexName && oldIndexName !== newIndexResult.indexName) {
-          await mongoDBIndexService.dropSegmentIndexIfUnused(oldIndexName, req.params.id);
-        }
-        
         await storage.updateSegment(req.params.id, {
           userIds: result.userIds,
           userCount: result.userCount,
-          lastCalculated: new Date(),
-          indexName: newIndexResult.indexName || null
+          lastCalculated: new Date()
         });
-        
-        if (newIndexResult.indexName) {
-          console.log(`📊 Segment updated, using index: ${newIndexResult.indexName} (${newIndexResult.created ? 'created' : 'reused'})`);
-        }
         
         const updatedSegment = await storage.getSegment(req.params.id);
         res.json({ success: true, data: updatedSegment });
@@ -865,20 +837,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/segments/:id", async (req, res) => {
     try {
-      // Get segment first to check for index
-      const segment = await storage.getSegment(req.params.id);
-      if (!segment) {
-        return res.status(404).json({ success: false, error: "Segment not found" });
-      }
-      
-      // Drop segment's index if no other segments use it
-      if (segment.indexName) {
-        const dropResult = await mongoDBIndexService.dropSegmentIndexIfUnused(segment.indexName, req.params.id);
-        if (dropResult.dropped) {
-          console.log(`🗑️ Dropped unused index ${segment.indexName} after deleting segment ${segment.name}`);
-        }
-      }
-      
       const success = await storage.deleteSegment(req.params.id);
       if (!success) {
         return res.status(404).json({ success: false, error: "Segment not found" });

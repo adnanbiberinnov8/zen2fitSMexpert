@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet, Layers, Wrench } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -106,37 +106,6 @@ export default function SystemJobsTab() {
       toast({
         title: "Failed to Trigger Job",
         description: "An error occurred while triggering the job",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleCreateSegmentIndexes = async () => {
-    try {
-      toast({
-        title: "Creating Segment Indexes",
-        description: "Analyzing segments and creating optimized indexes...",
-      });
-      
-      const response = await apiRequest("/api/jobs/system/indexes/segments", "POST", {});
-      const data = await response.json();
-      
-      if (data.success) {
-        toast({
-          title: "Segment Indexes Created",
-          description: data.message || "Indexes have been created successfully",
-        });
-      } else {
-        toast({
-          title: "Failed to Create Indexes",
-          description: data.error || "An error occurred",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      toast({
-        title: "Failed to Create Indexes",
-        description: "An error occurred while creating indexes",
         variant: "destructive",
       });
     }
@@ -399,33 +368,10 @@ export default function SystemJobsTab() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Recalculate Segments
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" data-testid="button-database-management-dropdown">
-                  <Wrench className="h-4 w-4 mr-2" />
-                  Database
-                  <ChevronDown className="h-4 w-4 ml-2" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Index Management</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={handleCreateSegmentIndexes}
-                  data-testid="menu-create-segment-indexes"
-                >
-                  <Layers className="h-4 w-4 mr-2" />
-                  Create Segment Indexes
-                </DropdownMenuItem>
-                <DropdownMenuItem 
-                  onClick={handleCreateUserIndexes}
-                  data-testid="menu-create-user-indexes"
-                >
-                  <Database className="h-4 w-4 mr-2" />
-                  Create User Collection Indexes
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button onClick={handleCreateUserIndexes} variant="outline" size="sm" data-testid="button-create-indexes">
+              <Database className="h-4 w-4 mr-2" />
+              Create Indexes
+            </Button>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-40" data-testid="select-status-filter">
                 <SelectValue placeholder="Filter by status" />
