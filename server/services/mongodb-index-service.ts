@@ -147,6 +147,11 @@ export class MongoDBIndexService {
         { database: 'users', collection: 'pixel_carts', index: { updatedAt: -1 } as IndexSpecification, name: 'updatedAt_-1' },
         
         // ================================================================
+        // USERS DATABASE - orders (financial order records)
+        // ================================================================
+        { database: 'users', collection: 'orders', index: { orderId: 1, source: 1 } as IndexSpecification, name: 'orderId_source' },
+        
+        // ================================================================
         // USERS DATABASE - optouts (Mongoose pluralizes 'OptOut' to 'optouts')
         // ================================================================
         { database: 'users', collection: 'optouts', index: { email: 1 } as IndexSpecification, name: 'email_1' },
