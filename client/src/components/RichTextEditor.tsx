@@ -40,6 +40,7 @@ export function RichTextEditor({ value, onChange, placeholder, className }: Rich
       Underline,
       Link.configure({
         openOnClick: false,
+        autolink: false,  // Disable auto-linking to prevent {{user.country}} from becoming a link
         HTMLAttributes: {
           class: 'text-primary underline',
         },
