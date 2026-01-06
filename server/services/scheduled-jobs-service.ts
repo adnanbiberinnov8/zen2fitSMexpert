@@ -344,20 +344,6 @@ class ScheduledJobsService {
             continue;
           }
           
-          // Debug: Log all personalizations being sent to SendGrid
-          console.log(`📤 Sending to ${message.userEmail} - Full SendGrid data:`, JSON.stringify({
-            to: message.userEmail,
-            templateId: message.sendgridTemplateId,
-            country: message.personalizations?.country,
-            user_country: message.personalizations?.user?.country,
-            first_name: message.personalizations?.first_name,
-            currency: message.personalizations?.currency,
-            language_code: message.personalizations?.language_code,
-            title: message.personalizations?.title,
-            message: message.personalizations?.message?.substring(0, 100) + '...',
-            cta_name: message.personalizations?.cta_name,
-            cart: message.personalizations?.cart,
-          }, null, 2));
           
           const result = await sendTemplateEmail({
             to: message.userEmail,
