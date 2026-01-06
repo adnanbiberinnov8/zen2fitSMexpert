@@ -46,6 +46,27 @@ function calculateDelayMs(amount: number, unit: DelayUnit): number {
   }
 }
 
+// Standardize country codes to: ro, sl, hr, sr (lowercase)
+// Maps variations like SI → sl, RS → sr
+function standardizeCountryCode(country: string | undefined | null): string {
+  if (!country) return '';
+  
+  const upper = country.toUpperCase().trim();
+  
+  // Map to standard codes
+  const countryMap: Record<string, string> = {
+    'RO': 'ro',
+    'SI': 'sl',  // Slovenia uses 'sl' for language
+    'SL': 'sl',
+    'HR': 'hr',
+    'RS': 'sr',  // Serbia uses 'sr' for language
+    'SR': 'sr',
+    'BG': 'bg',
+  };
+  
+  return countryMap[upper] || country.toLowerCase();
+}
+
 // Helper to check if a string is a valid MongoDB ObjectId
 function isValidObjectId(str: string): boolean {
   return /^[a-fA-F0-9]{24}$/.test(str);
@@ -979,6 +1000,7 @@ class WorkflowService {
               const cartVars = buildCartVariables(cart);
               
               // Build trigger data with user profile info for SendGrid personalizations
+              const standardizedCountry = standardizeCountryCode(profile.country);
               const triggerData: Record<string, any> = { 
                 source: 'segment_entry', 
                 segmentId: segment._id,
@@ -987,13 +1009,13 @@ class WorkflowService {
                   firstName: profile.first_name,
                   lastName: profile.last_name,
                   email: profile.email,
-                  country: (profile.country || '').toLowerCase(),
+                  country: standardizedCountry,
                   currency: profile.currency,
                 },
                 // Also include flat fields for backward compatibility
                 first_name: profile.first_name,
                 last_name: profile.last_name,
-                country: (profile.country || '').toLowerCase(),
+                country: standardizedCountry,
                 currency: profile.currency,
                 email: profile.email,
                 // Cart variables for abandoned cart workflows
@@ -1120,6 +1142,7 @@ class WorkflowService {
           const cartVars = buildCartVariables(cart);
           
           // Build trigger data with user profile info for SendGrid personalizations
+          const standardizedCountry = standardizeCountryCode(profile.country);
           const triggerData: Record<string, any> = { 
             source: 'manual_trigger', 
             segmentId: segment._id,
@@ -1128,13 +1151,13 @@ class WorkflowService {
               firstName: profile.first_name,
               lastName: profile.last_name,
               email: profile.email,
-              country: (profile.country || '').toLowerCase(),
+              country: standardizedCountry,
               currency: profile.currency,
             },
             // Also include flat fields for backward compatibility
             first_name: profile.first_name,
             last_name: profile.last_name,
-            country: (profile.country || '').toLowerCase(),
+            country: standardizedCountry,
             currency: profile.currency,
             email: profile.email,
             // Cart variables for abandoned cart workflows
