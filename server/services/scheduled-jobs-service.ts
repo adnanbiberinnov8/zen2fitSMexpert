@@ -276,12 +276,11 @@ class ScheduledJobsService {
    */
   private async processSegmentExits() {
     try {
+      console.log('🔄 Running segment exit check...');
       const { workflowService } = await import('./workflow-service.js');
       const result = await workflowService.processSegmentExits();
       
-      if (result.exited > 0 || result.cancelled > 0) {
-        console.log(`📊 Segment exit check: ${result.checked} checked, ${result.exited} exited, ${result.cancelled} cancelled`);
-      }
+      console.log(`📊 Segment exit check: ${result.checked} checked, ${result.exited} exited, ${result.cancelled} cancelled`);
     } catch (error: any) {
       console.error('❌ Error processing segment exits:', error.message);
     }
