@@ -313,4 +313,29 @@ router.post('/:id/complete-all', async (req: Request, res: Response) => {
   }
 });
 
+router.post('/:id/restart', async (req: Request, res: Response) => {
+  try {
+    const workflow = await workflowService.getById(req.params.id);
+    
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    console.log(`🔄 Restarting workflow "${workflow.name}"...`);
+    
+    const result = await workflowService.restartWorkflow(req.params.id);
+    
+    res.json({ 
+      success: true, 
+      data: { 
+        ...result,
+        message: `Workflow "${workflow.name}" has been restarted. Cleared ${result.clearedEntries} entries, ${result.clearedRuns} runs, and ${result.clearedMessages} messages.`
+      } 
+    });
+  } catch (error: any) {
+    console.error('Error restarting workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;

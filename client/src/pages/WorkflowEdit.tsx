@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { 
@@ -36,7 +37,9 @@ import {
   Braces,
   Copy,
   ShoppingCart,
-  User
+  User,
+  MoreVertical,
+  RotateCcw
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
@@ -374,6 +377,25 @@ export default function WorkflowEdit() {
     },
   });
 
+  const restartMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest(`/api/workflows/${id}/restart`, 'POST', {});
+    },
+    onSuccess: (data: any) => {
+      const result = data?.data;
+      toast({ 
+        title: "Workflow Restarted", 
+        description: result?.message || `Workflow has been restarted`
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id, 'runs'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/workflows', id, 'messages'] });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   const handleSave = () => {
     if (!formData.name.trim()) {
       toast({ title: "Error", description: "Please enter a workflow name", variant: "destructive" });
@@ -551,13 +573,18 @@ export default function WorkflowEdit() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {workflow.status === 'active' && (
-            <>
-              <Button
-                variant="outline"
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" data-testid="button-workflow-actions">
+                Actions
+                <ChevronDown className="h-4 w-4 ml-2" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
                 onClick={() => processNowMutation.mutate()}
-                disabled={processNowMutation.isPending}
-                data-testid="button-process-now"
+                disabled={processNowMutation.isPending || workflow.status !== 'active'}
+                data-testid="menu-process-now"
               >
                 {processNowMutation.isPending ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -565,12 +592,11 @@ export default function WorkflowEdit() {
                   <Zap className="h-4 w-4 mr-2" />
                 )}
                 Process Now
-              </Button>
-              <Button
-                variant="outline"
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 onClick={() => completeAllMutation.mutate()}
                 disabled={completeAllMutation.isPending}
-                data-testid="button-complete-all"
+                data-testid="menu-complete-all"
               >
                 {completeAllMutation.isPending ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -578,27 +604,39 @@ export default function WorkflowEdit() {
                   <Check className="h-4 w-4 mr-2" />
                 )}
                 Complete All
-              </Button>
-            </>
-          )}
-          <Button
-            variant="outline"
-            onClick={handleStatusToggle}
-            disabled={updateStatusMutation.isPending}
-            data-testid="button-toggle-status"
-          >
-            {workflow.status === 'active' ? (
-              <>
-                <Pause className="h-4 w-4 mr-2" />
-                Pause
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4 mr-2" />
-                Activate
-              </>
-            )}
-          </Button>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={handleStatusToggle}
+                disabled={updateStatusMutation.isPending}
+                data-testid="menu-pause-activate"
+              >
+                {workflow.status === 'active' ? (
+                  <>
+                    <Pause className="h-4 w-4 mr-2" />
+                    Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 mr-2" />
+                    Activate
+                  </>
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => restartMutation.mutate()}
+                disabled={restartMutation.isPending}
+                data-testid="menu-restart-workflow"
+              >
+                {restartMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                )}
+                Restart Workflow
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button 
             onClick={handleSave} 
             disabled={updateMutation.isPending}

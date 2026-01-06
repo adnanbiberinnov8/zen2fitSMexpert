@@ -1302,6 +1302,40 @@ class WorkflowService {
       throw error;
     }
   }
+
+  /**
+   * Restart a workflow by clearing all processed entries, runs, and messages
+   */
+  async restartWorkflow(workflowId: string): Promise<{ clearedEntries: number; clearedRuns: number; clearedMessages: number }> {
+    await ensureMongoConnection();
+    
+    try {
+      const entriesResult = await WorkflowProcessedEntry.deleteMany({ workflowId });
+      const runsResult = await WorkflowRun.deleteMany({ workflowId });
+      const messagesResult = await WorkflowMessage.deleteMany({ workflowId });
+      
+      await Workflow.findByIdAndUpdate(workflowId, {
+        $set: { 
+          'stats.totalRuns': 0, 
+          'stats.activeRuns': 0, 
+          'stats.completedRuns': 0, 
+          'stats.totalMessagesSent': 0, 
+          'stats.totalMessagesFailed': 0 
+        }
+      });
+      
+      console.log(`🔄 Workflow restarted: ${entriesResult.deletedCount} entries, ${runsResult.deletedCount} runs, ${messagesResult.deletedCount} messages`);
+      
+      return { 
+        clearedEntries: entriesResult.deletedCount, 
+        clearedRuns: runsResult.deletedCount, 
+        clearedMessages: messagesResult.deletedCount 
+      };
+    } catch (error: any) {
+      console.error('❌ Error restarting workflow:', error);
+      throw error;
+    }
+  }
 }
 
 export const workflowService = new WorkflowService();
