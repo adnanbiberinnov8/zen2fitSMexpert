@@ -987,13 +987,13 @@ class WorkflowService {
                   firstName: profile.first_name,
                   lastName: profile.last_name,
                   email: profile.email,
-                  country: profile.country,
+                  country: (profile.country || '').toLowerCase(),
                   currency: profile.currency,
                 },
                 // Also include flat fields for backward compatibility
                 first_name: profile.first_name,
                 last_name: profile.last_name,
-                country: profile.country,
+                country: (profile.country || '').toLowerCase(),
                 currency: profile.currency,
                 email: profile.email,
                 // Cart variables for abandoned cart workflows
@@ -1128,13 +1128,13 @@ class WorkflowService {
               firstName: profile.first_name,
               lastName: profile.last_name,
               email: profile.email,
-              country: profile.country,
+              country: (profile.country || '').toLowerCase(),
               currency: profile.currency,
             },
             // Also include flat fields for backward compatibility
             first_name: profile.first_name,
             last_name: profile.last_name,
-            country: profile.country,
+            country: (profile.country || '').toLowerCase(),
             currency: profile.currency,
             email: profile.email,
             // Cart variables for abandoned cart workflows
