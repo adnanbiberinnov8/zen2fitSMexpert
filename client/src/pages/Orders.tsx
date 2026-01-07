@@ -210,11 +210,11 @@ export default function Orders() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Countries</SelectItem>
-                <SelectItem value="RS">Serbia (RS)</SelectItem>
-                <SelectItem value="HR">Croatia (HR)</SelectItem>
-                <SelectItem value="SI">Slovenia (SI)</SelectItem>
-                <SelectItem value="BG">Bulgaria (BG)</SelectItem>
-                <SelectItem value="RO">Romania (RO)</SelectItem>
+                <SelectItem value="sr">Serbia (SR)</SelectItem>
+                <SelectItem value="hr">Croatia (HR)</SelectItem>
+                <SelectItem value="sl">Slovenia (SL)</SelectItem>
+                <SelectItem value="bg">Bulgaria (BG)</SelectItem>
+                <SelectItem value="ro">Romania (RO)</SelectItem>
               </SelectContent>
             </Select>
 
