@@ -1275,12 +1275,12 @@ export default function WorkflowEdit() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="test-country">Test Country (for localized content)</Label>
+              <Label htmlFor="test-language">Language</Label>
               <Select 
                 value={testEmailDialog.country} 
                 onValueChange={(value) => setTestEmailDialog({ ...testEmailDialog, country: value })}
               >
-                <SelectTrigger data-testid="select-test-country">
+                <SelectTrigger data-testid="select-test-language">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1291,6 +1291,9 @@ export default function WorkflowEdit() {
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">
+                Select language to test localized content
+              </p>
             </div>
           </div>
           <DialogFooter>
