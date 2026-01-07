@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { workflowService, CreateWorkflowInput, UpdateWorkflowInput } from '../services/workflow-service.js';
 import { WorkflowStatus } from '../models/Workflow.js';
+import { sendTemplateEmail } from '../services/sendgrid.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -334,6 +335,111 @@ router.post('/:id/restart', async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     console.error('Error restarting workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+const TestEmailSchema = z.object({
+  testEmail: z.string().email('Valid email address required'),
+  testCountry: z.string().optional(),
+});
+
+router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) => {
+  try {
+    const { id, stepIndex } = req.params;
+    const stepIdx = parseInt(stepIndex, 10);
+    
+    if (isNaN(stepIdx) || stepIdx < 0) {
+      return res.status(400).json({ success: false, error: 'Invalid step index' });
+    }
+    
+    const validationResult = TestEmailSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Validation failed', 
+        details: validationResult.error.errors 
+      });
+    }
+    
+    const { testEmail, testCountry } = validationResult.data;
+    
+    const workflow = await workflowService.getById(id);
+    if (!workflow) {
+      return res.status(404).json({ success: false, error: 'Workflow not found' });
+    }
+    
+    if (!workflow.steps || stepIdx >= workflow.steps.length) {
+      return res.status(400).json({ success: false, error: 'Step not found' });
+    }
+    
+    const step = workflow.steps[stepIdx];
+    
+    if (!step || !step.sendgridTemplateId) {
+      return res.status(400).json({ success: false, error: 'Step has no SendGrid template configured' });
+    }
+    
+    const countryCode = (testCountry || 'ro').toLowerCase();
+    const localizedContent = step.localizedContent?.[countryCode] || {};
+    const title = localizedContent.title || step.contentTitle || '';
+    const message = localizedContent.message || step.contentMessage || '';
+    const ctaName = localizedContent.ctaName || step.contentCtaName || '';
+    const ctaLink = localizedContent.ctaLink || step.contentCtaLink || '';
+    
+    const currencyByCountry: Record<string, string> = {
+      'ro': 'RON', 'sr': 'RSD', 'hr': 'EUR', 'sl': 'EUR', 'bg': 'BGN'
+    };
+    
+    const sampleData: Record<string, any> = {
+      first_name: 'Test',
+      last_name: 'User',
+      email: testEmail,
+      country: countryCode.toUpperCase(),
+      currency: currencyByCountry[countryCode] || 'EUR',
+      title: title.replace(/\{\{[^}]+\}\}/g, 'Sample'),
+      message: message.replace(/\{\{[^}]+\}\}/g, 'Sample'),
+      cta_name: ctaName.replace(/\{\{[^}]+\}\}/g, 'Sample') || 'Click Here',
+      cta_link: ctaLink.replace(/\{\{[^}]+\}\}/g, 'https://example.com') || 'https://example.com',
+      cart_total: '99.99',
+      cart_items: 'Sample Product',
+      cart_url: 'https://example.com/cart',
+      products: [{ name: 'Sample Product', price: '49.99', quantity: 2 }],
+    };
+    
+    if (step.variableMappings && Array.isArray(step.variableMappings)) {
+      for (const mapping of step.variableMappings) {
+        if (!sampleData[mapping.variable]) {
+          sampleData[mapping.variable] = mapping.fallback || `[${mapping.variable}]`;
+        }
+      }
+    }
+    
+    console.log(`📧 Sending test email for workflow "${workflow.name}" step ${stepIdx + 1} to ${testEmail}`);
+    
+    const result = await sendTemplateEmail({
+      to: testEmail,
+      templateId: step.sendgridTemplateId,
+      dynamicTemplateData: sampleData,
+      from: step.fromEmail ? { email: step.fromEmail, name: step.fromName } : undefined,
+      subject: step.subject,
+      asmGroupId: step.asmGroupId,
+    });
+    
+    if (result.success) {
+      console.log(`✅ Test email sent successfully to ${testEmail}`);
+      res.json({ 
+        success: true, 
+        data: { 
+          messageId: result.messageId,
+          message: `Test email sent to ${testEmail}` 
+        } 
+      });
+    } else {
+      console.error(`❌ Test email failed:`, result.error);
+      res.status(500).json({ success: false, error: result.error || 'Failed to send test email' });
+    }
+  } catch (error: any) {
+    console.error('Error sending test email:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });

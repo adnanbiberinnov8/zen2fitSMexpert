@@ -13,6 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { 
@@ -39,7 +40,8 @@ import {
   ShoppingCart,
   User,
   MoreVertical,
-  RotateCcw
+  RotateCcw,
+  Send
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
@@ -192,6 +194,13 @@ export default function WorkflowEdit() {
   const [openTemplatePopover, setOpenTemplatePopover] = useState<number | null>(null);
   // Track selected language per step (stepIndex -> language code)
   const [selectedLanguages, setSelectedLanguages] = useState<Record<number, WorkflowLanguageCode>>({});
+  // Test email dialog state
+  const [testEmailDialog, setTestEmailDialog] = useState<{ open: boolean; stepIndex: number; email: string; country: string }>({ 
+    open: false, 
+    stepIndex: -1, 
+    email: '', 
+    country: 'ro' 
+  });
   
   const [formData, setFormData] = useState<{
     name: string;
@@ -393,6 +402,23 @@ export default function WorkflowEdit() {
     },
     onError: (error: any) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const testEmailMutation = useMutation({
+    mutationFn: async ({ stepIndex, testEmail, testCountry }: { stepIndex: number; testEmail: string; testCountry: string }) => {
+      return apiRequest(`/api/workflows/${id}/steps/${stepIndex}/test`, 'POST', { testEmail, testCountry });
+    },
+    onSuccess: (data: any) => {
+      const result = data?.data;
+      toast({ 
+        title: "Test Email Sent", 
+        description: result?.message || `Test email sent successfully`
+      });
+      setTestEmailDialog({ open: false, stepIndex: -1, email: '', country: 'ro' });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to send test email", description: error.message, variant: "destructive" });
     },
   });
 
@@ -784,6 +810,17 @@ export default function WorkflowEdit() {
                                   data-testid={`input-step-name-${index}`}
                                 />
                               </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                onClick={() => setTestEmailDialog({ open: true, stepIndex: index, email: '', country: 'ro' })}
+                                disabled={!step.sendgridTemplateId}
+                                data-testid={`button-test-step-${index}`}
+                              >
+                                <Send className="h-4 w-4 mr-1" />
+                                Test
+                              </Button>
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1216,6 +1253,77 @@ export default function WorkflowEdit() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={testEmailDialog.open} onOpenChange={(open) => !open && setTestEmailDialog({ ...testEmailDialog, open: false })}>
+        <DialogContent className="sm:max-w-md" data-testid="dialog-test-email">
+          <DialogHeader>
+            <DialogTitle>Send Test Email</DialogTitle>
+            <DialogDescription>
+              Send a test email for step {testEmailDialog.stepIndex + 1} to verify the template and content.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="test-email">Email Address</Label>
+              <Input
+                id="test-email"
+                type="email"
+                placeholder="test@example.com"
+                value={testEmailDialog.email}
+                onChange={(e) => setTestEmailDialog({ ...testEmailDialog, email: e.target.value })}
+                data-testid="input-test-email"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="test-country">Test Country (for localized content)</Label>
+              <Select 
+                value={testEmailDialog.country} 
+                onValueChange={(value) => setTestEmailDialog({ ...testEmailDialog, country: value })}
+              >
+                <SelectTrigger data-testid="select-test-country">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {WORKFLOW_LANGUAGES.filter(l => l.code !== 'default').map(lang => (
+                    <SelectItem key={lang.code} value={lang.code}>
+                      {lang.flag} {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setTestEmailDialog({ open: false, stepIndex: -1, email: '', country: 'ro' })}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => testEmailMutation.mutate({ 
+                stepIndex: testEmailDialog.stepIndex, 
+                testEmail: testEmailDialog.email,
+                testCountry: testEmailDialog.country
+              })}
+              disabled={!testEmailDialog.email || testEmailMutation.isPending}
+              data-testid="button-send-test-email"
+            >
+              {testEmailMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Sending...
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4 mr-2" />
+                  Send Test
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
