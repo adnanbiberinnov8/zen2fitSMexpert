@@ -27,6 +27,7 @@ Preferred communication style: Simple, everyday language.
 - **Data Pipeline**: Processes SF users with a GUID-based linking system; supports partial enrichment.
 - **Dual-Collection User Aggregation**: Splits users into `all_users_v2` (loyalty/SF users) and `all_users_newsletter` (newsletter users) for optimal performance. Unified query layer handles deduplication with loyalty priority.
 - **Optimized Data Aggregation**: Separate generation for loyalty and newsletter users with comprehensive indexing.
+- **MongoDB Index Strategy**: Hybrid approach with 129 indexes. Uses critical compound indexes (Performance Advisor recommended) for heavy Sitefinity/segmentation queries, plus single-field indexes for index intersection on dynamic segment rules. Compound indexes have userType as leading field for covered query plans.
 - **In-Memory Lookups**: Utilizes in-memory Maps for rapid user profile and Sitefinity data enrichment during user generation.
 - **Scheduled Jobs**: Automated daily data refreshes, segment recalculations, and user generation processes.
 
