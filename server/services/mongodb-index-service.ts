@@ -42,29 +42,27 @@ export class MongoDBIndexService {
       const allIndexes: IndexDefinition[] = [
         // ================================================================
         // USERS DATABASE - all_users_v2 (Loyalty Users)
+        // HYBRID STRATEGY: Single-field indexes for index intersection on
+        // dynamic queries, plus critical compound indexes for known heavy
+        // query patterns identified by MongoDB Performance Advisor.
         // ================================================================
         
-        // Primary lookup index - CRITICAL for webhook email lookups
+        // Primary lookup indexes - CRITICAL for webhook email lookups
         { database: 'users', collection: LOYALTY_COLLECTION, index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { email: 1 } as IndexSpecification, name: 'email_1' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1 } as IndexSpecification, name: 'userType_1' },
         
-        // Compound indexes for segmentation queries
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, emailLower: 1 } as IndexSpecification, name: 'userType_emailLower' },
+        // Critical compound indexes for segmentation (userType leading for covered queries)
         { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'address.country': 1 } as IndexSpecification, name: 'userType_country' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.lastOrderDaysAgo': 1 } as IndexSpecification, name: 'userType_lastOrderDaysAgo' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.spent90Days': -1 } as IndexSpecification, name: 'userType_spent90Days' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'userType_totalSpentEur' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { userType: 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'userType_consent_email' },
         
-        // TOP-LEVEL consent fields (documents have both nested and top-level consent fields)
-        // Recommended by MongoDB Performance Advisor for 7600ms queries
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent_email: 1, userType: 1 } as IndexSpecification, name: 'consent_email_userType' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { consent: 1, userType: 1 } as IndexSpecification, name: 'consent_userType' },
+        // Consent fields (both top-level and nested - documents have both)
         { database: 'users', collection: LOYALTY_COLLECTION, index: { consent_email: 1 } as IndexSpecification, name: 'consent_email_toplevel' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { consent: 1 } as IndexSpecification, name: 'consent_toplevel' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_email': 1 } as IndexSpecification, name: 'consents_email' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_sms': 1 } as IndexSpecification, name: 'consents_sms' },
         
-        // Activity fields for segment rules
+        // Activity fields for segment rules (single-field for index intersection)
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalPurchases': 1 } as IndexSpecification, name: 'activity_totalPurchases' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalSpent': -1 } as IndexSpecification, name: 'activity_totalSpent' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'activity_totalSpentEur' },
@@ -77,19 +75,21 @@ export class MongoDBIndexService {
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.usedCoupon': 1 } as IndexSpecification, name: 'activity_usedCoupon' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'activity.lastPurchaseDate': -1 } as IndexSpecification, name: 'activity_lastPurchaseDate' },
         
-        // Address and consent fields
+        // Address fields
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1 } as IndexSpecification, name: 'address_country' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.city': 1 } as IndexSpecification, name: 'address_city' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_email': 1 } as IndexSpecification, name: 'consents_email' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'consents.consent_sms': 1 } as IndexSpecification, name: 'consents_sms' },
+        
+        // Preferences
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'preferences.newsletter': 1 } as IndexSpecification, name: 'preferences_newsletter' },
         
-        // Compound for country + consent filtering (common segment pattern)
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'consents.consent_email': 1 } as IndexSpecification, name: 'country_consent_email' },
-        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'address.country': 1, 'activity.totalSpentEur': -1 } as IndexSpecification, name: 'country_totalSpentEur' },
+        // Sitefinity raw data fields (single-field for index intersection on dynamic queries)
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'rawSFData.sitefinityProfile.profileData.Active': 1 } as IndexSpecification, name: 'sf_active' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'rawSFData.sitefinityProfile.profileData.Country': 1 } as IndexSpecification, name: 'sf_country' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'rawSFData.sitefinityProfile.profileData.NewConsent': 1 } as IndexSpecification, name: 'sf_consent' },
+        { database: 'users', collection: LOYALTY_COLLECTION, index: { 'metadata.customFields.Language': 1 } as IndexSpecification, name: 'cf_language' },
         
-        // MongoDB Performance Advisor recommendations - compound indexes for segment queries
-        // These reduce 3.9GB disk reads per execution for userType + Active + consent filtering
+        // CRITICAL: MongoDB Performance Advisor compound indexes for heavy queries
+        // These reduce 3.9GB disk reads for userType + Active + consent filtering
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 
           userType: 1, 
           'rawSFData.sitefinityProfile.profileData.Active': 1, 
@@ -109,7 +109,7 @@ export class MongoDBIndexService {
           'rawSFData.sitefinityProfile.profileData.NewConsent': 1 
         } as IndexSpecification, name: 'userType_cfLanguage_sfActive_sfConsent' },
         
-        // Source tracking
+        // Source and timestamp tracking
         { database: 'users', collection: LOYALTY_COLLECTION, index: { source: 1 } as IndexSpecification, name: 'source' },
         { database: 'users', collection: LOYALTY_COLLECTION, index: { 'security.createdAt': -1 } as IndexSpecification, name: 'createdAt' },
         
@@ -231,20 +231,18 @@ export class MongoDBIndexService {
         
         // ================================================================
         // USERS DATABASE - unknown_users (unmatched pixel contacts)
+        // HYBRID: Single-field indexes plus critical compound for segmentation
         // ================================================================
         { database: 'users', collection: 'unknown_users', index: { email: 1 } as IndexSpecification, name: 'email_1' },
         { database: 'users', collection: 'unknown_users', index: { emailLower: 1 } as IndexSpecification, name: 'emailLower_1' },
+        { database: 'users', collection: 'unknown_users', index: { country: 1 } as IndexSpecification, name: 'country_1' },
         { database: 'users', collection: 'unknown_users', index: { currency: 1 } as IndexSpecification, name: 'currency_1' },
         { database: 'users', collection: 'unknown_users', index: { source: 1 } as IndexSpecification, name: 'source_1' },
         { database: 'users', collection: 'unknown_users', index: { lastSeenAt: -1 } as IndexSpecification, name: 'lastSeenAt_-1' },
         { database: 'users', collection: 'unknown_users', index: { createdAt: -1 } as IndexSpecification, name: 'createdAt_-1' },
-        // Compound indexes for segmentation queries
-        { database: 'users', collection: 'unknown_users', index: { source: 1, country: 1, currency: 1, lastSeenAt: -1 } as IndexSpecification, name: 'source_country_currency_lastSeenAt' },
-        { database: 'users', collection: 'unknown_users', index: { country: 1, lastSeenAt: -1 } as IndexSpecification, name: 'country_lastSeenAt' },
-        { database: 'users', collection: 'unknown_users', index: { currency: 1, lastSeenAt: -1 } as IndexSpecification, name: 'currency_lastSeenAt' },
-        { database: 'users', collection: 'unknown_users', index: { emailLower: 1, country: 1 } as IndexSpecification, name: 'emailLower_country' },
-        // Cart tracking
         { database: 'users', collection: 'unknown_users', index: { cartIds: 1 } as IndexSpecification, name: 'cartIds_1' },
+        // Compound index for common segmentation query (country + currency + lastSeenAt)
+        { database: 'users', collection: 'unknown_users', index: { country: 1, currency: 1, lastSeenAt: -1 } as IndexSpecification, name: 'country_currency_lastSeenAt' },
         
         // ================================================================
         // USERS DATABASE - workflowruns
@@ -764,7 +762,7 @@ export class MongoDBIndexService {
       const { Segment } = await import('../models/Segment');
       
       // Get all active segments
-      const segments = await Segment.find({ isActive: true });
+      const segments = await Segment.find({ isActive: true }).lean() as any[];
       result.segmentsAnalyzed = segments.length;
       
       // Track unique field combinations
@@ -785,7 +783,7 @@ export class MongoDBIndexService {
           if (!indexNameToSegments.has(indexName)) {
             indexNameToSegments.set(indexName, []);
           }
-          indexNameToSegments.get(indexName)!.push(segment._id.toString());
+          indexNameToSegments.get(indexName)!.push(String(segment._id));
           
         } catch (segmentError: any) {
           result.errors.push(`Segment ${segment.name}: ${segmentError.message}`);
@@ -795,10 +793,10 @@ export class MongoDBIndexService {
       result.uniqueFieldCombinations = indexNameToSegments.size;
       
       // Create indexes and update segments
-      for (const [indexName, segmentIds] of indexNameToSegments) {
+      for (const [indexName, segmentIds] of Array.from(indexNameToSegments.entries())) {
         try {
           // Get field paths from first segment in group
-          const segment = segments.find(s => s._id.toString() === segmentIds[0]);
+          const segment = segments.find((s: any) => String(s._id) === segmentIds[0]);
           if (!segment) continue;
           
           const { created, error } = await this.createOrReuseSegmentIndex(segment.rules || []);
