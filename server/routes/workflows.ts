@@ -394,7 +394,7 @@ router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) =>
       first_name: 'Test',
       last_name: 'User',
       email: testEmail,
-      country: countryCode.toUpperCase(),
+      country: countryCode,
       currency: currencyByCountry[countryCode] || 'EUR',
       title: title.replace(/\{\{[^}]+\}\}/g, 'Sample'),
       message: message.replace(/\{\{[^}]+\}\}/g, 'Sample'),
