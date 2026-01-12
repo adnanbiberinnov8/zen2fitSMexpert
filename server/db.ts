@@ -13,12 +13,14 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-// Use standard pg driver for local PostgreSQL and Railway internal PostgreSQL
-// Use Neon serverless driver only for Neon cloud PostgreSQL
-const useStandardDriver = process.env.DATABASE_URL.includes('localhost') ||
-                          process.env.DATABASE_URL.includes('127.0.0.1') ||
-                          process.env.DATABASE_URL.includes('railway.internal') ||
-                          process.env.DATABASE_URL.includes('shuttle.proxy.rlwy.net');
+// Use standard pg driver for local PostgreSQL and Railway PostgreSQL
+// Use Neon serverless driver only for Neon cloud PostgreSQL (neon.tech)
+const isRailway = process.env.RAILWAY_ENVIRONMENT !== undefined;
+const isLocalDatabase = process.env.DATABASE_URL.includes('localhost') ||
+                        process.env.DATABASE_URL.includes('127.0.0.1');
+const isNeonDatabase = process.env.DATABASE_URL.includes('neon.tech');
+
+const useStandardDriver = isLocalDatabase || (isRailway && !isNeonDatabase);
 
 let pool: NeonPool | pg.Pool;
 let db: ReturnType<typeof drizzleNeon> | ReturnType<typeof drizzlePg>;
