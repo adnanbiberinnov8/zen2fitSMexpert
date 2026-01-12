@@ -5,6 +5,8 @@ import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import ws from "ws";
 import * as schema from "../shared/schema";
 
+console.log('🔧 Initializing database connection...');
+
 const { Pool: PgPool } = pg;
 
 if (!process.env.DATABASE_URL) {
@@ -12,6 +14,9 @@ if (!process.env.DATABASE_URL) {
     "DATABASE_URL must be set. Did you forget to provision a database?",
   );
 }
+
+console.log('🔍 DATABASE_URL:', process.env.DATABASE_URL?.substring(0, 50) + '...');
+console.log('🔍 RAILWAY_ENVIRONMENT:', process.env.RAILWAY_ENVIRONMENT);
 
 // Use standard pg driver for local PostgreSQL and Railway PostgreSQL
 // Use Neon serverless driver only for Neon cloud PostgreSQL (neon.tech)

@@ -28,12 +28,13 @@ class JobCancelledException extends Error {
 }
 
 export class ActiveCampaignService {
-  private client: AxiosInstance;
+  private client: AxiosInstance | null = null;
   private bulkBatchSize = 250; // ActiveCampaign bulk API max
   private bulkApiRateLimit = 600; // 100 req/min = 600ms between requests
   private importTagId: string | null = null;
   private fieldIdMap: Map<string, string> = new Map(); // Map field names to IDs
   private fieldMappingInitialized = false;
+  private configured = false;
 
   /**
    * Check if a job has been cancelled by the user
@@ -57,9 +58,11 @@ export class ActiveCampaignService {
     const apiUrl = process.env.ACTIVECAMPAIGN_API_URL;
 
     if (!apiKey || !apiUrl) {
-      throw new Error('ActiveCampaign API credentials not configured');
+      console.warn('ActiveCampaign API credentials not configured - service will be unavailable');
+      return;
     }
 
+    this.configured = true;
     this.client = axios.create({
       baseURL: apiUrl,
       headers: {
@@ -68,6 +71,16 @@ export class ActiveCampaignService {
       },
       timeout: 30000,
     });
+  }
+
+  isConfigured(): boolean {
+    return this.configured;
+  }
+
+  private ensureConfigured(): void {
+    if (!this.configured || !this.client) {
+      throw new Error('ActiveCampaign API credentials not configured');
+    }
   }
   
   /**
