@@ -12,7 +12,5 @@ cmds = ["npm run build"]
 
 [deploy]
 startCommand = "npm run start"
-healthcheckPath = "/api/auth/user"
-healthcheckTimeout = 300
 restartPolicyType = "on_failure"
 restartPolicyMaxRetries = 3
