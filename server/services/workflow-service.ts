@@ -547,6 +547,10 @@ class WorkflowService {
       }
     }
 
+    // Use step's fromEmail, or fall back to FROM_EMAIL environment variable
+    const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+    const resolvedFromEmail = firstStep.fromEmail || defaultFromEmail;
+    
     const message = new WorkflowMessage({
       _id: nanoid(),
       workflowId,
@@ -557,7 +561,7 @@ class WorkflowService {
       userEmail,
       sendgridTemplateId: firstStep.sendgridTemplateId,
       subject: firstStep.subject,
-      fromEmail: firstStep.fromEmail,
+      fromEmail: resolvedFromEmail,
       fromName: firstStep.fromName,
       asmGroupId: firstStep.asmGroupId,
       personalizations: messagePersonalizations,
@@ -698,6 +702,10 @@ class WorkflowService {
           nextPersonalizations.cta_link = substituteVariables(nextLocalizedContent.ctaLink, substitutionVars);
         }
 
+        // Use step's fromEmail, or inherit from previous message, or fall back to FROM_EMAIL
+        const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+        const resolvedFromEmail = nextStep.fromEmail || message.fromEmail || defaultFromEmail;
+
         const nextMessage = new WorkflowMessage({
           _id: nanoid(),
           workflowId: message.workflowId,
@@ -708,7 +716,7 @@ class WorkflowService {
           userEmail: message.userEmail,
           sendgridTemplateId: nextStep.sendgridTemplateId,
           subject: nextStep.subject,
-          fromEmail: nextStep.fromEmail,
+          fromEmail: resolvedFromEmail,
           fromName: nextStep.fromName,
           asmGroupId: nextStep.asmGroupId,
           personalizations: nextPersonalizations,
