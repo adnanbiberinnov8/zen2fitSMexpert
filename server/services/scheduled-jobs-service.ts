@@ -344,14 +344,17 @@ class ScheduledJobsService {
           }
           
           
+          // HARDCODED: Always use verified sender for workflow emails
+          const WORKFLOW_FROM_EMAIL = 'no-reply@tom-tailor.store';
+          
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
             dynamicTemplateData: message.personalizations || {},
-            from: message.fromEmail ? { 
-              email: message.fromEmail, 
-              name: message.fromName 
-            } : undefined,
+            from: { 
+              email: message.fromEmail || WORKFLOW_FROM_EMAIL, 
+              name: message.fromName || 'Tom Tailor'
+            },
             subject: message.subject,
             asmGroupId: message.asmGroupId,
           });
