@@ -345,15 +345,17 @@ class ScheduledJobsService {
           
           
           // HARDCODED: Always use verified sender for workflow emails
+          // Never use message.fromEmail - it may contain unverified addresses
           const WORKFLOW_FROM_EMAIL = 'no-reply@tom-tailor.store';
+          const WORKFLOW_FROM_NAME = 'Tom Tailor';
           
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
             dynamicTemplateData: message.personalizations || {},
             from: { 
-              email: message.fromEmail || WORKFLOW_FROM_EMAIL, 
-              name: message.fromName || 'Tom Tailor'
+              email: WORKFLOW_FROM_EMAIL, 
+              name: WORKFLOW_FROM_NAME
             },
             subject: message.subject,
             asmGroupId: message.asmGroupId,
