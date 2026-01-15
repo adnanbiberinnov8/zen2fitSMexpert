@@ -331,23 +331,25 @@ class ScheduledJobsService {
         return;
       }
       
-      console.log(`📧 Processing ${pendingMessages.length} workflow messages...`);
+      console.log(`📧 [Scheduler] Processing ${pendingMessages.length} workflow messages...`);
+      
+      // HARDCODED: Always use verified sender for workflow emails
+      // Never use message.fromEmail - it may contain unverified addresses
+      const WORKFLOW_FROM_EMAIL = 'no-reply@tom-tailor.store';
+      const WORKFLOW_FROM_NAME = 'Tom Tailor';
       
       let sentCount = 0;
+      let failedCount = 0;
       for (const message of pendingMessages) {
         try {
           // First, atomically claim the message to prevent race conditions
           const claimed = await workflowService.claimMessage(message._id);
           if (!claimed) {
-            // Already claimed by another process, skip
+            console.log(`⏭️ [Scheduler] Message ${message._id} already claimed, skipping`);
             continue;
           }
           
-          
-          // HARDCODED: Always use verified sender for workflow emails
-          // Never use message.fromEmail - it may contain unverified addresses
-          const WORKFLOW_FROM_EMAIL = 'no-reply@tom-tailor.store';
-          const WORKFLOW_FROM_NAME = 'Tom Tailor';
+          console.log(`📤 [Scheduler] Sending workflow email: to=${message.userEmail}, from=${WORKFLOW_FROM_EMAIL}, templateId=${message.sendgridTemplateId}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}`);
           
           const result = await sendTemplateEmail({
             to: message.userEmail,
@@ -363,19 +365,21 @@ class ScheduledJobsService {
           
           if (result.success && result.messageId) {
             await workflowService.markMessageSent(message._id, result.messageId);
-            console.log(`✅ Sent workflow message to ${message.userEmail}`);
+            console.log(`✅ [Scheduler] Sent workflow message to ${message.userEmail} (messageId: ${result.messageId})`);
             sentCount++;
           } else {
             await workflowService.markMessageFailed(message._id, result.error || 'Unknown error');
-            console.error(`❌ Failed to send workflow message to ${message.userEmail}: ${result.error}`);
+            console.error(`❌ [Scheduler] FAILED to send workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${result.error}`);
+            failedCount++;
           }
         } catch (error: any) {
           await workflowService.markMessageFailed(message._id, error.message);
-          console.error(`❌ Error sending workflow message to ${message.userEmail}:`, error.message);
+          console.error(`❌ [Scheduler] ERROR sending workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${error.message}`, error.stack);
+          failedCount++;
         }
       }
       
-      console.log(`✅ Processed ${sentCount} workflow messages (${pendingMessages.length} checked)`);
+      console.log(`📊 [Scheduler] Workflow messages processed: ${sentCount} sent, ${failedCount} failed, ${pendingMessages.length} total checked`);
     } catch (error: any) {
       console.error('❌ Error processing workflow messages:', error.message);
     }
