@@ -695,12 +695,13 @@ class WorkflowService {
         if (nextLocalizedContent.message) {
           nextPersonalizations.message = substituteVariables(nextLocalizedContent.message, substitutionVars);
         }
-        if (nextLocalizedContent.ctaName) {
-          nextPersonalizations.cta_name = substituteVariables(nextLocalizedContent.ctaName, substitutionVars);
-        }
-        if (nextLocalizedContent.ctaLink) {
-          nextPersonalizations.cta_link = substituteVariables(nextLocalizedContent.ctaLink, substitutionVars);
-        }
+        // Explicitly set CTA fields - use empty string if not defined to prevent inheritance from previous step
+        nextPersonalizations.cta_name = nextLocalizedContent.ctaName 
+          ? substituteVariables(nextLocalizedContent.ctaName, substitutionVars) 
+          : '';
+        nextPersonalizations.cta_link = nextLocalizedContent.ctaLink 
+          ? substituteVariables(nextLocalizedContent.ctaLink, substitutionVars) 
+          : '';
 
         // Use step's fromEmail, or inherit from previous message, or fall back to FROM_EMAIL
         const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
