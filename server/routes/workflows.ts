@@ -43,6 +43,8 @@ const CreateWorkflowSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
   segmentId: z.string().min(1, 'Segment is required'), // Required - workflows trigger on segment entry
+  fromName: z.string().optional(), // Workflow-level sender name
+  fromEmail: z.string().email().optional().or(z.literal('')), // Workflow-level sender email
   steps: z.array(WorkflowStepSchema).default([]),
 });
 

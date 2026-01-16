@@ -324,6 +324,7 @@ class ScheduledJobsService {
     try {
       const { workflowService } = await import('./workflow-service.js');
       const { sendTemplateEmail } = await import('./sendgrid.js');
+      const { Workflow } = await import('../models/Workflow.js');
       
       const pendingMessages = await workflowService.getPendingMessages(50);
       
@@ -333,10 +334,12 @@ class ScheduledJobsService {
       
       console.log(`📧 [Scheduler] Processing ${pendingMessages.length} workflow messages...`);
       
-      // HARDCODED: Always use verified sender for workflow emails
-      // Never use message.fromEmail - it may contain unverified addresses
-      const WORKFLOW_FROM_EMAIL = 'no-reply@tom-tailor.store';
-      const WORKFLOW_FROM_NAME = 'Tom Tailor';
+      // Default sender settings (fallback if workflow doesn't have custom settings)
+      const DEFAULT_FROM_EMAIL = 'no-reply@tom-tailor.store';
+      const DEFAULT_FROM_NAME = 'Tom Tailor';
+      
+      // Cache workflow settings to avoid repeated DB queries
+      const workflowCache: Record<string, { fromEmail?: string; fromName?: string }> = {};
       
       let sentCount = 0;
       let failedCount = 0;
@@ -349,15 +352,29 @@ class ScheduledJobsService {
             continue;
           }
           
-          console.log(`📤 [Scheduler] Sending workflow email: to=${message.userEmail}, from=${WORKFLOW_FROM_EMAIL}, templateId=${message.sendgridTemplateId}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}`);
+          // Get workflow settings (cached)
+          if (!workflowCache[message.workflowId]) {
+            const workflow = await Workflow.findById(message.workflowId).lean();
+            workflowCache[message.workflowId] = {
+              fromEmail: workflow?.fromEmail,
+              fromName: workflow?.fromName,
+            };
+          }
+          const workflowSettings = workflowCache[message.workflowId];
+          
+          // Use workflow settings if available, otherwise use defaults
+          const fromEmail = workflowSettings.fromEmail || DEFAULT_FROM_EMAIL;
+          const fromName = workflowSettings.fromName || DEFAULT_FROM_NAME;
+          
+          console.log(`📤 [Scheduler] Sending workflow email: to=${message.userEmail}, from=${fromEmail}, templateId=${message.sendgridTemplateId}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}`);
           
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
             dynamicTemplateData: message.personalizations || {},
             from: { 
-              email: WORKFLOW_FROM_EMAIL, 
-              name: WORKFLOW_FROM_NAME
+              email: fromEmail, 
+              name: fromName
             },
             subject: message.subject,
             asmGroupId: message.asmGroupId,

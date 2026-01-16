@@ -11,6 +11,8 @@ export interface CreateWorkflowInput {
   name: string;
   description?: string;
   segmentId: string; // Required - workflows trigger on segment entry
+  fromName?: string; // Workflow-level sender name
+  fromEmail?: string; // Workflow-level sender email
   steps: Array<{
     name: string;
     delayAmount: number;
@@ -405,6 +407,8 @@ class WorkflowService {
       name: input.name,
       description: input.description,
       segmentId: input.segmentId,
+      fromName: input.fromName,
+      fromEmail: input.fromEmail,
       steps,
       status: 'draft',
     });

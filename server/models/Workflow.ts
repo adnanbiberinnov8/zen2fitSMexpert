@@ -87,6 +87,8 @@ export interface IWorkflow extends Document {
   name: string;
   description?: string;
   segmentId: string; // Required - workflows are segment-based
+  fromName?: string; // Workflow-level sender name (overrides default)
+  fromEmail?: string; // Workflow-level sender email (overrides default)
   steps: IWorkflowStep[];
   status: WorkflowStatus;
   stats: IWorkflowStats;
@@ -171,6 +173,8 @@ const WorkflowSchema = new Schema<IWorkflow>({
   name: { type: String, required: true },
   description: { type: String },
   segmentId: { type: String, required: true }, // Workflows are segment-based
+  fromName: { type: String }, // Workflow-level sender name
+  fromEmail: { type: String }, // Workflow-level sender email
   steps: { type: [WorkflowStepSchema], default: [] },
   status: { 
     type: String, 
