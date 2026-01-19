@@ -230,9 +230,16 @@ export default function CampaignCreate() {
     }
     
     // Add template config with variable mappings
-    const mappingsWithValues = variableMappings.filter(m => m.fieldPaths && m.fieldPaths.length > 0);
+    // Transform fieldPaths (array) to individual mappings with fieldPath (string) for backend
+    const mappingsWithValues = variableMappings
+      .filter(m => m.fieldPaths && m.fieldPaths.length > 0)
+      .flatMap(m => m.fieldPaths.map(path => ({
+        variable: m.variable,
+        fieldPath: path,
+        fallback: m.fallback || null,
+      })));
     if (mappingsWithValues.length > 0) {
-      processedData.template_config = {
+      (processedData as any).template_config = {
         variableMappings: mappingsWithValues,
       };
     }

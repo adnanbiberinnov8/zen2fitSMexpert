@@ -226,12 +226,22 @@ export default function CampaignEdit() {
       });
       
       if (campaignData.template_config?.variableMappings) {
-        setVariableMappings(campaignData.template_config.variableMappings.map(m => ({
-          variable: m.variable,
-          fieldPaths: m.fieldPaths || [],
-          fallback: m.fallback || "",
-          separator: m.separator || " ",
-        })));
+        // Group mappings by variable (backend stores individual fieldPath, UI uses fieldPaths array)
+        const groupedMappings: Record<string, VariableMapping> = {};
+        for (const m of campaignData.template_config.variableMappings as any[]) {
+          if (!groupedMappings[m.variable]) {
+            groupedMappings[m.variable] = {
+              variable: m.variable,
+              fieldPaths: [],
+              fallback: m.fallback || "",
+              separator: m.separator || " ",
+            };
+          }
+          if (m.fieldPath) {
+            groupedMappings[m.variable].fieldPaths.push(m.fieldPath);
+          }
+        }
+        setVariableMappings(Object.values(groupedMappings));
       }
       
       setInitialLoadDone(true);
@@ -303,9 +313,16 @@ export default function CampaignEdit() {
       processedData.send_at = undefined;
     }
     
-    const mappingsWithValues = variableMappings.filter(m => m.fieldPaths && m.fieldPaths.length > 0);
+    // Transform fieldPaths (array) to individual mappings with fieldPath (string) for backend
+    const mappingsWithValues = variableMappings
+      .filter(m => m.fieldPaths && m.fieldPaths.length > 0)
+      .flatMap(m => m.fieldPaths.map(path => ({
+        variable: m.variable,
+        fieldPath: path,
+        fallback: m.fallback || null,
+      })));
     if (mappingsWithValues.length > 0) {
-      processedData.template_config = {
+      (processedData as any).template_config = {
         variableMappings: mappingsWithValues,
       };
     }
