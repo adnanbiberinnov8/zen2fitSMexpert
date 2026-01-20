@@ -38,7 +38,7 @@ Preferred communication style: Simple, everyday language.
 - **Workflow Automation**: Segment-based email workflows triggered when users enter segments. Features exit-on-segment-leave with 10-minute grace period to protect against temporary recalculation issues. Supports both known and unknown users with automatic profile data lookup (country, currency, name) for SendGrid template personalization.
 - **Opt-Out Management**: Dedicated page for viewing, importing, exporting, and managing email opt-outs with automatic exclusion from campaigns.
 - **Event Tracking**: Real-time event collection with session-based grouping and flexible property capture.
-- **Email Campaign Orchestration**: Independent campaign management system for creation, scheduling, recipient materialization, status tracking, cloning, and analytics. Supports SendGrid template variable mapping with multi-select and fallback values.
+- **Email Campaign Orchestration**: Independent campaign management system for creation, scheduling, recipient materialization, status tracking, cloning, and analytics. Supports SendGrid template variable mapping with multi-select and fallback values. Campaigns can be organized into folders for better management with collapsible folder sections in the list view.
 - **Email Engagement Tracking**: Tracks user email interactions (opens, clicks, bounces) and enriches user profiles with engagement levels.
 - **ActiveCampaign Export**: Comprehensive export functionality with batch processing, rate limiting, progress tracking, and retry capabilities.
 - **Unified Jobs Dashboard**: Centralized monitoring for Export, Sending, Campaign, and System Jobs with real-time progress and logs.
