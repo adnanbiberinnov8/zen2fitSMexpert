@@ -78,7 +78,16 @@ export default function Campaigns() {
   };
 
   const { data: campaigns, isLoading, error } = useQuery({
-    queryKey: ["/api/campaigns"],
+    queryKey: ["/api/campaigns", filters.status, filters.page, filters.limit],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (filters.status !== "all") params.append("status", filters.status);
+      params.append("page", filters.page.toString());
+      params.append("limit", filters.limit.toString());
+      const res = await fetch(`/api/campaigns?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to fetch campaigns");
+      return res.json();
+    },
     enabled: true,
   });
 
