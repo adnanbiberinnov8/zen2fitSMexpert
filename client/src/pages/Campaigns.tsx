@@ -66,6 +66,7 @@ export default function Campaigns() {
     limit: 20
   });
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
@@ -173,7 +174,8 @@ export default function Campaigns() {
     return campaignList
       .filter((campaign: Campaign) => 
         (filters.status === "all" || campaign.status === filters.status) &&
-        (searchQuery === "" || campaign.name.toLowerCase().includes(searchQuery.toLowerCase()))
+        (searchQuery === "" || campaign.name.toLowerCase().includes(searchQuery.toLowerCase())) &&
+        (selectedFolder === null || (campaign.folder || "_root") === selectedFolder)
       )
       .sort((a: Campaign, b: Campaign) => {
         let aValue: any;
@@ -203,7 +205,19 @@ export default function Campaigns() {
         if (aValue > bValue) return filters.sortOrder === "asc" ? 1 : -1;
         return 0;
       });
-  }, [campaignList, filters.status, filters.sortBy, filters.sortOrder, searchQuery]);
+  }, [campaignList, filters.status, filters.sortBy, filters.sortOrder, searchQuery, selectedFolder]);
+
+  // Get all folders from unfiltered list (for dropdown)
+  const allFolders = useMemo(() => {
+    const folders = new Set<string>();
+    campaignList.forEach((campaign: Campaign) => {
+      const folder = campaign.folder || "_root";
+      if (folder !== "_root") {
+        folders.add(folder);
+      }
+    });
+    return Array.from(folders).sort();
+  }, [campaignList]);
 
   // Group campaigns by folder
   const campaignsByFolder = useMemo(() => {
@@ -333,33 +347,33 @@ export default function Campaigns() {
             </Button>
           </div>
 
-          {/* Jump to Folder */}
-          {campaignsByFolder.sortedFolders.filter(f => f !== "_root").length > 0 && (
+          {/* Filter by Folder */}
+          {allFolders.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" data-testid="folder-jump">
+                <Button variant={selectedFolder ? "default" : "outline"} size="sm" data-testid="folder-jump">
                   <FolderOpen className="h-4 w-4 mr-2" />
-                  Jump to Folder
+                  {selectedFolder || "All Folders"}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {campaignsByFolder.sortedFolders
-                  .filter(f => f !== "_root")
-                  .map((folderName) => (
-                    <DropdownMenuItem
-                      key={folderName}
-                      onClick={() => {
-                        setExpandedFolders(prev => new Set([...Array.from(prev), folderName]));
-                        setTimeout(() => {
-                          document.getElementById(`folder-${folderName}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }, 100);
-                      }}
-                      data-testid={`jump-folder-${folderName}`}
-                    >
-                      <Folder className="h-4 w-4 mr-2" />
-                      {folderName}
-                    </DropdownMenuItem>
-                  ))}
+                <DropdownMenuItem
+                  onClick={() => setSelectedFolder(null)}
+                  data-testid="folder-all"
+                >
+                  <Folder className="h-4 w-4 mr-2" />
+                  All Folders
+                </DropdownMenuItem>
+                {allFolders.map((folderName) => (
+                  <DropdownMenuItem
+                    key={folderName}
+                    onClick={() => setSelectedFolder(folderName)}
+                    data-testid={`jump-folder-${folderName}`}
+                  >
+                    <Folder className="h-4 w-4 mr-2" />
+                    {folderName}
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
