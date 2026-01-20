@@ -265,17 +265,7 @@ export default function Campaigns() {
           <h1 className="text-2xl sm:text-3xl font-bold">Email Campaigns</h1>
           <p className="text-sm sm:text-base text-gray-600">Create and manage targeted email campaigns</p>
         </div>
-        <Link href="/campaigns/new">
-          <Button data-testid="button-create-campaign" className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            New Campaign
-          </Button>
-        </Link>
-      </div>
-
-      <div className="mb-6 space-y-4 overflow-x-auto">
-        {/* Search and Status Filters */}
-        <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex items-center gap-3">
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
@@ -286,19 +276,29 @@ export default function Campaigns() {
               data-testid="search-campaigns"
             />
           </div>
-          <div className="flex flex-wrap gap-2 min-w-max sm:min-w-0">
-            {["all", "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"].map((status) => (
-              <Button
-                key={status}
-                variant={filters.status === status ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilters({ ...filters, status, page: 0 })}
-                data-testid={`filter-${status}`}
-              >
-                {status.charAt(0).toUpperCase() + status.slice(1)}
-              </Button>
-            ))}
-          </div>
+          <Link href="/campaigns/new">
+            <Button data-testid="button-create-campaign" className="w-full sm:w-auto">
+              <Plus className="h-4 w-4 mr-2" />
+              New Campaign
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      <div className="mb-6 space-y-4 overflow-x-auto">
+        {/* Status Filters */}
+        <div className="flex flex-wrap gap-2 min-w-max sm:min-w-0">
+          {["all", "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"].map((status) => (
+            <Button
+              key={status}
+              variant={filters.status === status ? "default" : "outline"}
+              size="sm"
+              onClick={() => setFilters({ ...filters, status, page: 0 })}
+              data-testid={`filter-${status}`}
+            >
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </Button>
+          ))}
         </div>
 
         {/* Sort Controls */}
