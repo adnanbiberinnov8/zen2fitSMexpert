@@ -23,6 +23,7 @@ import {
   MoreVertical,
   XCircle,
   Folder,
+  FolderOpen,
   ChevronRight,
   ChevronDown
 } from "lucide-react";
@@ -285,34 +286,67 @@ export default function Campaigns() {
         </div>
 
         {/* Sort Controls */}
-        <div className="flex items-center gap-4">
-          <span className="text-sm font-medium text-gray-700">Sort by:</span>
-          <div className="flex gap-2">
-            {[
-              { key: "updated_at", label: "Last Updated" },
-              { key: "created_at", label: "Created" },
-              { key: "name", label: "Name" },
-              { key: "status", label: "Status" }
-            ].map((sort) => (
-              <Button
-                key={sort.key}
-                variant={filters.sortBy === sort.key ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilters({ ...filters, sortBy: sort.key })}
-                data-testid={`sort-${sort.key}`}
-              >
-                {sort.label}
-              </Button>
-            ))}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <span className="text-sm font-medium text-gray-700">Sort by:</span>
+            <div className="flex gap-2">
+              {[
+                { key: "updated_at", label: "Last Updated" },
+                { key: "created_at", label: "Created" },
+                { key: "name", label: "Name" },
+                { key: "status", label: "Status" }
+              ].map((sort) => (
+                <Button
+                  key={sort.key}
+                  variant={filters.sortBy === sort.key ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setFilters({ ...filters, sortBy: sort.key })}
+                  data-testid={`sort-${sort.key}`}
+                >
+                  {sort.label}
+                </Button>
+              ))}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setFilters({ ...filters, sortOrder: filters.sortOrder === "asc" ? "desc" : "asc" })}
+              data-testid="sort-order"
+            >
+              {filters.sortOrder === "asc" ? "↑" : "↓"}
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setFilters({ ...filters, sortOrder: filters.sortOrder === "asc" ? "desc" : "asc" })}
-            data-testid="sort-order"
-          >
-            {filters.sortOrder === "asc" ? "↑" : "↓"}
-          </Button>
+
+          {/* Jump to Folder */}
+          {campaignsByFolder.sortedFolders.filter(f => f !== "_root").length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" data-testid="folder-jump">
+                  <FolderOpen className="h-4 w-4 mr-2" />
+                  Jump to Folder
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {campaignsByFolder.sortedFolders
+                  .filter(f => f !== "_root")
+                  .map((folderName) => (
+                    <DropdownMenuItem
+                      key={folderName}
+                      onClick={() => {
+                        setExpandedFolders(prev => new Set([...Array.from(prev), folderName]));
+                        setTimeout(() => {
+                          document.getElementById(`folder-${folderName}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }, 100);
+                      }}
+                      data-testid={`jump-folder-${folderName}`}
+                    >
+                      <Folder className="h-4 w-4 mr-2" />
+                      {folderName}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
@@ -472,7 +506,7 @@ export default function Campaigns() {
           }
           
           return (
-            <div key={folderName} className="border rounded-lg">
+            <div key={folderName} id={`folder-${folderName}`} className="border rounded-lg">
               <button
                 className="w-full flex items-center gap-2 p-4 hover:bg-gray-50 transition-colors text-left"
                 onClick={() => toggleFolder(folderName)}
