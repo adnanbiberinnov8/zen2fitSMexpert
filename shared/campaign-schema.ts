@@ -50,6 +50,7 @@ export const CampaignSchema = z.object({
   _id: z.string(),
   name: z.string(),
   slug: z.string(),
+  folder: z.string().optional(),
   segment_id: z.string(),
   sendgrid_template_id: z.string(),
   from_email: z.string(),
@@ -102,6 +103,7 @@ export const TemplateConfigSchema = z.object({
 // Campaign Create Schema
 export const CampaignCreateSchema = z.object({
   name: z.string().min(1),
+  folder: z.string().optional(),
   segment_id: z.string(),
   sendgrid_template_id: z.string(),
   from_email: z.string().email().optional(),

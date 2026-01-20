@@ -46,6 +46,7 @@ const variableMappingSchema = z.object({
 
 const campaignEditSchema = z.object({
   name: z.string().min(1, "Campaign name is required"),
+  folder: z.string().optional(),
   segment_id: z.string().min(1, "Please select a segment"),
   sendgrid_template_id: z.string().min(1, "Please select a template"),
   from_email: z.string().email("Invalid email address").min(1, "Sender email is required"),
@@ -152,6 +153,7 @@ export default function CampaignEdit() {
     resolver: zodResolver(campaignEditSchema),
     defaultValues: {
       name: "",
+      folder: "",
       segment_id: "",
       sendgrid_template_id: "",
       from_email: "",
@@ -214,6 +216,7 @@ export default function CampaignEdit() {
       
       form.reset({
         name: campaignData.name,
+        folder: (campaignData as any).folder || "",
         segment_id: campaignData.segment_id,
         sendgrid_template_id: campaignData.sendgrid_template_id,
         from_email: campaignData.from_email,
@@ -450,6 +453,27 @@ export default function CampaignEdit() {
                         data-testid="input-campaign-name"
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="folder"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Folder (Optional)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="e.g., Black Friday, Newsletters, Promotions" 
+                        {...field} 
+                        data-testid="input-folder"
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      Group campaigns by folder for better organization
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

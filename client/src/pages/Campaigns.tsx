@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,10 @@ import {
   Edit,
   Trash2,
   MoreVertical,
-  XCircle
+  XCircle,
+  Folder,
+  ChevronRight,
+  ChevronDown
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -30,6 +33,7 @@ interface Campaign {
   _id: string;
   name: string;
   slug: string;
+  folder?: string;
   segment_id: string;
   sendgrid_template_id: string;
   status: "draft" | "scheduled" | "queued" | "sending" | "paused" | "completed" | "failed";
@@ -58,7 +62,20 @@ export default function Campaigns() {
     page: 0,
     limit: 20
   });
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const { toast } = useToast();
+
+  const toggleFolder = (folderName: string) => {
+    setExpandedFolders(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(folderName)) {
+        newSet.delete(folderName);
+      } else {
+        newSet.add(folderName);
+      }
+      return newSet;
+    });
+  };
 
   const { data: campaigns, isLoading, error } = useQuery({
     queryKey: ["/api/campaigns"],
@@ -135,6 +152,67 @@ export default function Campaigns() {
     });
   };
 
+  const campaignList = (campaigns as any)?.data || [];
+  const pagination = (campaigns as any)?.pagination || { page: 0, limit: 20, total: 0, totalPages: 0 };
+
+  // Filter and sort campaigns locally (must be before useMemo to satisfy hooks rules)
+  const filteredAndSortedCampaigns = useMemo(() => {
+    return campaignList
+      .filter((campaign: Campaign) => 
+        filters.status === "all" || campaign.status === filters.status
+      )
+      .sort((a: Campaign, b: Campaign) => {
+        let aValue: any;
+        let bValue: any;
+        
+        switch (filters.sortBy) {
+          case "name":
+            aValue = a.name.toLowerCase();
+            bValue = b.name.toLowerCase();
+            break;
+          case "status":
+            aValue = a.status;
+            bValue = b.status;
+            break;
+          case "created_at":
+            aValue = new Date(a.created_at).getTime();
+            bValue = new Date(b.created_at).getTime();
+            break;
+          case "updated_at":
+          default:
+            aValue = new Date(a.updated_at).getTime();
+            bValue = new Date(b.updated_at).getTime();
+            break;
+        }
+        
+        if (aValue < bValue) return filters.sortOrder === "asc" ? -1 : 1;
+        if (aValue > bValue) return filters.sortOrder === "asc" ? 1 : -1;
+        return 0;
+      });
+  }, [campaignList, filters.status, filters.sortBy, filters.sortOrder]);
+
+  // Group campaigns by folder
+  const campaignsByFolder = useMemo(() => {
+    const groups: Record<string, Campaign[]> = {};
+    
+    filteredAndSortedCampaigns.forEach((campaign: Campaign) => {
+      const folder = campaign.folder || "_root";
+      if (!groups[folder]) {
+        groups[folder] = [];
+      }
+      groups[folder].push(campaign);
+    });
+    
+    // Sort folders alphabetically, but keep _root first
+    const sortedFolders = Object.keys(groups).sort((a, b) => {
+      if (a === "_root") return -1;
+      if (b === "_root") return 1;
+      return a.localeCompare(b);
+    });
+    
+    return { groups, sortedFolders };
+  }, [filteredAndSortedCampaigns]);
+
   if (isLoading) {
     return (
       <div className="container mx-auto p-6">
@@ -165,43 +243,6 @@ export default function Campaigns() {
       </div>
     );
   }
-
-  const campaignList = (campaigns as any)?.data || [];
-  const pagination = (campaigns as any)?.pagination || { page: 0, limit: 20, total: 0, totalPages: 0 };
-
-  // Filter and sort campaigns locally
-  const filteredAndSortedCampaigns = campaignList
-    .filter((campaign: Campaign) => 
-      filters.status === "all" || campaign.status === filters.status
-    )
-    .sort((a: Campaign, b: Campaign) => {
-      let aValue: any;
-      let bValue: any;
-      
-      switch (filters.sortBy) {
-        case "name":
-          aValue = a.name.toLowerCase();
-          bValue = b.name.toLowerCase();
-          break;
-        case "status":
-          aValue = a.status;
-          bValue = b.status;
-          break;
-        case "created_at":
-          aValue = new Date(a.created_at).getTime();
-          bValue = new Date(b.created_at).getTime();
-          break;
-        case "updated_at":
-        default:
-          aValue = new Date(a.updated_at).getTime();
-          bValue = new Date(b.updated_at).getTime();
-          break;
-      }
-      
-      if (aValue < bValue) return filters.sortOrder === "asc" ? -1 : 1;
-      if (aValue > bValue) return filters.sortOrder === "asc" ? 1 : -1;
-      return 0;
-    });
 
   return (
     <div className="container mx-auto px-4 sm:px-6 py-4 sm:py-6">
@@ -266,150 +307,327 @@ export default function Campaigns() {
         </div>
       </div>
 
-      <div className="grid gap-4">
-        {filteredAndSortedCampaigns.map((campaign: Campaign) => (
-          <Card key={campaign._id} className="hover:shadow-md transition-shadow">
-            <CardHeader>
-              <div className="flex justify-between items-start">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-lg">{campaign.name}</CardTitle>
-                    <Badge 
-                      variant="outline" 
-                      className={getStatusColor(campaign.status)}
-                    >
-                      {getStatusIcon(campaign.status)}
-                      <span className="ml-1">{campaign.status}</span>
-                    </Badge>
-                  </div>
-                  <CardDescription>
-                    Created {formatDate(campaign.created_at)}
-                    {campaign.send_at && (
-                      <span className="ml-2">
-                        • Scheduled for {formatDate(new Date(campaign.send_at).toISOString())}
-                      </span>
-                    )}
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2">
-                  <Link href={`/campaigns/${campaign._id}`}>
-                    <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
-                      <BarChart3 className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <Link href={`/campaigns/${campaign._id}/edit`}>
-                        <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
-                          <Edit className="h-4 w-4 mr-2" />
-                          Edit Campaign
-                        </DropdownMenuItem>
-                      </Link>
-                      <DropdownMenuItem
-                        onClick={() => cloneMutation.mutate(campaign._id)}
-                        disabled={cloneMutation.isPending}
-                        data-testid={`menu-clone-${campaign._id}`}
-                      >
-                        <Copy className="h-4 w-4 mr-2" />
-                        Clone Campaign
-                      </DropdownMenuItem>
-                      {campaign.status === "queued" && (
-                        <DropdownMenuItem
-                          onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
-                          disabled={statusActions.isPending}
-                          data-testid={`menu-pause-${campaign._id}`}
-                        >
-                          <Pause className="h-4 w-4 mr-2" />
-                          Pause
-                        </DropdownMenuItem>
-                      )}
-                      {campaign.status === "paused" && (
-                        <DropdownMenuItem
-                          onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
-                          disabled={statusActions.isPending}
-                          data-testid={`menu-resume-${campaign._id}`}
-                        >
-                          <Play className="h-4 w-4 mr-2" />
-                          Resume
-                        </DropdownMenuItem>
-                      )}
-                      {campaign.status === "scheduled" && (
-                        <DropdownMenuItem
-                          onClick={() => {
-                            if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
-                              statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+      <div className="space-y-6">
+        {campaignsByFolder.sortedFolders.map((folderName) => {
+          const campaigns = campaignsByFolder.groups[folderName];
+          const isExpanded = folderName === "_root" || expandedFolders.has(folderName);
+          
+          if (folderName === "_root") {
+            return (
+              <div key="_root" className="grid gap-4">
+                {campaigns.map((campaign: Campaign) => (
+                  <Card key={campaign._id} className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                      <div className="flex justify-between items-start">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <CardTitle className="text-lg">{campaign.name}</CardTitle>
+                            <Badge 
+                              variant="outline" 
+                              className={getStatusColor(campaign.status)}
+                            >
+                              {getStatusIcon(campaign.status)}
+                              <span className="ml-1">{campaign.status}</span>
+                            </Badge>
+                          </div>
+                          <CardDescription>
+                            Created {formatDate(campaign.created_at)}
+                            {campaign.send_at && (
+                              <span className="ml-2">
+                                • Scheduled for {formatDate(new Date(campaign.send_at).toISOString())}
+                              </span>
+                            )}
+                          </CardDescription>
+                        </div>
+                        <div className="flex gap-2">
+                          <Link href={`/campaigns/${campaign._id}`}>
+                            <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
+                              <BarChart3 className="h-4 w-4" />
+                            </Button>
+                          </Link>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <Link href={`/campaigns/${campaign._id}/edit`}>
+                                <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
+                                  <Edit className="h-4 w-4 mr-2" />
+                                  Edit Campaign
+                                </DropdownMenuItem>
+                              </Link>
+                              <DropdownMenuItem
+                                onClick={() => cloneMutation.mutate(campaign._id)}
+                                disabled={cloneMutation.isPending}
+                                data-testid={`menu-clone-${campaign._id}`}
+                              >
+                                <Copy className="h-4 w-4 mr-2" />
+                                Clone Campaign
+                              </DropdownMenuItem>
+                              {campaign.status === "queued" && (
+                                <DropdownMenuItem
+                                  onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                                  disabled={statusActions.isPending}
+                                  data-testid={`menu-pause-${campaign._id}`}
+                                >
+                                  <Pause className="h-4 w-4 mr-2" />
+                                  Pause
+                                </DropdownMenuItem>
+                              )}
+                              {campaign.status === "paused" && (
+                                <DropdownMenuItem
+                                  onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                                  disabled={statusActions.isPending}
+                                  data-testid={`menu-resume-${campaign._id}`}
+                                >
+                                  <Play className="h-4 w-4 mr-2" />
+                                  Resume
+                                </DropdownMenuItem>
+                              )}
+                              {campaign.status === "scheduled" && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
+                                      statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+                                    }
+                                  }}
+                                  disabled={statusActions.isPending}
+                                  data-testid={`menu-cancel-${campaign._id}`}
+                                  className="text-orange-600 focus:text-orange-600"
+                                >
+                                  <XCircle className="h-4 w-4 mr-2" />
+                                  Cancel Schedule
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
+                                    deleteMutation.mutate(campaign._id);
+                                  }
+                                }}
+                                disabled={deleteMutation.isPending}
+                                data-testid={`menu-delete-${campaign._id}`}
+                                className="text-red-600 focus:text-red-600"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Delete Campaign
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                        <div className="flex items-center gap-2">
+                          <Users className="h-4 w-4 text-indigo-500" />
+                          <span>
+                            <span className="font-medium text-indigo-600">{(campaign as any).recipient_count || 0}</span> recipients
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Mail className="h-4 w-4 text-gray-500" />
+                          <span>
+                            <span className="font-medium">{campaign.stats.delivered}</span> delivered
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <BarChart3 className="h-4 w-4 text-gray-500" />
+                          <span>
+                            <span className="font-medium">{campaign.stats.opens}</span> opened
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4 text-gray-500" />
+                          <span>
+                            <span className="font-medium">{campaign.stats.clicks}</span> clicked
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCircle className="h-4 w-4 text-gray-500" />
+                          <span>
+                            {campaign.stats.delivered > 0 
+                              ? `${Math.round((campaign.stats.opens / campaign.stats.delivered) * 100)}% OR`
+                              : "0% OR"
                             }
-                          }}
-                          disabled={statusActions.isPending}
-                          data-testid={`menu-cancel-${campaign._id}`}
-                          className="text-orange-600 focus:text-orange-600"
-                        >
-                          <XCircle className="h-4 w-4 mr-2" />
-                          Cancel Schedule
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
-                            deleteMutation.mutate(campaign._id);
-                          }
-                        }}
-                        disabled={deleteMutation.isPending}
-                        data-testid={`menu-delete-${campaign._id}`}
-                        className="text-red-600 focus:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete Campaign
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+                          </span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-indigo-500" />
-                  <span>
-                    <span className="font-medium text-indigo-600">{(campaign as any).recipient_count || 0}</span> recipients
-                  </span>
+            );
+          }
+          
+          return (
+            <div key={folderName} className="border rounded-lg">
+              <button
+                className="w-full flex items-center gap-2 p-4 hover:bg-gray-50 transition-colors text-left"
+                onClick={() => toggleFolder(folderName)}
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-5 w-5 text-gray-500" />
+                ) : (
+                  <ChevronRight className="h-5 w-5 text-gray-500" />
+                )}
+                <Folder className="h-5 w-5 text-amber-500" />
+                <span className="font-medium">{folderName}</span>
+                <Badge variant="secondary" className="ml-2">{campaigns.length}</Badge>
+              </button>
+              
+              {isExpanded && (
+                <div className="p-4 pt-0 grid gap-4">
+                  {campaigns.map((campaign: Campaign) => (
+                    <Card key={campaign._id} className="hover:shadow-md transition-shadow">
+                      <CardHeader>
+                        <div className="flex justify-between items-start">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <CardTitle className="text-lg">{campaign.name}</CardTitle>
+                              <Badge 
+                                variant="outline" 
+                                className={getStatusColor(campaign.status)}
+                              >
+                                {getStatusIcon(campaign.status)}
+                                <span className="ml-1">{campaign.status}</span>
+                              </Badge>
+                            </div>
+                            <CardDescription>
+                              Created {formatDate(campaign.created_at)}
+                              {campaign.send_at && (
+                                <span className="ml-2">
+                                  • Scheduled for {formatDate(new Date(campaign.send_at).toISOString())}
+                                </span>
+                              )}
+                            </CardDescription>
+                          </div>
+                          <div className="flex gap-2">
+                            <Link href={`/campaigns/${campaign._id}`}>
+                              <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
+                                <BarChart3 className="h-4 w-4" />
+                              </Button>
+                            </Link>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <Link href={`/campaigns/${campaign._id}/edit`}>
+                                  <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
+                                    <Edit className="h-4 w-4 mr-2" />
+                                    Edit Campaign
+                                  </DropdownMenuItem>
+                                </Link>
+                                <DropdownMenuItem
+                                  onClick={() => cloneMutation.mutate(campaign._id)}
+                                  disabled={cloneMutation.isPending}
+                                  data-testid={`menu-clone-${campaign._id}`}
+                                >
+                                  <Copy className="h-4 w-4 mr-2" />
+                                  Clone Campaign
+                                </DropdownMenuItem>
+                                {campaign.status === "queued" && (
+                                  <DropdownMenuItem
+                                    onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                                    disabled={statusActions.isPending}
+                                    data-testid={`menu-pause-${campaign._id}`}
+                                  >
+                                    <Pause className="h-4 w-4 mr-2" />
+                                    Pause
+                                  </DropdownMenuItem>
+                                )}
+                                {campaign.status === "paused" && (
+                                  <DropdownMenuItem
+                                    onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                                    disabled={statusActions.isPending}
+                                    data-testid={`menu-resume-${campaign._id}`}
+                                  >
+                                    <Play className="h-4 w-4 mr-2" />
+                                    Resume
+                                  </DropdownMenuItem>
+                                )}
+                                {campaign.status === "scheduled" && (
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
+                                        statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+                                      }
+                                    }}
+                                    disabled={statusActions.isPending}
+                                    data-testid={`menu-cancel-${campaign._id}`}
+                                    className="text-orange-600 focus:text-orange-600"
+                                  >
+                                    <XCircle className="h-4 w-4 mr-2" />
+                                    Cancel Schedule
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
+                                      deleteMutation.mutate(campaign._id);
+                                    }
+                                  }}
+                                  disabled={deleteMutation.isPending}
+                                  data-testid={`menu-delete-${campaign._id}`}
+                                  className="text-red-600 focus:text-red-600"
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete Campaign
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                          <div className="flex items-center gap-2">
+                            <Users className="h-4 w-4 text-indigo-500" />
+                            <span>
+                              <span className="font-medium text-indigo-600">{(campaign as any).recipient_count || 0}</span> recipients
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Mail className="h-4 w-4 text-gray-500" />
+                            <span>
+                              <span className="font-medium">{campaign.stats.delivered}</span> delivered
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <BarChart3 className="h-4 w-4 text-gray-500" />
+                            <span>
+                              <span className="font-medium">{campaign.stats.opens}</span> opened
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-gray-500" />
+                            <span>
+                              <span className="font-medium">{campaign.stats.clicks}</span> clicked
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <CheckCircle className="h-4 w-4 text-gray-500" />
+                            <span>
+                              {campaign.stats.delivered > 0 
+                                ? `${Math.round((campaign.stats.opens / campaign.stats.delivered) * 100)}% OR`
+                                : "0% OR"
+                              }
+                            </span>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-gray-500" />
-                  <span>
-                    <span className="font-medium">{campaign.stats.delivered}</span> delivered
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-gray-500" />
-                  <span>
-                    <span className="font-medium">{campaign.stats.opens}</span> opened
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-gray-500" />
-                  <span>
-                    <span className="font-medium">{campaign.stats.clicks}</span> clicked
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-gray-500" />
-                  <span>
-                    {campaign.stats.delivered > 0 
-                      ? `${Math.round((campaign.stats.opens / campaign.stats.delivered) * 100)}% OR`
-                      : "0% OR"
-                    }
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {campaignList.length === 0 && (
