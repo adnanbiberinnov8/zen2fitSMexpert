@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { 
   Plus,
@@ -25,7 +26,8 @@ import {
   Folder,
   FolderOpen,
   ChevronRight,
-  ChevronDown
+  ChevronDown,
+  Search
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -63,6 +65,7 @@ export default function Campaigns() {
     page: 0,
     limit: 20
   });
+  const [searchQuery, setSearchQuery] = useState("");
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
@@ -169,7 +172,8 @@ export default function Campaigns() {
   const filteredAndSortedCampaigns = useMemo(() => {
     return campaignList
       .filter((campaign: Campaign) => 
-        filters.status === "all" || campaign.status === filters.status
+        (filters.status === "all" || campaign.status === filters.status) &&
+        (searchQuery === "" || campaign.name.toLowerCase().includes(searchQuery.toLowerCase()))
       )
       .sort((a: Campaign, b: Campaign) => {
         let aValue: any;
@@ -199,7 +203,7 @@ export default function Campaigns() {
         if (aValue > bValue) return filters.sortOrder === "asc" ? 1 : -1;
         return 0;
       });
-  }, [campaignList, filters.status, filters.sortBy, filters.sortOrder]);
+  }, [campaignList, filters.status, filters.sortBy, filters.sortOrder, searchQuery]);
 
   // Group campaigns by folder
   const campaignsByFolder = useMemo(() => {
@@ -270,19 +274,31 @@ export default function Campaigns() {
       </div>
 
       <div className="mb-6 space-y-4 overflow-x-auto">
-        {/* Status Filters */}
-        <div className="flex flex-wrap gap-2 min-w-max sm:min-w-0">
-          {["all", "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"].map((status) => (
-            <Button
-              key={status}
-              variant={filters.status === status ? "default" : "outline"}
-              size="sm"
-              onClick={() => setFilters({ ...filters, status, page: 0 })}
-              data-testid={`filter-${status}`}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </Button>
-          ))}
+        {/* Search and Status Filters */}
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Input
+              placeholder="Search campaigns..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+              data-testid="search-campaigns"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2 min-w-max sm:min-w-0">
+            {["all", "draft", "scheduled", "queued", "sending", "paused", "completed", "failed"].map((status) => (
+              <Button
+                key={status}
+                variant={filters.status === status ? "default" : "outline"}
+                size="sm"
+                onClick={() => setFilters({ ...filters, status, page: 0 })}
+                data-testid={`filter-${status}`}
+              >
+                {status.charAt(0).toUpperCase() + status.slice(1)}
+              </Button>
+            ))}
+          </div>
         </div>
 
         {/* Sort Controls */}
