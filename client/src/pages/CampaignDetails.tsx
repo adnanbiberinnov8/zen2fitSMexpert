@@ -45,6 +45,7 @@ interface Campaign {
     spam: number;
     blocks: number;
     deferred: number;
+    dropped: number;
   };
   total_emails: number;
   sent_count: number;
@@ -412,6 +413,12 @@ export default function CampaignDetails() {
           <CardContent className="pt-6">
             <div className="text-2xl font-bold text-red-600">{campaignData.stats.bounces}</div>
             <p className="text-xs text-gray-600 uppercase">Bounces</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-2xl font-bold text-gray-600">{campaignData.stats.dropped || 0}</div>
+            <p className="text-xs text-gray-600 uppercase">Dropped</p>
           </CardContent>
         </Card>
       </div>
