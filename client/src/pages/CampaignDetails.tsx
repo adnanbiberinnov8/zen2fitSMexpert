@@ -226,10 +226,11 @@ export default function CampaignDetails() {
 
   const testEmailMutation = useMutation({
     mutationFn: async (emails: string[]) => {
-      return apiRequest(`/api/campaigns/${campaignId}/test`, "POST", { emails });
+      const response = await apiRequest(`/api/campaigns/${campaignId}/test`, "POST", { emails });
+      return response.json();
     },
     onSuccess: (response: any) => {
-      const results = response.data || response;
+      const results = response.data;
       if (results.failed === 0) {
         toast({ title: `Test email${results.sent > 1 ? 's' : ''} sent successfully`, description: `Sent to ${results.sent} recipient${results.sent > 1 ? 's' : ''}` });
       } else {
