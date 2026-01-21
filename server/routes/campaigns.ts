@@ -389,6 +389,21 @@ export function registerCampaignRoutes(app: Express) {
     }
   });
 
+  // Get count of recipients who opted out after campaign was sent
+  app.get("/api/campaigns/:id/unsubscribed-after", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const count = await campaignService.getUnsubscribedAfterCount(campaignId);
+      res.json({ success: true, data: { count } });
+    } catch (error: any) {
+      console.error("Error getting unsubscribed after count:", error);
+      if (error.message === 'Campaign not found') {
+        return res.status(404).json({ success: false, error: "Campaign not found" });
+      }
+      res.status(500).json({ success: false, error: "Failed to get unsubscribed after count" });
+    }
+  });
+
   // Get campaign report
   app.get("/api/campaigns/:id/report", async (req, res) => {
     try {

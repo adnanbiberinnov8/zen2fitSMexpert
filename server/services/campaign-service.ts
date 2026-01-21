@@ -1,6 +1,7 @@
 import { CampaignModel } from '../models/Campaign.js';
 import { RecipientModel } from '../models/Recipient.js';
 import { CampaignEventModel } from '../models/CampaignEvent.js';
+import { OptOut } from '../models/OptOut.js';
 import { sendGridService } from './sendgrid-service.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
 import { userEmailInteractionService } from './user-email-interaction-service.js';
@@ -665,6 +666,38 @@ export class CampaignService {
       unique_ctr: stats.delivered > 0 ? stats.unique_clicks / stats.delivered : 0,
       bounce_rate: stats.processed > 0 ? stats.bounces / stats.processed : 0,
     };
+  }
+
+  async getUnsubscribedAfterCount(campaignId: string): Promise<number> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    // Only count for campaigns that have been sent
+    if (!campaign.started_at) {
+      return 0;
+    }
+
+    // Get all recipient emails for this campaign
+    const recipients = await RecipientModel.find(
+      { campaign_id: campaignId },
+      { email: 1, _id: 0 }
+    ).lean();
+
+    if (recipients.length === 0) {
+      return 0;
+    }
+
+    const recipientEmails = recipients.map(r => r.email.toLowerCase());
+
+    // Count how many of these emails are in the opt-out list AND opted out after campaign started
+    const count = await OptOut.countDocuments({
+      email: { $in: recipientEmails },
+      optedOutAt: { $gte: campaign.started_at }
+    });
+
+    return count;
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
