@@ -1,6 +1,7 @@
 import { Express } from "express";
 import { campaignService } from "../services/campaign-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
+import { sendTemplateEmail } from "../services/sendgrid.js";
 import { campaignScheduler } from "../services/campaign-scheduler.js";
 import { startCampaignJob, pauseCampaignJob, resumeCampaignJob, getCampaignJobStatus, getActiveCampaignJobs } from "../services/campaign-worker.js";
 import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
@@ -531,6 +532,92 @@ export function registerCampaignRoutes(app: Express) {
       res.status(500).json({ 
         success: false, 
         error: "Failed to trigger scheduler check" 
+      });
+    }
+  });
+
+  // Send test emails for a campaign
+  app.post("/api/campaigns/:id/test", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const { emails } = req.body;
+
+      if (!emails || !Array.isArray(emails) || emails.length === 0) {
+        return res.status(400).json({ 
+          success: false, 
+          error: "Please provide at least one email address" 
+        });
+      }
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const invalidEmails = emails.filter((e: string) => !emailRegex.test(e.trim()));
+      if (invalidEmails.length > 0) {
+        return res.status(400).json({ 
+          success: false, 
+          error: `Invalid email format: ${invalidEmails.join(', ')}` 
+        });
+      }
+
+      // Get campaign details
+      const campaign = await campaignService.getCampaign(campaignId);
+      if (!campaign) {
+        return res.status(404).json({ 
+          success: false, 
+          error: "Campaign not found" 
+        });
+      }
+
+      // Build dynamic template data from template_config
+      const dynamicTemplateData: Record<string, any> = {};
+      if (campaign.template_config?.variableMappings) {
+        for (const mapping of campaign.template_config.variableMappings) {
+          // Use fallback value for test emails since we don't have real user data
+          dynamicTemplateData[mapping.variable] = mapping.fallback || `[${mapping.variable}]`;
+        }
+      }
+      // Add default data
+      if (campaign.template_config?.defaultData) {
+        Object.assign(dynamicTemplateData, campaign.template_config.defaultData);
+      }
+
+      // Send test emails
+      const results = await Promise.all(
+        emails.map(async (email: string) => {
+          const trimmedEmail = email.trim();
+          try {
+            const result = await sendTemplateEmail({
+              to: trimmedEmail,
+              templateId: campaign.sendgrid_template_id,
+              dynamicTemplateData,
+              from: { 
+                email: campaign.from_email, 
+                name: campaign.from_name 
+              }
+            });
+            return { email: trimmedEmail, success: result.success, error: result.error };
+          } catch (error: any) {
+            return { email: trimmedEmail, success: false, error: error.message };
+          }
+        })
+      );
+
+      const successCount = results.filter(r => r.success).length;
+      const failedResults = results.filter(r => !r.success);
+
+      res.json({ 
+        success: true, 
+        data: {
+          sent: successCount,
+          failed: failedResults.length,
+          results
+        }
+      });
+    } catch (error: any) {
+      console.error("Error sending test emails:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: error.message || "Failed to send test emails" 
       });
     }
   });
