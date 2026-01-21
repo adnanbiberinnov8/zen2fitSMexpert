@@ -931,7 +931,6 @@ export default function CampaignEdit() {
                           <Input
                             type="date"
                             {...field}
-                            min={new Date().toISOString().split('T')[0]}
                             data-testid="input-schedule-date"
                           />
                         </FormControl>
