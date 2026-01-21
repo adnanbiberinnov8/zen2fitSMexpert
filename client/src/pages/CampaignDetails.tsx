@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { 
   ArrowLeft,
   Mail,
@@ -378,50 +379,107 @@ export default function CampaignDetails() {
       )}
 
       {/* Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-7 gap-4 mb-8">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-indigo-600">{(campaignData as any).recipient_count || 0}</div>
-            <p className="text-xs text-gray-600 uppercase">Total Recipients</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-blue-600">{campaignData.stats.processed}</div>
-            <p className="text-xs text-gray-600 uppercase">Processed</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-green-600">{campaignData.stats.delivered}</div>
-            <p className="text-xs text-gray-600 uppercase">Delivered</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-purple-600">{campaignData.stats.opens}</div>
-            <p className="text-xs text-gray-600 uppercase">Opens</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-orange-600">{campaignData.stats.clicks}</div>
-            <p className="text-xs text-gray-600 uppercase">Clicks</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-red-600">{campaignData.stats.bounces}</div>
-            <p className="text-xs text-gray-600 uppercase">Bounces</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-gray-600">{campaignData.stats.dropped || 0}</div>
-            <p className="text-xs text-gray-600 uppercase">Dropped</p>
-          </CardContent>
-        </Card>
-      </div>
+      <TooltipProvider>
+        <div className="grid grid-cols-2 md:grid-cols-7 gap-4 mb-8">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-indigo-600">{(campaignData as any).recipient_count || 0}</div>
+                  <p className="text-xs text-gray-600 uppercase">Total Recipients</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>The number of users in the segment when this campaign was sent. This count is frozen at send time and won't change if users leave the segment later.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-blue-600">{campaignData.stats.processed}</div>
+                  <p className="text-xs text-gray-600 uppercase">Processed</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails successfully accepted by SendGrid's servers and queued for delivery. A small difference from Total Recipients may indicate duplicate emails or validation errors.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-green-600">{campaignData.stats.delivered}</div>
+                  <p className="text-xs text-gray-600 uppercase">Delivered</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails successfully delivered to the recipient's mailbox. The recipient's email server accepted the message.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-purple-600">{campaignData.stats.opens}</div>
+                  <p className="text-xs text-gray-600 uppercase">Opens</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Total number of times emails were opened. This includes multiple opens by the same recipient. Check unique opens in the metrics below for distinct users.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-orange-600">{campaignData.stats.clicks}</div>
+                  <p className="text-xs text-gray-600 uppercase">Clicks</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Total number of link clicks in the email. Includes multiple clicks by the same recipient. Check unique clicks in the metrics below for distinct users.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-red-600">{campaignData.stats.bounces}</div>
+                  <p className="text-xs text-gray-600 uppercase">Bounces</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails that couldn't be delivered. This includes hard bounces (invalid email addresses) and soft bounces (temporary issues like full mailboxes).</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-gray-600">{campaignData.stats.dropped || 0}</div>
+                  <p className="text-xs text-gray-600 uppercase">Dropped</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails suppressed by SendGrid before sending. This happens when a recipient previously bounced, unsubscribed, or marked emails as spam.</p>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      </TooltipProvider>
 
       {/* Metrics */}
       {metricsData && (
