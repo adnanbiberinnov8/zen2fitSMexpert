@@ -179,6 +179,14 @@ export class CampaignService {
       status: 'draft',
       parent_campaign_id: parent._id,
       stats: {},
+      // Reset send-time metrics so cloned campaign gets fresh counts
+      total_emails: 0,
+      sent_count: 0,
+      failed_count: 0,
+      last_processed_offset: 0,
+      last_processed_email: null,
+      started_at: null,
+      completed_at: null,
     });
 
     return await cloned.save();
@@ -510,19 +518,26 @@ export class CampaignService {
     const campaignsWithCounts = await Promise.all(
       campaigns.map(async (campaign) => {
         let recipientCount = 0;
-        try {
-          const { Segment } = await import('../models/Segment');
-          const segment = await Segment.findById(campaign.segment_id);
-          if (segment) {
-            // Use the segment's pre-calculated user count
-            recipientCount = segment.userCount || 0;
+        
+        // For completed/sending/paused campaigns, use the frozen total_emails count
+        // This preserves the send-time recipient count even if segment size changes later
+        const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+        if (hasBeenSent && campaign.total_emails > 0) {
+          recipientCount = campaign.total_emails;
+        } else {
+          // For draft/scheduled campaigns, show current segment size
+          try {
+            const { Segment } = await import('../models/Segment');
+            const segment = await Segment.findById(campaign.segment_id);
+            if (segment) {
+              recipientCount = segment.userCount || 0;
+            }
+          } catch (error) {
+            console.error('Error getting segment for campaign:', campaign._id, error);
+            recipientCount = await RecipientModel.countDocuments({ 
+              campaign_id: campaign._id 
+            });
           }
-        } catch (error) {
-          console.error('Error getting segment for campaign:', campaign._id, error);
-          // Fallback to materialized recipients count
-          recipientCount = await RecipientModel.countDocuments({ 
-            campaign_id: campaign._id 
-          });
         }
         return { ...campaign, recipient_count: recipientCount };
       })
@@ -537,25 +552,27 @@ export class CampaignService {
       return null;
     }
 
-    // Get recipient count from the segment's stored userCount
+    // Get recipient count - use frozen total_emails for sent campaigns
     let recipientCount = 0;
-    try {
-      const { Segment } = await import('../models/Segment');
-      console.log('🔍 Looking for segment with ID:', campaign.segment_id);
-      const segment = await Segment.findById(campaign.segment_id);
-      if (segment) {
-        console.log('✅ Found segment with userCount:', segment.userCount);
-        // Use the segment's pre-calculated user count
-        recipientCount = segment.userCount || 0;
-      } else {
-        console.log('❌ Segment not found for ID:', campaign.segment_id);
+    const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+    
+    if (hasBeenSent && campaign.total_emails > 0) {
+      // For sent campaigns, use the frozen total_emails count
+      recipientCount = campaign.total_emails;
+    } else {
+      // For draft/scheduled campaigns, show current segment size
+      try {
+        const { Segment } = await import('../models/Segment');
+        const segment = await Segment.findById(campaign.segment_id);
+        if (segment) {
+          recipientCount = segment.userCount || 0;
+        }
+      } catch (error) {
+        console.error('Error getting segment for campaign:', error);
+        recipientCount = await RecipientModel.countDocuments({ 
+          campaign_id: campaignId 
+        });
       }
-    } catch (error) {
-      console.error('Error getting segment for campaign:', error);
-      // Fallback to materialized recipients count
-      recipientCount = await RecipientModel.countDocuments({ 
-        campaign_id: campaignId 
-      });
     }
 
     // Add recipient count to the campaign object
@@ -579,19 +596,25 @@ export class CampaignService {
         return null;
       }
 
-      // Add recipient count like in getCampaign
+      // Add recipient count - use frozen total_emails for sent campaigns
       let recipientCount = 0;
-      try {
-        const { Segment } = await import('../models/Segment');
-        const segment = await Segment.findById(campaign.segment_id);
-        if (segment) {
-          recipientCount = segment.userCount || 0;
+      const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+      
+      if (hasBeenSent && campaign.total_emails > 0) {
+        recipientCount = campaign.total_emails;
+      } else {
+        try {
+          const { Segment } = await import('../models/Segment');
+          const segment = await Segment.findById(campaign.segment_id);
+          if (segment) {
+            recipientCount = segment.userCount || 0;
+          }
+        } catch (error) {
+          console.error('Error getting segment for updated campaign:', error);
+          recipientCount = await RecipientModel.countDocuments({ 
+            campaign_id: campaignId 
+          });
         }
-      } catch (error) {
-        console.error('Error getting segment for updated campaign:', error);
-        recipientCount = await RecipientModel.countDocuments({ 
-          campaign_id: campaignId 
-        });
       }
 
       (campaign as any).recipient_count = recipientCount;
