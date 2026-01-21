@@ -480,20 +480,6 @@ export default function CampaignDetails() {
             <TooltipTrigger asChild>
               <Card className="cursor-help hover:shadow-md transition-shadow">
                 <CardContent className="pt-6">
-                  <div className="text-2xl font-bold text-gray-600">{(campaignData as any).opt_out_count || 0}</div>
-                  <p className="text-xs text-gray-600 uppercase">Opt-Outs</p>
-                </CardContent>
-              </Card>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-xs">
-              <p>Recipients excluded from this campaign because they opted out of emails. This count was captured when the campaign was sent.</p>
-            </TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Card className="cursor-help hover:shadow-md transition-shadow">
-                <CardContent className="pt-6">
                   <div className="text-2xl font-bold text-orange-600">{(unsubscribedAfter as any)?.data?.count ?? '-'}</div>
                   <p className="text-xs text-gray-600 uppercase">Unsubscribed After</p>
                 </CardContent>
