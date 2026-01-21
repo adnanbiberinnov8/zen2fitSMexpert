@@ -360,6 +360,7 @@ export default function CampaignDetails() {
             variant="outline" 
             onClick={() => setShowTestDialog(true)}
             data-testid="button-test"
+            className="text-blue-500 border-blue-200 hover:bg-blue-50 hover:text-blue-600"
           >
             <Send className="h-4 w-4 mr-2" />
             Test
