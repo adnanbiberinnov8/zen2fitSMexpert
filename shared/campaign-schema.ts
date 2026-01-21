@@ -75,6 +75,7 @@ export const CampaignSchema = z.object({
   stats: CampaignStatsSchema,
   // Job tracking fields
   total_emails: z.number().default(0),
+  opt_out_count: z.number().default(0),
   sent_count: z.number().default(0),
   failed_count: z.number().default(0),
   last_processed_offset: z.number().default(0),

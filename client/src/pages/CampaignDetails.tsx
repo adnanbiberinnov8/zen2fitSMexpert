@@ -469,13 +469,13 @@ export default function CampaignDetails() {
             <TooltipTrigger asChild>
               <Card className="cursor-help hover:shadow-md transition-shadow">
                 <CardContent className="pt-6">
-                  <div className="text-2xl font-bold text-gray-600">{campaignData.stats.dropped || 0}</div>
-                  <p className="text-xs text-gray-600 uppercase">Dropped</p>
+                  <div className="text-2xl font-bold text-gray-600">{(campaignData as any).opt_out_count || 0}</div>
+                  <p className="text-xs text-gray-600 uppercase">Opt-Outs</p>
                 </CardContent>
               </Card>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-xs">
-              <p>Emails suppressed by SendGrid before sending. This happens when a recipient previously bounced, unsubscribed, or marked emails as spam.</p>
+              <p>Recipients excluded from this campaign because they opted out of emails. This count was captured when the campaign was sent.</p>
             </TooltipContent>
           </Tooltip>
         </div>

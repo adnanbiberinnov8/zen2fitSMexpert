@@ -50,6 +50,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   stats: { type: CampaignStatsSchema, default: () => ({}) },
   // Job tracking fields
   total_emails: { type: Number, default: 0 },
+  opt_out_count: { type: Number, default: 0 },
   sent_count: { type: Number, default: 0 },
   failed_count: { type: Number, default: 0 },
   last_processed_offset: { type: Number, default: 0 },

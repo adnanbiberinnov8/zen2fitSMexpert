@@ -288,6 +288,12 @@ export class CampaignService {
 
     console.log(`✅ Materialized ${recipients.length} recipients (${loyaltyRecipients} loyalty, ${newsletterRecipients} newsletter, ${optOutCount} opt-outs filtered)`);
 
+    // Save opt-out count to campaign record
+    await CampaignModel.updateOne(
+      { _id: campaignId },
+      { $set: { opt_out_count: optOutCount } }
+    );
+
     // Return count and sample
     const sample = recipients.slice(0, 50).map(r => ({
       email: r.email,
