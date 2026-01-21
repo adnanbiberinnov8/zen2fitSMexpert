@@ -228,8 +228,8 @@ export default function CampaignDetails() {
     mutationFn: async (emails: string[]) => {
       return apiRequest(`/api/campaigns/${campaignId}/test`, "POST", { emails });
     },
-    onSuccess: (data: any) => {
-      const results = data.data;
+    onSuccess: (response: any) => {
+      const results = response.data || response;
       if (results.failed === 0) {
         toast({ title: `Test email${results.sent > 1 ? 's' : ''} sent successfully`, description: `Sent to ${results.sent} recipient${results.sent > 1 ? 's' : ''}` });
       } else {
