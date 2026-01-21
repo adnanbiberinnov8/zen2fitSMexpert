@@ -24,8 +24,7 @@ import {
   Download,
   Send,
   Edit,
-  Trash2,
-  TestTube
+  Trash2
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -357,6 +356,14 @@ export default function CampaignDetails() {
           )}
         </div>
         <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            onClick={() => setShowTestDialog(true)}
+            data-testid="button-test"
+          >
+            <Send className="h-4 w-4 mr-2" />
+            Test
+          </Button>
           {(campaignData.status === "draft" || campaignData.status === "paused" || campaignData.status === "failed") && (
             <Button
               onClick={() => startMutation.mutate()}
@@ -382,14 +389,6 @@ export default function CampaignDetails() {
           <Button variant="outline" data-testid="button-export">
             <Download className="h-4 w-4 mr-2" />
             Export Report
-          </Button>
-          <Button 
-            variant="outline" 
-            onClick={() => setShowTestDialog(true)}
-            data-testid="button-test"
-          >
-            <TestTube className="h-4 w-4 mr-2" />
-            Test
           </Button>
           <Link href={`/campaigns/${campaignId}/edit`}>
             <Button variant="outline" data-testid="button-edit">
