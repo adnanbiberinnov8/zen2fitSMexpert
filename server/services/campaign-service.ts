@@ -679,25 +679,37 @@ export class CampaignService {
       return 0;
     }
 
-    // Get all recipient emails for this campaign
-    const recipients = await RecipientModel.find(
-      { campaign_id: campaignId },
-      { email: 1, _id: 0 }
-    ).lean();
+    // Use aggregation pipeline with $lookup for efficient counting
+    // This avoids loading all recipients into memory and uses indexes on both collections
+    const result = await RecipientModel.aggregate([
+      // Match recipients for this campaign
+      { $match: { campaign_id: campaignId } },
+      // Normalize email for matching
+      { $addFields: { emailLower: { $toLower: '$email' } } },
+      // Lookup matching opt-outs
+      { 
+        $lookup: {
+          from: 'optouts',
+          let: { recipientEmail: '$emailLower' },
+          pipeline: [
+            { 
+              $match: {
+                $expr: { $eq: ['$email', '$$recipientEmail'] },
+                optedOutAt: { $gte: campaign.started_at }
+              }
+            },
+            { $limit: 1 }
+          ],
+          as: 'optOut'
+        }
+      },
+      // Filter to only those with a matching opt-out
+      { $match: { 'optOut.0': { $exists: true } } },
+      // Count the results
+      { $count: 'count' }
+    ]);
 
-    if (recipients.length === 0) {
-      return 0;
-    }
-
-    const recipientEmails = recipients.map(r => r.email.toLowerCase());
-
-    // Count how many of these emails are in the opt-out list AND opted out after campaign started
-    const count = await OptOut.countDocuments({
-      email: { $in: recipientEmails },
-      optedOutAt: { $gte: campaign.started_at }
-    });
-
-    return count;
+    return result[0]?.count || 0;
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
