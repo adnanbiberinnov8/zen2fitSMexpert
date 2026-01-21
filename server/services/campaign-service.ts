@@ -873,6 +873,9 @@ export class CampaignService {
       case 'deferred':
         updateQuery['$inc'] = { 'stats.deferred': 1 };
         break;
+      case 'dropped':
+        updateQuery['$inc'] = { 'stats.dropped': 1 };
+        break;
       default:
         return;
     }

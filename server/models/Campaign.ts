@@ -12,6 +12,7 @@ const CampaignStatsSchema = new mongoose.Schema({
   spam: { type: Number, default: 0 },
   blocks: { type: Number, default: 0 },
   deferred: { type: Number, default: 0 },
+  dropped: { type: Number, default: 0 },
 }, { _id: false });
 
 const VariableMappingSchema = new mongoose.Schema({
