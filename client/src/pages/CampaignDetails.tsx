@@ -137,6 +137,17 @@ export default function CampaignDetails() {
 
   // Poll job status when campaign is actively sending
   const campaignStatus = (campaign as any)?.data?.status;
+
+  // Fetch unsubscribed after count (only for completed/sent campaigns)
+  const { data: unsubscribedAfter } = useQuery({
+    queryKey: ['/api/campaigns', campaignId, 'unsubscribed-after'],
+    queryFn: async () => {
+      const response = await fetch(`/api/campaigns/${campaignId}/unsubscribed-after`);
+      if (!response.ok) throw new Error('Failed to fetch unsubscribed after count');
+      return response.json();
+    },
+    enabled: isValidId && ['completed', 'sending', 'paused', 'failed'].includes(campaignStatus),
+  });
   const { data: jobStatus } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}/job-status`],
     enabled: isValidId && (campaignStatus === 'sending' || campaignStatus === 'queued'),
@@ -476,6 +487,20 @@ export default function CampaignDetails() {
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-xs">
               <p>Recipients excluded from this campaign because they opted out of emails. This count was captured when the campaign was sent.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-orange-600">{(unsubscribedAfter as any)?.data?.count ?? '-'}</div>
+                  <p className="text-xs text-gray-600 uppercase">Unsubscribed After</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Recipients from this campaign who opted out of future emails after the campaign was sent. Tracks the impact of this campaign on unsubscribes.</p>
             </TooltipContent>
           </Tooltip>
         </div>
