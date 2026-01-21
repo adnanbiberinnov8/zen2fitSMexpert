@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { useForm } from "react-hook-form";
@@ -187,6 +187,27 @@ export default function CampaignEdit() {
     queryKey: ["/api/user-fields"],
     enabled: true,
   });
+
+  const { data: allCampaigns } = useQuery({
+    queryKey: ["/api/campaigns"],
+    queryFn: async () => {
+      const res = await fetch("/api/campaigns?limit=1000");
+      if (!res.ok) throw new Error("Failed to fetch campaigns");
+      return res.json();
+    },
+    enabled: true,
+  });
+
+  const existingFolders = useMemo(() => {
+    const campaigns = (allCampaigns as any)?.data || [];
+    const folders = new Set<string>();
+    campaigns.forEach((c: any) => {
+      if (c.folder && c.folder.trim()) {
+        folders.add(c.folder);
+      }
+    });
+    return Array.from(folders).sort();
+  }, [allCampaigns]);
 
   const { data: templateVariables, isLoading: variablesLoading } = useQuery({
     queryKey: ["/api/sendgrid/templates", selectedTemplateId, "variables"],
@@ -464,15 +485,35 @@ export default function CampaignEdit() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Folder (Optional)</FormLabel>
-                    <FormControl>
+                    <div className="flex gap-2">
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={(value) => field.onChange(value === "_none" ? "" : value)}
+                      >
+                        <FormControl>
+                          <SelectTrigger data-testid="select-folder">
+                            <SelectValue placeholder="Select a folder" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="_none">No folder</SelectItem>
+                          {existingFolders.map((folder) => (
+                            <SelectItem key={folder} value={folder}>
+                              {folder}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Input 
-                        placeholder="e.g., Black Friday, Newsletters, Promotions" 
-                        {...field} 
+                        placeholder="Or type new folder name" 
+                        value={field.value || ""}
+                        onChange={(e) => field.onChange(e.target.value)}
+                        className="flex-1"
                         data-testid="input-folder"
                       />
-                    </FormControl>
+                    </div>
                     <FormDescription>
-                      Group campaigns by folder for better organization
+                      Select an existing folder or type a new name
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
