@@ -1674,13 +1674,21 @@ export default function EmailTemplateEditor() {
   const fetchPreview = async () => {
     setPreviewLoading(true);
     try {
+      const modulesToRender = modules.length > 0 
+        ? modules.map((m, idx) => ({
+            moduleId: m.moduleId,
+            config: m.config,
+            order: idx + 1,
+          }))
+        : (template?.modules || []).map((m, idx) => ({
+            moduleId: m.moduleId,
+            config: m.config,
+            order: idx + 1,
+          }));
+      
       const templateData = {
         name,
-        modules: modules.map((m, idx) => ({
-          moduleId: m.moduleId,
-          config: m.config,
-          order: idx + 1,
-        })),
+        modules: modulesToRender,
         globalConfig: template?.globalConfig || { fontFamily: 'Arial, sans-serif', backgroundColor: '#f5f5f5', contentWidth: '600px' },
         preheader,
         utmConfig,
