@@ -165,13 +165,13 @@ class EmailBuilderService {
   }, context?: Record<string, any>): Promise<string> {
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
     const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
-    const moduleMap = new Map(modules.map(m => [m._id, m]));
+    const moduleMap = new Map(modules.map(m => [String(m._id), m]));
 
     let bodyHtml = "";
     const sortedModules = [...templateData.modules].sort((a, b) => a.order - b.order);
 
     for (const templateModule of sortedModules) {
-      const module = moduleMap.get(templateModule.moduleId);
+      const module = moduleMap.get(String(templateModule.moduleId));
       if (!module) continue;
 
       const mergedConfig = { ...module.config, ...templateModule.config };

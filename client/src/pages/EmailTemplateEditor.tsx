@@ -62,7 +62,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { useUpload } from "@/hooks/use-upload";
 import { nanoid } from "nanoid";
 import { 
   EmailModule, 
@@ -143,18 +142,49 @@ function InlineImageEditor({
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-  const { uploadFile, isUploading, progress, error } = useUpload({
-    onSuccess: (response) => {
-      const uploadedUrl = response.objectPath;
-      setUrl(uploadedUrl);
-      onSave(uploadedUrl);
+  const [isUploading, setIsUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  const uploadFile = async (file: File) => {
+    setIsUploading(true);
+    setProgress(10);
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      setProgress(50);
+      
+      const response = await fetch('/api/email-builder/images/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          data: dataUrl,
+          mimeType: file.type
+        })
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+      
+      setProgress(100);
+      const result = await response.json();
+      setUrl(result.url);
+      onSave(result.url);
       setIsEditing(false);
       toast({ title: "Image uploaded successfully" });
-    },
-    onError: (err) => {
+    } catch (err: any) {
       toast({ title: "Upload failed", description: err.message, variant: "destructive" });
-    },
-  });
+    } finally {
+      setIsUploading(false);
+      setProgress(0);
+    }
+  };
 
   useEffect(() => {
     setUrl(imageUrl);
@@ -388,9 +418,6 @@ function InlineImageEditor({
                   </div>
                 )}
               </Button>
-              {error && (
-                <p className="text-sm text-red-500">{error.message}</p>
-              )}
               <div className="flex justify-end">
                 <Button size="sm" variant="outline" onClick={handleCancel}>
                   Cancel

@@ -1,6 +1,8 @@
 import { Router, Request, Response } from "express";
 import { emailBuilderService } from "../services/email-builder-service.js";
 import { insertEmailModuleSchema, insertEmailTemplateSchema } from "../../shared/email-builder-schema.js";
+import { EmailImageModel } from "../models/EmailImage.js";
+import { nanoid } from "nanoid";
 
 const router = Router();
 
@@ -183,6 +185,93 @@ router.post("/seed-defaults", async (_req: Request, res: Response) => {
     res.json({ success: true, message: "Default modules seeded" });
   } catch (error: any) {
     console.error("Error seeding defaults:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/images/upload", async (req: Request, res: Response) => {
+  try {
+    const { filename, data, mimeType } = req.body;
+    
+    if (!data || !mimeType) {
+      return res.status(400).json({ error: "Missing image data or mimeType" });
+    }
+
+    const base64Data = data.replace(/^data:image\/\w+;base64,/, '');
+    const size = Buffer.from(base64Data, 'base64').length;
+    
+    if (size > 5 * 1024 * 1024) {
+      return res.status(400).json({ error: "Image size exceeds 5MB limit" });
+    }
+
+    const imageId = nanoid();
+    const image = await EmailImageModel.create({
+      _id: imageId,
+      filename: filename || `image-${imageId}`,
+      mimeType,
+      data,
+      size
+    });
+
+    res.status(201).json({ 
+      id: image._id,
+      url: `/api/email-builder/images/${image._id}`,
+      filename: image.filename,
+      size: image.size
+    });
+  } catch (error: any) {
+    console.error("Error uploading image:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/images/:id", async (req: Request, res: Response) => {
+  try {
+    const image = await EmailImageModel.findById(req.params.id);
+    if (!image) {
+      return res.status(404).json({ error: "Image not found" });
+    }
+
+    const base64Data = image.data.replace(/^data:image\/\w+;base64,/, '');
+    const buffer = Buffer.from(base64Data, 'base64');
+    
+    res.set({
+      'Content-Type': image.mimeType,
+      'Content-Length': buffer.length,
+      'Cache-Control': 'public, max-age=31536000'
+    });
+    res.send(buffer);
+  } catch (error: any) {
+    console.error("Error retrieving image:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/images", async (_req: Request, res: Response) => {
+  try {
+    const images = await EmailImageModel.find({}, { data: 0 }).sort({ createdAt: -1 }).limit(50);
+    res.json(images.map(img => ({
+      id: img._id,
+      url: `/api/email-builder/images/${img._id}`,
+      filename: img.filename,
+      size: img.size,
+      createdAt: img.createdAt
+    })));
+  } catch (error: any) {
+    console.error("Error fetching images:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.delete("/images/:id", async (req: Request, res: Response) => {
+  try {
+    const result = await EmailImageModel.findByIdAndDelete(req.params.id);
+    if (!result) {
+      return res.status(404).json({ error: "Image not found" });
+    }
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error("Error deleting image:", error);
     res.status(500).json({ error: error.message });
   }
 });
