@@ -38,6 +38,7 @@ import { segmentHistoryService, Granularity } from "./services/segment-history-s
 import path from "path";
 import fs from "fs";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -101,6 +102,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
   console.log('✅ Replit Auth setup complete');
+  
+  // Setup Object Storage routes
+  registerObjectStorageRoutes(app);
+  console.log('✅ Object Storage routes registered');
   
   // Middleware to ensure MongoDB is connected before processing API requests
   // This handles cold start scenarios in production

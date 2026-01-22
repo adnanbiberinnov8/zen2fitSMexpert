@@ -36,7 +36,10 @@ import {
   MousePointer,
   X,
   Check,
-  Edit2
+  Edit2,
+  Upload,
+  Link,
+  Loader2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,8 +49,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useUpload } from "@/hooks/use-upload";
 import { nanoid } from "nanoid";
 import { 
   EmailModule, 
@@ -94,18 +99,33 @@ function InlineImageEditor({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [url, setUrl] = useState(imageUrl);
+  const [activeTab, setActiveTab] = useState<string>("url");
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
+  const { uploadFile, isUploading, progress, error } = useUpload({
+    onSuccess: (response) => {
+      const uploadedUrl = response.objectPath;
+      setUrl(uploadedUrl);
+      onSave(uploadedUrl);
+      setIsEditing(false);
+      toast({ title: "Image uploaded successfully" });
+    },
+    onError: (err) => {
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    },
+  });
 
   useEffect(() => {
     setUrl(imageUrl);
   }, [imageUrl]);
 
   useEffect(() => {
-    if (isEditing && inputRef.current) {
+    if (isEditing && inputRef.current && activeTab === "url") {
       inputRef.current.focus();
       inputRef.current.select();
     }
-  }, [isEditing]);
+  }, [isEditing, activeTab]);
 
   const handleSave = () => {
     onSave(url);
@@ -117,33 +137,93 @@ function InlineImageEditor({
     setIsEditing(false);
   };
 
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      await uploadFile(file);
+    }
+  };
+
   if (isEditing) {
     return (
-      <div className="bg-white border-2 border-blue-500 rounded-lg p-3 shadow-lg" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2">
-          <Input
-            ref={inputRef}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://example.com/image.jpg"
-            className="flex-1"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSave();
-              if (e.key === 'Escape') handleCancel();
-            }}
-          />
-          <Button size="icon" variant="default" className="h-8 w-8" onClick={handleSave}>
-            <Check className="h-4 w-4" />
-          </Button>
-          <Button size="icon" variant="outline" className="h-8 w-8" onClick={handleCancel}>
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-        {url && (
-          <div className="mt-2 text-xs text-gray-500">Preview:</div>
-        )}
-        {url && (
-          <img src={url} alt="Preview" className="mt-1 max-h-24 rounded" onError={(e) => (e.currentTarget.style.display = 'none')} />
+      <div className="bg-white border-2 border-blue-500 rounded-lg p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-2 mb-3">
+            <TabsTrigger value="url" className="flex items-center gap-1">
+              <Link className="h-4 w-4" /> URL
+            </TabsTrigger>
+            <TabsTrigger value="upload" className="flex items-center gap-1">
+              <Upload className="h-4 w-4" /> Upload
+            </TabsTrigger>
+          </TabsList>
+          
+          <TabsContent value="url" className="mt-0">
+            <div className="flex items-center gap-2">
+              <Input
+                ref={inputRef}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://example.com/image.jpg"
+                className="flex-1"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSave();
+                  if (e.key === 'Escape') handleCancel();
+                }}
+              />
+              <Button size="icon" variant="default" className="h-8 w-8" onClick={handleSave}>
+                <Check className="h-4 w-4" />
+              </Button>
+              <Button size="icon" variant="outline" className="h-8 w-8" onClick={handleCancel}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </TabsContent>
+          
+          <TabsContent value="upload" className="mt-0">
+            <div className="space-y-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileSelect}
+                className="hidden"
+                disabled={isUploading}
+              />
+              <Button 
+                variant="outline" 
+                className="w-full h-20 border-dashed"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+              >
+                {isUploading ? (
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <span>Uploading... {progress}%</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1">
+                    <Upload className="h-6 w-6" />
+                    <span className="text-sm">Click to select image</span>
+                  </div>
+                )}
+              </Button>
+              {error && (
+                <p className="text-sm text-red-500">{error.message}</p>
+              )}
+              <div className="flex justify-end">
+                <Button size="sm" variant="outline" onClick={handleCancel}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+        
+        {url && activeTab === "url" && (
+          <>
+            <div className="mt-2 text-xs text-gray-500">Preview:</div>
+            <img src={url} alt="Preview" className="mt-1 max-h-24 rounded" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          </>
         )}
       </div>
     );
