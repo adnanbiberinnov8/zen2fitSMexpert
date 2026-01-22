@@ -1468,15 +1468,23 @@ export class MongoSegmentationService {
               optOutQuery.optedOutAt = { $gte: startOfDay, $lte: endOfDay };
               break;
             case 'after':
+            case '>':
+            case 'greater_than':
               optOutQuery.optedOutAt = { $gt: new Date(dateValue) };
               break;
             case 'before':
+            case '<':
+            case 'less_than':
               optOutQuery.optedOutAt = { $lt: new Date(dateValue) };
               break;
             case 'on_or_after':
+            case '>=':
+            case 'greater_than_or_equal':
               optOutQuery.optedOutAt = { $gte: new Date(dateValue) };
               break;
             case 'on_or_before':
+            case '<=':
+            case 'less_than_or_equal':
               optOutQuery.optedOutAt = { $lte: new Date(dateValue) };
               break;
           }
