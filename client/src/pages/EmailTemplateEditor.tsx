@@ -804,6 +804,7 @@ function ProductGridSettings({
           onChange={(e) => updateField("buttonText", e.target.value)}
           placeholder="Shop Now"
         />
+        <p className="text-xs text-gray-500 mt-1">Leave empty to hide the button</p>
       </div>
 
       <div className="border-t pt-3 mt-2">
