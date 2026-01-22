@@ -887,28 +887,6 @@ function ProductGridSettings({
         </div>
       </div>
 
-      {!config.usePIM && pimProducts.length === 0 && (
-        <div className="border-t pt-3 mt-2">
-          <Label className="text-sm font-medium mb-2 block">Demo Products</Label>
-          <div className="space-y-2 max-h-32 overflow-y-auto border rounded p-2">
-            {dummyProducts.map((product) => (
-              <div key={product.id} className="flex items-center space-x-2">
-                <Checkbox
-                  checked={(config.productIds || []).includes(product.id)}
-                  onCheckedChange={(checked) => {
-                    const currentIds = config.productIds || [];
-                    const newIds = checked 
-                      ? [...currentIds, product.id]
-                      : currentIds.filter((id: string) => id !== product.id);
-                    updateField("productIds", newIds);
-                  }}
-                />
-                <Label className="text-xs">{product.name}</Label>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </>
   );
 }
@@ -1320,11 +1298,7 @@ function WYSIWYGModulePreview({
       );
 
     case "product-grid":
-      const pimProducts: PIMProduct[] = config.pimProducts || [];
-      const dummyProductsList = (config.productIds || []).map((pid: string) => 
-        dummyProducts.find(p => p.id === pid)
-      ).filter(Boolean);
-      const allProducts = pimProducts.length > 0 ? pimProducts : dummyProductsList;
+      const pimProductsData: PIMProduct[] = config.pimProducts || [];
       const cols = config.columns || 2;
       const fields = config.fieldVisibility || {
         showName: true,
@@ -1414,23 +1388,6 @@ function WYSIWYGModulePreview({
         );
       };
 
-      const renderDummyProduct = (product: any) => (
-        <div key={product.id} style={{ textAlign: "center" }}>
-          <img src={product.imageUrl} alt={product.name} style={{ maxWidth: "100%", height: "auto", borderRadius: "4px" }} />
-          <p style={{ fontWeight: "bold", margin: "10px 0 5px" }}>{product.name}</p>
-          {config.showDescription !== false && (
-            <p style={{ fontSize: "14px", color: "#666", margin: "0 0 5px" }}>{product.description}</p>
-          )}
-          {config.showPrice !== false && (
-            <p style={{ fontWeight: "bold", margin: "0 0 10px" }}>{product.price} {product.currency}</p>
-          )}
-          {config.buttonText && (
-            <button style={{ backgroundColor: "#1E3A5F", color: "#fff", padding: "8px 16px", border: "none", borderRadius: "4px" }}>
-              {config.buttonText}
-            </button>
-          )}
-        </div>
-      );
       
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
@@ -1440,16 +1397,18 @@ function WYSIWYGModulePreview({
             gridTemplateColumns: gridStyle !== "list" ? `repeat(${cols}, 1fr)` : undefined, 
             gap: "20px" 
           }}>
-            {allProducts.length > 0 ? (
-              pimProducts.length > 0 
-                ? pimProducts.map(renderPIMProduct)
-                : dummyProductsList.map(renderDummyProduct)
+            {pimProductsData.length > 0 ? (
+              pimProductsData.map(renderPIMProduct)
             ) : (
               <div 
-                style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#999", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px" }}
+                style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#666", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px", backgroundColor: "#f9f9f9" }}
               >
-                <Grid3X3 className="h-8 w-8 mx-auto mb-2 text-gray-400" />
-                <p>Add products by SKU in the settings panel</p>
+                <Grid3X3 className="h-10 w-10 mx-auto mb-3 text-gray-400" />
+                <p style={{ fontWeight: "bold", marginBottom: "8px" }}>No products added yet</p>
+                <p style={{ fontSize: "13px", color: "#888" }}>
+                  Enter product SKUs in the settings panel<br/>
+                  (e.g., 1046905_38271) and click +
+                </p>
               </div>
             )}
           </div>
