@@ -43,6 +43,10 @@ const FIELDS = [
   { value: "hasAbandonedCart", label: "Has Abandoned Cart", type: "boolean" },
   { value: "abandonedCartValue", label: "Abandoned Cart Value (EUR)", type: "number" },
   { value: "abandonedCartAgeHours", label: "Abandoned Cart Age (Hours)", type: "number" },
+  // Opt-out fields
+  { value: "optOutSource", label: "Opt-Out Source", type: "optOutSource" },
+  { value: "optedOutAt", label: "Opted Out At", type: "date" },
+  { value: "isOptedOut", label: "Is Opted Out", type: "boolean" },
 ];
 
 const DATE_VARIABLES = [
@@ -64,6 +68,7 @@ const OPERATORS = [
   { value: "<=", label: "Less Than or Equal" },
   { value: "contains", label: "Contains" },
   { value: "not_contains", label: "Does Not Contain" },
+  { value: "starts_with", label: "Starts With" },
   { value: "between", label: "Between (Date Range)" },
 ];
 
@@ -130,6 +135,11 @@ export default function RuleBuilder({ rules, onChange, onPreview, previewCount, 
     if (fieldType === 'source' || fieldType === 'interest' || fieldType === 'country' || fieldType === 'boolean') {
       return OPERATORS.filter(op => 
         ['=', '!='].includes(op.value)
+      );
+    }
+    if (fieldType === 'optOutSource') {
+      return OPERATORS.filter(op => 
+        ['=', '!=', 'contains', 'not_contains', 'starts_with'].includes(op.value)
       );
     }
     return OPERATORS.filter(op => 
