@@ -1693,12 +1693,18 @@ export default function EmailTemplateEditor() {
         preheader,
         utmConfig,
       };
+      console.log('Preview request data:', { 
+        modulesToRender: modulesToRender.length, 
+        localModules: modules.length,
+        templateModules: template?.modules?.length || 0
+      });
       const response = await fetch('/api/email-builder/templates/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(templateData),
       });
       const html = await response.text();
+      console.log('Preview HTML received:', html.substring(0, 200));
       setPreviewHtml(html);
     } catch (error) {
       console.error('Failed to fetch preview:', error);
@@ -1976,8 +1982,8 @@ export default function EmailTemplateEditor() {
       </Dialog>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-5xl h-[85vh]">
-          <DialogHeader>
+        <DialogContent className="max-w-5xl h-[85vh] flex flex-col">
+          <DialogHeader className="flex-shrink-0">
             <div className="flex items-center justify-between">
               <div>
                 <DialogTitle>Email Preview</DialogTitle>
@@ -2008,29 +2014,30 @@ export default function EmailTemplateEditor() {
               </div>
             </div>
           </DialogHeader>
-          <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-lg overflow-hidden p-4">
+          <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-lg overflow-hidden p-4 min-h-0">
             <div 
-              className={`bg-white shadow-lg transition-all duration-300 h-full overflow-auto ${
+              className={`bg-white shadow-lg transition-all duration-300 overflow-auto ${
                 previewMode === "mobile" 
-                  ? "w-[375px] rounded-[32px] border-[8px] border-gray-800" 
-                  : "w-full max-w-[700px] rounded-lg"
+                  ? "w-[375px] h-full rounded-[32px] border-[8px] border-gray-800" 
+                  : "w-full max-w-[700px] h-full rounded-lg"
               }`}
-              style={{ 
-                maxHeight: previewMode === "mobile" ? "calc(100% - 20px)" : "100%",
-              }}
             >
               {previewLoading ? (
                 <div className="flex items-center justify-center h-full min-h-[500px]">
                   <div className="text-gray-500">Loading preview...</div>
                 </div>
-              ) : (
+              ) : previewHtml ? (
                 <iframe
                   key={previewKey}
                   srcDoc={previewHtml}
                   className="w-full h-full border-0"
                   title="Email Preview"
-                  style={{ minHeight: "500px" }}
+                  style={{ minHeight: "600px", height: "100%" }}
                 />
+              ) : (
+                <div className="flex items-center justify-center h-full min-h-[500px]">
+                  <div className="text-gray-500">No preview content available</div>
+                </div>
               )}
             </div>
           </div>
