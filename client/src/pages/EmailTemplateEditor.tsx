@@ -44,7 +44,10 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  AlignLeft,
+  AlignCenter,
+  AlignRight
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -96,18 +99,45 @@ interface ModuleInstance extends EmailTemplateModule {
   module: EmailModule;
 }
 
+interface ImageSettings {
+  imageUrl: string;
+  width: number;
+  widthUnit: "%" | "px";
+  alignment: "left" | "center" | "right";
+  altText: string;
+  linkUrl: string;
+}
+
 function InlineImageEditor({ 
   imageUrl, 
+  width = 100,
+  widthUnit = "%",
+  alignment = "center",
+  altText = "",
+  linkUrl = "",
   onSave,
+  onSettingsChange,
   placeholder = "Click to add image"
 }: { 
   imageUrl: string;
+  width?: number;
+  widthUnit?: "%" | "px";
+  alignment?: "left" | "center" | "right";
+  altText?: string;
+  linkUrl?: string;
   onSave: (url: string) => void;
+  onSettingsChange?: (settings: Partial<ImageSettings>) => void;
   placeholder?: string;
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [url, setUrl] = useState(imageUrl);
   const [activeTab, setActiveTab] = useState<string>("url");
+  const [localWidth, setLocalWidth] = useState(width);
+  const [localWidthUnit, setLocalWidthUnit] = useState<"%" | "px">(widthUnit);
+  const [localAlignment, setLocalAlignment] = useState<"left" | "center" | "right">(alignment);
+  const [localAltText, setLocalAltText] = useState(altText);
+  const [localLinkUrl, setLocalLinkUrl] = useState(linkUrl);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -129,6 +159,14 @@ function InlineImageEditor({
   }, [imageUrl]);
 
   useEffect(() => {
+    setLocalWidth(width);
+    setLocalWidthUnit(widthUnit);
+    setLocalAlignment(alignment);
+    setLocalAltText(altText);
+    setLocalLinkUrl(linkUrl);
+  }, [width, widthUnit, alignment, altText, linkUrl]);
+
+  useEffect(() => {
     if (isEditing && inputRef.current && activeTab === "url") {
       inputRef.current.focus();
       inputRef.current.select();
@@ -145,12 +183,145 @@ function InlineImageEditor({
     setIsEditing(false);
   };
 
+  const handleSettingsSave = () => {
+    if (onSettingsChange) {
+      onSettingsChange({
+        width: localWidth,
+        widthUnit: localWidthUnit,
+        alignment: localAlignment,
+        altText: localAltText,
+        linkUrl: localLinkUrl,
+      });
+    }
+    setShowSettings(false);
+  };
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       await uploadFile(file);
     }
   };
+
+  const getJustifyClass = () => {
+    switch (localAlignment) {
+      case "left": return "justify-start";
+      case "right": return "justify-end";
+      default: return "justify-center";
+    }
+  };
+
+  const getImageStyle = (): React.CSSProperties => {
+    return {
+      width: `${localWidth}${localWidthUnit}`,
+      maxWidth: "100%",
+      height: "auto",
+    };
+  };
+
+  if (showSettings && imageUrl) {
+    return (
+      <div className="bg-white border-2 border-blue-500 rounded-lg p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="text-sm font-medium mb-3">Image Settings</div>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Width</label>
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                value={localWidth}
+                onChange={(e) => setLocalWidth(Math.max(1, Math.min(localWidthUnit === "%" ? 100 : 1200, parseInt(e.target.value) || 0)))}
+                className="w-20"
+                min={1}
+                max={localWidthUnit === "%" ? 100 : 1200}
+              />
+              <Select value={localWidthUnit} onValueChange={(v: "%" | "px") => setLocalWidthUnit(v)}>
+                <SelectTrigger className="w-20">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="%">%</SelectItem>
+                  <SelectItem value="px">px</SelectItem>
+                </SelectContent>
+              </Select>
+              <input
+                type="range"
+                value={localWidth}
+                onChange={(e) => setLocalWidth(parseInt(e.target.value))}
+                min={1}
+                max={localWidthUnit === "%" ? 100 : 1200}
+                className="flex-1"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Alignment</label>
+            <div className="flex gap-1">
+              <Button
+                size="sm"
+                variant={localAlignment === "left" ? "default" : "outline"}
+                onClick={() => setLocalAlignment("left")}
+                className="flex-1"
+              >
+                <AlignLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant={localAlignment === "center" ? "default" : "outline"}
+                onClick={() => setLocalAlignment("center")}
+                className="flex-1"
+              >
+                <AlignCenter className="h-4 w-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant={localAlignment === "right" ? "default" : "outline"}
+                onClick={() => setLocalAlignment("right")}
+                className="flex-1"
+              >
+                <AlignRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Alt Text</label>
+            <Input
+              value={localAltText}
+              onChange={(e) => setLocalAltText(e.target.value)}
+              placeholder="Describe the image..."
+            />
+          </div>
+
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Link URL (optional)</label>
+            <Input
+              value={localLinkUrl}
+              onChange={(e) => setLocalLinkUrl(e.target.value)}
+              placeholder="https://example.com"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <div className={`flex-1 flex ${getJustifyClass()}`}>
+              <img src={imageUrl} alt="Preview" style={getImageStyle()} className="max-h-32 rounded" />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={() => setShowSettings(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSettingsSave}>
+              Apply
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isEditing) {
     return (
@@ -237,23 +408,47 @@ function InlineImageEditor({
     );
   }
 
+  const alignmentFlexClass = alignment === "left" ? "justify-start" : alignment === "right" ? "justify-end" : "justify-center";
+
   return (
-    <div 
-      onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
-      className="cursor-pointer relative group/img"
-    >
-      {imageUrl ? (
-        <div className="relative">
-          <img src={imageUrl} alt="" style={{ maxWidth: "100%", maxHeight: "200px", margin: "0 auto" }} />
-          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
-            <Edit2 className="h-6 w-6 text-white" />
+    <div className={`flex ${alignmentFlexClass}`}>
+      <div 
+        onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+        className="cursor-pointer relative group/img inline-block"
+        style={{ width: imageUrl ? `${width}${widthUnit}` : undefined, maxWidth: "100%" }}
+      >
+        {imageUrl ? (
+          <div className="relative">
+            <img 
+              src={imageUrl} 
+              alt={altText} 
+              style={{ width: "100%", height: "auto" }} 
+            />
+            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-2">
+              <Button
+                size="icon"
+                variant="secondary"
+                className="h-8 w-8"
+                onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+              >
+                <Edit2 className="h-4 w-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="secondary"
+                className="h-8 w-8"
+                onClick={(e) => { e.stopPropagation(); setShowSettings(true); }}
+              >
+                <Settings className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="bg-gray-200 h-32 flex items-center justify-center text-gray-500 rounded mx-auto max-w-md hover:bg-gray-300 transition-colors">
-          <Image className="h-8 w-8 mr-2" /> {placeholder}
-        </div>
-      )}
+        ) : (
+          <div className="bg-gray-200 h-32 flex items-center justify-center text-gray-500 rounded mx-auto max-w-md hover:bg-gray-300 transition-colors w-full">
+            <Image className="h-8 w-8 mr-2" /> {placeholder}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -417,7 +612,19 @@ function WYSIWYGModulePreview({
           <div className="mb-4">
             <InlineImageEditor
               imageUrl={config.imageUrl || ""}
+              width={parseInt(config.imageWidth) || 100}
+              widthUnit={config.imageWidthUnit || "%"}
+              alignment={config.imageAlignment || "center"}
+              altText={config.imageAltText || ""}
+              linkUrl={config.imageLinkUrl || ""}
               onSave={(url) => updateField("imageUrl", url)}
+              onSettingsChange={(settings) => {
+                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
+                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
+                if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
+                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
+                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
+              }}
             />
           </div>
           <EditableText
@@ -601,10 +808,22 @@ function WYSIWYGModulePreview({
 
     case "image":
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}>
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
           <InlineImageEditor
             imageUrl={config.imageUrl || ""}
+            width={parseInt(config.imageWidth) || 100}
+            widthUnit={config.imageWidthUnit || "%"}
+            alignment={config.imageAlignment || "center"}
+            altText={config.imageAltText || ""}
+            linkUrl={config.imageLinkUrl || ""}
             onSave={(url) => updateField("imageUrl", url)}
+            onSettingsChange={(settings) => {
+              if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
+              if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
+              if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
+              if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
+              if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
+            }}
             placeholder="Click to add image"
           />
         </div>

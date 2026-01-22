@@ -180,11 +180,25 @@ class EmailBuilderService {
 
     switch (type) {
       case "hero":
+        const heroImgWidthNum = parseInt(config.imageWidth) || 100;
+        const heroImgWidthUnit = config.imageWidthUnit || '%';
+        const heroImgWidthClamped = heroImgWidthUnit === '%' ? Math.min(100, Math.max(1, heroImgWidthNum)) : Math.min(1200, Math.max(1, heroImgWidthNum));
+        const heroImgWidth = config.imageWidth ? `${heroImgWidthClamped}${heroImgWidthUnit}` : '100%';
+        const heroImgAlign = config.imageAlignment || 'center';
+        const heroImgAlt = config.imageAltText || config.imageAlt || '';
+        const heroImgLink = config.imageLinkUrl || '';
+        const heroImageHtml = config.imageUrl 
+          ? `<div style="text-align: ${heroImgAlign}; margin-bottom: 20px;">
+               ${heroImgLink ? `<a href="${heroImgLink}">` : ''}
+               <img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: ${heroImgWidth}; max-width: 100%; height: auto;" />
+               ${heroImgLink ? '</a>' : ''}
+             </div>`
+          : '';
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
               <td style="padding: ${padding}; text-align: center;">
-                ${config.imageUrl ? `<img src="${config.imageUrl}" alt="${config.imageAlt || ''}" style="max-width: 100%; height: auto;" />` : ''}
+                ${heroImageHtml}
                 ${config.headline ? `<h1 style="color: ${textColor}; font-size: 32px; margin: 20px 0 10px;">${config.headline}</h1>` : ''}
                 ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 20px;">${config.subheadline}</p>` : ''}
                 ${config.buttonText ? `
@@ -327,13 +341,20 @@ class EmailBuilderService {
         `;
 
       case "image":
+        const imgWidthNum = parseInt(config.imageWidth) || 100;
+        const imgWidthUnit = config.imageWidthUnit || '%';
+        const imgWidthClamped = imgWidthUnit === '%' ? Math.min(100, Math.max(1, imgWidthNum)) : Math.min(1200, Math.max(1, imgWidthNum));
+        const imgWidth = config.imageWidth ? `${imgWidthClamped}${imgWidthUnit}` : (config.width || '100%');
+        const imgAlignment = config.imageAlignment || alignment;
+        const imgAlt = config.imageAltText || config.imageAlt || '';
+        const imgLink = config.imageLinkUrl || config.linkUrl || '';
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};">
-                ${config.linkUrl ? `<a href="${config.linkUrl}">` : ''}
-                <img src="${config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image'}" alt="${config.imageAlt || ''}" style="max-width: ${config.width || '100%'}; height: auto;" />
-                ${config.linkUrl ? '</a>' : ''}
+              <td style="padding: ${padding}; text-align: ${imgAlignment};">
+                ${imgLink ? `<a href="${imgLink}">` : ''}
+                <img src="${config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image'}" alt="${imgAlt}" style="width: ${imgWidth}; max-width: 100%; height: auto;" />
+                ${imgLink ? '</a>' : ''}
               </td>
             </tr>
           </table>
