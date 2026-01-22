@@ -146,10 +146,10 @@ export default function Segments() {
     onSuccess: (response, variables) => {
       if (response.success) {
         toast({
-          title: variables.enabled ? "Daily Export Enabled" : "Daily Export Disabled",
+          title: variables.enabled ? "AC Update Enabled" : "AC Update Disabled",
           description: variables.enabled 
-            ? "This segment will be exported to ActiveCampaign daily at 06:00 UTC" 
-            : "Daily export has been disabled for this segment",
+            ? "This segment will be exported to ActiveCampaign daily at 07:50 UTC" 
+            : "Daily AC update has been disabled for this segment",
         });
         queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
       } else {
@@ -567,52 +567,52 @@ export default function Segments() {
                             </div>
 
                             {/* Actions */}
-                            <div className="col-span-3 flex items-center justify-end space-x-2">
+                            <div className="col-span-3 flex items-center justify-end gap-1">
                               <Button 
-                                variant="outline" 
+                                variant="ghost" 
                                 size="sm" 
-                                className="border-purple-500 text-purple-600 hover:bg-purple-50"
+                                className="h-7 w-7 p-0 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
                                 onClick={() => handleEditSegment(segment)}
                                 data-testid={`button-edit-segment-${segment._id}`}
                                 title="Edit segment"
                               >
-                                <Edit className="h-3 w-3" />
+                                <Edit className="h-3.5 w-3.5" />
                               </Button>
                               <Button 
-                                variant="outline" 
+                                variant="ghost" 
                                 size="sm"
                                 onClick={() => recalculateSingleMutation.mutate(segment._id!)}
-                                className="border-orange-500 text-orange-600 hover:bg-orange-50"
+                                className="h-7 w-7 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
                                 title="Recalculate segment users"
                                 disabled={recalculateSingleMutation.isPending}
                                 data-testid={`button-recalculate-segment-${segment._id}`}
                               >
-                                <RefreshCw className={`h-3 w-3 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
+                                <RefreshCw className={`h-3.5 w-3.5 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
                               </Button>
                               <Button 
-                                variant="outline" 
+                                variant="ghost" 
                                 size="sm"
                                 onClick={() => handleExport(segment, 'csv')}
-                                className="border-blue-500 text-blue-600 hover:bg-blue-50"
+                                className="h-7 w-7 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                                 data-testid={`button-export-csv-${segment._id}`}
                                 title="Export as CSV"
                               >
-                                <Download className="h-3 w-3" />
+                                <Download className="h-3.5 w-3.5" />
                               </Button>
                               <Button 
-                                variant="outline" 
+                                variant="ghost" 
                                 size="sm"
                                 onClick={() => handleActiveCampaignExport(segment)}
-                                className="border-green-500 text-green-600 hover:bg-green-50"
+                                className="h-7 w-7 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
                                 title="Export to ActiveCampaign"
                                 data-testid={`button-export-activecampaign-${segment._id}`}
                               >
-                                <Send className="h-3 w-3" />
+                                <Send className="h-3.5 w-3.5" />
                               </Button>
                               <TooltipProvider>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <div className="flex items-center gap-1 px-2 py-1 border rounded-md bg-white">
+                                    <div className="flex items-center gap-1.5 px-2 py-1 border rounded-md bg-gray-50 hover:bg-gray-100 transition-colors">
                                       <Switch
                                         checked={(segment as any).dailyActiveCampaignExport || false}
                                         onCheckedChange={(checked) => 
@@ -622,14 +622,14 @@ export default function Segments() {
                                           })
                                         }
                                         disabled={toggleDailyExportMutation.isPending}
-                                        className="data-[state=checked]:bg-green-500"
+                                        className="data-[state=checked]:bg-green-500 h-4 w-7"
                                         data-testid={`switch-daily-export-${segment._id}`}
                                       />
-                                      <span className="text-xs text-gray-500">Daily</span>
+                                      <span className="text-xs font-medium text-gray-600">AC Update</span>
                                     </div>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    <p>Daily ActiveCampaign Export (06:00 UTC)</p>
+                                    <p>Daily ActiveCampaign Export (07:50 UTC)</p>
                                     {(segment as any).lastActiveCampaignExport && (
                                       <p className="text-xs text-gray-400">
                                         Last: {new Date((segment as any).lastActiveCampaignExport).toLocaleString()}
@@ -641,13 +641,13 @@ export default function Segments() {
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                   <Button 
-                                    variant="outline" 
+                                    variant="ghost" 
                                     size="sm" 
-                                    className="border-red-500 text-red-600 hover:bg-red-50"
+                                    className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
                                     data-testid={`button-delete-segment-${segment._id}`}
                                     title="Delete segment"
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </Button>
                                 </AlertDialogTrigger>
                                 <AlertDialogContent>
