@@ -205,7 +205,7 @@ export type InsertFinancial = z.infer<typeof insertFinancialSchema>;
 // Segment schema and types
 export const segmentRuleSchema = z.object({
   field: z.string(),
-  operator: z.enum(["=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "not_contains", "between"]),
+  operator: z.enum(["=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "not_contains", "starts_with", "between"]),
   value: z.union([
     z.string(), 
     z.number(), 
