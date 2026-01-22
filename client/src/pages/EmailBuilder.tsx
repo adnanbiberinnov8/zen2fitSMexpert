@@ -17,7 +17,10 @@ import {
   ChevronDown,
   ChevronRight,
   Mail,
-  Layers
+  Layers,
+  Globe,
+  Languages,
+  Loader2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { EmailModule, EmailTemplate, ModuleType, moduleTypes } from "../../../shared/email-builder-schema";
+import { EmailModule, EmailTemplate, ModuleType, moduleTypes, supportedLanguages, languageLabels, SupportedLanguage, MultiLanguageContent, LanguageContent } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
   hero: Layout,
@@ -170,6 +173,14 @@ const styleOptions: Record<string, string[]> = {
   spacer: []
 };
 
+const defaultLanguageContent = (): Record<SupportedLanguage, LanguageContent> => {
+  const content: Record<string, LanguageContent> = {};
+  supportedLanguages.forEach(lang => {
+    content[lang] = { htmlTemplate: "", linkPrefix: "" };
+  });
+  return content as Record<SupportedLanguage, LanguageContent>;
+};
+
 function CreateModuleDialog({ open, onOpenChange, editModule }: { 
   open: boolean; 
   onOpenChange: (open: boolean) => void;
@@ -182,6 +193,10 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   const [htmlTemplate, setHtmlTemplate] = useState("");
   const [selectedStyle, setSelectedStyle] = useState("");
   const [previewHtml, setPreviewHtml] = useState("");
+  const [activeLanguage, setActiveLanguage] = useState<SupportedLanguage>("sl");
+  const [languageContent, setLanguageContent] = useState<Record<SupportedLanguage, LanguageContent>>(defaultLanguageContent());
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [activeTab, setActiveTab] = useState<"main" | "languages">("main");
 
   // Sync form state when dialog opens or editModule changes
   useEffect(() => {
@@ -192,21 +207,27 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
         setDescription(editModule.description || "");
         setHtmlTemplate(editModule.htmlTemplate || "");
         setSelectedStyle(editModule.config?.style || "");
+        setLanguageContent(editModule.languages || defaultLanguageContent());
         setPreviewHtml("");
+        setActiveLanguage("sl");
+        setActiveTab("main");
       } else {
         setName("");
         setType("text");
         setDescription("");
         setHtmlTemplate("");
         setSelectedStyle("");
+        setLanguageContent(defaultLanguageContent());
         setPreviewHtml("");
+        setActiveLanguage("sl");
+        setActiveTab("main");
       }
     }
   }, [open, editModule]);
 
   // Generate preview HTML
-  const generatePreview = () => {
-    let html = htmlTemplate;
+  const generatePreview = (htmlToPreview?: string) => {
+    let html = htmlToPreview || (activeTab === "languages" ? languageContent[activeLanguage]?.htmlTemplate : htmlTemplate) || "";
     html = html.replace(/\{\{bgColor\}\}/g, '#ffffff');
     html = html.replace(/\{\{textColor\}\}/g, '#333333');
     html = html.replace(/\{\{padding\}\}/g, '40px');
@@ -225,6 +246,58 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
     html = html.replace(/\{\{\/if\}\}/g, '');
     
     setPreviewHtml(`<!DOCTYPE html><html><head><style>body{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;}table{border-collapse:collapse;}img{max-width:100%;height:auto;}</style></head><body>${html}</body></html>`);
+  };
+
+  const updateLanguageContent = (lang: SupportedLanguage, field: keyof LanguageContent, value: string) => {
+    setLanguageContent(prev => ({
+      ...prev,
+      [lang]: { ...prev[lang], [field]: value }
+    }));
+  };
+
+  const copyToAllLanguages = () => {
+    const sourceContent = languageContent[activeLanguage];
+    const newContent = { ...languageContent };
+    supportedLanguages.forEach(lang => {
+      if (lang !== activeLanguage) {
+        newContent[lang] = { ...sourceContent };
+      }
+    });
+    setLanguageContent(newContent);
+    toast({ title: "Copied to all languages", description: `Content from ${languageLabels[activeLanguage]} copied to all other languages` });
+  };
+
+  const translateToAllLanguages = async () => {
+    const sourceHtml = languageContent[activeLanguage]?.htmlTemplate;
+    if (!sourceHtml) {
+      toast({ title: "No content to translate", description: "Please enter HTML content first", variant: "destructive" });
+      return;
+    }
+
+    setIsTranslating(true);
+    try {
+      const response = await apiRequest("/api/email-builder/translate-all", "POST", {
+        htmlContent: sourceHtml,
+        sourceLanguage: activeLanguage
+      });
+      const data = await response.json();
+      
+      const newContent = { ...languageContent };
+      Object.entries(data.translations).forEach(([lang, translated]) => {
+        if (lang !== activeLanguage) {
+          newContent[lang as SupportedLanguage] = {
+            ...newContent[lang as SupportedLanguage],
+            htmlTemplate: translated as string
+          };
+        }
+      });
+      setLanguageContent(newContent);
+      toast({ title: "Translation complete", description: `Translated from ${languageLabels[activeLanguage]} to all languages` });
+    } catch (error: any) {
+      toast({ title: "Translation failed", description: error.message, variant: "destructive" });
+    } finally {
+      setIsTranslating(false);
+    }
   };
 
   const createMutation = useMutation({
@@ -247,12 +320,11 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   });
 
   const handleSubmit = () => {
-    // Preserve existing config when editing, only override style
     const config: Record<string, any> = editModule?.config ? { ...editModule.config } : {};
     if (selectedStyle) {
       config.style = selectedStyle;
     }
-    createMutation.mutate({ name, type, description, config, htmlTemplate });
+    createMutation.mutate({ name, type, description, config, htmlTemplate, languages: languageContent });
   };
 
   const variables = templateVariables[type] || [];
@@ -267,99 +339,204 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
             {editModule ? "Update the module properties and HTML template" : "Create a new reusable email module"}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-6 h-[60vh] overflow-hidden">
-          <div className="space-y-4 overflow-y-auto pr-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Name</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Module name" />
-              </div>
-              <div>
-                <Label>Type</Label>
-                <Select value={type} onValueChange={(v) => setType(v as ModuleType)} disabled={!!editModule}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {moduleTypes.map((t) => (
-                      <SelectItem key={t} value={t}>{moduleTypeLabels[t]}</SelectItem>
+        
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "main" | "languages")} className="h-[60vh]">
+          <TabsList className="mb-2">
+            <TabsTrigger value="main">Main Template</TabsTrigger>
+            <TabsTrigger value="languages" className="flex items-center gap-1">
+              <Globe className="h-3 w-3" /> Languages (8)
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="main" className="h-[calc(100%-40px)] mt-0">
+            <div className="grid grid-cols-2 gap-6 h-full overflow-hidden">
+              <div className="space-y-4 overflow-y-auto pr-2">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Name</Label>
+                    <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Module name" />
+                  </div>
+                  <div>
+                    <Label>Type</Label>
+                    <Select value={type} onValueChange={(v) => setType(v as ModuleType)} disabled={!!editModule}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {moduleTypes.map((t) => (
+                          <SelectItem key={t} value={t}>{moduleTypeLabels[t]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {styles.length > 0 && (
+                  <div>
+                    <Label>Style Variant</Label>
+                    <Select value={selectedStyle} onValueChange={setSelectedStyle}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a style..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {styles.map((s) => (
+                          <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                
+                <div>
+                  <Label>Description</Label>
+                  <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description" rows={2} />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <Label>Default HTML Template</Label>
+                    <Button variant="ghost" size="sm" onClick={() => generatePreview(htmlTemplate)}>
+                      <Eye className="h-3 w-3 mr-1" /> Preview
+                    </Button>
+                  </div>
+                  <Textarea 
+                    value={htmlTemplate} 
+                    onChange={(e) => setHtmlTemplate(e.target.value)} 
+                    placeholder="Enter HTML template with {{variable}} placeholders..."
+                    rows={10}
+                    className="font-mono text-sm"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-xs text-gray-500">Variables (click to copy)</Label>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {variables.map(v => (
+                      <Badge 
+                        key={v} 
+                        variant="outline" 
+                        className="font-mono text-xs cursor-pointer hover:bg-gray-100"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`{{${v}}}`);
+                          toast({ title: "Copied!", description: `{{${v}}}` });
+                        }}
+                      >
+                        {`{{${v}}}`}
+                      </Badge>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border rounded-lg overflow-hidden bg-gray-100 flex flex-col">
+                <div className="bg-white px-3 py-2 border-b flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-gray-500" />
+                  <span className="text-sm text-gray-600">Preview</span>
+                </div>
+                <iframe 
+                  srcDoc={previewHtml || `<!DOCTYPE html><html><body style="margin:0;padding:40px;font-family:sans-serif;color:#999;display:flex;align-items:center;justify-content:center;height:100%;text-align:center;"><div><p>Click "Preview" to see the template</p></div></body></html>`}
+                  className="flex-1 w-full border-0 bg-white"
+                  title="Module Preview"
+                  sandbox="allow-same-origin"
+                />
               </div>
             </div>
+          </TabsContent>
 
-            {styles.length > 0 && (
-              <div>
-                <Label>Style Variant</Label>
-                <Select value={selectedStyle} onValueChange={setSelectedStyle}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a style..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {styles.map((s) => (
-                      <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-gray-500 mt-1">Available styles: {styles.join(', ')}</p>
+          <TabsContent value="languages" className="h-[calc(100%-40px)] mt-0">
+            <div className="grid grid-cols-2 gap-6 h-full overflow-hidden">
+              <div className="space-y-4 overflow-y-auto pr-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Label>Language</Label>
+                    <Select value={activeLanguage} onValueChange={(v) => setActiveLanguage(v as SupportedLanguage)}>
+                      <SelectTrigger className="w-[180px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {supportedLanguages.map((lang) => (
+                          <SelectItem key={lang} value={lang}>
+                            <span className="uppercase font-medium mr-2">{lang}</span>
+                            {languageLabels[lang]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={copyToAllLanguages}>
+                      <Copy className="h-3 w-3 mr-1" /> Copy to All
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={translateToAllLanguages} disabled={isTranslating}>
+                      {isTranslating ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Languages className="h-3 w-3 mr-1" />}
+                      {isTranslating ? "Translating..." : "AI Translate All"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Link Prefix for {languageLabels[activeLanguage]}</Label>
+                  <Input 
+                    value={languageContent[activeLanguage]?.linkPrefix || ""} 
+                    onChange={(e) => updateLanguageContent(activeLanguage, "linkPrefix", e.target.value)} 
+                    placeholder="e.g., https://example.com/sl/"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">This prefix will be added to all links in this language version</p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <Label>HTML Template ({languageLabels[activeLanguage]})</Label>
+                    <Button variant="ghost" size="sm" onClick={() => generatePreview()}>
+                      <Eye className="h-3 w-3 mr-1" /> Preview
+                    </Button>
+                  </div>
+                  <Textarea 
+                    value={languageContent[activeLanguage]?.htmlTemplate || ""} 
+                    onChange={(e) => updateLanguageContent(activeLanguage, "htmlTemplate", e.target.value)} 
+                    placeholder="Enter translated HTML template..."
+                    rows={12}
+                    className="font-mono text-sm"
+                  />
+                </div>
+
+                <div className="bg-gray-50 p-3 rounded-lg">
+                  <Label className="text-xs text-gray-500">Language Status</Label>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {supportedLanguages.map(lang => {
+                      const hasContent = (languageContent[lang]?.htmlTemplate || "").trim().length > 0;
+                      return (
+                        <Badge 
+                          key={lang} 
+                          variant={hasContent ? "default" : "outline"}
+                          className={`cursor-pointer ${lang === activeLanguage ? "ring-2 ring-offset-1 ring-blue-500" : ""}`}
+                          onClick={() => setActiveLanguage(lang)}
+                        >
+                          {lang.toUpperCase()}
+                          {hasContent && " ✓"}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            )}
-            
-            <div>
-              <Label>Description</Label>
-              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description" rows={2} />
-            </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <Label>HTML Template</Label>
-                <Button variant="ghost" size="sm" onClick={generatePreview}>
-                  <Eye className="h-3 w-3 mr-1" /> Refresh Preview
-                </Button>
-              </div>
-              <Textarea 
-                value={htmlTemplate} 
-                onChange={(e) => setHtmlTemplate(e.target.value)} 
-                placeholder="Enter HTML template with {{variable}} placeholders..."
-                rows={12}
-                className="font-mono text-sm"
-              />
-            </div>
-
-            <div>
-              <Label className="text-xs text-gray-500">Available Variables (click to copy)</Label>
-              <div className="flex flex-wrap gap-1 mt-1">
-                {variables.map(v => (
-                  <Badge 
-                    key={v} 
-                    variant="outline" 
-                    className="font-mono text-xs cursor-pointer hover:bg-gray-100"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`{{${v}}}`);
-                      toast({ title: "Copied!", description: `{{${v}}}` });
-                    }}
-                  >
-                    {`{{${v}}}`}
-                  </Badge>
-                ))}
+              <div className="border rounded-lg overflow-hidden bg-gray-100 flex flex-col">
+                <div className="bg-white px-3 py-2 border-b flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-gray-500" />
+                  <span className="text-sm text-gray-600">Preview ({languageLabels[activeLanguage]})</span>
+                </div>
+                <iframe 
+                  srcDoc={previewHtml || `<!DOCTYPE html><html><body style="margin:0;padding:40px;font-family:sans-serif;color:#999;display:flex;align-items:center;justify-content:center;height:100%;text-align:center;"><div><p>Click "Preview" to see the template</p></div></body></html>`}
+                  className="flex-1 w-full border-0 bg-white"
+                  title="Module Preview"
+                  sandbox="allow-same-origin"
+                />
               </div>
             </div>
-          </div>
+          </TabsContent>
+        </Tabs>
 
-          <div className="border rounded-lg overflow-hidden bg-gray-100 flex flex-col">
-            <div className="bg-white px-3 py-2 border-b flex items-center gap-2">
-              <Eye className="h-4 w-4 text-gray-500" />
-              <span className="text-sm text-gray-600">Live Preview</span>
-            </div>
-            <iframe 
-              srcDoc={previewHtml || `<!DOCTYPE html><html><body style="margin:0;padding:40px;font-family:sans-serif;color:#999;display:flex;align-items:center;justify-content:center;height:100%;text-align:center;"><div><p>Enter HTML template and click "Refresh Preview" to see a preview</p></div></body></html>`}
-              className="flex-1 w-full border-0 bg-white"
-              title="Module Preview"
-              sandbox="allow-same-origin"
-            />
-          </div>
-        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleSubmit} disabled={!name || createMutation.isPending}>

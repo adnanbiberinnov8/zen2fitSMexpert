@@ -1,9 +1,10 @@
 import { Router, Request, Response } from "express";
 import { emailBuilderService } from "../services/email-builder-service.js";
-import { insertEmailModuleSchema, insertEmailTemplateSchema } from "../../shared/email-builder-schema.js";
+import { insertEmailModuleSchema, insertEmailTemplateSchema, SupportedLanguage, supportedLanguages } from "../../shared/email-builder-schema.js";
 import { EmailImageModel } from "../models/EmailImage.js";
 import { nanoid } from "nanoid";
 import { pimService } from "../services/pim-service.js";
+import { translateHtmlTemplate, translateToMultipleLanguages } from "../services/translation-service.js";
 
 const router = Router();
 
@@ -340,6 +341,61 @@ router.post("/pim/products", async (req: Request, res: Response) => {
     res.json(products);
   } catch (error: any) {
     console.error("Error fetching multiple PIM products:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/translate", async (req: Request, res: Response) => {
+  try {
+    const { htmlContent, sourceLanguage, targetLanguage } = req.body;
+    
+    if (!htmlContent) {
+      return res.status(400).json({ error: "htmlContent is required" });
+    }
+    if (!sourceLanguage || !supportedLanguages.includes(sourceLanguage)) {
+      return res.status(400).json({ error: "Valid sourceLanguage is required" });
+    }
+    if (!targetLanguage || !supportedLanguages.includes(targetLanguage)) {
+      return res.status(400).json({ error: "Valid targetLanguage is required" });
+    }
+    
+    console.log(`🌐 Translating from ${sourceLanguage} to ${targetLanguage}`);
+    const translated = await translateHtmlTemplate(
+      htmlContent,
+      sourceLanguage as SupportedLanguage,
+      targetLanguage as SupportedLanguage
+    );
+    
+    res.json({ translated });
+  } catch (error: any) {
+    console.error("Error translating content:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/translate-all", async (req: Request, res: Response) => {
+  try {
+    const { htmlContent, sourceLanguage } = req.body;
+    
+    if (!htmlContent) {
+      return res.status(400).json({ error: "htmlContent is required" });
+    }
+    if (!sourceLanguage || !supportedLanguages.includes(sourceLanguage)) {
+      return res.status(400).json({ error: "Valid sourceLanguage is required" });
+    }
+    
+    const targetLanguages = supportedLanguages.filter(lang => lang !== sourceLanguage);
+    
+    console.log(`🌐 Translating from ${sourceLanguage} to ${targetLanguages.length} languages`);
+    const translations = await translateToMultipleLanguages(
+      htmlContent,
+      sourceLanguage as SupportedLanguage,
+      targetLanguages as SupportedLanguage[]
+    );
+    
+    res.json({ translations });
+  } catch (error: any) {
+    console.error("Error translating to all languages:", error);
     res.status(500).json({ error: error.message });
   }
 });

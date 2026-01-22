@@ -1,5 +1,17 @@
 import mongoose from "mongoose";
-import { EmailModule, moduleTypes } from "../../shared/email-builder-schema.js";
+import { EmailModule, moduleTypes, supportedLanguages } from "../../shared/email-builder-schema.js";
+
+const LanguageContentSchema = new mongoose.Schema({
+  htmlTemplate: { type: String, default: "" },
+  linkPrefix: { type: String, default: "" }
+}, { _id: false });
+
+const LanguagesSchema = new mongoose.Schema(
+  Object.fromEntries(
+    supportedLanguages.map(lang => [lang, { type: LanguageContentSchema, default: () => ({ htmlTemplate: "", linkPrefix: "" }) }])
+  ),
+  { _id: false }
+);
 
 const EmailModuleSchema = new mongoose.Schema<EmailModule>({
   _id: { type: String, required: true },
@@ -12,6 +24,7 @@ const EmailModuleSchema = new mongoose.Schema<EmailModule>({
   description: { type: String, default: "" },
   config: { type: mongoose.Schema.Types.Mixed, default: {} },
   htmlTemplate: { type: String, default: "" },
+  languages: { type: LanguagesSchema, default: () => ({}) },
   isDefault: { type: Boolean, default: false },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }

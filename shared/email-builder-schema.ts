@@ -13,6 +13,27 @@ export const moduleTypes = [
 
 export type ModuleType = typeof moduleTypes[number];
 
+export const supportedLanguages = ["sl", "hr", "sr", "ro", "bg", "mk", "bs", "hu"] as const;
+export type SupportedLanguage = typeof supportedLanguages[number];
+
+export const languageLabels: Record<SupportedLanguage, string> = {
+  sl: "Slovenian",
+  hr: "Croatian",
+  sr: "Serbian",
+  ro: "Romanian",
+  bg: "Bulgarian",
+  mk: "Macedonian",
+  bs: "Bosnian",
+  hu: "Hungarian"
+};
+
+export interface LanguageContent {
+  htmlTemplate: string;
+  linkPrefix: string;
+}
+
+export type MultiLanguageContent = Record<SupportedLanguage, LanguageContent>;
+
 export const moduleConfigSchema = z.object({
   backgroundColor: z.string().optional(),
   textColor: z.string().optional(),
@@ -149,6 +170,7 @@ export interface EmailModule {
   description: string;
   config: Record<string, any>;
   htmlTemplate: string;
+  languages?: MultiLanguageContent;
   isDefault: boolean;
   created_at: Date;
   updated_at: Date;
@@ -205,12 +227,29 @@ export interface EmailTemplate {
   updated_at: Date;
 }
 
+export const languageContentSchema = z.object({
+  htmlTemplate: z.string().default(""),
+  linkPrefix: z.string().default(""),
+});
+
+export const multiLanguageContentSchema = z.object({
+  sl: languageContentSchema.optional(),
+  hr: languageContentSchema.optional(),
+  sr: languageContentSchema.optional(),
+  ro: languageContentSchema.optional(),
+  bg: languageContentSchema.optional(),
+  mk: languageContentSchema.optional(),
+  bs: languageContentSchema.optional(),
+  hu: languageContentSchema.optional(),
+}).optional();
+
 export const insertEmailModuleSchema = z.object({
   name: z.string().min(1, "Name is required"),
   type: z.enum(moduleTypes),
   description: z.string().default(""),
   config: z.record(z.any()).default({}),
   htmlTemplate: z.string().default(""),
+  languages: multiLanguageContentSchema,
   isDefault: z.boolean().default(false),
 });
 
