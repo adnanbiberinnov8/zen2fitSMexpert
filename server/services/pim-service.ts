@@ -134,6 +134,7 @@ class PIMService {
 
   async getProductWithStock(sku: string, country: string = "SI"): Promise<PIMProductFlattened> {
     const product = await this.getProductBySku(sku);
+    console.log("🔍 PIM raw product:", JSON.stringify(product, null, 2));
     const url = this.buildProductUrl(sku, country);
     
     const baseProduct: PIMProductFlattened = {
@@ -146,6 +147,7 @@ class PIMService {
       primaryImageUrl: product.primaryImageUrl,
       url,
     };
+    console.log("🔍 PIM flattened product:", JSON.stringify(baseProduct, null, 2));
     
     try {
       const stockSku = product.variantSku || sku;
