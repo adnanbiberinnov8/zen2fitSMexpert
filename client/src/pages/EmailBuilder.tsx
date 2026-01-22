@@ -474,11 +474,13 @@ export default function EmailBuilder() {
 
       {previewUrl && (
         <Dialog open={!!previewUrl} onOpenChange={() => setPreviewUrl(null)}>
-          <DialogContent className="max-w-4xl h-[80vh]">
-            <DialogHeader>
+          <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+            <DialogHeader className="flex-shrink-0">
               <DialogTitle>Email Preview</DialogTitle>
             </DialogHeader>
-            <iframe src={previewUrl} className="w-full h-full border rounded" title="Email Preview" />
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <iframe src={previewUrl} className="w-full h-full border rounded" title="Email Preview" />
+            </div>
           </DialogContent>
         </Dialog>
       )}
