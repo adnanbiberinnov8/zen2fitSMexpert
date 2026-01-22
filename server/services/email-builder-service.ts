@@ -1,0 +1,489 @@
+import { nanoid } from "nanoid";
+import { EmailModuleModel } from "../models/EmailModule.js";
+import { EmailTemplateModel } from "../models/EmailTemplate.js";
+import { 
+  EmailModule, 
+  EmailTemplate, 
+  InsertEmailModule, 
+  InsertEmailTemplate,
+  dummyProducts,
+  ModuleType
+} from "../../shared/email-builder-schema.js";
+
+class EmailBuilderService {
+  async createModule(data: InsertEmailModule): Promise<EmailModule> {
+    const module = new EmailModuleModel({
+      _id: nanoid(),
+      ...data,
+      htmlTemplate: data.htmlTemplate || this.getDefaultHtmlTemplate(data.type, data.config || {}),
+    });
+    return await module.save();
+  }
+
+  async getModules(): Promise<EmailModule[]> {
+    return await EmailModuleModel.find().sort({ created_at: -1 }).lean();
+  }
+
+  async getModulesByType(type: ModuleType): Promise<EmailModule[]> {
+    return await EmailModuleModel.find({ type }).sort({ created_at: -1 }).lean();
+  }
+
+  async getModuleById(id: string): Promise<EmailModule | null> {
+    return await EmailModuleModel.findById(id).lean();
+  }
+
+  async updateModule(id: string, data: Partial<InsertEmailModule>): Promise<EmailModule | null> {
+    return await EmailModuleModel.findByIdAndUpdate(
+      id,
+      { ...data, updated_at: new Date() },
+      { new: true }
+    ).lean();
+  }
+
+  async deleteModule(id: string): Promise<boolean> {
+    const result = await EmailModuleModel.findByIdAndDelete(id);
+    return !!result;
+  }
+
+  async createTemplate(data: InsertEmailTemplate): Promise<EmailTemplate> {
+    const template = new EmailTemplateModel({
+      _id: nanoid(),
+      ...data,
+      globalConfig: {
+        backgroundColor: data.globalConfig?.backgroundColor || "#ffffff",
+        contentWidth: data.globalConfig?.contentWidth || "600px",
+        fontFamily: data.globalConfig?.fontFamily || "Arial, sans-serif",
+      },
+    });
+    return await template.save();
+  }
+
+  async getTemplates(): Promise<EmailTemplate[]> {
+    return await EmailTemplateModel.find().sort({ created_at: -1 }).lean();
+  }
+
+  async getTemplateById(id: string): Promise<EmailTemplate | null> {
+    return await EmailTemplateModel.findById(id).lean();
+  }
+
+  async updateTemplate(id: string, data: Partial<InsertEmailTemplate>): Promise<EmailTemplate | null> {
+    return await EmailTemplateModel.findByIdAndUpdate(
+      id,
+      { ...data, updated_at: new Date() },
+      { new: true }
+    ).lean();
+  }
+
+  async deleteTemplate(id: string): Promise<boolean> {
+    const result = await EmailTemplateModel.findByIdAndDelete(id);
+    return !!result;
+  }
+
+  async duplicateTemplate(id: string): Promise<EmailTemplate | null> {
+    const original = await EmailTemplateModel.findById(id).lean();
+    if (!original) return null;
+
+    const duplicate = new EmailTemplateModel({
+      _id: nanoid(),
+      name: `${original.name} (Copy)`,
+      description: original.description,
+      subject: original.subject,
+      preheader: original.preheader,
+      modules: original.modules.map(m => ({
+        ...m,
+        instanceId: nanoid(),
+      })),
+      globalConfig: original.globalConfig,
+      status: "draft",
+    });
+    return await duplicate.save();
+  }
+
+  getDummyProducts() {
+    return dummyProducts;
+  }
+
+  async renderTemplate(templateId: string): Promise<string> {
+    const template = await EmailTemplateModel.findById(templateId).lean();
+    if (!template) throw new Error("Template not found");
+
+    const moduleIds = Array.from(new Set(template.modules.map(m => m.moduleId)));
+    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const moduleMap = new Map(modules.map(m => [m._id, m]));
+
+    let bodyHtml = "";
+    const sortedModules = [...template.modules].sort((a, b) => a.order - b.order);
+
+    for (const templateModule of sortedModules) {
+      const module = moduleMap.get(templateModule.moduleId);
+      if (!module) continue;
+
+      const mergedConfig = { ...module.config, ...templateModule.config };
+      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, module.htmlTemplate);
+      bodyHtml += renderedHtml;
+    }
+
+    return this.wrapInEmailLayout(bodyHtml, template.globalConfig, template.preheader);
+  }
+
+  renderModuleHtml(type: ModuleType, config: Record<string, any>, customTemplate?: string): string {
+    if (customTemplate && customTemplate.trim()) {
+      return this.interpolateTemplate(customTemplate, config);
+    }
+    return this.getDefaultHtmlTemplate(type, config);
+  }
+
+  interpolateTemplate(template: string, config: Record<string, any>): string {
+    let result = template;
+    for (const [key, value] of Object.entries(config)) {
+      const regex = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g');
+      result = result.replace(regex, String(value || ''));
+    }
+    return result;
+  }
+
+  getDefaultHtmlTemplate(type: ModuleType, config: Record<string, any>): string {
+    const bgColor = config.backgroundColor || "#ffffff";
+    const textColor = config.textColor || "#333333";
+    const padding = config.padding || "20px";
+    const alignment = config.alignment || "left";
+
+    switch (type) {
+      case "hero":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: center;">
+                ${config.imageUrl ? `<img src="${config.imageUrl}" alt="${config.imageAlt || ''}" style="max-width: 100%; height: auto;" />` : ''}
+                ${config.headline ? `<h1 style="color: ${textColor}; font-size: 32px; margin: 20px 0 10px;">${config.headline}</h1>` : ''}
+                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 20px;">${config.subheadline}</p>` : ''}
+                ${config.buttonText ? `
+                  <a href="${config.buttonUrl || '#'}" style="display: inline-block; background-color: ${config.buttonColor || '#1E3A5F'}; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+                    ${config.buttonText}
+                  </a>
+                ` : ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "text":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment}; color: ${textColor}; font-size: ${config.fontSize || '16px'}; line-height: ${config.lineHeight || '1.6'};">
+                ${config.content || ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "two-column":
+        const ratio = config.columnRatio || "50-50";
+        const [leftWidth, rightWidth] = ratio.split("-").map((n: string) => parseInt(n));
+        const gap = config.gap || "20px";
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding};">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td width="${leftWidth}%" style="padding-right: ${gap}; vertical-align: top; color: ${textColor};">
+                      ${config.leftImageUrl ? `<img src="${config.leftImageUrl}" alt="" style="max-width: 100%; height: auto;" />` : ''}
+                      ${config.leftContent || ''}
+                    </td>
+                    <td width="${rightWidth}%" style="vertical-align: top; color: ${textColor};">
+                      ${config.rightImageUrl ? `<img src="${config.rightImageUrl}" alt="" style="max-width: 100%; height: auto;" />` : ''}
+                      ${config.rightContent || ''}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "product-grid":
+        const columns = config.columns || 2;
+        const products = (config.productIds || []).map((id: string) => 
+          dummyProducts.find(p => p.id === id)
+        ).filter(Boolean);
+        
+        if (products.length === 0) {
+          return `
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+              <tr>
+                <td style="padding: ${padding}; text-align: center; color: #999;">
+                  No products selected
+                </td>
+              </tr>
+            </table>
+          `;
+        }
+
+        const productWidth = Math.floor(100 / columns);
+        let productHtml = '';
+        for (let i = 0; i < products.length; i += columns) {
+          productHtml += '<tr>';
+          for (let j = 0; j < columns; j++) {
+            const product = products[i + j];
+            if (product) {
+              productHtml += `
+                <td width="${productWidth}%" style="padding: 10px; text-align: center; vertical-align: top;">
+                  <img src="${product.imageUrl}" alt="${product.name}" style="max-width: 100%; height: auto; margin-bottom: 10px;" />
+                  <p style="margin: 0 0 5px; font-weight: bold; color: ${textColor};">${product.name}</p>
+                  ${config.showDescription ? `<p style="margin: 0 0 5px; font-size: 14px; color: #666;">${product.description}</p>` : ''}
+                  ${config.showPrice ? `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency}</p>` : ''}
+                  ${config.buttonText ? `<a href="${product.url}" style="display: inline-block; background-color: #1E3A5F; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-size: 14px;">${config.buttonText}</a>` : ''}
+                </td>
+              `;
+            } else {
+              productHtml += `<td width="${productWidth}%"></td>`;
+            }
+          }
+          productHtml += '</tr>';
+        }
+
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding};">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  ${productHtml}
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "footer":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: center; color: ${textColor}; font-size: 12px;">
+                ${config.companyName ? `<p style="margin: 0 0 10px; font-weight: bold;">${config.companyName}</p>` : ''}
+                ${config.address ? `<p style="margin: 0 0 10px;">${config.address}</p>` : ''}
+                ${config.socialLinks && config.socialLinks.length > 0 ? `
+                  <p style="margin: 0 0 10px;">
+                    ${config.socialLinks.map((link: any) => `<a href="${link.url}" style="color: ${textColor}; margin: 0 10px;">${link.platform}</a>`).join('')}
+                  </p>
+                ` : ''}
+                ${config.unsubscribeText ? `<p style="margin: 0;"><a href="{{unsubscribe_url}}" style="color: #999;">${config.unsubscribeText}</a></p>` : ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "spacer":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="height: ${config.height || '30px'};"></td>
+            </tr>
+          </table>
+        `;
+
+      case "button":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};">
+                <a href="${config.url || '#'}" style="display: ${config.fullWidth ? 'block' : 'inline-block'}; background-color: ${config.buttonColor || '#1E3A5F'}; color: ${config.textColor || '#ffffff'}; padding: 14px 28px; text-decoration: none; border-radius: ${config.borderRadius || '4px'}; font-weight: bold; text-align: center;">
+                  ${config.text || 'Click Here'}
+                </a>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case "image":
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};">
+                ${config.linkUrl ? `<a href="${config.linkUrl}">` : ''}
+                <img src="${config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image'}" alt="${config.imageAlt || ''}" style="max-width: ${config.width || '100%'}; height: auto;" />
+                ${config.linkUrl ? '</a>' : ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      default:
+        return '';
+    }
+  }
+
+  wrapInEmailLayout(bodyHtml: string, globalConfig: EmailTemplate['globalConfig'], preheader?: string): string {
+    return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>Email</title>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+  <style>
+    body { margin: 0; padding: 0; font-family: ${globalConfig.fontFamily}; }
+    table { border-collapse: collapse; }
+    img { border: 0; display: block; }
+    a { color: inherit; }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: ${globalConfig.backgroundColor};">
+  ${preheader ? `<div style="display: none; max-height: 0; overflow: hidden;">${preheader}</div>` : ''}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalConfig.backgroundColor};">
+    <tr>
+      <td align="center" style="padding: 20px 0;">
+        <table role="presentation" width="${globalConfig.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="max-width: ${globalConfig.contentWidth}; width: 100%;">
+          <tr>
+            <td>
+              ${bodyHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+    `.trim();
+  }
+
+  async seedDefaultModules(): Promise<void> {
+    const existingCount = await EmailModuleModel.countDocuments({ isDefault: true });
+    if (existingCount > 0) return;
+
+    const defaultModules: InsertEmailModule[] = [
+      {
+        name: "Basic Hero Banner",
+        type: "hero",
+        description: "Large hero section with image, headline, and CTA button",
+        config: {
+          backgroundColor: "#ffffff",
+          headline: "Welcome to Our Newsletter",
+          subheadline: "Stay updated with the latest news and offers",
+          buttonText: "Shop Now",
+          buttonUrl: "#",
+          buttonColor: "#1E3A5F",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Simple Text Block",
+        type: "text",
+        description: "Basic paragraph text content",
+        config: {
+          backgroundColor: "#ffffff",
+          textColor: "#333333",
+          content: "<p>Add your content here. You can include <strong>bold text</strong>, <em>italic text</em>, and <a href='#'>links</a>.</p>",
+          fontSize: "16px",
+          lineHeight: "1.6",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Two Column Layout",
+        type: "two-column",
+        description: "Side-by-side content layout",
+        config: {
+          backgroundColor: "#ffffff",
+          columnRatio: "50-50",
+          gap: "20px",
+          leftContent: "<p>Left column content</p>",
+          rightContent: "<p>Right column content</p>",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Product Grid 2x2",
+        type: "product-grid",
+        description: "Display products in a 2-column grid",
+        config: {
+          backgroundColor: "#ffffff",
+          columns: 2,
+          showPrice: true,
+          showDescription: true,
+          buttonText: "View Product",
+          productIds: ["prod-1", "prod-2"],
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Standard Footer",
+        type: "footer",
+        description: "Email footer with company info and unsubscribe",
+        config: {
+          backgroundColor: "#f5f5f5",
+          textColor: "#666666",
+          companyName: "Your Company Name",
+          address: "123 Street, City, Country",
+          unsubscribeText: "Unsubscribe from this list",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Spacer 30px",
+        type: "spacer",
+        description: "Vertical space between sections",
+        config: {
+          height: "30px",
+          backgroundColor: "#ffffff",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "CTA Button",
+        type: "button",
+        description: "Call-to-action button",
+        config: {
+          backgroundColor: "#ffffff",
+          buttonColor: "#1E3A5F",
+          textColor: "#ffffff",
+          text: "Shop Now",
+          url: "#",
+          borderRadius: "4px",
+          alignment: "center",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+      {
+        name: "Full Width Image",
+        type: "image",
+        description: "Full width image block",
+        config: {
+          backgroundColor: "#ffffff",
+          imageUrl: "https://placehold.co/600x300/1E3A5F/ffffff?text=Your+Image",
+          imageAlt: "Image description",
+          width: "100%",
+          alignment: "center",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
+    ];
+
+    for (const moduleData of defaultModules) {
+      await this.createModule(moduleData);
+    }
+    console.log(`✅ Seeded ${defaultModules.length} default email modules`);
+  }
+}
+
+export const emailBuilderService = new EmailBuilderService();

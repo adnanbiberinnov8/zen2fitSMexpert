@@ -31,7 +31,9 @@ import optoutsRouter from "./routes/optouts";
 import pixelRouter from "./routes/pixel";
 import csvExportRouter from "./routes/csv-export";
 import workflowsRouter from "./routes/workflows";
+import emailBuilderRouter from "./routes/email-builder";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
+import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
 import path from "path";
 import fs from "fs";
@@ -1542,6 +1544,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Register workflow routes
   app.use('/api/workflows', workflowsRouter);
+
+  // Email Builder routes
+  app.use('/api/email-builder', emailBuilderRouter);
+  
+  // Seed default email modules on startup
+  emailBuilderService.seedDefaultModules().catch(err => 
+    console.error('Failed to seed default email modules:', err)
+  );
   
   // Serve pixel.js script for e-commerce tracking
   app.get('/pixel.js', (req, res) => {
