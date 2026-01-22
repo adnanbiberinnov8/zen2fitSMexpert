@@ -1,6 +1,6 @@
 const PIM_BASE_URL = "https://pim.tom-tailor.store/api/mcp";
 
-interface PIMProduct {
+interface PIMProductModel {
   id: number;
   sku: string;
   name: string;
@@ -8,10 +8,22 @@ interface PIMProduct {
   subcategory?: string;
   gender: string;
   productLine?: string;
+}
+
+interface PIMProduct {
+  type?: string;
+  id: number;
   colorCode?: string;
   colorName?: string;
-  variantSku?: string;
+  hexColor?: string;
   primaryImageUrl?: string;
+  model?: PIMProductModel;
+  // For non-variant products (direct model response)
+  sku?: string;
+  name?: string;
+  category?: string;
+  gender?: string;
+  variantSku?: string;
   colorVariantCount?: number;
   variants?: PIMVariant[];
 }
@@ -137,12 +149,18 @@ class PIMService {
     console.log("🔍 PIM raw product:", JSON.stringify(product, null, 2));
     const url = this.buildProductUrl(sku, country);
     
+    // Handle nested model structure - PIM returns colorVariant with model object
+    const model = product.model;
+    const baseSku = model?.sku || product.sku || sku.split('_')[0].split('-')[0];
+    const colorCode = product.colorCode || sku.split('_')[1] || sku.split('-')[1];
+    const variantSku = baseSku && colorCode ? `${baseSku}_${colorCode}` : sku;
+    
     const baseProduct: PIMProductFlattened = {
-      sku: product.sku,
-      variantSku: product.variantSku,
-      name: product.name,
-      category: product.category,
-      gender: product.gender,
+      sku: baseSku,
+      variantSku: variantSku,
+      name: model?.name || product.name || "Unknown Product",
+      category: model?.category || product.category,
+      gender: model?.gender || product.gender,
       colorName: product.colorName,
       primaryImageUrl: product.primaryImageUrl,
       url,
