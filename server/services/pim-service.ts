@@ -102,11 +102,30 @@ class PIMService {
   }
 
   async getProductBySku(sku: string): Promise<PIMProduct> {
-    return this.fetch(`/sku/${sku}`);
+    // Normalize SKU - try with both dash and underscore formats
+    const normalizedSku = sku.replace(/-/g, '_');
+    try {
+      return await this.fetch(`/sku/${normalizedSku}`);
+    } catch (error) {
+      // If underscore format fails, try original format
+      if (normalizedSku !== sku) {
+        return this.fetch(`/sku/${sku}`);
+      }
+      throw error;
+    }
   }
 
   async getStock(sku: string, country: string = "SI"): Promise<PIMStock> {
-    return this.fetch(`/stock/${sku}?country=${country}`);
+    // Normalize SKU for stock lookup
+    const normalizedSku = sku.replace(/-/g, '_');
+    try {
+      return await this.fetch(`/stock/${normalizedSku}?country=${country}`);
+    } catch (error) {
+      if (normalizedSku !== sku) {
+        return this.fetch(`/stock/${sku}?country=${country}`);
+      }
+      throw error;
+    }
   }
 
   async getCategories(): Promise<string[]> {
