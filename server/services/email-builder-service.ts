@@ -162,7 +162,7 @@ class EmailBuilderService {
     preheader?: string;
     utmConfig?: any;
     name?: string;
-  }, context?: Record<string, any>): Promise<string> {
+  }, context?: Record<string, any>, baseUrl?: string): Promise<string> {
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
     const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
     const moduleMap = new Map(modules.map(m => [String(m._id), m]));
@@ -179,7 +179,7 @@ class EmailBuilderService {
       bodyHtml += renderedHtml;
     }
 
-    let finalHtml = this.wrapInEmailLayout(bodyHtml, templateData.globalConfig, templateData.preheader);
+    let finalHtml = this.wrapInEmailLayout(bodyHtml, templateData.globalConfig, templateData.preheader, baseUrl);
 
     if (templateData.utmConfig?.enabled) {
       const renderContext = {
@@ -487,7 +487,8 @@ class EmailBuilderService {
     return links;
   }
 
-  wrapInEmailLayout(bodyHtml: string, globalConfig: EmailTemplate['globalConfig'], preheader?: string): string {
+  wrapInEmailLayout(bodyHtml: string, globalConfig: EmailTemplate['globalConfig'], preheader?: string, baseUrl?: string): string {
+    const base = baseUrl || (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : '');
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -495,6 +496,7 @@ class EmailBuilderService {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  ${base ? `<base href="${base}">` : ''}
   <title>Email</title>
   <!--[if mso]>
   <noscript>

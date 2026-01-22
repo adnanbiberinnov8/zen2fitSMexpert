@@ -151,7 +151,10 @@ router.get("/templates/:id/render", async (req: Request, res: Response) => {
 
 router.post("/templates/preview", async (req: Request, res: Response) => {
   try {
-    const html = await emailBuilderService.renderTemplateData(req.body);
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const baseUrl = `${protocol}://${host}`;
+    const html = await emailBuilderService.renderTemplateData(req.body, undefined, baseUrl);
     res.type('html').send(html);
   } catch (error: any) {
     console.error("Error rendering preview:", error);

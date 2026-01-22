@@ -1693,18 +1693,12 @@ export default function EmailTemplateEditor() {
         preheader,
         utmConfig,
       };
-      console.log('Preview request data:', { 
-        modulesToRender: modulesToRender.length, 
-        localModules: modules.length,
-        templateModules: template?.modules?.length || 0
-      });
       const response = await fetch('/api/email-builder/templates/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(templateData),
       });
       const html = await response.text();
-      console.log('Preview HTML received:', html.substring(0, 200));
       setPreviewHtml(html);
     } catch (error) {
       console.error('Failed to fetch preview:', error);
