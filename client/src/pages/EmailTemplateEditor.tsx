@@ -629,6 +629,14 @@ function ProductGridSettings({
   const [skuInput, setSkuInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  
+  // Use ref to track latest products to avoid stale closure issues
+  const pimProductsRef = useRef<PIMProduct[]>(config.pimProducts || []);
+  
+  // Keep ref in sync with config
+  useEffect(() => {
+    pimProductsRef.current = config.pimProducts || [];
+  }, [config.pimProducts]);
 
   const fieldVisibility = config.fieldVisibility || {
     showName: true,
@@ -680,12 +688,15 @@ function ProductGridSettings({
         return;
       }
 
-      const existingProducts = config.pimProducts || [];
+      // Use ref for latest products to avoid stale closure issues
+      const existingProducts = pimProductsRef.current;
       // Use variantSku for duplicate detection (includes color code)
       const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.variantSku || p.sku));
       const newProducts = products.filter(p => !existingSkus.has(p.variantSku || p.sku));
       const updatedProducts = [...existingProducts, ...newProducts];
       
+      // Update both ref and state
+      pimProductsRef.current = updatedProducts;
       updateField("pimProducts", updatedProducts);
       setSkuInput("");
       
