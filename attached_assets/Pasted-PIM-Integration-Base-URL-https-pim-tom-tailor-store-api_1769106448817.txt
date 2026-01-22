@@ -1,0 +1,158 @@
+PIM Integration
+Base URL
+https://pim.tom-tailor.store/api/mcp
+Authentication
+Header: X-API-Key: <your-api-key>
+***Endpoints
+1. Health Check
+GET /health
+Response:
+{
+  "status": "ok"
+}
+***2. Search Products
+GET /products?query=shirt&category=T-Shirt&gender=Women&limit=30
+Parameters:
+| Param | Type | Description |
+|-------|------|-------------|
+| query | string | Search by name or SKU |
+| category | string | Filter by category (e.g., "T-Shirt", "Jeans") |
+| gender | string | "Women", "Men", "Unisex" |
+| status | string | Product status filter |
+| limit | int | Max results (default 20) |
+Response:
+[
+  {
+    "id": 12345,
+    "sku": "1046905",
+    "name": "Basic T-Shirt",
+    "category": "T-Shirt",
+    "subcategory": "Basic",
+    "gender": "Women",
+    "productLine": "Casual"
+  }
+]
+***3. Get Product by ID
+GET /products/{id}
+Example:
+GET /products/12345
+Response:
+{
+  "id": 12345,
+  "sku": "1046905",
+  "name": "Basic T-Shirt",
+  "category": "T-Shirt",
+  "gender": "Women",
+  "variants": [
+    {
+      "colorCode": "38271",
+      "colorName": "Sky Blue",
+      "primaryImageUrl": "https://cdn.tom-tailor.com/products/1046905_38271_1.jpg",
+      "images": [
+        { "url": "https://cdn.tom-tailor.com/products/1046905_38271_1.jpg", "type": "front" },
+        { "url": "https://cdn.tom-tailor.com/products/1046905_38271_2.jpg", "type": "back" }
+      ]
+    },
+    {
+      "colorCode": "10668",
+      "colorName": "Black",
+      "primaryImageUrl": "https://cdn.tom-tailor.com/products/1046905_10668_1.jpg"
+    }
+  ]
+}
+***4. Get Product by SKU
+GET /sku/{sku}
+Examples:
+GET /sku/1046905          # Master SKU - returns product with first variant
+GET /sku/1046905_38271    # Variant SKU - returns specific color variant
+Response (master SKU):
+{
+  "id": 12345,
+  "sku": "1046905",
+  "name": "Basic T-Shirt",
+  "category": "T-Shirt",
+  "gender": "Women"
+}
+Response (after enrichment with variant):
+{
+  "id": 12345,
+  "sku": "1046905",
+  "name": "Basic T-Shirt",
+  "category": "T-Shirt",
+  "gender": "Women",
+  "colorCode": "38271",
+  "colorName": "Sky Blue",
+  "variantSku": "1046905_38271",
+  "primaryImageUrl": "https://cdn.tom-tailor.com/products/1046905_38271_1.jpg",
+  "colorVariantCount": 5
+}
+***5. Get Stock & Prices
+GET /stock/{sku}?country=SI
+Parameters:
+| Param | Type | Description |
+|-------|------|-------------|
+| country | string | Country code: SI, HR, RS, RO, BG, DE, AT |
+Response:
+{
+  "sku": "1046905_38271",
+  "country": "SI",
+  "inStock": true,
+  "quantity": 45,
+  "price": 29.99,
+  "currency": "EUR",
+  "salePrice": 19.99
+}
+***6. List Categories
+GET /categories
+Response:
+[
+  "T-Shirt",
+  "Jeans",
+  "Blazer",
+  "Dress",
+  "Sweater",
+  "Jacket",
+  "Shorts",
+  "Skirt"
+]
+***SKU Format
+| Type | Format | Example |
+|------|--------|---------|
+| Master SKU | {sku} | 1046905 |
+| Variant SKU | {sku}_{colorCode} | 1046905_38271 |
+The variant SKU uniquely identifies a product + color combination.
+***Usage in Briefs
+Products are stored in briefs as variant SKUs:
+{
+  "id": "brief-123",
+  "goal": "Summer campaign",
+  "products": ["1046905_38271", "1021175_10668", "1033442_29012"]
+}
+***Frontend Flow
+1. Load categories
+   GET /categories
+2. Search products (with images)
+   GET /products?category=T-Shirt&gender=Women&limit=30
+   → For each product, GET /products/{id} to get variant images
+3. User selects product
+   Store: "1046905_38271" (sku_colorCode)
+4. Load selected products (when editing brief)
+   For each stored SKU:
+   GET /sku/1046905_38271
+   → Returns product with primaryImageUrl
+***Code Example
+const PIM_URL = "https://pim.tom-tailor.store/api/mcp";
+const headers = { "X-API-Key": "your-api-key" };
+// Search products
+const products = await fetch(`${PIM_URL}/products?category=T-Shirt&limit=20`, { headers });
+// Get product by SKU
+const product = await fetch(`${PIM_URL}/sku/1046905_38271`, { headers });
+// Get stock
+const stock = await fetch(`${PIM_URL}/stock/1046905_38271?country=SI`, { headers });
+***Image URL Pattern
+Product images follow this CDN pattern:
+https://cdn.tom-tailor.com/products/{sku}_{colorCode}_{imageNumber}.jpg
+Example:
+https://cdn.tom-tailor.com/products/1046905_38271_1.jpg  (front)
+https://cdn.tom-tailor.com/products/1046905_38271_2.jpg  (back)
+https://cdn.tom-tailor.com/products/1046905_38271_7.jpg  (detail)

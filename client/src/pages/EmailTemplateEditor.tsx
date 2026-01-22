@@ -632,7 +632,225 @@ function WYSIWYGModulePreview({
   };
 
   switch (type) {
-    case "hero":
+    case "hero": {
+      const heroStyle = config.style || "classic";
+      const headlineSize = config.headlineSize || "36px";
+      
+      // Overlay style - image as background with text overlay
+      if (heroStyle === "overlay") {
+        return (
+          <div 
+            style={{ 
+              position: "relative",
+              minHeight: "300px",
+              backgroundImage: config.imageUrl ? `url(${config.imageUrl})` : undefined,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundColor: config.backgroundColor || "#333"
+            }}
+          >
+            <div 
+              style={{ 
+                position: "absolute", 
+                inset: 0, 
+                backgroundColor: config.overlayColor || "rgba(0,0,0,0.5)",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                alignItems: "center",
+                padding: "40px 20px",
+                textAlign: "center"
+              }}
+            >
+              <EditableText
+                value={config.headline || ""}
+                onChange={(v) => updateField("headline", v)}
+                tag="h1"
+                style={{ color: "#fff", fontSize: headlineSize, margin: "0 0 10px", fontWeight: "bold" }}
+                placeholder="Click to edit headline"
+              />
+              <EditableText
+                value={config.subheadline || ""}
+                onChange={(v) => updateField("subheadline", v)}
+                tag="p"
+                style={{ color: "#fff", fontSize: "18px", margin: "0 0 20px", opacity: 0.9 }}
+                placeholder="Click to edit subheadline"
+              />
+              <EditableText
+                value={config.buttonText || ""}
+                onChange={(v) => updateField("buttonText", v)}
+                tag="span"
+                style={{ 
+                  backgroundColor: config.buttonColor || "#fff", 
+                  color: "#333", 
+                  padding: "14px 28px", 
+                  borderRadius: "4px",
+                  display: "inline-block",
+                  fontWeight: "bold"
+                }}
+                placeholder="Button Text"
+              />
+            </div>
+            {!config.imageUrl && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <InlineImageEditor
+                  imageUrl=""
+                  width={100}
+                  widthUnit="%"
+                  alignment="center"
+                  altText=""
+                  linkUrl=""
+                  onSave={(url) => updateField("imageUrl", url)}
+                  onSettingsChange={() => {}}
+                />
+              </div>
+            )}
+          </div>
+        );
+      }
+      
+      // Split style - side by side layout
+      if (heroStyle === "split") {
+        const layout = config.splitLayout || "image-left";
+        const imageSection = (
+          <div style={{ flex: 1, minHeight: "200px" }}>
+            <InlineImageEditor
+              imageUrl={config.imageUrl || ""}
+              width={parseInt(config.imageWidth) || 100}
+              widthUnit={config.imageWidthUnit || "%"}
+              alignment="center"
+              altText={config.imageAltText || ""}
+              linkUrl={config.imageLinkUrl || ""}
+              onSave={(url) => updateField("imageUrl", url)}
+              onSettingsChange={(settings) => {
+                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
+                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
+                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
+                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
+              }}
+            />
+          </div>
+        );
+        const contentSection = (
+          <div style={{ flex: 1, padding: "30px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <EditableText
+              value={config.headline || ""}
+              onChange={(v) => updateField("headline", v)}
+              tag="h1"
+              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 10px", fontWeight: "bold" }}
+              placeholder="Click to edit headline"
+            />
+            <EditableText
+              value={config.subheadline || ""}
+              onChange={(v) => updateField("subheadline", v)}
+              tag="p"
+              style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
+              placeholder="Click to edit subheadline"
+            />
+            <div>
+              <EditableText
+                value={config.buttonText || ""}
+                onChange={(v) => updateField("buttonText", v)}
+                tag="span"
+                style={{ 
+                  backgroundColor: config.buttonColor || "#1E3A5F", 
+                  color: "#fff", 
+                  padding: "12px 24px", 
+                  borderRadius: "4px",
+                  display: "inline-block"
+                }}
+                placeholder="Button Text"
+              />
+            </div>
+          </div>
+        );
+        
+        return (
+          <div 
+            style={{ backgroundColor: config.backgroundColor || "#ffffff", display: "flex", minHeight: "250px" }}
+          >
+            {layout === "image-left" ? <>{imageSection}{contentSection}</> : <>{contentSection}{imageSection}</>}
+          </div>
+        );
+      }
+      
+      // Minimal style - clean, simple layout
+      if (heroStyle === "minimal") {
+        return (
+          <div 
+            style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "30px 20px", textAlign: "center" }}
+          >
+            <EditableText
+              value={config.headline || ""}
+              onChange={(v) => updateField("headline", v)}
+              tag="h1"
+              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 15px", fontWeight: "300" }}
+              placeholder="Click to edit headline"
+            />
+            <EditableText
+              value={config.subheadline || ""}
+              onChange={(v) => updateField("subheadline", v)}
+              tag="p"
+              style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
+              placeholder="Click to edit subheadline"
+            />
+            <EditableText
+              value={config.buttonText || ""}
+              onChange={(v) => updateField("buttonText", v)}
+              tag="span"
+              style={{ 
+                backgroundColor: "transparent", 
+                color: config.buttonColor || "#1E3A5F", 
+                padding: "10px 20px", 
+                border: `2px solid ${config.buttonColor || "#1E3A5F"}`,
+                borderRadius: "4px",
+                display: "inline-block"
+              }}
+              placeholder="Button Text"
+            />
+          </div>
+        );
+      }
+      
+      // Centered style - emphasis on text
+      if (heroStyle === "centered") {
+        return (
+          <div 
+            style={{ backgroundColor: config.backgroundColor || "#f8f9fa", padding: "60px 20px", textAlign: "center" }}
+          >
+            <EditableText
+              value={config.headline || ""}
+              onChange={(v) => updateField("headline", v)}
+              tag="h1"
+              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 15px", fontWeight: "bold", letterSpacing: "-0.5px" }}
+              placeholder="Click to edit headline"
+            />
+            <EditableText
+              value={config.subheadline || ""}
+              onChange={(v) => updateField("subheadline", v)}
+              tag="p"
+              style={{ color: config.textColor || "#666", fontSize: "18px", margin: "0 auto 25px", maxWidth: "500px" }}
+              placeholder="Click to edit subheadline"
+            />
+            <EditableText
+              value={config.buttonText || ""}
+              onChange={(v) => updateField("buttonText", v)}
+              tag="span"
+              style={{ 
+                backgroundColor: config.buttonColor || "#1E3A5F", 
+                color: "#fff", 
+                padding: "14px 32px", 
+                borderRadius: "30px",
+                display: "inline-block",
+                fontWeight: "500"
+              }}
+              placeholder="Button Text"
+            />
+          </div>
+        );
+      }
+      
+      // Classic style (default) - full featured with image
       return (
         <div 
           style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "40px 20px", textAlign: "center" }}
@@ -660,7 +878,7 @@ function WYSIWYGModulePreview({
             value={config.headline || ""}
             onChange={(v) => updateField("headline", v)}
             tag="h1"
-            style={{ color: config.textColor || "#333", fontSize: "28px", margin: "0 0 10px" }}
+            style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 10px" }}
             placeholder="Click to edit headline"
           />
           <EditableText
@@ -685,8 +903,81 @@ function WYSIWYGModulePreview({
           />
         </div>
       );
+    }
 
-    case "text":
+    case "text": {
+      const textStyle = config.style || "simple";
+      
+      // Featured style - highlighted background
+      if (textStyle === "featured") {
+        return (
+          <div 
+            style={{ 
+              backgroundColor: config.backgroundColor || "#f0f7ff", 
+              padding: config.padding || "30px",
+              color: config.textColor || "#333",
+              borderLeft: `4px solid ${config.accentColor || "#1E3A5F"}`,
+              minHeight: "80px"
+            }}
+          >
+            <EditableHtml
+              value={config.content || ""}
+              onChange={(v) => updateField("content", v)}
+              style={{ lineHeight: config.lineHeight || "1.6", fontSize: "16px" }}
+              placeholder="<p>Click to edit featured text...</p>"
+            />
+          </div>
+        );
+      }
+      
+      // Quote style - blockquote appearance
+      if (textStyle === "quote") {
+        return (
+          <div 
+            style={{ 
+              backgroundColor: config.backgroundColor || "#ffffff", 
+              padding: config.padding || "30px 40px",
+              color: config.textColor || "#555",
+              minHeight: "80px",
+              textAlign: "center"
+            }}
+          >
+            <div style={{ fontSize: "48px", color: "#ddd", lineHeight: 1, marginBottom: "10px" }}>"</div>
+            <EditableHtml
+              value={config.content || ""}
+              onChange={(v) => updateField("content", v)}
+              style={{ lineHeight: config.lineHeight || "1.8", fontStyle: "italic", fontSize: "18px" }}
+              placeholder="<p>Click to edit quote...</p>"
+            />
+          </div>
+        );
+      }
+      
+      // Callout style - attention-grabbing box
+      if (textStyle === "callout") {
+        return (
+          <div 
+            style={{ 
+              backgroundColor: config.backgroundColor || "#fff3cd", 
+              padding: config.padding || "20px",
+              color: config.textColor || "#856404",
+              borderRadius: "8px",
+              border: "1px solid #ffc107",
+              minHeight: "80px",
+              margin: "10px"
+            }}
+          >
+            <EditableHtml
+              value={config.content || ""}
+              onChange={(v) => updateField("content", v)}
+              style={{ lineHeight: config.lineHeight || "1.6" }}
+              placeholder="<p>Click to edit callout text...</p>"
+            />
+          </div>
+        );
+      }
+      
+      // Simple style (default)
       return (
         <div 
           style={{ 
@@ -704,6 +995,7 @@ function WYSIWYGModulePreview({
           />
         </div>
       );
+    }
 
     case "two-column":
       const ratio = config.columnRatio || "50-50";
@@ -815,48 +1107,108 @@ function WYSIWYGModulePreview({
         </div>
       );
 
-    case "button":
+    case "button": {
+      const buttonStyle = config.style || "solid";
+      
+      const getButtonStyles = () => {
+        const base = {
+          padding: "14px 28px",
+          fontWeight: "bold" as const,
+          display: "inline-block" as const,
+          cursor: "pointer"
+        };
+        
+        switch (buttonStyle) {
+          case "outline":
+            return {
+              ...base,
+              backgroundColor: "transparent",
+              color: config.buttonColor || "#1E3A5F",
+              border: `2px solid ${config.buttonColor || "#1E3A5F"}`,
+              borderRadius: config.borderRadius || "4px"
+            };
+          case "pill":
+            return {
+              ...base,
+              backgroundColor: config.buttonColor || "#1E3A5F",
+              color: config.textColor || "#fff",
+              borderRadius: "50px",
+              border: "none"
+            };
+          case "ghost":
+            return {
+              ...base,
+              backgroundColor: "transparent",
+              color: config.buttonColor || "#1E3A5F",
+              border: "none",
+              textDecoration: "underline"
+            };
+          case "solid":
+          default:
+            return {
+              ...base,
+              backgroundColor: config.buttonColor || "#1E3A5F",
+              color: config.textColor || "#fff",
+              borderRadius: config.borderRadius || "4px",
+              border: "none"
+            };
+        }
+      };
+      
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}>
           <EditableText
             value={config.text || ""}
             onChange={(v) => updateField("text", v)}
             tag="span"
-            style={{ 
-              backgroundColor: config.buttonColor || "#1E3A5F", 
-              color: config.textColor || "#fff", 
-              padding: "14px 28px", 
-              borderRadius: config.borderRadius || "4px",
-              fontWeight: "bold",
-              display: "inline-block"
-            }}
+            style={getButtonStyles()}
             placeholder="Button"
           />
         </div>
       );
+    }
 
-    case "image":
+    case "image": {
+      const imageStyle = config.style || "full-width";
+      
+      const getImageContainerStyles = () => {
+        switch (imageStyle) {
+          case "rounded":
+            return { borderRadius: "12px", overflow: "hidden" as const };
+          case "framed":
+            return { border: "4px solid #e0e0e0", padding: "8px", backgroundColor: "#fff" };
+          case "shadow":
+            return { boxShadow: "0 4px 20px rgba(0,0,0,0.15)" };
+          case "full-width":
+          default:
+            return {};
+        }
+      };
+      
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
-          <InlineImageEditor
-            imageUrl={config.imageUrl || ""}
-            width={parseInt(config.imageWidth) || 100}
-            widthUnit={config.imageWidthUnit || "%"}
-            alignment={config.imageAlignment || "center"}
-            altText={config.imageAltText || ""}
-            linkUrl={config.imageLinkUrl || ""}
-            onSave={(url) => updateField("imageUrl", url)}
-            onSettingsChange={(settings) => {
-              if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
-              if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
-              if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
-              if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
-              if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
-            }}
-            placeholder="Click to add image"
-          />
+          <div style={getImageContainerStyles()}>
+            <InlineImageEditor
+              imageUrl={config.imageUrl || ""}
+              width={parseInt(config.imageWidth) || 100}
+              widthUnit={config.imageWidthUnit || "%"}
+              alignment={config.imageAlignment || "center"}
+              altText={config.imageAltText || ""}
+              linkUrl={config.imageLinkUrl || ""}
+              onSave={(url) => updateField("imageUrl", url)}
+              onSettingsChange={(settings) => {
+                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
+                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
+                if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
+                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
+                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
+              }}
+              placeholder="Click to add image"
+            />
+          </div>
         </div>
       );
+    }
 
     default:
       return <div style={{ padding: "20px", textAlign: "center", color: "#999" }}>Unknown module type</div>;
