@@ -31,6 +31,7 @@ const navigation = [
   { name: "Segments", href: "/segments", icon: Layers },
   { name: "Campaigns", href: "/campaigns", icon: Mail },
   { name: "Email Builder", href: "/email-builder", icon: Palette },
+  { name: "Email Styles", href: "/email-styles", icon: Palette },
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },

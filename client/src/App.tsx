@@ -28,6 +28,7 @@ import WorkflowEdit from "@/pages/WorkflowEdit";
 import CustomersDashboard from "@/pages/CustomersDashboard";
 import EmailBuilder from "@/pages/EmailBuilder";
 import EmailTemplateEditor from "@/pages/EmailTemplateEditor";
+import EmailStyles from "@/pages/EmailStyles";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -73,6 +74,7 @@ function Router() {
           <Route path="/customers" component={CustomersDashboard} />
           <Route path="/email-builder" component={EmailBuilder} />
           <Route path="/email-builder/:id" component={EmailTemplateEditor} />
+          <Route path="/email-styles" component={EmailStyles} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
