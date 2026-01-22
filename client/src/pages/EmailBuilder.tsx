@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { 
@@ -183,22 +183,26 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   const [selectedStyle, setSelectedStyle] = useState("");
   const [previewHtml, setPreviewHtml] = useState("");
 
-  // Reset form when dialog opens/closes or editModule changes
-  const resetForm = () => {
-    if (editModule) {
-      setName(editModule.name || "");
-      setType(editModule.type || "text");
-      setDescription(editModule.description || "");
-      setHtmlTemplate(editModule.htmlTemplate || "");
-      setSelectedStyle(editModule.config?.style || "");
-    } else {
-      setName("");
-      setType("text");
-      setDescription("");
-      setHtmlTemplate("");
-      setSelectedStyle("");
+  // Sync form state when dialog opens or editModule changes
+  useEffect(() => {
+    if (open) {
+      if (editModule) {
+        setName(editModule.name || "");
+        setType(editModule.type || "text");
+        setDescription(editModule.description || "");
+        setHtmlTemplate(editModule.htmlTemplate || "");
+        setSelectedStyle(editModule.config?.style || "");
+        setPreviewHtml("");
+      } else {
+        setName("");
+        setType("text");
+        setDescription("");
+        setHtmlTemplate("");
+        setSelectedStyle("");
+        setPreviewHtml("");
+      }
     }
-  };
+  }, [open, editModule]);
 
   // Generate preview HTML
   const generatePreview = () => {
@@ -223,11 +227,6 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
     setPreviewHtml(`<!DOCTYPE html><html><head><style>body{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;}table{border-collapse:collapse;}img{max-width:100%;height:auto;}</style></head><body>${html}</body></html>`);
   };
 
-  // Effect to reset form when opening
-  if (open && (editModule?.name !== name || (!editModule && name))) {
-    // Only reset if the form doesn't match current editModule
-  }
-
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
       const response = await apiRequest(
@@ -248,7 +247,8 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   });
 
   const handleSubmit = () => {
-    const config: Record<string, any> = {};
+    // Preserve existing config when editing, only override style
+    const config: Record<string, any> = editModule?.config ? { ...editModule.config } : {};
     if (selectedStyle) {
       config.style = selectedStyle;
     }
@@ -259,10 +259,7 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   const styles = styleOptions[type] || [];
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => {
-      if (isOpen) resetForm();
-      onOpenChange(isOpen);
-    }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
         <DialogHeader>
           <DialogTitle>{editModule ? "Edit Module" : "Create Module"}</DialogTitle>
