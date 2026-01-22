@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X, Folder, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
+import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X, Folder, FolderOpen, ChevronDown, ChevronRight, ArrowUp } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -625,7 +625,7 @@ export default function Segments() {
                                         className="data-[state=checked]:bg-green-500 h-4 w-7"
                                         data-testid={`switch-daily-export-${segment._id}`}
                                       />
-                                      <span className="text-xs font-medium text-gray-600">AC Update</span>
+                                      <span className="text-xs font-medium text-gray-600 flex items-center gap-0.5">AC <ArrowUp className="h-3 w-3" /></span>
                                     </div>
                                   </TooltipTrigger>
                                   <TooltipContent>
