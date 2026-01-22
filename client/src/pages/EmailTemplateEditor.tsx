@@ -47,7 +47,9 @@ import {
   RefreshCw,
   AlignLeft,
   AlignCenter,
-  AlignRight
+  AlignRight,
+  Monitor,
+  Smartphone
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1453,6 +1455,8 @@ export default function EmailTemplateEditor() {
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [addModuleOpen, setAddModuleOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
+  const [previewKey, setPreviewKey] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -1759,16 +1763,58 @@ export default function EmailTemplateEditor() {
       </Dialog>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-4xl h-[80vh]">
+        <DialogContent className="max-w-5xl h-[85vh]">
           <DialogHeader>
-            <DialogTitle>Email Preview</DialogTitle>
-            <DialogDescription>Preview how your email will look</DialogDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <DialogTitle>Email Preview</DialogTitle>
+                <DialogDescription>Preview how your email will look on different devices</DialogDescription>
+              </div>
+              <div className="flex items-center gap-2 mr-8">
+                <Button
+                  size="sm"
+                  variant={previewMode === "desktop" ? "default" : "outline"}
+                  onClick={() => { setPreviewMode("desktop"); setPreviewKey(k => k + 1); }}
+                >
+                  <Monitor className="h-4 w-4 mr-1" /> Desktop
+                </Button>
+                <Button
+                  size="sm"
+                  variant={previewMode === "mobile" ? "default" : "outline"}
+                  onClick={() => { setPreviewMode("mobile"); setPreviewKey(k => k + 1); }}
+                >
+                  <Smartphone className="h-4 w-4 mr-1" /> Mobile
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPreviewKey(k => k + 1)}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           </DialogHeader>
-          <iframe
-            src={`/api/email-builder/templates/${id}/render`}
-            className="w-full h-full border rounded"
-            title="Email Preview"
-          />
+          <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-lg overflow-hidden p-4">
+            <div 
+              className={`bg-white shadow-lg transition-all duration-300 h-full overflow-auto ${
+                previewMode === "mobile" 
+                  ? "w-[375px] rounded-[32px] border-[8px] border-gray-800" 
+                  : "w-full max-w-[700px] rounded-lg"
+              }`}
+              style={{ 
+                maxHeight: previewMode === "mobile" ? "calc(100% - 20px)" : "100%",
+              }}
+            >
+              <iframe
+                key={previewKey}
+                src={`/api/email-builder/templates/${id}/render?t=${Date.now()}`}
+                className="w-full h-full border-0"
+                title="Email Preview"
+                style={{ minHeight: "500px" }}
+              />
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

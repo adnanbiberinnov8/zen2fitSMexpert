@@ -230,18 +230,40 @@ class EmailBuilderService {
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
               <td style="padding: ${padding};">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                <!--[if mso]>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td width="${leftWidth}%" style="padding-right: ${gap}; vertical-align: top; color: ${textColor};">
-                      ${config.leftImageUrl ? `<img src="${config.leftImageUrl}" alt="" style="max-width: 100%; height: auto;" />` : ''}
-                      ${config.leftContent || ''}
+                    <td width="${leftWidth}%" style="padding-right: ${gap}; vertical-align: top;">
+                <![endif]-->
+                <div style="display: inline-block; width: 100%; max-width: ${leftWidth * 6}px; vertical-align: top;" class="mobile-stack">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="padding-right: ${gap}; vertical-align: top; color: ${textColor};" class="mobile-padding">
+                        ${config.leftImageUrl ? `<img src="${config.leftImageUrl}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
+                        ${config.leftContent || ''}
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+                <!--[if mso]>
                     </td>
-                    <td width="${rightWidth}%" style="vertical-align: top; color: ${textColor};">
-                      ${config.rightImageUrl ? `<img src="${config.rightImageUrl}" alt="" style="max-width: 100%; height: auto;" />` : ''}
-                      ${config.rightContent || ''}
+                    <td width="${rightWidth}%" style="vertical-align: top;">
+                <![endif]-->
+                <div style="display: inline-block; width: 100%; max-width: ${rightWidth * 6}px; vertical-align: top;" class="mobile-stack">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="vertical-align: top; color: ${textColor};" class="mobile-padding">
+                        ${config.rightImageUrl ? `<img src="${config.rightImageUrl}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
+                        ${config.rightContent || ''}
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+                <!--[if mso]>
                     </td>
                   </tr>
                 </table>
+                <![endif]-->
               </td>
             </tr>
           </table>
@@ -331,8 +353,8 @@ class EmailBuilderService {
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};">
-                <a href="${config.url || '#'}" style="display: ${config.fullWidth ? 'block' : 'inline-block'}; background-color: ${config.buttonColor || '#1E3A5F'}; color: ${config.textColor || '#ffffff'}; padding: 14px 28px; text-decoration: none; border-radius: ${config.borderRadius || '4px'}; font-weight: bold; text-align: center;">
+              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${config.url || '#'}" class="button-a" style="display: ${config.fullWidth ? 'block' : 'inline-block'}; background-color: ${config.buttonColor || '#1E3A5F'}; color: ${config.textColor || '#ffffff'}; padding: 14px 28px; text-decoration: none; border-radius: ${config.borderRadius || '4px'}; font-weight: bold; text-align: center;">
                   ${config.text || 'Click Here'}
                 </a>
               </td>
@@ -511,20 +533,37 @@ class EmailBuilderService {
   </noscript>
   <![endif]-->
   <style>
-    body { margin: 0; padding: 0; font-family: ${globalConfig.fontFamily}; }
-    table { border-collapse: collapse; }
-    img { border: 0; display: block; }
-    a { color: inherit; }
+    body { margin: 0; padding: 0; font-family: ${globalConfig.fontFamily}; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { border: 0; display: block; max-width: 100%; height: auto; }
+    a { color: inherit; text-decoration: none; }
+    .email-container { width: 100%; max-width: ${globalConfig.contentWidth}; margin: 0 auto; }
+    .email-content { padding: 0 16px; }
+    
+    /* Mobile Responsive Styles */
+    @media only screen and (max-width: 600px) {
+      .email-container { width: 100% !important; max-width: 100% !important; }
+      .email-content { padding: 0 12px !important; }
+      .mobile-full-width { width: 100% !important; max-width: 100% !important; }
+      .mobile-padding { padding-left: 16px !important; padding-right: 16px !important; }
+      .mobile-center { text-align: center !important; }
+      .mobile-stack { display: block !important; width: 100% !important; }
+      h1 { font-size: 24px !important; line-height: 1.3 !important; }
+      h2 { font-size: 20px !important; line-height: 1.3 !important; }
+      p { font-size: 16px !important; line-height: 1.5 !important; }
+      .button-td { display: block !important; width: 100% !important; }
+      .button-a { display: block !important; width: 100% !important; text-align: center !important; }
+    }
   </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: ${globalConfig.backgroundColor};">
-  ${preheader ? `<div style="display: none; max-height: 0; overflow: hidden;">${preheader}</div>` : ''}
+<body style="margin: 0; padding: 0; background-color: ${globalConfig.backgroundColor}; -webkit-font-smoothing: antialiased;">
+  ${preheader ? `<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">${preheader}</div>` : ''}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalConfig.backgroundColor};">
     <tr>
       <td align="center" style="padding: 20px 0;">
-        <table role="presentation" width="${globalConfig.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="max-width: ${globalConfig.contentWidth}; width: 100%;">
+        <table role="presentation" class="email-container" width="${globalConfig.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="max-width: ${globalConfig.contentWidth}; width: 100%;">
           <tr>
-            <td>
+            <td class="email-content">
               ${bodyHtml}
             </td>
           </tr>
