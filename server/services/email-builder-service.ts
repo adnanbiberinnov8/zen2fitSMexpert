@@ -156,6 +156,42 @@ class EmailBuilderService {
     return finalHtml;
   }
 
+  async renderTemplateData(templateData: {
+    modules: Array<{ moduleId: string; config: Record<string, any>; order: number }>;
+    globalConfig: { fontFamily: string; backgroundColor: string; contentWidth: string };
+    preheader?: string;
+    utmConfig?: any;
+    name?: string;
+  }, context?: Record<string, any>): Promise<string> {
+    const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
+    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const moduleMap = new Map(modules.map(m => [m._id, m]));
+
+    let bodyHtml = "";
+    const sortedModules = [...templateData.modules].sort((a, b) => a.order - b.order);
+
+    for (const templateModule of sortedModules) {
+      const module = moduleMap.get(templateModule.moduleId);
+      if (!module) continue;
+
+      const mergedConfig = { ...module.config, ...templateModule.config };
+      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, module.htmlTemplate);
+      bodyHtml += renderedHtml;
+    }
+
+    let finalHtml = this.wrapInEmailLayout(bodyHtml, templateData.globalConfig, templateData.preheader);
+
+    if (templateData.utmConfig?.enabled) {
+      const renderContext = {
+        templateName: templateData.name || 'Untitled',
+        ...context,
+      };
+      finalHtml = this.applyUtmToHtml(finalHtml, templateData.utmConfig, renderContext);
+    }
+
+    return finalHtml;
+  }
+
   renderModuleHtml(type: ModuleType, config: Record<string, any>, customTemplate?: string): string {
     if (customTemplate && customTemplate.trim()) {
       return this.interpolateTemplate(customTemplate, config);

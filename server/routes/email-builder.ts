@@ -147,6 +147,16 @@ router.get("/templates/:id/render", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/templates/preview", async (req: Request, res: Response) => {
+  try {
+    const html = await emailBuilderService.renderTemplateData(req.body);
+    res.type('html').send(html);
+  } catch (error: any) {
+    console.error("Error rendering preview:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get("/templates/:id/links", async (req: Request, res: Response) => {
   try {
     const links = await emailBuilderService.getTemplateLinks(req.params.id);

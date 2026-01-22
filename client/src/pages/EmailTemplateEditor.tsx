@@ -1457,6 +1457,8 @@ export default function EmailTemplateEditor() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
   const [previewKey, setPreviewKey] = useState(0);
+  const [previewHtml, setPreviewHtml] = useState<string>("");
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -1500,6 +1502,41 @@ export default function EmailTemplateEditor() {
       setModules(instances);
     }
   }, [template, availableModules]);
+
+  const fetchPreview = async () => {
+    setPreviewLoading(true);
+    try {
+      const templateData = {
+        name,
+        modules: modules.map((m, idx) => ({
+          moduleId: m.moduleId,
+          config: m.config,
+          order: idx + 1,
+        })),
+        globalConfig: template?.globalConfig || { fontFamily: 'Arial, sans-serif', backgroundColor: '#f5f5f5', contentWidth: '600px' },
+        preheader,
+        utmConfig,
+      };
+      const response = await fetch('/api/email-builder/templates/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(templateData),
+      });
+      const html = await response.text();
+      setPreviewHtml(html);
+    } catch (error) {
+      console.error('Failed to fetch preview:', error);
+      setPreviewHtml('<p style="color: red; padding: 20px;">Failed to load preview</p>');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (previewOpen) {
+      fetchPreview();
+    }
+  }, [previewOpen, previewKey]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -1806,13 +1843,19 @@ export default function EmailTemplateEditor() {
                 maxHeight: previewMode === "mobile" ? "calc(100% - 20px)" : "100%",
               }}
             >
-              <iframe
-                key={previewKey}
-                src={`/api/email-builder/templates/${id}/render?t=${Date.now()}`}
-                className="w-full h-full border-0"
-                title="Email Preview"
-                style={{ minHeight: "500px" }}
-              />
+              {previewLoading ? (
+                <div className="flex items-center justify-center h-full min-h-[500px]">
+                  <div className="text-gray-500">Loading preview...</div>
+                </div>
+              ) : (
+                <iframe
+                  key={previewKey}
+                  srcDoc={previewHtml}
+                  className="w-full h-full border-0"
+                  title="Email Preview"
+                  style={{ minHeight: "500px" }}
+                />
+              )}
             </div>
           </div>
         </DialogContent>
