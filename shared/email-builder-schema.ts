@@ -18,9 +18,14 @@ export const moduleConfigSchema = z.object({
   textColor: z.string().optional(),
   padding: z.string().optional(),
   alignment: z.enum(["left", "center", "right"]).optional(),
+  style: z.string().optional(),
 });
 
+export const heroStyles = ["minimal", "classic", "overlay", "split", "centered"] as const;
+export type HeroStyle = typeof heroStyles[number];
+
 export const heroConfigSchema = moduleConfigSchema.extend({
+  style: z.enum(heroStyles).optional().default("classic"),
   imageUrl: z.string().optional(),
   imageAlt: z.string().optional(),
   headline: z.string().optional(),
@@ -30,14 +35,26 @@ export const heroConfigSchema = moduleConfigSchema.extend({
   buttonColor: z.string().optional(),
   overlayColor: z.string().optional(),
   overlayOpacity: z.number().min(0).max(1).optional(),
+  headlineSize: z.enum(["small", "medium", "large"]).optional(),
+  layout: z.enum(["image-top", "image-bottom", "image-left", "image-right"]).optional(),
 });
 
+export const textStyles = ["simple", "featured", "quote", "callout"] as const;
+export type TextStyle = typeof textStyles[number];
+
 export const textConfigSchema = moduleConfigSchema.extend({
+  style: z.enum(textStyles).optional().default("simple"),
   content: z.string().optional(),
   fontSize: z.string().optional(),
   fontWeight: z.string().optional(),
   lineHeight: z.string().optional(),
 });
+
+export const buttonStyles = ["solid", "outline", "pill", "ghost"] as const;
+export type ButtonStyle = typeof buttonStyles[number];
+
+export const imageStyles = ["full-width", "rounded", "framed", "shadow"] as const;
+export type ImageStyle = typeof imageStyles[number];
 
 export const twoColumnConfigSchema = moduleConfigSchema.extend({
   leftContent: z.string().optional(),

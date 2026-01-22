@@ -1176,6 +1176,87 @@ function ModuleSettingsPanel({
         </Button>
       </div>
       <div className="p-4 space-y-4">
+        {moduleType === "hero" && (
+          <div>
+            <Label>Style Variant</Label>
+            <Select
+              value={config.style || "classic"}
+              onValueChange={(v) => updateField("style", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="minimal">Minimal - Text only, light fonts</SelectItem>
+                <SelectItem value="classic">Classic - Image + text stacked</SelectItem>
+                <SelectItem value="overlay">Overlay - Text over image</SelectItem>
+                <SelectItem value="split">Split - Side by side layout</SelectItem>
+                <SelectItem value="centered">Centered - Prominent headline</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {moduleType === "text" && (
+          <div>
+            <Label>Style Variant</Label>
+            <Select
+              value={config.style || "simple"}
+              onValueChange={(v) => updateField("style", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="simple">Simple - Plain text block</SelectItem>
+                <SelectItem value="featured">Featured - With background</SelectItem>
+                <SelectItem value="quote">Quote - Styled blockquote</SelectItem>
+                <SelectItem value="callout">Callout - Highlighted notice</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {moduleType === "button" && (
+          <div>
+            <Label>Style Variant</Label>
+            <Select
+              value={config.style || "solid"}
+              onValueChange={(v) => updateField("style", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="solid">Solid - Filled background</SelectItem>
+                <SelectItem value="outline">Outline - Border only</SelectItem>
+                <SelectItem value="pill">Pill - Rounded with shadow</SelectItem>
+                <SelectItem value="ghost">Ghost - Text link style</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {moduleType === "image" && (
+          <div>
+            <Label>Style Variant</Label>
+            <Select
+              value={config.style || "full-width"}
+              onValueChange={(v) => updateField("style", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="full-width">Full Width - Edge to edge</SelectItem>
+                <SelectItem value="rounded">Rounded - Soft corners</SelectItem>
+                <SelectItem value="framed">Framed - With border</SelectItem>
+                <SelectItem value="shadow">Shadow - Elevated look</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
         <div>
           <Label>Background Color</Label>
           <div className="flex gap-2">
@@ -1214,6 +1295,66 @@ function ModuleSettingsPanel({
 
         {moduleType === "hero" && (
           <>
+            <div>
+              <Label>Headline Size</Label>
+              <Select
+                value={config.headlineSize || "medium"}
+                onValueChange={(v) => updateField("headlineSize", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="small">Small (24px)</SelectItem>
+                  <SelectItem value="medium">Medium (36px)</SelectItem>
+                  <SelectItem value="large">Large (48px)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {config.style === "split" && (
+              <div>
+                <Label>Layout</Label>
+                <Select
+                  value={config.layout || "image-left"}
+                  onValueChange={(v) => updateField("layout", v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="image-left">Image Left</SelectItem>
+                    <SelectItem value="image-right">Image Right</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {config.style === "overlay" && (
+              <div>
+                <Label>Overlay Color</Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="color"
+                    value={config.overlayColor?.replace(/rgba?\([^)]+\)/, '#000000') || "#000000"}
+                    onChange={(e) => updateField("overlayColor", `${e.target.value}66`)}
+                    className="w-12 h-10 p-1"
+                  />
+                  <Select
+                    value={String(Math.round((config.overlayOpacity || 0.4) * 100))}
+                    onValueChange={(v) => updateField("overlayOpacity", parseInt(v) / 100)}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Opacity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="20">20% Opacity</SelectItem>
+                      <SelectItem value="40">40% Opacity</SelectItem>
+                      <SelectItem value="60">60% Opacity</SelectItem>
+                      <SelectItem value="80">80% Opacity</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
             <div>
               <Label>Button Color</Label>
               <div className="flex gap-2">

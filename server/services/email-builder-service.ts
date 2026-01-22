@@ -213,50 +213,14 @@ class EmailBuilderService {
     const textColor = config.textColor || "#333333";
     const padding = config.padding || "20px";
     const alignment = config.alignment || "left";
+    const style = config.style || "classic";
 
     switch (type) {
       case "hero":
-        const heroImgWidthNum = parseInt(config.imageWidth) || 100;
-        const heroImgWidthUnit = config.imageWidthUnit || '%';
-        const heroImgWidthClamped = heroImgWidthUnit === '%' ? Math.min(100, Math.max(1, heroImgWidthNum)) : Math.min(1200, Math.max(1, heroImgWidthNum));
-        const heroImgWidth = config.imageWidth ? `${heroImgWidthClamped}${heroImgWidthUnit}` : '100%';
-        const heroImgAlign = config.imageAlignment || 'center';
-        const heroImgAlt = config.imageAltText || config.imageAlt || '';
-        const heroImgLink = config.imageLinkUrl || '';
-        const heroImageHtml = config.imageUrl 
-          ? `<div style="text-align: ${heroImgAlign}; margin-bottom: 20px;">
-               ${heroImgLink ? `<a href="${heroImgLink}">` : ''}
-               <img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: ${heroImgWidth}; max-width: 100%; height: auto;" />
-               ${heroImgLink ? '</a>' : ''}
-             </div>`
-          : '';
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: center;">
-                ${heroImageHtml}
-                ${config.headline ? `<h1 style="color: ${textColor}; font-size: 32px; margin: 20px 0 10px;">${config.headline}</h1>` : ''}
-                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 20px;">${config.subheadline}</p>` : ''}
-                ${config.buttonText ? `
-                  <a href="${config.buttonUrl || '#'}" style="display: inline-block; background-color: ${config.buttonColor || '#1E3A5F'}; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 4px; font-weight: bold;">
-                    ${config.buttonText}
-                  </a>
-                ` : ''}
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderHeroModule(config, bgColor, textColor, padding, style);
 
       case "text":
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${alignment}; color: ${textColor}; font-size: ${config.fontSize || '16px'}; line-height: ${config.lineHeight || '1.6'};">
-                ${config.content || ''}
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderTextModule(config, bgColor, textColor, padding, alignment, style);
 
       case "two-column":
         const ratio = config.columnRatio || "50-50";
@@ -386,37 +350,10 @@ class EmailBuilderService {
         `;
 
       case "button":
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${config.url || '#'}" class="button-a" style="display: ${config.fullWidth ? 'block' : 'inline-block'}; background-color: ${config.buttonColor || '#1E3A5F'}; color: ${config.textColor || '#ffffff'}; padding: 14px 28px; text-decoration: none; border-radius: ${config.borderRadius || '4px'}; font-weight: bold; text-align: center;">
-                  ${config.text || 'Click Here'}
-                </a>
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderButtonModule(config, bgColor, padding, alignment, style);
 
       case "image":
-        const imgWidthNum = parseInt(config.imageWidth) || 100;
-        const imgWidthUnit = config.imageWidthUnit || '%';
-        const imgWidthClamped = imgWidthUnit === '%' ? Math.min(100, Math.max(1, imgWidthNum)) : Math.min(1200, Math.max(1, imgWidthNum));
-        const imgWidth = config.imageWidth ? `${imgWidthClamped}${imgWidthUnit}` : (config.width || '100%');
-        const imgAlignment = config.imageAlignment || alignment;
-        const imgAlt = config.imageAltText || config.imageAlt || '';
-        const imgLink = config.imageLinkUrl || config.linkUrl || '';
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${imgAlignment};">
-                ${imgLink ? `<a href="${imgLink}">` : ''}
-                <img src="${config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image'}" alt="${imgAlt}" style="width: ${imgWidth}; max-width: 100%; height: auto;" />
-                ${imgLink ? '</a>' : ''}
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderImageModule(config, bgColor, padding, alignment, style);
 
       default:
         return '';
@@ -752,6 +689,337 @@ class EmailBuilderService {
       await this.createModule(moduleData);
     }
     console.log(`✅ Seeded ${defaultModules.length} default email modules`);
+  }
+
+  renderHeroModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, style: string): string {
+    const heroImgWidthNum = parseInt(config.imageWidth) || 100;
+    const heroImgWidthUnit = config.imageWidthUnit || '%';
+    const heroImgWidthClamped = heroImgWidthUnit === '%' ? Math.min(100, Math.max(1, heroImgWidthNum)) : Math.min(1200, Math.max(1, heroImgWidthNum));
+    const heroImgWidth = config.imageWidth ? `${heroImgWidthClamped}${heroImgWidthUnit}` : '100%';
+    const heroImgAlign = config.imageAlignment || 'center';
+    const heroImgAlt = config.imageAltText || config.imageAlt || '';
+    const heroImgLink = config.imageLinkUrl || '';
+    const buttonColor = config.buttonColor || '#1E3A5F';
+    const overlayColor = config.overlayColor || 'rgba(0,0,0,0.4)';
+    const headlineSize = config.headlineSize === 'small' ? '24px' : config.headlineSize === 'large' ? '48px' : '36px';
+
+    const imageHtml = config.imageUrl 
+      ? `${heroImgLink ? `<a href="${heroImgLink}">` : ''}
+         <img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: ${heroImgWidth}; max-width: 100%; height: auto; display: block;" />
+         ${heroImgLink ? '</a>' : ''}`
+      : '';
+
+    const buttonHtml = config.buttonText 
+      ? `<a href="${config.buttonUrl || '#'}" style="display: inline-block; background-color: ${buttonColor}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 4px; font-weight: 600; font-size: 16px;">
+           ${config.buttonText}
+         </a>`
+      : '';
+
+    switch (style) {
+      case 'minimal':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: center;">
+                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 300; letter-spacing: -0.5px;">${config.headline}</h1>` : ''}
+                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; opacity: 0.8;">${config.subheadline}</p>` : ''}
+                ${buttonHtml}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'overlay':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: 0; position: relative;">
+                <div style="position: relative;">
+                  ${config.imageUrl ? `<img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: 100%; height: auto; display: block;" />` : ''}
+                  <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: ${overlayColor}; display: flex; align-items: center; justify-content: center;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="padding: 40px; text-align: center;">
+                          ${config.headline ? `<h1 style="color: #ffffff; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">${config.headline}</h1>` : ''}
+                          ${config.subheadline ? `<p style="color: #ffffff; font-size: 18px; margin: 0 0 24px; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">${config.subheadline}</p>` : ''}
+                          ${buttonHtml}
+                        </td>
+                      </tr>
+                    </table>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'split':
+        const layout = config.layout || 'image-left';
+        const isImageLeft = layout === 'image-left' || layout === 'image-top';
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: 0;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    ${isImageLeft ? `
+                      <td width="50%" style="vertical-align: middle;" class="mobile-full-width mobile-stack">
+                        <div style="text-align: ${heroImgAlign};">${imageHtml}</div>
+                      </td>
+                      <td width="50%" style="padding: 40px; vertical-align: middle;" class="mobile-full-width mobile-stack">
+                        ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
+                        ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
+                        ${buttonHtml}
+                      </td>
+                    ` : `
+                      <td width="50%" style="padding: 40px; vertical-align: middle;" class="mobile-full-width mobile-stack">
+                        ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
+                        ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
+                        ${buttonHtml}
+                      </td>
+                      <td width="50%" style="vertical-align: middle;" class="mobile-full-width mobile-stack">
+                        <div style="text-align: ${heroImgAlign};">${imageHtml}</div>
+                      </td>
+                    `}
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'centered':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: 60px ${padding}; text-align: center;">
+                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700; line-height: 1.2;">${config.headline}</h1>` : ''}
+                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 20px; margin: 0 0 32px; line-height: 1.5; max-width: 560px; margin-left: auto; margin-right: auto;">${config.subheadline}</p>` : ''}
+                ${buttonHtml}
+                ${config.imageUrl ? `<div style="margin-top: 40px; text-align: ${heroImgAlign};">${imageHtml}</div>` : ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'classic':
+      default:
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: center;">
+                ${config.imageUrl ? `<div style="text-align: ${heroImgAlign}; margin-bottom: 24px;">${imageHtml}</div>` : ''}
+                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
+                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
+                ${buttonHtml}
+              </td>
+            </tr>
+          </table>
+        `;
+    }
+  }
+
+  renderTextModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, alignment: string, style: string): string {
+    const fontSize = config.fontSize || '16px';
+    const lineHeight = config.lineHeight || '1.6';
+    const content = config.content || '';
+
+    switch (style) {
+      case 'featured':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding};">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8f9fa; border-radius: 8px;">
+                  <tr>
+                    <td style="padding: 32px; text-align: ${alignment}; color: ${textColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
+                      ${content}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'quote':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding};">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="border-left: 4px solid ${textColor}; padding-left: 24px; text-align: ${alignment}; color: ${textColor}; font-size: 20px; font-style: italic; line-height: 1.5;">
+                      ${content}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'callout':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding};">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 8px;">
+                  <tr>
+                    <td style="padding: 24px; text-align: ${alignment}; color: #856404; font-size: ${fontSize}; line-height: ${lineHeight};">
+                      <strong style="display: block; margin-bottom: 8px;">📣 Important</strong>
+                      ${content}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'simple':
+      default:
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment}; color: ${textColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
+                ${content}
+              </td>
+            </tr>
+          </table>
+        `;
+    }
+  }
+
+  renderButtonModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string, style: string): string {
+    const buttonColor = config.buttonColor || '#1E3A5F';
+    const buttonTextColor = config.textColor || '#ffffff';
+    const borderRadius = config.borderRadius || '4px';
+    const buttonText = config.text || 'Click Here';
+    const url = config.url || '#';
+    const fullWidth = config.fullWidth ? 'block' : 'inline-block';
+
+    switch (style) {
+      case 'outline':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: 14px 32px; text-decoration: none; border: 2px solid ${buttonColor}; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
+                  ${buttonText}
+                </a>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'pill':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: 16px 40px; text-decoration: none; border-radius: 50px; font-weight: 600; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+                  ${buttonText}
+                </a>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'ghost':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: 14px 28px; text-decoration: underline; font-weight: 600; text-align: center;">
+                  ${buttonText} →
+                </a>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'solid':
+      default:
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: 14px 32px; text-decoration: none; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
+                  ${buttonText}
+                </a>
+              </td>
+            </tr>
+          </table>
+        `;
+    }
+  }
+
+  renderImageModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string, style: string): string {
+    const imgWidthNum = parseInt(config.imageWidth) || 100;
+    const imgWidthUnit = config.imageWidthUnit || '%';
+    const imgWidthClamped = imgWidthUnit === '%' ? Math.min(100, Math.max(1, imgWidthNum)) : Math.min(1200, Math.max(1, imgWidthNum));
+    const imgWidth = config.imageWidth ? `${imgWidthClamped}${imgWidthUnit}` : (config.width || '100%');
+    const imgAlignment = config.imageAlignment || alignment;
+    const imgAlt = config.imageAltText || config.imageAlt || '';
+    const imgLink = config.imageLinkUrl || config.linkUrl || '';
+    const imageUrl = config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image';
+    
+    const imageTag = `<img src="${imageUrl}" alt="${imgAlt}" style="width: ${imgWidth}; max-width: 100%; height: auto; display: block;" />`;
+    const linkedImage = imgLink ? `<a href="${imgLink}" style="display: block;">${imageTag}</a>` : imageTag;
+
+    switch (style) {
+      case 'rounded':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${imgAlignment};">
+                <div style="display: inline-block; border-radius: 12px; overflow: hidden;">
+                  ${linkedImage}
+                </div>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'framed':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${imgAlignment};">
+                <div style="display: inline-block; border: 4px solid #e5e7eb; padding: 8px; background: #ffffff;">
+                  ${linkedImage}
+                </div>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'shadow':
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${imgAlignment};">
+                <div style="display: inline-block; box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 4px; overflow: hidden;">
+                  ${linkedImage}
+                </div>
+              </td>
+            </tr>
+          </table>
+        `;
+
+      case 'full-width':
+      default:
+        return `
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+            <tr>
+              <td style="padding: ${padding}; text-align: ${imgAlignment};">
+                ${linkedImage}
+              </td>
+            </tr>
+          </table>
+        `;
+    }
   }
 }
 
