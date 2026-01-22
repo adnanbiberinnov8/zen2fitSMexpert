@@ -334,7 +334,9 @@ router.post("/pim/products", async (req: Request, res: Response) => {
     if (!skus || !Array.isArray(skus)) {
       return res.status(400).json({ error: "skus array is required" });
     }
+    console.log(`🔍 PIM lookup: ${skus.length} SKUs requested:`, skus);
     const products = await pimService.getMultipleProductsWithStock(skus, country || "SI");
+    console.log(`✅ PIM returned ${products.length} products for ${skus.length} SKUs`);
     res.json(products);
   } catch (error: any) {
     console.error("Error fetching multiple PIM products:", error);
