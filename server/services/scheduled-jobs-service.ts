@@ -52,6 +52,9 @@ class ScheduledJobsService {
     // Schedule Sitefinity Newsletter users generation (daily at 03:30 UTC)
     this.scheduleSitefinityNewsletterGeneration();
     
+    // Schedule daily ActiveCampaign exports for flagged segments (06:00 UTC after segment recalculation)
+    this.scheduleDailyActiveCampaignExports();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -66,6 +69,212 @@ class ScheduledJobsService {
 
     this.jobs.set('sitefinity_newsletter_generation', task);
     console.log('✅ Scheduled Sitefinity Newsletter users generation for 03:30 UTC daily');
+  }
+  
+  /**
+   * Schedule daily ActiveCampaign exports for flagged segments
+   * Runs at 06:00 UTC after segment recalculation (04:00) and history snapshot (05:00)
+   */
+  private scheduleDailyActiveCampaignExports() {
+    const task = cron.schedule('0 6 * * *', async () => {
+      console.log('📤 Starting daily ActiveCampaign exports for flagged segments...');
+      await this.runDailyActiveCampaignExports();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('daily_activecampaign_export', task);
+    console.log('✅ Scheduled daily ActiveCampaign exports for 06:00 UTC');
+  }
+  
+  /**
+   * Run daily ActiveCampaign exports for all segments with dailyActiveCampaignExport flag
+   */
+  private async runDailyActiveCampaignExports() {
+    try {
+      const { Segment } = await import('../models/Segment.js');
+      const { ExportJob } = await import('../models/ExportJob.js');
+      const { activeCampaignService } = await import('./activecampaign-service.js');
+      const { enhancedUserAggregationService } = await import('./enhanced-user-aggregation-service.js');
+      const { validateAndFormatPhone } = await import('./phone-validator.js');
+      
+      // Find all active segments with daily export flag enabled
+      const segments = await Segment.find({
+        isActive: true,
+        dailyActiveCampaignExport: true
+      });
+      
+      if (segments.length === 0) {
+        console.log('📤 No segments flagged for daily ActiveCampaign export');
+        return;
+      }
+      
+      console.log(`📤 Found ${segments.length} segments flagged for daily ActiveCampaign export`);
+      
+      for (const segment of segments) {
+        try {
+          console.log(`📤 Starting export for segment: ${segment.name} (${(segment as any)._id})`);
+          
+          // Create export job
+          const job = new ExportJob({
+            segmentId: (segment as any)._id.toString(),
+            segmentName: segment.name,
+            status: 'pending',
+            totalContacts: 0,
+            processedContacts: 0,
+            successfulContacts: 0,
+            failedContacts: 0,
+            progress: 0,
+            logs: [{
+              timestamp: new Date(),
+              level: 'info',
+              message: 'Daily scheduled export job created, fetching segment contacts...'
+            }],
+            failedContactDetails: []
+          });
+          
+          await job.save();
+          
+          // Process export in the background (timestamp updated after completion)
+          this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          
+        } catch (error: any) {
+          console.error(`❌ Error starting export for segment ${segment.name}:`, error.message);
+        }
+      }
+      
+    } catch (error: any) {
+      console.error('❌ Error running daily ActiveCampaign exports:', error.message);
+    }
+  }
+  
+  /**
+   * Process ActiveCampaign export for a segment (background task)
+   */
+  private async processActiveCampaignExport(
+    segment: any,
+    job: any,
+    activeCampaignService: any,
+    enhancedUserAggregationService: any,
+    validateAndFormatPhone: any
+  ) {
+    try {
+      const { Segment } = await import('../models/Segment.js');
+      
+      // First, recalculate the segment to get fresh user IDs
+      console.log(`📤 Recalculating segment ${segment.name} before export...`);
+      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
+      const freshUserIds = segmentResult.userIds;
+      
+      // Guard against empty segments - skip export if no users
+      if (!freshUserIds || freshUserIds.length === 0) {
+        console.log(`📤 Segment ${segment.name} has no users, skipping export`);
+        job.status = 'completed';
+        job.totalContacts = 0;
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'info',
+          message: 'Segment has no users to export'
+        });
+        await job.save();
+        return;
+      }
+      
+      // Get contacts using fresh user IDs from segment calculation
+      const limitToUse = Math.min(freshUserIds.length, 100000);
+      
+      const users = await enhancedUserAggregationService.getAggregatedUsers(
+        0, limitToUse, '', { userIds: freshUserIds }, 'createdAt', 'desc'
+      );
+      
+      // Update job with total contacts
+      job.totalContacts = users.users.length;
+      job.status = 'processing';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'info',
+        message: `Found ${users.users.length} contacts to export`
+      });
+      await job.save();
+      
+      // Process contacts in batches
+      const BATCH_SIZE = 50;
+      const contacts = users.users;
+      
+      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+        const batch = contacts.slice(i, i + BATCH_SIZE);
+        
+        for (const user of batch) {
+          try {
+            const profile = (user as any).profile || {};
+            const contact = (user as any).contact || {};
+            const metadata = (user as any).metadata || {};
+            const customFields = metadata.customFields || {};
+            const rawSFData = (user as any).rawSFData || {};
+            const sitefinityProfile = rawSFData.sitefinityProfile || {};
+            const profileData = sitefinityProfile.profileData || {};
+            
+            const userCountry = customFields.country || sitefinityProfile.country || profile.country || profileData.country;
+            const contactPhone = contact.phone;
+            const userPhone = user.phone;
+            const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
+            const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
+            const validatedPhone = phoneValidation?.valid ? phoneValidation.formatted : '';
+            
+            const contactData = {
+              email: user.email,
+              firstName: profile.firstName || user.firstName || '',
+              lastName: profile.lastName || user.lastName || '',
+              phone: validatedPhone
+            };
+            
+            await activeCampaignService.createOrUpdateContact(contactData);
+            job.successfulContacts++;
+            
+          } catch (error: any) {
+            job.failedContacts++;
+            job.failedContactDetails.push({
+              email: user.email || 'unknown',
+              error: error.message
+            });
+          }
+          
+          job.processedContacts++;
+        }
+        
+        // Update progress
+        job.progress = Math.round((job.processedContacts / job.totalContacts) * 100);
+        await job.save();
+        
+        // Rate limiting delay
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      // Mark job as complete
+      job.status = 'completed';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'info',
+        message: `Export completed: ${job.successfulContacts} successful, ${job.failedContacts} failed`
+      });
+      await job.save();
+      
+      // Update last export timestamp only after successful completion
+      await Segment.updateOne(
+        { _id: (segment as any)._id },
+        { lastActiveCampaignExport: new Date() }
+      );
+      
+      console.log(`✅ Completed daily export for segment ${segment.name}: ${job.successfulContacts}/${job.totalContacts} contacts`);
+      
+    } catch (error: any) {
+      job.status = 'failed';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'error',
+        message: `Export failed: ${error.message}`
+      });
+      await job.save();
+      console.error(`❌ Daily export failed for segment ${segment.name}:`, error.message);
+    }
   }
   
   /**

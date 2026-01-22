@@ -23,6 +23,8 @@ const SegmentSchema: Schema = new Schema({
   refreshInterval: { type: String, enum: ['5min', '1hour', 'daily'], default: 'daily' },
   lastCalculated: { type: Date },
   indexName: { type: String, default: null },
+  dailyActiveCampaignExport: { type: Boolean, default: false },
+  lastActiveCampaignExport: { type: Date },
 }, {
   timestamps: true,
 });

@@ -12,8 +12,10 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
-import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, startCsvExportJob } from "@/lib/api";
+import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, startCsvExportJob, updateSegment } from "@/lib/api";
 import type { Segment, ExportJob } from "@shared/schema";
 
 export default function Segments() {
@@ -132,6 +134,36 @@ export default function Segments() {
       toast({
         title: "Recalculation Failed",
         description: "An error occurred while recalculating segment",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleDailyExportMutation = useMutation({
+    mutationFn: async ({ segmentId, enabled }: { segmentId: string; enabled: boolean }) => {
+      return updateSegment(segmentId, { dailyActiveCampaignExport: enabled });
+    },
+    onSuccess: (response, variables) => {
+      if (response.success) {
+        toast({
+          title: variables.enabled ? "Daily Export Enabled" : "Daily Export Disabled",
+          description: variables.enabled 
+            ? "This segment will be exported to ActiveCampaign daily at 06:00 UTC" 
+            : "Daily export has been disabled for this segment",
+        });
+        queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
+      } else {
+        toast({
+          title: "Update Failed",
+          description: response.error || "Failed to update segment",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: () => {
+      toast({
+        title: "Update Failed",
+        description: "An error occurred while updating segment",
         variant: "destructive",
       });
     },
@@ -577,6 +609,35 @@ export default function Segments() {
                               >
                                 <Send className="h-3 w-3" />
                               </Button>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div className="flex items-center gap-1 px-2 py-1 border rounded-md bg-white">
+                                      <Switch
+                                        checked={(segment as any).dailyActiveCampaignExport || false}
+                                        onCheckedChange={(checked) => 
+                                          toggleDailyExportMutation.mutate({ 
+                                            segmentId: segment._id!, 
+                                            enabled: checked 
+                                          })
+                                        }
+                                        disabled={toggleDailyExportMutation.isPending}
+                                        className="data-[state=checked]:bg-green-500"
+                                        data-testid={`switch-daily-export-${segment._id}`}
+                                      />
+                                      <span className="text-xs text-gray-500">Daily</span>
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Daily ActiveCampaign Export (06:00 UTC)</p>
+                                    {(segment as any).lastActiveCampaignExport && (
+                                      <p className="text-xs text-gray-400">
+                                        Last: {new Date((segment as any).lastActiveCampaignExport).toLocaleString()}
+                                      </p>
+                                    )}
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                   <Button 
