@@ -500,16 +500,38 @@ function EditableText({
   placeholder?: string;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [localValue, setLocalValue] = useState(value);
+  const initialValueRef = useRef(value);
 
   useEffect(() => {
-    setLocalValue(value);
-  }, [value]);
+    if (ref.current && ref.current.textContent !== value) {
+      const isFocused = document.activeElement === ref.current;
+      if (!isFocused) {
+        ref.current.textContent = value || placeholder;
+      }
+    }
+  }, [value, placeholder]);
+
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.textContent = initialValueRef.current || placeholder;
+    }
+  }, [placeholder]);
 
   const handleInput = (e: React.FormEvent<HTMLElement>) => {
     const newValue = e.currentTarget.textContent || "";
-    setLocalValue(newValue);
     onChange(newValue);
+  };
+
+  const handleBlur = () => {
+    if (ref.current && !ref.current.textContent?.trim()) {
+      ref.current.textContent = placeholder;
+    }
+  };
+
+  const handleFocus = () => {
+    if (ref.current && ref.current.textContent === placeholder) {
+      ref.current.textContent = "";
+    }
   };
 
   return (
@@ -518,11 +540,11 @@ function EditableText({
       contentEditable
       suppressContentEditableWarning
       onInput={handleInput}
+      onBlur={handleBlur}
+      onFocus={handleFocus}
       style={{ ...style, outline: "none" }}
       className={`hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1 ${className || ""}`}
-    >
-      {localValue || placeholder}
-    </Tag>
+    />
   );
 }
 
@@ -540,10 +562,38 @@ function EditableHtml({
   placeholder?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const initialValueRef = useRef(value);
+
+  useEffect(() => {
+    if (ref.current && ref.current.innerHTML !== value) {
+      const isFocused = document.activeElement === ref.current;
+      if (!isFocused) {
+        ref.current.innerHTML = value || placeholder;
+      }
+    }
+  }, [value, placeholder]);
+
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.innerHTML = initialValueRef.current || placeholder;
+    }
+  }, [placeholder]);
 
   const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
     const newValue = e.currentTarget.innerHTML;
     onChange(newValue);
+  };
+
+  const handleBlur = () => {
+    if (ref.current && !ref.current.innerHTML?.trim()) {
+      ref.current.innerHTML = placeholder;
+    }
+  };
+
+  const handleFocus = () => {
+    if (ref.current && ref.current.innerHTML === placeholder) {
+      ref.current.innerHTML = "";
+    }
   };
 
   return (
@@ -552,7 +602,8 @@ function EditableHtml({
       contentEditable
       suppressContentEditableWarning
       onInput={handleInput}
-      dangerouslySetInnerHTML={{ __html: value || placeholder }}
+      onBlur={handleBlur}
+      onFocus={handleFocus}
       style={{ ...style, outline: "none" }}
       className={`hover:bg-blue-50 focus:bg-blue-100 rounded p-2 min-h-[40px] ${className || ""}`}
     />
