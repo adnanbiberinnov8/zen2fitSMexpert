@@ -367,15 +367,16 @@ class EmailBuilderService {
 
   async seedDefaultModules(): Promise<void> {
     // Wait for mongoose connection to be ready
-    const mongoose = await import("mongoose");
-    if (mongoose.connection.readyState !== 1) {
+    const mongoose = (await import("mongoose")).default;
+    const CONNECTED = 1;
+    if (mongoose.connection.readyState as number !== CONNECTED) {
       // Connection not ready, wait up to 10 seconds
       let attempts = 0;
-      while (mongoose.connection.readyState !== 1 && attempts < 20) {
+      while ((mongoose.connection.readyState as number) !== CONNECTED && attempts < 20) {
         await new Promise(resolve => setTimeout(resolve, 500));
         attempts++;
       }
-      if (mongoose.connection.readyState !== 1) {
+      if ((mongoose.connection.readyState as number) !== CONNECTED) {
         console.log("MongoDB not ready for email module seeding, will retry on first access");
         return;
       }

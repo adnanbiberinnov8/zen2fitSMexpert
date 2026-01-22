@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import {
@@ -34,7 +34,9 @@ import {
   Image,
   Square,
   MousePointer,
-  X
+  X,
+  Check,
+  Edit2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -79,6 +81,168 @@ const moduleTypeLabels: Record<ModuleType, string> = {
 
 interface ModuleInstance extends EmailTemplateModule {
   module: EmailModule;
+}
+
+function InlineImageEditor({ 
+  imageUrl, 
+  onSave,
+  placeholder = "Click to add image"
+}: { 
+  imageUrl: string;
+  onSave: (url: string) => void;
+  placeholder?: string;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [url, setUrl] = useState(imageUrl);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setUrl(imageUrl);
+  }, [imageUrl]);
+
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  const handleSave = () => {
+    onSave(url);
+    setIsEditing(false);
+  };
+
+  const handleCancel = () => {
+    setUrl(imageUrl);
+    setIsEditing(false);
+  };
+
+  if (isEditing) {
+    return (
+      <div className="bg-white border-2 border-blue-500 rounded-lg p-3 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
+          <Input
+            ref={inputRef}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://example.com/image.jpg"
+            className="flex-1"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSave();
+              if (e.key === 'Escape') handleCancel();
+            }}
+          />
+          <Button size="icon" variant="default" className="h-8 w-8" onClick={handleSave}>
+            <Check className="h-4 w-4" />
+          </Button>
+          <Button size="icon" variant="outline" className="h-8 w-8" onClick={handleCancel}>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+        {url && (
+          <div className="mt-2 text-xs text-gray-500">Preview:</div>
+        )}
+        {url && (
+          <img src={url} alt="Preview" className="mt-1 max-h-24 rounded" onError={(e) => (e.currentTarget.style.display = 'none')} />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div 
+      onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+      className="cursor-pointer relative group/img"
+    >
+      {imageUrl ? (
+        <div className="relative">
+          <img src={imageUrl} alt="" style={{ maxWidth: "100%", maxHeight: "200px", margin: "0 auto" }} />
+          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
+            <Edit2 className="h-6 w-6 text-white" />
+          </div>
+        </div>
+      ) : (
+        <div className="bg-gray-200 h-32 flex items-center justify-center text-gray-500 rounded mx-auto max-w-md hover:bg-gray-300 transition-colors">
+          <Image className="h-8 w-8 mr-2" /> {placeholder}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditableText({
+  value,
+  onChange,
+  style,
+  className,
+  tag: Tag = 'p',
+  placeholder = "Click to edit"
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  style?: React.CSSProperties;
+  className?: string;
+  tag?: 'h1' | 'p' | 'span' | 'div';
+  placeholder?: string;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const [localValue, setLocalValue] = useState(value);
+
+  useEffect(() => {
+    setLocalValue(value);
+  }, [value]);
+
+  const handleInput = (e: React.FormEvent<HTMLElement>) => {
+    const newValue = e.currentTarget.textContent || "";
+    setLocalValue(newValue);
+    onChange(newValue);
+  };
+
+  return (
+    <Tag
+      ref={ref as any}
+      contentEditable
+      suppressContentEditableWarning
+      onInput={handleInput}
+      style={{ ...style, outline: "none" }}
+      className={`hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1 ${className || ""}`}
+    >
+      {localValue || placeholder}
+    </Tag>
+  );
+}
+
+function EditableHtml({
+  value,
+  onChange,
+  style,
+  className,
+  placeholder = "<p>Click to edit...</p>"
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  style?: React.CSSProperties;
+  className?: string;
+  placeholder?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const newValue = e.currentTarget.innerHTML;
+    onChange(newValue);
+  };
+
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      onInput={handleInput}
+      dangerouslySetInnerHTML={{ __html: value || placeholder }}
+      style={{ ...style, outline: "none" }}
+      className={`hover:bg-blue-50 focus:bg-blue-100 rounded p-2 min-h-[40px] ${className || ""}`}
+    />
+  );
 }
 
 function SortableModulePreview({ 
@@ -151,15 +315,8 @@ function WYSIWYGModulePreview({
   const config = { ...instance.module.config, ...instance.config };
   const type = instance.module.type;
 
-  const handleTextEdit = (field: string, value: string) => {
+  const updateField = (field: string, value: string) => {
     onConfigChange({ ...instance.config, [field]: value });
-  };
-
-  const handleImageEdit = (field: string) => {
-    const url = prompt("Enter image URL:", config[field] || "");
-    if (url !== null) {
-      onConfigChange({ ...instance.config, [field]: url });
-    }
   };
 
   switch (type) {
@@ -169,53 +326,39 @@ function WYSIWYGModulePreview({
           style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "40px 20px", textAlign: "center" }}
           className="min-h-[200px]"
         >
-          <div 
-            onClick={(e) => { e.stopPropagation(); handleImageEdit("imageUrl"); }}
-            className="cursor-pointer hover:opacity-80 transition-opacity mb-4"
-          >
-            {config.imageUrl ? (
-              <img src={config.imageUrl} alt="" style={{ maxWidth: "100%", maxHeight: "200px", margin: "0 auto" }} />
-            ) : (
-              <div className="bg-gray-200 h-32 flex items-center justify-center text-gray-500 rounded mx-auto max-w-md">
-                <Image className="h-8 w-8 mr-2" /> Click to add image
-              </div>
-            )}
+          <div className="mb-4">
+            <InlineImageEditor
+              imageUrl={config.imageUrl || ""}
+              onSave={(url) => updateField("imageUrl", url)}
+            />
           </div>
-          <h1 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("headline", e.currentTarget.textContent || "")}
-            style={{ color: config.textColor || "#333", fontSize: "28px", margin: "0 0 10px", outline: "none" }}
-            className="hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1"
-          >
-            {config.headline || "Click to edit headline"}
-          </h1>
-          <p 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("subheadline", e.currentTarget.textContent || "")}
-            style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px", outline: "none" }}
-            className="hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1"
-          >
-            {config.subheadline || "Click to edit subheadline"}
-          </p>
-          <button 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("buttonText", e.currentTarget.textContent || "")}
+          <EditableText
+            value={config.headline || ""}
+            onChange={(v) => updateField("headline", v)}
+            tag="h1"
+            style={{ color: config.textColor || "#333", fontSize: "28px", margin: "0 0 10px" }}
+            placeholder="Click to edit headline"
+          />
+          <EditableText
+            value={config.subheadline || ""}
+            onChange={(v) => updateField("subheadline", v)}
+            tag="p"
+            style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
+            placeholder="Click to edit subheadline"
+          />
+          <EditableText
+            value={config.buttonText || ""}
+            onChange={(v) => updateField("buttonText", v)}
+            tag="span"
             style={{ 
               backgroundColor: config.buttonColor || "#1E3A5F", 
               color: "#fff", 
               padding: "12px 24px", 
-              border: "none", 
               borderRadius: "4px",
-              cursor: "text",
-              outline: "none"
+              display: "inline-block"
             }}
-            className="hover:ring-2 hover:ring-blue-300"
-          >
-            {config.buttonText || "Button Text"}
-          </button>
+            placeholder="Button Text"
+          />
         </div>
       );
 
@@ -229,13 +372,11 @@ function WYSIWYGModulePreview({
             minHeight: "80px"
           }}
         >
-          <div
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("content", e.currentTarget.innerHTML)}
-            dangerouslySetInnerHTML={{ __html: config.content || "<p>Click to edit text content...</p>" }}
-            className="hover:bg-blue-50 focus:bg-blue-100 rounded p-2 outline-none min-h-[40px]"
+          <EditableHtml
+            value={config.content || ""}
+            onChange={(v) => updateField("content", v)}
             style={{ lineHeight: config.lineHeight || "1.6" }}
+            placeholder="<p>Click to edit text content...</p>"
           />
         </div>
       );
@@ -246,22 +387,22 @@ function WYSIWYGModulePreview({
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
           <div style={{ display: "flex", gap: config.gap || "20px" }}>
-            <div 
-              style={{ flex: left }}
-              contentEditable
-              suppressContentEditableWarning
-              onBlur={(e) => handleTextEdit("leftContent", e.currentTarget.innerHTML)}
-              dangerouslySetInnerHTML={{ __html: config.leftContent || "<p>Left column - click to edit</p>" }}
-              className="hover:bg-blue-50 focus:bg-blue-100 rounded p-2 outline-none min-h-[60px]"
-            />
-            <div 
-              style={{ flex: right }}
-              contentEditable
-              suppressContentEditableWarning
-              onBlur={(e) => handleTextEdit("rightContent", e.currentTarget.innerHTML)}
-              dangerouslySetInnerHTML={{ __html: config.rightContent || "<p>Right column - click to edit</p>" }}
-              className="hover:bg-blue-50 focus:bg-blue-100 rounded p-2 outline-none min-h-[60px]"
-            />
+            <div style={{ flex: left }}>
+              <EditableHtml
+                value={config.leftContent || ""}
+                onChange={(v) => updateField("leftContent", v)}
+                style={{ minHeight: "60px" }}
+                placeholder="<p>Left column - click to edit</p>"
+              />
+            </div>
+            <div style={{ flex: right }}>
+              <EditableHtml
+                value={config.rightContent || ""}
+                onChange={(v) => updateField("rightContent", v)}
+                style={{ minHeight: "60px" }}
+                placeholder="<p>Right column - click to edit</p>"
+              />
+            </div>
           </div>
         </div>
       );
@@ -294,7 +435,6 @@ function WYSIWYGModulePreview({
             )) : (
               <div 
                 style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#999", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px" }}
-                className="cursor-pointer hover:border-blue-400 hover:bg-blue-50"
               >
                 <Grid3X3 className="h-8 w-8 mx-auto mb-2 text-gray-400" />
                 <p>Select products in the settings panel</p>
@@ -307,34 +447,28 @@ function WYSIWYGModulePreview({
     case "footer":
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#f5f5f5", padding: "20px", textAlign: "center", fontSize: "12px", color: config.textColor || "#666" }}>
-          <p 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("companyName", e.currentTarget.textContent || "")}
-            style={{ fontWeight: "bold", margin: "0 0 10px", outline: "none" }}
-            className="hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1 inline-block"
-          >
-            {config.companyName || "Company Name"}
-          </p>
-          <p 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("address", e.currentTarget.textContent || "")}
-            style={{ margin: "0 0 10px", outline: "none" }}
-            className="hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1"
-          >
-            {config.address || "123 Street, City, Country"}
-          </p>
+          <EditableText
+            value={config.companyName || ""}
+            onChange={(v) => updateField("companyName", v)}
+            tag="p"
+            style={{ fontWeight: "bold", margin: "0 0 10px" }}
+            placeholder="Company Name"
+          />
+          <EditableText
+            value={config.address || ""}
+            onChange={(v) => updateField("address", v)}
+            tag="p"
+            style={{ margin: "0 0 10px" }}
+            placeholder="123 Street, City, Country"
+          />
           <p style={{ margin: 0 }}>
-            <a 
-              contentEditable
-              suppressContentEditableWarning
-              onBlur={(e) => handleTextEdit("unsubscribeText", e.currentTarget.textContent || "")}
-              style={{ color: "#999", outline: "none" }}
-              className="hover:bg-blue-50 focus:bg-blue-100 rounded px-2 py-1"
-            >
-              {config.unsubscribeText || "Unsubscribe"}
-            </a>
+            <EditableText
+              value={config.unsubscribeText || ""}
+              onChange={(v) => updateField("unsubscribeText", v)}
+              tag="span"
+              style={{ color: "#999" }}
+              placeholder="Unsubscribe"
+            />
           </p>
         </div>
       );
@@ -360,46 +494,31 @@ function WYSIWYGModulePreview({
     case "button":
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}>
-          <button 
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => handleTextEdit("text", e.currentTarget.textContent || "")}
+          <EditableText
+            value={config.text || ""}
+            onChange={(v) => updateField("text", v)}
+            tag="span"
             style={{ 
               backgroundColor: config.buttonColor || "#1E3A5F", 
               color: config.textColor || "#fff", 
               padding: "14px 28px", 
-              border: "none", 
               borderRadius: config.borderRadius || "4px",
               fontWeight: "bold",
-              cursor: "text",
-              outline: "none"
+              display: "inline-block"
             }}
-            className="hover:ring-2 hover:ring-blue-300"
-          >
-            {config.text || "Button"}
-          </button>
+            placeholder="Button"
+          />
         </div>
       );
 
     case "image":
       return (
-        <div 
-          style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}
-          onClick={(e) => { e.stopPropagation(); handleImageEdit("imageUrl"); }}
-          className="cursor-pointer"
-        >
-          {config.imageUrl ? (
-            <img 
-              src={config.imageUrl} 
-              alt={config.imageAlt || ""} 
-              style={{ maxWidth: config.width || "100%", height: "auto", margin: "0 auto" }}
-              className="hover:opacity-80 transition-opacity"
-            />
-          ) : (
-            <div className="bg-gray-200 h-40 flex items-center justify-center text-gray-500 rounded max-w-md mx-auto hover:bg-gray-300 transition-colors">
-              <Image className="h-8 w-8 mr-2" /> Click to add image
-            </div>
-          )}
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}>
+          <InlineImageEditor
+            imageUrl={config.imageUrl || ""}
+            onSave={(url) => updateField("imageUrl", url)}
+            placeholder="Click to add image"
+          />
         </div>
       );
 
@@ -799,7 +918,7 @@ export default function EmailTemplateEditor() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates"] });
-      toast({ title: "Template saved" });
+      toast({ title: "Template saved successfully" });
       setHasChanges(false);
     },
     onError: (error: any) => {
@@ -819,8 +938,9 @@ export default function EmailTemplateEditor() {
       setModules((items) => {
         const oldIndex = items.findIndex((i) => i.instanceId === active.id);
         const newIndex = items.findIndex((i) => i.instanceId === over.id);
+        const reordered = arrayMove(items, oldIndex, newIndex);
         setHasChanges(true);
-        return arrayMove(items, oldIndex, newIndex);
+        return reordered.map((m, idx) => ({ ...m, order: idx }));
       });
     }
   };
@@ -839,7 +959,10 @@ export default function EmailTemplateEditor() {
   };
 
   const removeModule = (instanceId: string) => {
-    setModules(modules.filter(m => m.instanceId !== instanceId));
+    setModules(prev => {
+      const filtered = prev.filter(m => m.instanceId !== instanceId);
+      return filtered.map((m, idx) => ({ ...m, order: idx }));
+    });
     setHasChanges(true);
     if (selectedModuleId === instanceId) {
       setSelectedModuleId(null);
@@ -1034,6 +1157,7 @@ export default function EmailTemplateEditor() {
         <DialogContent className="max-w-4xl h-[80vh]">
           <DialogHeader>
             <DialogTitle>Email Preview</DialogTitle>
+            <DialogDescription>Preview how your email will look</DialogDescription>
           </DialogHeader>
           <iframe
             src={`/api/email-builder/templates/${id}/render`}
