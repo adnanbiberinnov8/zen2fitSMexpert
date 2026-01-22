@@ -7,7 +7,9 @@ import {
   InsertEmailModule, 
   InsertEmailTemplate,
   dummyProducts,
-  ModuleType
+  ModuleType,
+  UtmConfig,
+  LinkUtmConfig
 } from "../../shared/email-builder-schema.js";
 
 class EmailBuilderService {
@@ -100,6 +102,7 @@ class EmailBuilderService {
         instanceId: nanoid(),
       })),
       globalConfig: original.globalConfig,
+      utmConfig: original.utmConfig,
       status: "draft",
     });
     return await duplicate.save();
@@ -109,7 +112,18 @@ class EmailBuilderService {
     return dummyProducts;
   }
 
-  async renderTemplate(templateId: string): Promise<string> {
+  async getTemplateLinks(templateId: string): Promise<{ linkId: string; linkUrl: string; linkLabel: string; }[]> {
+    const template = await EmailTemplateModel.findById(templateId).lean();
+    if (!template) throw new Error("Template not found");
+
+    const moduleIds = Array.from(new Set(template.modules.map(m => m.moduleId)));
+    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const moduleMap = new Map(modules.map(m => [m._id, m]));
+
+    return this.extractLinksFromModules(template.modules, moduleMap);
+  }
+
+  async renderTemplate(templateId: string, context?: Record<string, any>): Promise<string> {
     const template = await EmailTemplateModel.findById(templateId).lean();
     if (!template) throw new Error("Template not found");
 
@@ -129,7 +143,17 @@ class EmailBuilderService {
       bodyHtml += renderedHtml;
     }
 
-    return this.wrapInEmailLayout(bodyHtml, template.globalConfig, template.preheader);
+    let finalHtml = this.wrapInEmailLayout(bodyHtml, template.globalConfig, template.preheader);
+
+    if (template.utmConfig?.enabled) {
+      const renderContext = {
+        templateName: template.name,
+        ...context,
+      };
+      finalHtml = this.applyUtmToHtml(finalHtml, template.utmConfig, renderContext);
+    }
+
+    return finalHtml;
   }
 
   renderModuleHtml(type: ModuleType, config: Record<string, any>, customTemplate?: string): string {
@@ -318,6 +342,133 @@ class EmailBuilderService {
       default:
         return '';
     }
+  }
+
+  sanitizeForUtm(text: string): string {
+    return text
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9\-_]/g, '')
+      .substring(0, 100);
+  }
+
+  applyUtmToUrl(url: string, utmConfig: UtmConfig, linkId?: string, context?: Record<string, any>): string {
+    if (!utmConfig.enabled || !url || url === '#') return url;
+    
+    try {
+      const urlObj = new URL(url, 'https://example.com');
+      const isRelative = !url.startsWith('http');
+      
+      const globalUtm = utmConfig.globalUtm;
+      if (globalUtm.utm_source && !urlObj.searchParams.has('utm_source')) {
+        urlObj.searchParams.set('utm_source', globalUtm.utm_source);
+      }
+      if (globalUtm.utm_medium && !urlObj.searchParams.has('utm_medium')) {
+        urlObj.searchParams.set('utm_medium', globalUtm.utm_medium);
+      }
+      if (globalUtm.utm_campaign && !urlObj.searchParams.has('utm_campaign')) {
+        urlObj.searchParams.set('utm_campaign', globalUtm.utm_campaign);
+      }
+      if (globalUtm.utm_content && !urlObj.searchParams.has('utm_content')) {
+        urlObj.searchParams.set('utm_content', globalUtm.utm_content);
+      }
+      if (globalUtm.utm_term && !urlObj.searchParams.has('utm_term')) {
+        urlObj.searchParams.set('utm_term', globalUtm.utm_term);
+      }
+      
+      if (linkId && utmConfig.linkUtms) {
+        const linkUtm = utmConfig.linkUtms.find(l => l.linkId === linkId);
+        if (linkUtm) {
+          for (const param of linkUtm.utmParams) {
+            let value = param.value;
+            if (param.source === 'dynamic' && param.dynamicField && context) {
+              const dynamicValue = context[param.dynamicField];
+              if (dynamicValue) {
+                value = this.sanitizeForUtm(String(dynamicValue));
+              }
+            }
+            if (value) {
+              urlObj.searchParams.set(param.key, value);
+            }
+          }
+        }
+      }
+      
+      return isRelative ? urlObj.pathname + urlObj.search : urlObj.toString();
+    } catch {
+      return url;
+    }
+  }
+
+  applyUtmToHtml(html: string, utmConfig: UtmConfig, context?: Record<string, any>): string {
+    if (!utmConfig.enabled) return html;
+    
+    const linkRegex = /<a\s+([^>]*href=["']([^"']+)["'][^>]*)>/gi;
+    
+    return html.replace(linkRegex, (match, attrs, url) => {
+      const linkIdMatch = attrs.match(/data-link-id=["']([^"']+)["']/i);
+      const linkId = linkIdMatch ? linkIdMatch[1] : undefined;
+      
+      const newUrl = this.applyUtmToUrl(url, utmConfig, linkId, context);
+      return match.replace(url, newUrl);
+    });
+  }
+
+  extractLinksFromModules(modules: EmailTemplate['modules'], moduleMap: Map<string, EmailModule>): { linkId: string; linkUrl: string; linkLabel: string; }[] {
+    const links: { linkId: string; linkUrl: string; linkLabel: string; }[] = [];
+    let linkCounter = 0;
+    
+    for (const templateModule of modules) {
+      const module = moduleMap.get(templateModule.moduleId);
+      if (!module) continue;
+      
+      const config = { ...module.config, ...templateModule.config };
+      
+      if (config.buttonUrl) {
+        links.push({
+          linkId: `link-${++linkCounter}`,
+          linkUrl: config.buttonUrl,
+          linkLabel: config.buttonText || config.text || 'Button',
+        });
+      }
+      if (config.linkUrl) {
+        links.push({
+          linkId: `link-${++linkCounter}`,
+          linkUrl: config.linkUrl,
+          linkLabel: config.imageAlt || 'Image Link',
+        });
+      }
+      if (config.url) {
+        links.push({
+          linkId: `link-${++linkCounter}`,
+          linkUrl: config.url,
+          linkLabel: config.text || 'Button',
+        });
+      }
+      if (config.productIds && Array.isArray(config.productIds)) {
+        for (const productId of config.productIds) {
+          const product = dummyProducts.find(p => p.id === productId);
+          if (product) {
+            links.push({
+              linkId: `product-${productId}`,
+              linkUrl: product.url,
+              linkLabel: product.name,
+            });
+          }
+        }
+      }
+      if (config.socialLinks && Array.isArray(config.socialLinks)) {
+        for (const social of config.socialLinks) {
+          links.push({
+            linkId: `social-${social.platform.toLowerCase()}`,
+            linkUrl: social.url,
+            linkLabel: social.platform,
+          });
+        }
+      }
+    }
+    
+    return links;
   }
 
   wrapInEmailLayout(bodyHtml: string, globalConfig: EmailTemplate['globalConfig'], preheader?: string): string {

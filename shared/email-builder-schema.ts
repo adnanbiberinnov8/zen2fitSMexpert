@@ -105,6 +105,32 @@ export interface EmailTemplateModule {
   order: number;
 }
 
+export interface UtmParameter {
+  key: string;
+  value: string;
+  source: "manual" | "dynamic";
+  dynamicField?: string;
+}
+
+export interface LinkUtmConfig {
+  linkId: string;
+  linkUrl: string;
+  linkLabel: string;
+  utmParams: UtmParameter[];
+}
+
+export interface UtmConfig {
+  enabled: boolean;
+  globalUtm: {
+    utm_source: string;
+    utm_medium: string;
+    utm_campaign: string;
+    utm_content: string;
+    utm_term: string;
+  };
+  linkUtms: LinkUtmConfig[];
+}
+
 export interface EmailTemplate {
   _id: string;
   name: string;
@@ -117,6 +143,7 @@ export interface EmailTemplate {
     contentWidth: string;
     fontFamily: string;
   };
+  utmConfig?: UtmConfig;
   status: "draft" | "published";
   created_at: Date;
   updated_at: Date;
@@ -132,6 +159,32 @@ export const insertEmailModuleSchema = z.object({
 });
 
 export type InsertEmailModule = z.infer<typeof insertEmailModuleSchema>;
+
+export const utmParameterSchema = z.object({
+  key: z.string(),
+  value: z.string(),
+  source: z.enum(["manual", "dynamic"]),
+  dynamicField: z.string().optional(),
+});
+
+export const linkUtmConfigSchema = z.object({
+  linkId: z.string(),
+  linkUrl: z.string(),
+  linkLabel: z.string(),
+  utmParams: z.array(utmParameterSchema).default([]),
+});
+
+export const utmConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  globalUtm: z.object({
+    utm_source: z.string().default(""),
+    utm_medium: z.string().default(""),
+    utm_campaign: z.string().default(""),
+    utm_content: z.string().default(""),
+    utm_term: z.string().default(""),
+  }).default({}),
+  linkUtms: z.array(linkUtmConfigSchema).default([]),
+});
 
 export const insertEmailTemplateSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -149,6 +202,7 @@ export const insertEmailTemplateSchema = z.object({
     contentWidth: z.string().optional().default("600px"),
     fontFamily: z.string().optional().default("Arial, sans-serif"),
   }).optional().default({}),
+  utmConfig: utmConfigSchema.optional(),
   status: z.enum(["draft", "published"]).optional().default("draft"),
 });
 

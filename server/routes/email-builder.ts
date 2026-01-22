@@ -147,6 +147,16 @@ router.get("/templates/:id/render", async (req: Request, res: Response) => {
   }
 });
 
+router.get("/templates/:id/links", async (req: Request, res: Response) => {
+  try {
+    const links = await emailBuilderService.getTemplateLinks(req.params.id);
+    res.json(links);
+  } catch (error: any) {
+    console.error("Error extracting links:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get("/products", async (_req: Request, res: Response) => {
   try {
     const products = emailBuilderService.getDummyProducts();

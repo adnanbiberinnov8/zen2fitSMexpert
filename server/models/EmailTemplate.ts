@@ -14,6 +14,32 @@ const GlobalConfigSchema = new mongoose.Schema({
   fontFamily: { type: String, default: "Arial, sans-serif" }
 }, { _id: false });
 
+const UtmParameterSchema = new mongoose.Schema({
+  key: { type: String, required: true },
+  value: { type: String, default: "" },
+  source: { type: String, enum: ["manual", "dynamic"], default: "manual" },
+  dynamicField: { type: String }
+}, { _id: false });
+
+const LinkUtmConfigSchema = new mongoose.Schema({
+  linkId: { type: String, required: true },
+  linkUrl: { type: String, required: true },
+  linkLabel: { type: String, default: "" },
+  utmParams: { type: [UtmParameterSchema], default: [] }
+}, { _id: false });
+
+const UtmConfigSchema = new mongoose.Schema({
+  enabled: { type: Boolean, default: false },
+  globalUtm: {
+    utm_source: { type: String, default: "" },
+    utm_medium: { type: String, default: "" },
+    utm_campaign: { type: String, default: "" },
+    utm_content: { type: String, default: "" },
+    utm_term: { type: String, default: "" }
+  },
+  linkUtms: { type: [LinkUtmConfigSchema], default: [] }
+}, { _id: false });
+
 const EmailTemplateSchema = new mongoose.Schema<EmailTemplate>({
   _id: { type: String, required: true },
   name: { type: String, required: true },
@@ -22,6 +48,7 @@ const EmailTemplateSchema = new mongoose.Schema<EmailTemplate>({
   preheader: { type: String, default: "" },
   modules: { type: [EmailTemplateModuleSchema], default: [] },
   globalConfig: { type: GlobalConfigSchema, default: () => ({}) },
+  utmConfig: { type: UtmConfigSchema },
   status: { 
     type: String, 
     enum: ["draft", "published"],

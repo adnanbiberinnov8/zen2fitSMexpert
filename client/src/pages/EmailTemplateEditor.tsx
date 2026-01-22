@@ -39,7 +39,12 @@ import {
   Edit2,
   Upload,
   Link,
-  Loader2
+  Loader2,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,7 +64,10 @@ import {
   EmailTemplate, 
   EmailTemplateModule,
   ModuleType, 
-  dummyProducts 
+  dummyProducts,
+  UtmConfig,
+  LinkUtmConfig,
+  UtmParameter
 } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
@@ -607,6 +615,294 @@ function WYSIWYGModulePreview({
   }
 }
 
+const defaultUtmConfig: UtmConfig = {
+  enabled: false,
+  globalUtm: {
+    utm_source: "",
+    utm_medium: "",
+    utm_campaign: "",
+    utm_content: "",
+    utm_term: "",
+  },
+  linkUtms: [],
+};
+
+const dynamicFieldOptions = [
+  { value: "productName", label: "Product Name" },
+  { value: "sectionTitle", label: "Section Title" },
+  { value: "buttonText", label: "Button Text" },
+  { value: "templateName", label: "Template Name" },
+];
+
+function UtmSettingsPanel({
+  utmConfig,
+  templateId,
+  templateName,
+  onUpdate,
+}: {
+  utmConfig: UtmConfig;
+  templateId: string;
+  templateName: string;
+  onUpdate: (config: UtmConfig) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [linksExpanded, setLinksExpanded] = useState(false);
+  const { toast } = useToast();
+
+  const { data: templateLinks = [], refetch: refetchLinks, isLoading: linksLoading } = useQuery<{ linkId: string; linkUrl: string; linkLabel: string; }[]>({
+    queryKey: ["/api/email-builder/templates", templateId, "links"],
+    enabled: !!templateId && linksExpanded,
+  });
+
+  const updateGlobalUtm = (key: string, value: string) => {
+    onUpdate({
+      ...utmConfig,
+      globalUtm: { ...utmConfig.globalUtm, [key]: value },
+    });
+  };
+
+  const updateLinkUtm = (linkId: string, params: UtmParameter[]) => {
+    const existingIndex = utmConfig.linkUtms.findIndex(l => l.linkId === linkId);
+    const link = templateLinks.find(l => l.linkId === linkId);
+    
+    let newLinkUtms: LinkUtmConfig[];
+    if (existingIndex >= 0) {
+      newLinkUtms = utmConfig.linkUtms.map((l, i) =>
+        i === existingIndex ? { ...l, utmParams: params } : l
+      );
+    } else {
+      newLinkUtms = [...utmConfig.linkUtms, {
+        linkId,
+        linkUrl: link?.linkUrl || "",
+        linkLabel: link?.linkLabel || "",
+        utmParams: params,
+      }];
+    }
+    
+    onUpdate({ ...utmConfig, linkUtms: newLinkUtms });
+  };
+
+  const addUtmParamToLink = (linkId: string) => {
+    const existing = utmConfig.linkUtms.find(l => l.linkId === linkId);
+    const params = existing?.utmParams || [];
+    const newParam: UtmParameter = { key: "utm_content", value: "", source: "manual" };
+    updateLinkUtm(linkId, [...params, newParam]);
+  };
+
+  const removeUtmParamFromLink = (linkId: string, paramIndex: number) => {
+    const existing = utmConfig.linkUtms.find(l => l.linkId === linkId);
+    if (!existing) return;
+    const params = existing.utmParams.filter((_, i) => i !== paramIndex);
+    updateLinkUtm(linkId, params);
+  };
+
+  const updateUtmParam = (linkId: string, paramIndex: number, updates: Partial<UtmParameter>) => {
+    const existing = utmConfig.linkUtms.find(l => l.linkId === linkId);
+    if (!existing) return;
+    const params = existing.utmParams.map((p, i) =>
+      i === paramIndex ? { ...p, ...updates } : p
+    );
+    updateLinkUtm(linkId, params);
+  };
+
+  return (
+    <div className="border rounded-lg bg-gray-50">
+      <button
+        className="w-full p-3 flex items-center justify-between text-left hover:bg-gray-100"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <div className="flex items-center gap-2">
+          <Settings className="h-4 w-4 text-gray-500" />
+          <span className="font-medium text-sm">UTM Parameters</span>
+          {utmConfig.enabled && (
+            <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">Active</Badge>
+          )}
+        </div>
+        {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+      </button>
+      
+      {expanded && (
+        <div className="p-3 pt-0 space-y-4 border-t">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="utm-enabled"
+              checked={utmConfig.enabled}
+              onCheckedChange={(checked) => onUpdate({ ...utmConfig, enabled: !!checked })}
+            />
+            <Label htmlFor="utm-enabled" className="text-sm cursor-pointer">Enable UTM tracking</Label>
+          </div>
+
+          {utmConfig.enabled && (
+            <>
+              <div className="space-y-3">
+                <h4 className="text-xs font-semibold text-gray-500 uppercase">Global UTM (applies to all links)</h4>
+                <div className="grid gap-2">
+                  <div>
+                    <Label className="text-xs">utm_source</Label>
+                    <Input
+                      value={utmConfig.globalUtm.utm_source}
+                      onChange={(e) => updateGlobalUtm("utm_source", e.target.value)}
+                      placeholder="e.g., newsletter"
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">utm_medium</Label>
+                    <Input
+                      value={utmConfig.globalUtm.utm_medium}
+                      onChange={(e) => updateGlobalUtm("utm_medium", e.target.value)}
+                      placeholder="e.g., email"
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">utm_campaign</Label>
+                    <Input
+                      value={utmConfig.globalUtm.utm_campaign}
+                      onChange={(e) => updateGlobalUtm("utm_campaign", e.target.value)}
+                      placeholder="e.g., spring-sale"
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">utm_content</Label>
+                    <Input
+                      value={utmConfig.globalUtm.utm_content}
+                      onChange={(e) => updateGlobalUtm("utm_content", e.target.value)}
+                      placeholder="e.g., header-cta"
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">utm_term</Label>
+                    <Input
+                      value={utmConfig.globalUtm.utm_term}
+                      onChange={(e) => updateGlobalUtm("utm_term", e.target.value)}
+                      placeholder="Optional keyword"
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <button
+                  className="w-full flex items-center justify-between text-left"
+                  onClick={() => setLinksExpanded(!linksExpanded)}
+                >
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase">Per-Link UTM Overrides</h4>
+                  <div className="flex items-center gap-1">
+                    {linksExpanded && (
+                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); refetchLinks(); }}>
+                        <RefreshCw className={`h-3 w-3 ${linksLoading ? 'animate-spin' : ''}`} />
+                      </Button>
+                    )}
+                    {linksExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                  </div>
+                </button>
+
+                {linksExpanded && (
+                  <div className="space-y-3">
+                    {linksLoading ? (
+                      <div className="text-center py-4 text-sm text-gray-500">Loading links...</div>
+                    ) : templateLinks.length === 0 ? (
+                      <div className="text-center py-4 text-sm text-gray-500">No links found in template. Add buttons or links to modules first.</div>
+                    ) : (
+                      templateLinks.map((link) => {
+                        const linkUtm = utmConfig.linkUtms.find(l => l.linkId === link.linkId);
+                        return (
+                          <div key={link.linkId} className="border rounded p-2 bg-white">
+                            <div className="flex items-center gap-2 mb-2">
+                              <ExternalLink className="h-3 w-3 text-gray-400" />
+                              <span className="text-xs font-medium truncate flex-1">{link.linkLabel}</span>
+                            </div>
+                            <div className="text-xs text-gray-400 truncate mb-2">{link.linkUrl}</div>
+                            
+                            {linkUtm?.utmParams.map((param, idx) => (
+                              <div key={idx} className="flex gap-1 mb-1">
+                                <Select
+                                  value={param.key}
+                                  onValueChange={(v) => updateUtmParam(link.linkId, idx, { key: v })}
+                                >
+                                  <SelectTrigger className="h-7 text-xs flex-1">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="utm_source">utm_source</SelectItem>
+                                    <SelectItem value="utm_medium">utm_medium</SelectItem>
+                                    <SelectItem value="utm_campaign">utm_campaign</SelectItem>
+                                    <SelectItem value="utm_content">utm_content</SelectItem>
+                                    <SelectItem value="utm_term">utm_term</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                <Select
+                                  value={param.source}
+                                  onValueChange={(v) => updateUtmParam(link.linkId, idx, { source: v as "manual" | "dynamic" })}
+                                >
+                                  <SelectTrigger className="h-7 text-xs w-24">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="manual">Manual</SelectItem>
+                                    <SelectItem value="dynamic">Dynamic</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                {param.source === "manual" ? (
+                                  <Input
+                                    value={param.value}
+                                    onChange={(e) => updateUtmParam(link.linkId, idx, { value: e.target.value })}
+                                    className="h-7 text-xs flex-1"
+                                    placeholder="Value"
+                                  />
+                                ) : (
+                                  <Select
+                                    value={param.dynamicField || ""}
+                                    onValueChange={(v) => updateUtmParam(link.linkId, idx, { dynamicField: v })}
+                                  >
+                                    <SelectTrigger className="h-7 text-xs flex-1">
+                                      <SelectValue placeholder="Select field" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {dynamicFieldOptions.map(opt => (
+                                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  onClick={() => removeUtmParamFromLink(link.linkId, idx)}
+                                >
+                                  <X className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            ))}
+                            
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 text-xs w-full mt-1"
+                              onClick={() => addUtmParamToLink(link.linkId)}
+                            >
+                              <Plus className="h-3 w-3 mr-1" /> Add Override
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ModuleSettingsPanel({ 
   instance, 
   onUpdate,
@@ -933,6 +1229,7 @@ export default function EmailTemplateEditor() {
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
   const [preheader, setPreheader] = useState("");
+  const [utmConfig, setUtmConfig] = useState<UtmConfig>(defaultUtmConfig);
   const [modules, setModules] = useState<ModuleInstance[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [addModuleOpen, setAddModuleOpen] = useState(false);
@@ -965,6 +1262,7 @@ export default function EmailTemplateEditor() {
       setName(template.name);
       setSubject(template.subject);
       setPreheader(template.preheader);
+      setUtmConfig(template.utmConfig || defaultUtmConfig);
       
       const moduleMap = new Map(availableModules.map(m => [m._id, m]));
       const instances: ModuleInstance[] = template.modules
@@ -986,6 +1284,7 @@ export default function EmailTemplateEditor() {
         name,
         subject,
         preheader,
+        utmConfig,
         modules: modules.map((m, idx) => ({
           moduleId: m.moduleId,
           instanceId: m.instanceId,
@@ -1115,6 +1414,13 @@ export default function EmailTemplateEditor() {
                 className="mt-1"
               />
             </div>
+            
+            <UtmSettingsPanel
+              utmConfig={utmConfig}
+              templateId={id || ""}
+              templateName={name}
+              onUpdate={(config) => { setUtmConfig(config); setHasChanges(true); }}
+            />
           </div>
 
           <div className="mb-3">
