@@ -683,9 +683,9 @@ function ProductGridSettings({
       const existingProducts = config.pimProducts || [];
       const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.sku));
       const newProducts = products.filter(p => !existingSkus.has(p.sku));
+      const updatedProducts = [...existingProducts, ...newProducts];
       
-      updateField("pimProducts", [...existingProducts, ...newProducts]);
-      updateField("usePIM", true);
+      updateField("pimProducts", updatedProducts);
       setSkuInput("");
       
       toast({
