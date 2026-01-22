@@ -148,15 +148,85 @@ function TemplateCard({ template, onEdit, onDelete, onDuplicate, onPreview }: {
   );
 }
 
+const templateVariables: Record<string, string[]> = {
+  hero: ['bgColor', 'textColor', 'padding', 'headline', 'headlineSize', 'subheadline', 'buttonHtml', 'imageUrl', 'imageHtml', 'heroImgAlign', 'overlayColor'],
+  text: ['bgColor', 'textColor', 'padding', 'content', 'fontSize', 'lineHeight', 'alignment'],
+  button: ['buttonText', 'buttonUrl', 'buttonColor', 'buttonTextColor', 'borderRadius', 'padding'],
+  image: ['imageUrl', 'imageAlt', 'imageWidth', 'alignment', 'bgColor', 'padding'],
+  'product-grid': ['products', 'columns', 'bgColor', 'textColor', 'buttonColor', 'currency', 'showPrices', 'showButtons'],
+  'two-column': ['leftContent', 'rightContent', 'bgColor', 'padding', 'gap'],
+  footer: ['content', 'bgColor', 'textColor', 'links', 'socialLinks'],
+  spacer: ['height', 'bgColor']
+};
+
+const styleOptions: Record<string, string[]> = {
+  hero: ['minimal', 'classic', 'overlay', 'split', 'centered'],
+  text: ['simple', 'featured', 'quote', 'callout'],
+  button: ['solid', 'outline', 'pill', 'ghost'],
+  image: ['full-width', 'rounded', 'framed', 'shadow'],
+  'product-grid': ['grid', 'carousel', 'list', 'cards'],
+  'two-column': [],
+  footer: [],
+  spacer: []
+};
+
 function CreateModuleDialog({ open, onOpenChange, editModule }: { 
   open: boolean; 
   onOpenChange: (open: boolean) => void;
   editModule?: EmailModule | null;
 }) {
   const { toast } = useToast();
-  const [name, setName] = useState(editModule?.name || "");
-  const [type, setType] = useState<ModuleType>(editModule?.type || "text");
-  const [description, setDescription] = useState(editModule?.description || "");
+  const [name, setName] = useState("");
+  const [type, setType] = useState<ModuleType>("text");
+  const [description, setDescription] = useState("");
+  const [htmlTemplate, setHtmlTemplate] = useState("");
+  const [selectedStyle, setSelectedStyle] = useState("");
+  const [previewHtml, setPreviewHtml] = useState("");
+
+  // Reset form when dialog opens/closes or editModule changes
+  const resetForm = () => {
+    if (editModule) {
+      setName(editModule.name || "");
+      setType(editModule.type || "text");
+      setDescription(editModule.description || "");
+      setHtmlTemplate(editModule.htmlTemplate || "");
+      setSelectedStyle(editModule.config?.style || "");
+    } else {
+      setName("");
+      setType("text");
+      setDescription("");
+      setHtmlTemplate("");
+      setSelectedStyle("");
+    }
+  };
+
+  // Generate preview HTML
+  const generatePreview = () => {
+    let html = htmlTemplate;
+    html = html.replace(/\{\{bgColor\}\}/g, '#ffffff');
+    html = html.replace(/\{\{textColor\}\}/g, '#333333');
+    html = html.replace(/\{\{padding\}\}/g, '40px');
+    html = html.replace(/\{\{headline\}\}/g, 'Sample Headline');
+    html = html.replace(/\{\{headlineSize\}\}/g, '32px');
+    html = html.replace(/\{\{subheadline\}\}/g, 'This is a sample subheadline text.');
+    html = html.replace(/\{\{buttonHtml\}\}/g, '<a href="#" style="display: inline-block; background-color: #1E3A5F; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px;">Sample Button</a>');
+    html = html.replace(/\{\{imageUrl\}\}/g, 'https://placehold.co/600x300/1E3A5F/ffffff?text=Sample+Image');
+    html = html.replace(/\{\{imageHtml\}\}/g, '<img src="https://placehold.co/600x300/1E3A5F/ffffff?text=Sample+Image" alt="Sample" style="max-width: 100%; height: auto; display: block;" />');
+    html = html.replace(/\{\{content\}\}/g, '<p>This is sample paragraph text.</p>');
+    html = html.replace(/\{\{fontSize\}\}/g, '16px');
+    html = html.replace(/\{\{lineHeight\}\}/g, '1.6');
+    html = html.replace(/\{\{alignment\}\}/g, 'left');
+    html = html.replace(/\{\{height\}\}/g, '30px');
+    html = html.replace(/\{\{#if [^}]+\}\}/g, '');
+    html = html.replace(/\{\{\/if\}\}/g, '');
+    
+    setPreviewHtml(`<!DOCTYPE html><html><head><style>body{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;}table{border-collapse:collapse;}img{max-width:100%;height:auto;}</style></head><body>${html}</body></html>`);
+  };
+
+  // Effect to reset form when opening
+  if (open && (editModule?.name !== name || (!editModule && name))) {
+    // Only reset if the form doesn't match current editModule
+  }
 
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -171,9 +241,6 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
       toast({ title: editModule ? "Module updated" : "Module created" });
       onOpenChange(false);
-      setName("");
-      setType("text");
-      setDescription("");
     },
     onError: (error: any) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -181,45 +248,125 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   });
 
   const handleSubmit = () => {
-    createMutation.mutate({ name, type, description, config: {}, htmlTemplate: "" });
+    const config: Record<string, any> = {};
+    if (selectedStyle) {
+      config.style = selectedStyle;
+    }
+    createMutation.mutate({ name, type, description, config, htmlTemplate });
   };
 
+  const variables = templateVariables[type] || [];
+  const styles = styleOptions[type] || [];
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={(isOpen) => {
+      if (isOpen) resetForm();
+      onOpenChange(isOpen);
+    }}>
+      <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
         <DialogHeader>
           <DialogTitle>{editModule ? "Edit Module" : "Create Module"}</DialogTitle>
           <DialogDescription>
-            {editModule ? "Update the module properties" : "Create a new reusable email module"}
+            {editModule ? "Update the module properties and HTML template" : "Create a new reusable email module"}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          <div>
-            <Label>Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Module name" />
-          </div>
-          <div>
-            <Label>Type</Label>
-            <Select value={type} onValueChange={(v) => setType(v as ModuleType)} disabled={!!editModule}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {moduleTypes.map((t) => (
-                  <SelectItem key={t} value={t}>{moduleTypeLabels[t]}</SelectItem>
+        <div className="grid grid-cols-2 gap-6 h-[60vh] overflow-hidden">
+          <div className="space-y-4 overflow-y-auto pr-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Name</Label>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Module name" />
+              </div>
+              <div>
+                <Label>Type</Label>
+                <Select value={type} onValueChange={(v) => setType(v as ModuleType)} disabled={!!editModule}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {moduleTypes.map((t) => (
+                      <SelectItem key={t} value={t}>{moduleTypeLabels[t]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {styles.length > 0 && (
+              <div>
+                <Label>Style Variant</Label>
+                <Select value={selectedStyle} onValueChange={setSelectedStyle}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a style..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {styles.map((s) => (
+                      <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-500 mt-1">Available styles: {styles.join(', ')}</p>
+              </div>
+            )}
+            
+            <div>
+              <Label>Description</Label>
+              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description" rows={2} />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <Label>HTML Template</Label>
+                <Button variant="ghost" size="sm" onClick={generatePreview}>
+                  <Eye className="h-3 w-3 mr-1" /> Refresh Preview
+                </Button>
+              </div>
+              <Textarea 
+                value={htmlTemplate} 
+                onChange={(e) => setHtmlTemplate(e.target.value)} 
+                placeholder="Enter HTML template with {{variable}} placeholders..."
+                rows={12}
+                className="font-mono text-sm"
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs text-gray-500">Available Variables (click to copy)</Label>
+              <div className="flex flex-wrap gap-1 mt-1">
+                {variables.map(v => (
+                  <Badge 
+                    key={v} 
+                    variant="outline" 
+                    className="font-mono text-xs cursor-pointer hover:bg-gray-100"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`{{${v}}}`);
+                      toast({ title: "Copied!", description: `{{${v}}}` });
+                    }}
+                  >
+                    {`{{${v}}}`}
+                  </Badge>
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            </div>
           </div>
-          <div>
-            <Label>Description</Label>
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description" />
+
+          <div className="border rounded-lg overflow-hidden bg-gray-100 flex flex-col">
+            <div className="bg-white px-3 py-2 border-b flex items-center gap-2">
+              <Eye className="h-4 w-4 text-gray-500" />
+              <span className="text-sm text-gray-600">Live Preview</span>
+            </div>
+            <iframe 
+              srcDoc={previewHtml || `<!DOCTYPE html><html><body style="margin:0;padding:40px;font-family:sans-serif;color:#999;display:flex;align-items:center;justify-content:center;height:100%;text-align:center;"><div><p>Enter HTML template and click "Refresh Preview" to see a preview</p></div></body></html>`}
+              className="flex-1 w-full border-0 bg-white"
+              title="Module Preview"
+              sandbox="allow-same-origin"
+            />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleSubmit} disabled={!name || createMutation.isPending}>
-            {createMutation.isPending ? "Saving..." : editModule ? "Save" : "Create"}
+            {createMutation.isPending ? "Saving..." : editModule ? "Save Changes" : "Create Module"}
           </Button>
         </DialogFooter>
       </DialogContent>
