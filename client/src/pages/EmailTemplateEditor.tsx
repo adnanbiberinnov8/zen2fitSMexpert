@@ -679,6 +679,9 @@ function ProductGridSettings({
       
       const products: PIMProduct[] = await response.json();
       
+      console.log("🔍 PIM Response:", products.length, "products returned");
+      console.log("🔍 Products:", products.map(p => ({ sku: p.sku, variantSku: p.variantSku, name: p.name })));
+      
       if (products.length === 0) {
         toast({
           title: "No products found",
@@ -690,9 +693,21 @@ function ProductGridSettings({
 
       // Use ref for latest products to avoid stale closure issues
       const existingProducts = pimProductsRef.current;
+      console.log("🔍 Existing products in ref:", existingProducts.length, existingProducts.map(p => p.variantSku || p.sku));
+      
       // Use variantSku for duplicate detection (includes color code)
       const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.variantSku || p.sku));
-      const newProducts = products.filter(p => !existingSkus.has(p.variantSku || p.sku));
+      console.log("🔍 Existing SKUs set:", [...existingSkus]);
+      
+      const newProducts = products.filter(p => {
+        const productKey = p.variantSku || p.sku;
+        const isDuplicate = existingSkus.has(productKey);
+        console.log(`🔍 Product ${productKey}: isDuplicate=${isDuplicate}`);
+        return !isDuplicate;
+      });
+      
+      console.log("🔍 New products after filtering:", newProducts.length);
+      
       const updatedProducts = [...existingProducts, ...newProducts];
       
       // Update both ref and state
