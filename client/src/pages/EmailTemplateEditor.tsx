@@ -704,8 +704,8 @@ function ProductGridSettings({
     }
   };
 
-  const removePIMProduct = (sku: string) => {
-    const products = (config.pimProducts || []).filter((p: PIMProduct) => p.sku !== sku);
+  const removePIMProduct = (variantSku: string) => {
+    const products = (config.pimProducts || []).filter((p: PIMProduct) => (p.variantSku || p.sku) !== variantSku);
     updateField("pimProducts", products);
   };
 
@@ -806,8 +806,8 @@ function ProductGridSettings({
         <div>
           <Label className="text-sm font-medium">PIM Products ({pimProducts.length})</Label>
           <div className="space-y-2 mt-2 max-h-48 overflow-y-auto border rounded p-2">
-            {pimProducts.map((product) => (
-              <div key={product.sku} className="flex items-center gap-2 p-2 bg-gray-50 rounded">
+            {pimProducts.map((product, index) => (
+              <div key={product.variantSku || product.sku || `pim-${index}`} className="flex items-center gap-2 p-2 bg-gray-50 rounded">
                 {product.primaryImageUrl && (
                   <img 
                     src={product.primaryImageUrl} 
@@ -823,7 +823,7 @@ function ProductGridSettings({
                   size="icon"
                   variant="ghost"
                   className="h-6 w-6 shrink-0"
-                  onClick={() => removePIMProduct(product.sku)}
+                  onClick={() => removePIMProduct(product.variantSku || product.sku)}
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -1312,10 +1312,11 @@ function WYSIWYGModulePreview({
       };
       const gridStyle = config.style || "grid";
       
-      const renderPIMProduct = (product: PIMProduct) => {
+      const renderPIMProduct = (product: PIMProduct, index: number) => {
         const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
+        const uniqueKey = product.variantSku || product.sku || `pim-${index}`;
         return (
-          <div key={product.sku} style={{ textAlign: "center", padding: "10px" }}>
+          <div key={uniqueKey} style={{ textAlign: "center", padding: "10px" }}>
             <a href={product.url || "#"} style={{ textDecoration: "none", color: "inherit" }}>
               {product.primaryImageUrl ? (
                 <img 
@@ -1399,7 +1400,7 @@ function WYSIWYGModulePreview({
             gap: "20px" 
           }}>
             {pimProductsData.length > 0 ? (
-              pimProductsData.map(renderPIMProduct)
+              pimProductsData.map((product, index) => renderPIMProduct(product, index))
             ) : (
               <div 
                 style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#666", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px", backgroundColor: "#f9f9f9" }}

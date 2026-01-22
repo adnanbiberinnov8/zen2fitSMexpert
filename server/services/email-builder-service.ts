@@ -271,9 +271,26 @@ class EmailBuilderService {
 
       case "product-grid":
         const columns = config.columns || 2;
-        const products = (config.productIds || []).map((id: string) => 
-          dummyProducts.find(p => p.id === id)
-        ).filter(Boolean);
+        const pimProducts = config.pimProducts || [];
+        const fields = config.fields || {
+          showName: true,
+          showPrice: true,
+          showSalePrice: true,
+          showCategory: false,
+          showGender: false,
+          showColor: false,
+          showStock: false,
+        };
+        
+        // Use PIM products if available, otherwise fall back to dummy products
+        let products: any[] = [];
+        if (pimProducts.length > 0) {
+          products = pimProducts;
+        } else if (config.productIds && config.productIds.length > 0) {
+          products = (config.productIds || []).map((id: string) => 
+            dummyProducts.find(p => p.id === id)
+          ).filter(Boolean);
+        }
         
         if (products.length === 0) {
           return `
@@ -294,13 +311,58 @@ class EmailBuilderService {
           for (let j = 0; j < columns; j++) {
             const product = products[i + j];
             if (product) {
+              // Check if this is a PIM product (has variantSku) or dummy product
+              const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
+              const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
+              const productUrl = product.url || '#';
+              const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
+              
+              let priceHtml = '';
+              if (isPimProduct) {
+                if (fields.showPrice !== false && product.price) {
+                  if (hasDiscount && fields.showSalePrice !== false) {
+                    priceHtml = `
+                      <p style="margin: 0 0 10px;">
+                        <span style="text-decoration: line-through; color: #999; margin-right: 8px;">${product.price} ${product.currency || ''}</span>
+                        <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
+                      </p>
+                    `;
+                  } else {
+                    priceHtml = `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency || ''}</p>`;
+                  }
+                }
+              } else {
+                priceHtml = config.showPrice ? `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency}</p>` : '';
+              }
+              
+              let metaHtml = '';
+              if (isPimProduct) {
+                if (fields.showCategory && product.category) {
+                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.category}</p>`;
+                }
+                if (fields.showGender && product.gender) {
+                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.gender}</p>`;
+                }
+                if (fields.showColor && product.colorName) {
+                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.colorName}</p>`;
+                }
+                if (fields.showStock) {
+                  const stockColor = product.inStock ? '#2a9d2a' : '#c00';
+                  const stockText = product.inStock ? 'In Stock' : 'Out of Stock';
+                  metaHtml += `<p style="margin: 0 0 5px; font-size: 11px; color: ${stockColor};">${stockText}</p>`;
+                }
+              }
+              
               productHtml += `
                 <td width="${productWidth}%" style="padding: 10px; text-align: center; vertical-align: top;">
-                  <img src="${product.imageUrl}" alt="${product.name}" style="max-width: 100%; height: auto; margin-bottom: 10px;" />
-                  <p style="margin: 0 0 5px; font-weight: bold; color: ${textColor};">${product.name}</p>
-                  ${config.showDescription ? `<p style="margin: 0 0 5px; font-size: 14px; color: #666;">${product.description}</p>` : ''}
-                  ${config.showPrice ? `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency}</p>` : ''}
-                  ${config.buttonText ? `<a href="${product.url}" style="display: inline-block; background-color: #1E3A5F; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-size: 14px;">${config.buttonText}</a>` : ''}
+                  <a href="${productUrl}" style="text-decoration: none; color: inherit;">
+                    ${imageUrl ? `<img src="${imageUrl}" alt="${product.name}" style="max-width: 100%; height: auto; margin-bottom: 10px; border-radius: 4px;" />` : `<div style="width: 100%; height: 150px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; border-radius: 4px; margin-bottom: 10px;"><span style="color: #999;">No Image</span></div>`}
+                    ${(isPimProduct ? fields.showName !== false : true) ? `<p style="margin: 0 0 5px; font-weight: bold; color: ${textColor};">${product.name}</p>` : ''}
+                    ${metaHtml}
+                    ${!isPimProduct && config.showDescription ? `<p style="margin: 0 0 5px; font-size: 14px; color: #666;">${product.description || ''}</p>` : ''}
+                    ${priceHtml}
+                  </a>
+                  ${config.buttonText ? `<a href="${productUrl}" style="display: inline-block; background-color: #1E3A5F; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-size: 14px;">${config.buttonText}</a>` : ''}
                 </td>
               `;
             } else {
