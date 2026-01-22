@@ -681,8 +681,9 @@ function ProductGridSettings({
       }
 
       const existingProducts = config.pimProducts || [];
-      const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.sku));
-      const newProducts = products.filter(p => !existingSkus.has(p.sku));
+      // Use variantSku for duplicate detection (includes color code)
+      const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.variantSku || p.sku));
+      const newProducts = products.filter(p => !existingSkus.has(p.variantSku || p.sku));
       const updatedProducts = [...existingProducts, ...newProducts];
       
       updateField("pimProducts", updatedProducts);
