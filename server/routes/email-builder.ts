@@ -3,6 +3,7 @@ import { emailBuilderService } from "../services/email-builder-service.js";
 import { insertEmailModuleSchema, insertEmailTemplateSchema } from "../../shared/email-builder-schema.js";
 import { EmailImageModel } from "../models/EmailImage.js";
 import { nanoid } from "nanoid";
+import { pimService } from "../services/pim-service.js";
 
 const router = Router();
 
@@ -275,6 +276,68 @@ router.delete("/images/:id", async (req: Request, res: Response) => {
     res.json({ success: true });
   } catch (error: any) {
     console.error("Error deleting image:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/pim/health", async (_req: Request, res: Response) => {
+  try {
+    const result = await pimService.healthCheck();
+    res.json(result);
+  } catch (error: any) {
+    console.error("PIM health check error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/pim/categories", async (_req: Request, res: Response) => {
+  try {
+    const categories = await pimService.getCategories();
+    res.json(categories);
+  } catch (error: any) {
+    console.error("Error fetching PIM categories:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/pim/search", async (req: Request, res: Response) => {
+  try {
+    const { query, category, gender, limit } = req.query;
+    const products = await pimService.searchProducts({
+      query: query as string,
+      category: category as string,
+      gender: gender as string,
+      limit: limit ? parseInt(limit as string) : 20,
+    });
+    res.json(products);
+  } catch (error: any) {
+    console.error("Error searching PIM products:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/pim/product/:sku", async (req: Request, res: Response) => {
+  try {
+    const { sku } = req.params;
+    const { country } = req.query;
+    const product = await pimService.getProductWithStock(sku, (country as string) || "SI");
+    res.json(product);
+  } catch (error: any) {
+    console.error("Error fetching PIM product:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/pim/products", async (req: Request, res: Response) => {
+  try {
+    const { skus, country } = req.body;
+    if (!skus || !Array.isArray(skus)) {
+      return res.status(400).json({ error: "skus array is required" });
+    }
+    const products = await pimService.getMultipleProductsWithStock(skus, country || "SI");
+    res.json(products);
+  } catch (error: any) {
+    console.error("Error fetching multiple PIM products:", error);
     res.status(500).json({ error: error.message });
   }
 });

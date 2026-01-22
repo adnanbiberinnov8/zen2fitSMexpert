@@ -71,7 +71,9 @@ import {
   dummyProducts,
   UtmConfig,
   LinkUtmConfig,
-  UtmParameter
+  UtmParameter,
+  PIMProduct,
+  productGridStyles
 } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
@@ -617,6 +619,300 @@ function SortableModulePreview({
   );
 }
 
+function ProductGridSettings({ 
+  config, 
+  updateField 
+}: { 
+  config: Record<string, any>;
+  updateField: (field: string, value: any) => void;
+}) {
+  const [skuInput, setSkuInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const { toast } = useToast();
+
+  const fieldVisibility = config.fieldVisibility || {
+    showName: true,
+    showPrice: true,
+    showSalePrice: true,
+    showCategory: false,
+    showGender: false,
+    showColor: false,
+    showStock: false,
+  };
+
+  const updateFieldVisibility = (field: string, value: boolean) => {
+    updateField("fieldVisibility", { ...fieldVisibility, [field]: value });
+  };
+
+  const addPIMProducts = async () => {
+    if (!skuInput.trim()) return;
+    
+    const newSkus = skuInput
+      .split(/[,\n\s]+/)
+      .map(s => s.trim())
+      .filter(s => s.length > 0);
+    
+    if (newSkus.length === 0) return;
+
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/email-builder/pim/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          skus: newSkus, 
+          country: config.pimCountry || "SI" 
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to fetch products");
+      }
+      
+      const products: PIMProduct[] = await response.json();
+      
+      if (products.length === 0) {
+        toast({
+          title: "No products found",
+          description: "None of the entered SKUs were found in PIM",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const existingProducts = config.pimProducts || [];
+      const existingSkus = new Set(existingProducts.map((p: PIMProduct) => p.sku));
+      const newProducts = products.filter(p => !existingSkus.has(p.sku));
+      
+      updateField("pimProducts", [...existingProducts, ...newProducts]);
+      updateField("usePIM", true);
+      setSkuInput("");
+      
+      toast({
+        title: "Products added",
+        description: `Added ${newProducts.length} product(s) from PIM`,
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to fetch products from PIM",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const removePIMProduct = (sku: string) => {
+    const products = (config.pimProducts || []).filter((p: PIMProduct) => p.sku !== sku);
+    updateField("pimProducts", products);
+  };
+
+  const pimProducts: PIMProduct[] = config.pimProducts || [];
+
+  return (
+    <>
+      <div>
+        <Label>Style</Label>
+        <Select
+          value={config.style || "grid"}
+          onValueChange={(v) => updateField("style", v)}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {productGridStyles.map((style) => (
+              <SelectItem key={style} value={style}>
+                {style.charAt(0).toUpperCase() + style.slice(1)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <Label>Columns</Label>
+        <Select
+          value={String(config.columns || 2)}
+          onValueChange={(v) => updateField("columns", parseInt(v))}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="1">1 Column</SelectItem>
+            <SelectItem value="2">2 Columns</SelectItem>
+            <SelectItem value="3">3 Columns</SelectItem>
+            <SelectItem value="4">4 Columns</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <Label>Country (for pricing)</Label>
+        <Select
+          value={config.pimCountry || "SI"}
+          onValueChange={(v) => updateField("pimCountry", v)}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="SI">Slovenia (EUR)</SelectItem>
+            <SelectItem value="HR">Croatia (EUR)</SelectItem>
+            <SelectItem value="RS">Serbia (RSD)</SelectItem>
+            <SelectItem value="RO">Romania (RON)</SelectItem>
+            <SelectItem value="BG">Bulgaria (BGN)</SelectItem>
+            <SelectItem value="DE">Germany (EUR)</SelectItem>
+            <SelectItem value="AT">Austria (EUR)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <Label>Button Text</Label>
+        <Input
+          value={config.buttonText || ""}
+          onChange={(e) => updateField("buttonText", e.target.value)}
+          placeholder="Shop Now"
+        />
+      </div>
+
+      <div className="border-t pt-3 mt-2">
+        <Label className="text-sm font-medium">Add Products by SKU</Label>
+        <p className="text-xs text-gray-500 mb-2">
+          Enter SKUs separated by commas or new lines (e.g., 1046905_38271)
+        </p>
+        <div className="flex gap-2">
+          <Input
+            value={skuInput}
+            onChange={(e) => setSkuInput(e.target.value)}
+            placeholder="1046905_38271, 1021175"
+            onKeyDown={(e) => e.key === "Enter" && addPIMProducts()}
+          />
+          <Button 
+            size="sm" 
+            onClick={addPIMProducts}
+            disabled={isLoading || !skuInput.trim()}
+          >
+            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          </Button>
+        </div>
+      </div>
+
+      {pimProducts.length > 0 && (
+        <div>
+          <Label className="text-sm font-medium">PIM Products ({pimProducts.length})</Label>
+          <div className="space-y-2 mt-2 max-h-48 overflow-y-auto border rounded p-2">
+            {pimProducts.map((product) => (
+              <div key={product.sku} className="flex items-center gap-2 p-2 bg-gray-50 rounded">
+                {product.primaryImageUrl && (
+                  <img 
+                    src={product.primaryImageUrl} 
+                    alt={product.name} 
+                    className="w-10 h-10 object-cover rounded"
+                  />
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{product.name}</p>
+                  <p className="text-xs text-gray-500">{product.variantSku || product.sku}</p>
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-6 w-6 shrink-0"
+                  onClick={() => removePIMProduct(product.sku)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="border-t pt-3 mt-2">
+        <Label className="text-sm font-medium mb-2 block">Display Fields</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showName !== false}
+              onCheckedChange={(v) => updateFieldVisibility("showName", !!v)}
+            />
+            <Label className="text-xs">Name</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showPrice !== false}
+              onCheckedChange={(v) => updateFieldVisibility("showPrice", !!v)}
+            />
+            <Label className="text-xs">Price</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showSalePrice !== false}
+              onCheckedChange={(v) => updateFieldVisibility("showSalePrice", !!v)}
+            />
+            <Label className="text-xs">Sale Price</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showCategory}
+              onCheckedChange={(v) => updateFieldVisibility("showCategory", !!v)}
+            />
+            <Label className="text-xs">Category</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showGender}
+              onCheckedChange={(v) => updateFieldVisibility("showGender", !!v)}
+            />
+            <Label className="text-xs">Gender</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showColor}
+              onCheckedChange={(v) => updateFieldVisibility("showColor", !!v)}
+            />
+            <Label className="text-xs">Color</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              checked={fieldVisibility.showStock}
+              onCheckedChange={(v) => updateFieldVisibility("showStock", !!v)}
+            />
+            <Label className="text-xs">Stock Status</Label>
+          </div>
+        </div>
+      </div>
+
+      {!config.usePIM && pimProducts.length === 0 && (
+        <div className="border-t pt-3 mt-2">
+          <Label className="text-sm font-medium mb-2 block">Demo Products</Label>
+          <div className="space-y-2 max-h-32 overflow-y-auto border rounded p-2">
+            {dummyProducts.map((product) => (
+              <div key={product.id} className="flex items-center space-x-2">
+                <Checkbox
+                  checked={(config.productIds || []).includes(product.id)}
+                  onCheckedChange={(checked) => {
+                    const currentIds = config.productIds || [];
+                    const newIds = checked 
+                      ? [...currentIds, product.id]
+                      : currentIds.filter((id: string) => id !== product.id);
+                    updateField("productIds", newIds);
+                  }}
+                />
+                <Label className="text-xs">{product.name}</Label>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function WYSIWYGModulePreview({ 
   instance, 
   onConfigChange 
@@ -1024,36 +1320,136 @@ function WYSIWYGModulePreview({
       );
 
     case "product-grid":
-      const products = (config.productIds || []).map((pid: string) => 
+      const pimProducts: PIMProduct[] = config.pimProducts || [];
+      const dummyProductsList = (config.productIds || []).map((pid: string) => 
         dummyProducts.find(p => p.id === pid)
       ).filter(Boolean);
+      const allProducts = pimProducts.length > 0 ? pimProducts : dummyProductsList;
       const cols = config.columns || 2;
+      const fields = config.fieldVisibility || {
+        showName: true,
+        showPrice: true,
+        showSalePrice: true,
+        showCategory: false,
+        showGender: false,
+        showColor: false,
+        showStock: false,
+      };
+      const gridStyle = config.style || "grid";
+      
+      const renderPIMProduct = (product: PIMProduct) => {
+        const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
+        return (
+          <div key={product.sku} style={{ textAlign: "center", padding: "10px" }}>
+            <a href={product.url || "#"} style={{ textDecoration: "none", color: "inherit" }}>
+              {product.primaryImageUrl ? (
+                <img 
+                  src={product.primaryImageUrl} 
+                  alt={product.name} 
+                  style={{ 
+                    maxWidth: "100%", 
+                    height: "auto", 
+                    borderRadius: gridStyle === "cards" ? "8px" : "4px",
+                    boxShadow: gridStyle === "cards" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                  }} 
+                />
+              ) : (
+                <div style={{ width: "100%", height: "150px", backgroundColor: "#f0f0f0", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "4px" }}>
+                  <span style={{ color: "#999" }}>No Image</span>
+                </div>
+              )}
+              {fields.showName !== false && (
+                <p style={{ fontWeight: "bold", margin: "10px 0 5px", fontSize: "14px" }}>{product.name}</p>
+              )}
+              {fields.showCategory && product.category && (
+                <p style={{ fontSize: "12px", color: "#888", margin: "0 0 3px" }}>{product.category}</p>
+              )}
+              {fields.showGender && product.gender && (
+                <p style={{ fontSize: "12px", color: "#888", margin: "0 0 3px" }}>{product.gender}</p>
+              )}
+              {fields.showColor && product.colorName && (
+                <p style={{ fontSize: "12px", color: "#888", margin: "0 0 3px" }}>{product.colorName}</p>
+              )}
+              {fields.showPrice !== false && product.price && (
+                <p style={{ margin: "0 0 5px" }}>
+                  {hasDiscount && fields.showSalePrice !== false ? (
+                    <>
+                      <span style={{ textDecoration: "line-through", color: "#999", marginRight: "8px" }}>
+                        {product.price} {product.currency}
+                      </span>
+                      <span style={{ fontWeight: "bold", color: "#c00" }}>
+                        {product.salePrice} {product.currency}
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{ fontWeight: "bold" }}>{product.price} {product.currency}</span>
+                  )}
+                </p>
+              )}
+              {fields.showStock && (
+                <p style={{ fontSize: "11px", color: product.inStock ? "#2a9d2a" : "#c00", margin: "0 0 5px" }}>
+                  {product.inStock ? "In Stock" : "Out of Stock"}
+                </p>
+              )}
+            </a>
+            {config.buttonText && (
+              <a 
+                href={product.url || "#"} 
+                style={{ 
+                  display: "inline-block",
+                  backgroundColor: "#1E3A5F", 
+                  color: "#fff", 
+                  padding: "8px 16px", 
+                  border: "none", 
+                  borderRadius: gridStyle === "cards" ? "20px" : "4px",
+                  textDecoration: "none",
+                  fontSize: "13px",
+                  marginTop: "5px"
+                }}
+              >
+                {config.buttonText}
+              </a>
+            )}
+          </div>
+        );
+      };
+
+      const renderDummyProduct = (product: any) => (
+        <div key={product.id} style={{ textAlign: "center" }}>
+          <img src={product.imageUrl} alt={product.name} style={{ maxWidth: "100%", height: "auto", borderRadius: "4px" }} />
+          <p style={{ fontWeight: "bold", margin: "10px 0 5px" }}>{product.name}</p>
+          {config.showDescription !== false && (
+            <p style={{ fontSize: "14px", color: "#666", margin: "0 0 5px" }}>{product.description}</p>
+          )}
+          {config.showPrice !== false && (
+            <p style={{ fontWeight: "bold", margin: "0 0 10px" }}>{product.price} {product.currency}</p>
+          )}
+          {config.buttonText && (
+            <button style={{ backgroundColor: "#1E3A5F", color: "#fff", padding: "8px 16px", border: "none", borderRadius: "4px" }}>
+              {config.buttonText}
+            </button>
+          )}
+        </div>
+      );
       
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: "20px" }}>
-            {products.length > 0 ? products.map((product: any) => (
-              <div key={product.id} style={{ textAlign: "center" }}>
-                <img src={product.imageUrl} alt={product.name} style={{ maxWidth: "100%", height: "auto", borderRadius: "4px" }} />
-                <p style={{ fontWeight: "bold", margin: "10px 0 5px" }}>{product.name}</p>
-                {config.showDescription !== false && (
-                  <p style={{ fontSize: "14px", color: "#666", margin: "0 0 5px" }}>{product.description}</p>
-                )}
-                {config.showPrice !== false && (
-                  <p style={{ fontWeight: "bold", margin: "0 0 10px" }}>{product.price} {product.currency}</p>
-                )}
-                {config.buttonText && (
-                  <button style={{ backgroundColor: "#1E3A5F", color: "#fff", padding: "8px 16px", border: "none", borderRadius: "4px" }}>
-                    {config.buttonText}
-                  </button>
-                )}
-              </div>
-            )) : (
+          <div style={{ 
+            display: gridStyle === "list" ? "flex" : "grid", 
+            flexDirection: gridStyle === "list" ? "column" : undefined,
+            gridTemplateColumns: gridStyle !== "list" ? `repeat(${cols}, 1fr)` : undefined, 
+            gap: "20px" 
+          }}>
+            {allProducts.length > 0 ? (
+              pimProducts.length > 0 
+                ? pimProducts.map(renderPIMProduct)
+                : dummyProductsList.map(renderDummyProduct)
+            ) : (
               <div 
                 style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#999", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px" }}
               >
                 <Grid3X3 className="h-8 w-8 mx-auto mb-2 text-gray-400" />
-                <p>Select products in the settings panel</p>
+                <p>Add products by SKU in the settings panel</p>
               </div>
             )}
           </div>
@@ -1756,67 +2152,7 @@ function ModuleSettingsPanel({
         )}
 
         {moduleType === "product-grid" && (
-          <>
-            <div>
-              <Label>Columns</Label>
-              <Select
-                value={String(config.columns || 2)}
-                onValueChange={(v) => updateField("columns", parseInt(v))}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1">1 Column</SelectItem>
-                  <SelectItem value="2">2 Columns</SelectItem>
-                  <SelectItem value="3">3 Columns</SelectItem>
-                  <SelectItem value="4">4 Columns</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                checked={config.showPrice !== false}
-                onCheckedChange={(v) => updateField("showPrice", v)}
-              />
-              <Label>Show Price</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                checked={config.showDescription !== false}
-                onCheckedChange={(v) => updateField("showDescription", v)}
-              />
-              <Label>Show Description</Label>
-            </div>
-            <div>
-              <Label>Button Text</Label>
-              <Input
-                value={config.buttonText || ""}
-                onChange={(e) => updateField("buttonText", e.target.value)}
-                placeholder="View Product"
-              />
-            </div>
-            <div>
-              <Label>Select Products</Label>
-              <div className="space-y-2 mt-2 max-h-48 overflow-y-auto border rounded p-2">
-                {dummyProducts.map((product) => (
-                  <div key={product.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      checked={(config.productIds || []).includes(product.id)}
-                      onCheckedChange={(checked) => {
-                        const currentIds = config.productIds || [];
-                        const newIds = checked 
-                          ? [...currentIds, product.id]
-                          : currentIds.filter((id: string) => id !== product.id);
-                        updateField("productIds", newIds);
-                      }}
-                    />
-                    <Label className="text-sm">{product.name} - {product.price} {product.currency}</Label>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
+          <ProductGridSettings config={config} updateField={updateField} />
         )}
 
         {moduleType === "spacer" && (

@@ -65,12 +65,51 @@ export const twoColumnConfigSchema = moduleConfigSchema.extend({
   gap: z.string().optional(),
 });
 
+export const productGridStyles = ["grid", "carousel", "list", "cards"] as const;
+export type ProductGridStyle = typeof productGridStyles[number];
+
+export const productGridFieldsSchema = z.object({
+  showName: z.boolean().optional().default(true),
+  showPrice: z.boolean().optional().default(true),
+  showSalePrice: z.boolean().optional().default(true),
+  showCategory: z.boolean().optional().default(false),
+  showGender: z.boolean().optional().default(false),
+  showColor: z.boolean().optional().default(false),
+  showStock: z.boolean().optional().default(false),
+  showDescription: z.boolean().optional().default(false),
+});
+
+export type ProductGridFields = z.infer<typeof productGridFieldsSchema>;
+
+export const pimProductSchema = z.object({
+  sku: z.string(),
+  variantSku: z.string().optional(),
+  name: z.string(),
+  category: z.string().optional(),
+  gender: z.string().optional(),
+  colorName: z.string().optional(),
+  primaryImageUrl: z.string().optional(),
+  price: z.number().optional(),
+  salePrice: z.number().optional(),
+  currency: z.string().optional(),
+  inStock: z.boolean().optional(),
+  url: z.string().optional(),
+});
+
+export type PIMProduct = z.infer<typeof pimProductSchema>;
+
 export const productGridConfigSchema = moduleConfigSchema.extend({
+  style: z.enum(productGridStyles).optional().default("grid"),
   columns: z.number().min(1).max(4).optional(),
   showPrice: z.boolean().optional(),
   showDescription: z.boolean().optional(),
   productIds: z.array(z.string()).optional(),
   buttonText: z.string().optional(),
+  usePIM: z.boolean().optional().default(false),
+  pimSkus: z.array(z.string()).optional(),
+  pimProducts: z.array(pimProductSchema).optional(),
+  pimCountry: z.string().optional().default("SI"),
+  fieldVisibility: productGridFieldsSchema.optional(),
 });
 
 export const footerConfigSchema = moduleConfigSchema.extend({
