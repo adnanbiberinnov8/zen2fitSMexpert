@@ -21,7 +21,13 @@ class EmailBuilderService {
   }
 
   async getModules(): Promise<EmailModule[]> {
-    return await EmailModuleModel.find().sort({ created_at: -1 }).lean();
+    const modules = await EmailModuleModel.find().sort({ created_at: -1 }).lean();
+    // If no modules exist, try seeding defaults
+    if (modules.length === 0) {
+      await this.seedDefaultModules();
+      return EmailModuleModel.find().sort({ created_at: -1 }).lean();
+    }
+    return modules;
   }
 
   async getModulesByType(type: ModuleType): Promise<EmailModule[]> {
@@ -360,6 +366,21 @@ class EmailBuilderService {
   }
 
   async seedDefaultModules(): Promise<void> {
+    // Wait for mongoose connection to be ready
+    const mongoose = await import("mongoose");
+    if (mongoose.connection.readyState !== 1) {
+      // Connection not ready, wait up to 10 seconds
+      let attempts = 0;
+      while (mongoose.connection.readyState !== 1 && attempts < 20) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        attempts++;
+      }
+      if (mongoose.connection.readyState !== 1) {
+        console.log("MongoDB not ready for email module seeding, will retry on first access");
+        return;
+      }
+    }
+    
     const existingCount = await EmailModuleModel.countDocuments({ isDefault: true });
     if (existingCount > 0) return;
 
