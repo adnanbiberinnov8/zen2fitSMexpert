@@ -2742,7 +2742,20 @@ export default function EmailTemplateEditor() {
             <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">Unsaved</Badge>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 border rounded-lg p-1">
+            {supportedLanguages.map(lang => (
+              <Button
+                key={lang}
+                size="sm"
+                variant={selectedLanguage === lang ? "default" : "ghost"}
+                onClick={() => setSelectedLanguage(lang)}
+                className="h-7 px-2 text-xs"
+              >
+                {lang.toUpperCase()}
+              </Button>
+            ))}
+          </div>
           <Button variant="outline" onClick={() => setTranslateDialogOpen(true)}>
             <Languages className="h-4 w-4 mr-2" /> Translate
           </Button>
@@ -2775,28 +2788,6 @@ export default function EmailTemplateEditor() {
                 placeholder="Preview text"
                 className="mt-1"
               />
-            </div>
-            
-            <div>
-              <Label className="text-xs font-medium text-gray-500 flex items-center gap-1">
-                <Globe className="h-3 w-3" /> Language
-              </Label>
-              <Select
-                value={selectedLanguage}
-                onValueChange={(v) => setSelectedLanguage(v as SupportedLanguage)}
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {supportedLanguages.map(lang => (
-                    <SelectItem key={lang} value={lang}>
-                      {languageLabels[lang]} ({lang.toUpperCase()})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-gray-400 mt-1">Select language to edit content</p>
             </div>
             
             <UtmSettingsPanel
