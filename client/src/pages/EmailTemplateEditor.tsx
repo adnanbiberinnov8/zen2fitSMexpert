@@ -2005,53 +2005,6 @@ function ModuleSettingsPanel({
         </Button>
       </div>
       <div className="p-4 space-y-4">
-        <div className="border rounded-lg p-3 bg-blue-50">
-          <div className="flex items-center gap-2 mb-2">
-            <Globe className="h-4 w-4 text-blue-600" />
-            <span className="font-medium text-sm text-blue-800">
-              {languageLabels[selectedLanguage]} Content
-            </span>
-          </div>
-          
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs">Link Prefix</Label>
-              <Input
-                value={localLinkPrefix}
-                onChange={(e) => { setLocalLinkPrefix(e.target.value); setHasLocalChanges(true); }}
-                placeholder="https://www.example.com"
-                className="mt-1 text-xs"
-              />
-            </div>
-            
-            <div>
-              <Label className="text-xs">HTML Template</Label>
-              <textarea
-                value={localHtmlTemplate}
-                onChange={(e) => { setLocalHtmlTemplate(e.target.value); setHasLocalChanges(true); }}
-                placeholder="Use Translate button in toolbar to translate all modules..."
-                className="w-full mt-1 p-2 text-xs border rounded-md min-h-[100px] font-mono"
-              />
-              <p className="text-xs text-gray-500 mt-1">Use the "Translate" button in the toolbar to translate all modules at once.</p>
-            </div>
-            
-            <Button
-              size="sm"
-              onClick={handleSaveLanguageContent}
-              disabled={isSaving || !hasLocalChanges}
-              className="w-full"
-            >
-              {isSaving ? (
-                <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saving...</>
-              ) : (
-                <><Save className="h-3 w-3 mr-1" /> Save Changes</>
-              )}
-            </Button>
-            {hasLocalChanges && (
-              <p className="text-xs text-amber-600 text-center">Unsaved changes</p>
-            )}
-          </div>
-        </div>
         {moduleType === "hero" && (
           <div>
             <Label>Style Variant</Label>
@@ -2421,6 +2374,49 @@ function ModuleSettingsPanel({
             </div>
           </>
         )}
+
+        <details className="border rounded-lg mt-4">
+          <summary className="p-3 bg-blue-50 cursor-pointer flex items-center gap-2 text-sm font-medium text-blue-800 rounded-lg">
+            <Globe className="h-4 w-4" />
+            {languageLabels[selectedLanguage]} Translation
+          </summary>
+          <div className="p-3 space-y-3">
+            <div>
+              <Label className="text-xs">Link Prefix</Label>
+              <Input
+                value={localLinkPrefix}
+                onChange={(e) => { setLocalLinkPrefix(e.target.value); setHasLocalChanges(true); }}
+                placeholder="https://www.example.com"
+                className="mt-1 text-xs"
+              />
+            </div>
+            
+            <div>
+              <Label className="text-xs">Translated HTML</Label>
+              <textarea
+                value={localHtmlTemplate}
+                onChange={(e) => { setLocalHtmlTemplate(e.target.value); setHasLocalChanges(true); }}
+                placeholder="Use Translate button in toolbar..."
+                className="w-full mt-1 p-2 text-xs border rounded-md min-h-[80px] font-mono"
+              />
+            </div>
+            
+            {hasLocalChanges && (
+              <Button
+                size="sm"
+                onClick={handleSaveLanguageContent}
+                disabled={isSaving}
+                className="w-full"
+              >
+                {isSaving ? (
+                  <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saving...</>
+                ) : (
+                  <><Save className="h-3 w-3 mr-1" /> Save Changes</>
+                )}
+              </Button>
+            )}
+          </div>
+        </details>
       </div>
     </div>
   );
