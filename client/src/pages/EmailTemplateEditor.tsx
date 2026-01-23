@@ -3175,8 +3175,8 @@ export default function EmailTemplateEditor() {
     });
   };
 
-  const selectedInstance = modules.find(m => m.instanceId === selectedModuleId);
-  const activeInstance = modules.find(m => m.instanceId === activeId);
+  const selectedInstance = currentModules.find(m => m.instanceId === selectedModuleId);
+  const activeInstance = currentModules.find(m => m.instanceId === activeId);
 
   if (templateLoading) {
     return (
@@ -3335,11 +3335,11 @@ export default function EmailTemplateEditor() {
               onDragEnd={handleDragEnd}
             >
               <SortableContext
-                items={modules.map(m => m.instanceId)}
+                items={currentModules.map(m => m.instanceId)}
                 strategy={verticalListSortingStrategy}
               >
                 <div className="bg-white shadow-xl rounded-lg overflow-hidden min-h-[400px]">
-                  {modules.length === 0 ? (
+                  {currentModules.length === 0 ? (
                     <div 
                       className="p-12 text-center text-gray-400 border-2 border-dashed border-gray-200 m-4 rounded-lg cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
                       onClick={() => setAddModuleOpen(true)}
@@ -3349,7 +3349,7 @@ export default function EmailTemplateEditor() {
                       <p className="text-sm mt-1">Drag modules to reorder them</p>
                     </div>
                   ) : (
-                    modules.map((instance) => (
+                    currentModules.map((instance) => (
                       <SortableModulePreview
                         key={instance.instanceId}
                         instance={instance}
