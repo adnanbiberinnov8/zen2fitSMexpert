@@ -18,6 +18,11 @@ export async function translateHtmlTemplate(
   const sourceLangName = languageLabels[sourceLanguage];
   const targetLangName = languageLabels[targetLanguage];
 
+  // Special instruction for Serbian to use Latin alphabet
+  const serbianLatinInstruction = targetLanguage === "sr" 
+    ? "\n6. IMPORTANT: For Serbian, use ONLY the Latin alphabet (latinica), NOT Cyrillic script. Example: use 'Dobrodošli' not 'Добродошли'."
+    : "";
+
   try {
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5",
@@ -32,7 +37,7 @@ IMPORTANT RULES:
 2. Preserve all HTML structure, tags, and attributes exactly as they are
 3. Preserve all template variables (anything in double curly braces {{...}}) exactly as they are
 4. Preserve all URLs, image paths, and link references exactly as they are
-5. Return ONLY the translated HTML without any explanations or markdown formatting
+5. Return ONLY the translated HTML without any explanations or markdown formatting${serbianLatinInstruction}
 
 HTML to translate:
 ${htmlContent}`
