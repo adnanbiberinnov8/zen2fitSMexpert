@@ -2842,8 +2842,15 @@ export default function EmailTemplateEditor() {
   const fetchPreview = async () => {
     setPreviewLoading(true);
     try {
-      const modulesToRender = modules.length > 0 
-        ? modules.map((m, idx) => ({
+      // Compute current modules (respects detached language state)
+      const langVersion = languageVersions[selectedLanguage];
+      const isDetached = langVersion?.isDetached || false;
+      const effectiveModules = isDetached && perLanguageModules[selectedLanguage] 
+        ? perLanguageModules[selectedLanguage]! 
+        : modules;
+      
+      const modulesToRender = effectiveModules.length > 0 
+        ? effectiveModules.map((m, idx) => ({
             moduleId: m.moduleId,
             config: m.config,
             order: idx + 1,
@@ -2885,20 +2892,46 @@ export default function EmailTemplateEditor() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const data = {
-        name,
-        subject,
-        preheader,
-        utmConfig,
-        modules: modules.map((m, idx) => ({
-          moduleId: m.moduleId,
-          instanceId: m.instanceId,
-          config: m.config,
-          order: idx
-        }))
-      };
-      const response = await apiRequest(`/api/email-builder/templates/${id}`, "PATCH", data);
-      return response.json();
+      // Check if current language is detached (compute inline since this is async)
+      const langVersion = languageVersions[selectedLanguage];
+      const isDetached = langVersion?.isDetached || false;
+      
+      if (isDetached && perLanguageModules[selectedLanguage]) {
+        // For detached languages: save only metadata to base template, modules to language endpoint
+        const baseData = { name, subject, preheader, utmConfig };
+        await apiRequest(`/api/email-builder/templates/${id}`, "PATCH", baseData);
+
+        // Save language-specific modules
+        const langModules = perLanguageModules[selectedLanguage]!;
+        const langData = {
+          modules: langModules.map((m, idx) => ({
+            moduleId: m.moduleId,
+            instanceId: m.instanceId,
+            config: m.config,
+            order: idx
+          })),
+          subject,
+          preheader
+        };
+        await apiRequest(`/api/email-builder/templates/${id}/language/${selectedLanguage}/modules`, "PATCH", langData);
+      } else {
+        // For linked languages: save everything to base template
+        const baseData = {
+          name,
+          subject,
+          preheader,
+          utmConfig,
+          modules: modules.map((m, idx) => ({
+            moduleId: m.moduleId,
+            instanceId: m.instanceId,
+            config: m.config,
+            order: idx
+          }))
+        };
+        await apiRequest(`/api/email-builder/templates/${id}`, "PATCH", baseData);
+      }
+
+      return { success: true };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates"] });
@@ -2947,6 +2980,19 @@ export default function EmailTemplateEditor() {
   const currentModules = isCurrentLanguageDetached && perLanguageModules[selectedLanguage] 
     ? perLanguageModules[selectedLanguage]! 
     : modules;
+
+  // Helper to update modules based on current language context
+  const updateCurrentModules = (updater: (prev: ModuleInstance[]) => ModuleInstance[]) => {
+    if (isCurrentLanguageDetached) {
+      setPerLanguageModules(prev => ({
+        ...prev,
+        [selectedLanguage]: updater(prev[selectedLanguage] || modules)
+      }));
+    } else {
+      setModules(prev => updater(prev));
+    }
+    setHasChanges(true);
+  };
 
   const handleTranslateAll = async () => {
     if (selectedTranslateLanguages.length === 0) {
@@ -3034,45 +3080,43 @@ export default function EmailTemplateEditor() {
     setActiveId(null);
 
     if (over && active.id !== over.id) {
-      setModules((items) => {
+      updateCurrentModules((items) => {
         const oldIndex = items.findIndex((i) => i.instanceId === active.id);
         const newIndex = items.findIndex((i) => i.instanceId === over.id);
         const reordered = arrayMove(items, oldIndex, newIndex);
-        setHasChanges(true);
         return reordered.map((m, idx) => ({ ...m, order: idx }));
       });
     }
   };
 
   const addModule = (module: EmailModule) => {
-    const newInstance: ModuleInstance = {
-      moduleId: module._id,
-      instanceId: nanoid(),
-      config: {},
-      order: modules.length,
-      module
-    };
-    setModules([...modules, newInstance]);
-    setHasChanges(true);
+    updateCurrentModules((prev) => {
+      const newInstance: ModuleInstance = {
+        moduleId: module._id,
+        instanceId: nanoid(),
+        config: {},
+        order: prev.length,
+        module
+      };
+      return [...prev, newInstance];
+    });
     setAddModuleOpen(false);
   };
 
   const removeModule = (instanceId: string) => {
-    setModules(prev => {
+    updateCurrentModules(prev => {
       const filtered = prev.filter(m => m.instanceId !== instanceId);
       return filtered.map((m, idx) => ({ ...m, order: idx }));
     });
-    setHasChanges(true);
     if (selectedModuleId === instanceId) {
       setSelectedModuleId(null);
     }
   };
 
   const updateModuleConfig = (instanceId: string, config: Record<string, any>) => {
-    setModules(modules.map(m => 
+    updateCurrentModules(prev => prev.map(m => 
       m.instanceId === instanceId ? { ...m, config } : m
     ));
-    setHasChanges(true);
   };
 
   // Switch a module instance to use a different module variant (for reusable modules like header/footer)
@@ -3080,7 +3124,7 @@ export default function EmailTemplateEditor() {
     const newModule = availableModules.find(m => m._id === newModuleId);
     if (!newModule) return;
     
-    setModules(modules.map(m => {
+    updateCurrentModules(prev => prev.map(m => {
       if (m.instanceId === instanceId) {
         return {
           ...m,
@@ -3091,7 +3135,6 @@ export default function EmailTemplateEditor() {
       }
       return m;
     }));
-    setHasChanges(true);
   };
 
   const updateModuleLanguageContent = async (moduleId: string, language: SupportedLanguage, content: LanguageContent) => {

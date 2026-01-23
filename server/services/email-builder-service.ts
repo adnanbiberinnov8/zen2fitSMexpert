@@ -174,7 +174,7 @@ class EmailBuilderService {
   }
 
   // Update modules for a specific language version
-  async updateLanguageModules(templateId: string, language: string, modules: any[]): Promise<EmailTemplate | null> {
+  async updateLanguageModules(templateId: string, language: string, modules: any[], subject?: string, preheader?: string): Promise<EmailTemplate | null> {
     const template = await EmailTemplateModel.findById(templateId);
     if (!template) return null;
 
@@ -185,11 +185,19 @@ class EmailBuilderService {
       throw new Error("Language version is not detached. Detach it first to edit independently.");
     }
 
-    // Update modules for this language
-    languageVersions.set(language, {
+    // Update modules and optionally subject/preheader for this language
+    const updatedVersion: any = {
       ...existingVersion,
       modules: modules,
-    });
+    };
+    if (subject !== undefined) {
+      updatedVersion.subject = subject;
+    }
+    if (preheader !== undefined) {
+      updatedVersion.preheader = preheader;
+    }
+    
+    languageVersions.set(language, updatedVersion);
 
     template.languageVersions = languageVersions;
     await template.save();
@@ -211,23 +219,42 @@ class EmailBuilderService {
     return this.extractLinksFromModules(template.modules, moduleMap);
   }
 
-  async renderTemplate(templateId: string, context?: Record<string, any>): Promise<string> {
+  async renderTemplate(templateId: string, context?: Record<string, any>, language?: string): Promise<string> {
     const template = await EmailTemplateModel.findById(templateId).lean();
     if (!template) throw new Error("Template not found");
 
-    const moduleIds = Array.from(new Set(template.modules.map(m => m.moduleId)));
+    const selectedLang = language || "sl";
+    
+    // Check if language is detached and has its own modules
+    const languageVersion = template.languageVersions?.[selectedLang];
+    const useLanguageModules = languageVersion?.isDetached && languageVersion.modules?.length > 0;
+    const templateModules = useLanguageModules ? languageVersion.modules : template.modules;
+
+    const moduleIds = Array.from(new Set(templateModules.map((m: any) => m.moduleId)));
     const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
     const moduleMap = new Map(modules.map(m => [m._id, m]));
 
     let bodyHtml = "";
-    const sortedModules = [...template.modules].sort((a, b) => a.order - b.order);
+    const sortedModules = [...templateModules].sort((a: any, b: any) => a.order - b.order);
 
     for (const templateModule of sortedModules) {
-      const module = moduleMap.get(templateModule.moduleId);
+      const module = moduleMap.get((templateModule as any).moduleId);
       if (!module) continue;
 
-      const mergedConfig = { ...module.config, ...templateModule.config };
-      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, module.htmlTemplate);
+      const mergedConfig = { ...module.config, ...(templateModule as any).config };
+      
+      // Use language-specific HTML from module if available
+      let templateToUse = module.htmlTemplate;
+      const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+      const slLangContent = module.languages && (module.languages as any)["sl"]?.htmlTemplate;
+      
+      if (langContent) {
+        templateToUse = langContent;
+      } else if (slLangContent) {
+        templateToUse = slLangContent;
+      }
+      
+      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
       bodyHtml += renderedHtml;
     }
 

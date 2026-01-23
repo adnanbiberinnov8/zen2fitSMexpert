@@ -194,8 +194,8 @@ router.post("/templates/:id/attach-language", async (req: Request, res: Response
 router.patch("/templates/:id/language/:lang/modules", async (req: Request, res: Response) => {
   try {
     const { id, lang } = req.params;
-    const { modules } = req.body;
-    const template = await emailBuilderService.updateLanguageModules(id, lang, modules);
+    const { modules, subject, preheader } = req.body;
+    const template = await emailBuilderService.updateLanguageModules(id, lang, modules, subject, preheader);
     if (!template) {
       return res.status(404).json({ error: "Template not found" });
     }
