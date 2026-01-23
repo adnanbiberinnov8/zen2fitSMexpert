@@ -2771,15 +2771,42 @@ export default function EmailTemplateEditor() {
   const [selectedTranslateLanguages, setSelectedTranslateLanguages] = useState<SupportedLanguage[]>([]);
   const [isTranslatingAll, setIsTranslatingAll] = useState(false);
   const [translationProgress, setTranslationProgress] = useState({ current: 0, total: 0, language: "" });
-  const [languageVersions, setLanguageVersions] = useState<Partial<Record<SupportedLanguage, LanguageVersion>>>({});
-  const [perLanguageModules, setPerLanguageModules] = useState<Partial<Record<SupportedLanguage, ModuleInstance[]>>>({});
+  const [languageVersions, setLanguageVersionsState] = useState<Partial<Record<SupportedLanguage, LanguageVersion>>>({});
+  const [perLanguageModules, setPerLanguageModulesState] = useState<Partial<Record<SupportedLanguage, ModuleInstance[]>>>({});
   
   // Use refs to track latest state for save mutation (avoids stale closure issues)
   const languageVersionsRef = useRef(languageVersions);
   const perLanguageModulesRef = useRef(perLanguageModules);
   const modulesRef = useRef(modules);
-  useEffect(() => { languageVersionsRef.current = languageVersions; }, [languageVersions]);
-  useEffect(() => { perLanguageModulesRef.current = perLanguageModules; }, [perLanguageModules]);
+  
+  // Wrapper setters that update both state and ref synchronously
+  const setLanguageVersions = (value: Partial<Record<SupportedLanguage, LanguageVersion>> | ((prev: Partial<Record<SupportedLanguage, LanguageVersion>>) => Partial<Record<SupportedLanguage, LanguageVersion>>)) => {
+    if (typeof value === 'function') {
+      setLanguageVersionsState(prev => {
+        const newValue = value(prev);
+        languageVersionsRef.current = newValue;
+        return newValue;
+      });
+    } else {
+      languageVersionsRef.current = value;
+      setLanguageVersionsState(value);
+    }
+  };
+  
+  const setPerLanguageModules = (value: Partial<Record<SupportedLanguage, ModuleInstance[]>> | ((prev: Partial<Record<SupportedLanguage, ModuleInstance[]>>) => Partial<Record<SupportedLanguage, ModuleInstance[]>>)) => {
+    if (typeof value === 'function') {
+      setPerLanguageModulesState(prev => {
+        const newValue = value(prev);
+        perLanguageModulesRef.current = newValue;
+        return newValue;
+      });
+    } else {
+      perLanguageModulesRef.current = value;
+      setPerLanguageModulesState(value);
+    }
+  };
+  
+  // Keep modules ref in sync
   useEffect(() => { modulesRef.current = modules; }, [modules]);
 
   const sensors = useSensors(
@@ -2831,18 +2858,24 @@ export default function EmailTemplateEditor() {
       const langModules: Partial<Record<SupportedLanguage, ModuleInstance[]>> = {};
       for (const lang of supportedLanguages) {
         const langVersion = versions[lang];
+        console.log(`[LOAD] ${lang}: isDetached=${langVersion?.isDetached}, modules=${langVersion?.modules?.length}`);
         if (langVersion?.isDetached && langVersion.modules) {
           const langInstances: ModuleInstance[] = langVersion.modules
             .map((tm: any) => {
               const mod = moduleMap.get(tm.moduleId);
-              if (!mod) return null;
+              if (!mod) {
+                console.log(`[LOAD] ${lang}: Module not found: ${tm.moduleId}`);
+                return null;
+              }
               return { ...tm, module: mod };
             })
             .filter((m: any): m is ModuleInstance => m !== null)
             .sort((a: ModuleInstance, b: ModuleInstance) => a.order - b.order);
           langModules[lang] = langInstances;
+          console.log(`[LOAD] ${lang}: Loaded ${langInstances.length} modules`);
         }
       }
+      console.log('[LOAD] Setting perLanguageModules:', Object.keys(langModules));
       setPerLanguageModules(langModules);
     }
   }, [template, availableModules]);
@@ -2909,6 +2942,11 @@ export default function EmailTemplateEditor() {
       const langVersion = currentLanguageVersions[selectedLanguage];
       const isDetached = langVersion?.isDetached || false;
       
+      console.log('[SAVE] selectedLanguage:', selectedLanguage);
+      console.log('[SAVE] isDetached:', isDetached);
+      console.log('[SAVE] currentPerLanguageModules[selectedLanguage]:', currentPerLanguageModules[selectedLanguage]?.length);
+      console.log('[SAVE] currentModulesState:', currentModulesState?.length);
+      
       if (isDetached && currentPerLanguageModules[selectedLanguage]) {
         // For detached languages: save only metadata to base template, modules to language endpoint
         const baseData = { name, subject, preheader, utmConfig };
@@ -2916,6 +2954,7 @@ export default function EmailTemplateEditor() {
 
         // Save language-specific modules
         const langModules = currentPerLanguageModules[selectedLanguage]!;
+        console.log('[SAVE] Saving detached modules:', langModules.length, langModules.map(m => m.module?.name || m.moduleId));
         const langData = {
           modules: langModules.map((m, idx) => ({
             moduleId: m.moduleId,
@@ -2947,7 +2986,9 @@ export default function EmailTemplateEditor() {
       return { success: true };
     },
     onSuccess: () => {
+      // Invalidate both the template list and the specific template query
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates", id] });
       toast({ title: "Template saved successfully" });
       setHasChanges(false);
     },

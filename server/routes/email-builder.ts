@@ -195,10 +195,14 @@ router.patch("/templates/:id/language/:lang/modules", async (req: Request, res: 
   try {
     const { id, lang } = req.params;
     const { modules, subject, preheader } = req.body;
+    console.log(`[SAVE-API] Saving ${modules?.length} modules for language ${lang}`);
     const template = await emailBuilderService.updateLanguageModules(id, lang, modules, subject, preheader);
     if (!template) {
       return res.status(404).json({ error: "Template not found" });
     }
+    // Log what's in the returned template
+    const langVersion = (template.languageVersions as any)?.get?.(lang) || (template.languageVersions as any)?.[lang];
+    console.log(`[SAVE-API] Saved. langVersion has ${langVersion?.modules?.length} modules`);
     res.json(template);
   } catch (error: any) {
     console.error("Error updating language modules:", error);
