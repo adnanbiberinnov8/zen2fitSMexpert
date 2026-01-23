@@ -806,6 +806,15 @@ function ProductGridSettings({
   return (
     <>
       <div>
+        <Label>Section Title</Label>
+        <Input
+          value={config.sectionTitle || ""}
+          onChange={(e) => updateField("sectionTitle", e.target.value)}
+          placeholder="e.g., New Arrivals, Best Sellers"
+        />
+      </div>
+
+      <div>
         <Label>Style</Label>
         <Select
           value={config.style || "grid"}
@@ -1533,6 +1542,19 @@ function WYSIWYGModulePreview({
       
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
+          {config.sectionTitle && (
+            <h2 style={{ 
+              fontFamily: "'TT Norms Pro', Arial, sans-serif",
+              fontSize: "24px",
+              fontWeight: "bold",
+              color: "#001931",
+              textAlign: "center",
+              margin: "0 0 20px",
+              padding: "0"
+            }}>
+              {config.sectionTitle}
+            </h2>
+          )}
           <div style={{ 
             display: gridStyle === "list" ? "flex" : "grid", 
             flexDirection: gridStyle === "list" ? "column" : undefined,

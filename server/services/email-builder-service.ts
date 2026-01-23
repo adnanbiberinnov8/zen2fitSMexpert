@@ -1020,6 +1020,25 @@ ${bodyHtml}
     
     let productHtml = '';
     
+    // Add section title if present
+    if (config.sectionTitle) {
+      productHtml += `
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
+<tbody>
+<tr>
+<td style="border:none;direction:ltr;font-size:0;padding:20px 20px 0 20px;text-align:center;">
+<h2 style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:24px;font-weight:bold;color:#001931;margin:0;padding:0;">${config.sectionTitle}</h2>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+      `;
+    }
+    
     for (let i = 0; i < products.length; i += columns) {
       // Build products for this row
       let rowProducts = '';
