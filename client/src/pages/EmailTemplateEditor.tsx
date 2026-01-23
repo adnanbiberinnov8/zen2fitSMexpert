@@ -2773,6 +2773,14 @@ export default function EmailTemplateEditor() {
   const [translationProgress, setTranslationProgress] = useState({ current: 0, total: 0, language: "" });
   const [languageVersions, setLanguageVersions] = useState<Partial<Record<SupportedLanguage, LanguageVersion>>>({});
   const [perLanguageModules, setPerLanguageModules] = useState<Partial<Record<SupportedLanguage, ModuleInstance[]>>>({});
+  
+  // Use refs to track latest state for save mutation (avoids stale closure issues)
+  const languageVersionsRef = useRef(languageVersions);
+  const perLanguageModulesRef = useRef(perLanguageModules);
+  const modulesRef = useRef(modules);
+  useEffect(() => { languageVersionsRef.current = languageVersions; }, [languageVersions]);
+  useEffect(() => { perLanguageModulesRef.current = perLanguageModules; }, [perLanguageModules]);
+  useEffect(() => { modulesRef.current = modules; }, [modules]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -2892,17 +2900,22 @@ export default function EmailTemplateEditor() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      // Check if current language is detached (compute inline since this is async)
-      const langVersion = languageVersions[selectedLanguage];
+      // Use refs to get latest state values (avoids stale closure issues)
+      const currentLanguageVersions = languageVersionsRef.current;
+      const currentPerLanguageModules = perLanguageModulesRef.current;
+      const currentModulesState = modulesRef.current;
+      
+      // Check if current language is detached
+      const langVersion = currentLanguageVersions[selectedLanguage];
       const isDetached = langVersion?.isDetached || false;
       
-      if (isDetached && perLanguageModules[selectedLanguage]) {
+      if (isDetached && currentPerLanguageModules[selectedLanguage]) {
         // For detached languages: save only metadata to base template, modules to language endpoint
         const baseData = { name, subject, preheader, utmConfig };
         await apiRequest(`/api/email-builder/templates/${id}`, "PATCH", baseData);
 
         // Save language-specific modules
-        const langModules = perLanguageModules[selectedLanguage]!;
+        const langModules = currentPerLanguageModules[selectedLanguage]!;
         const langData = {
           modules: langModules.map((m, idx) => ({
             moduleId: m.moduleId,
@@ -2921,7 +2934,7 @@ export default function EmailTemplateEditor() {
           subject,
           preheader,
           utmConfig,
-          modules: modules.map((m, idx) => ({
+          modules: currentModulesState.map((m, idx) => ({
             moduleId: m.moduleId,
             instanceId: m.instanceId,
             config: m.config,
