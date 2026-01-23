@@ -37,21 +37,6 @@ export const languageLabels: Record<SupportedLanguage, string> = {
   hu: "Hungarian"
 };
 
-// Countries for global modules (headers/footers)
-export const supportedCountries = ["SI", "HR", "RS", "RO", "BG", "MK", "BA", "HU"] as const;
-export type SupportedCountry = typeof supportedCountries[number];
-
-export const countryLabels: Record<SupportedCountry, string> = {
-  SI: "Slovenia",
-  HR: "Croatia",
-  RS: "Serbia",
-  RO: "Romania",
-  BG: "Bulgaria",
-  MK: "North Macedonia",
-  BA: "Bosnia and Herzegovina",
-  HU: "Hungary"
-};
-
 export interface LanguageContent {
   htmlTemplate: string;
   linkPrefix: string;
@@ -198,7 +183,6 @@ export interface EmailModule {
   languages?: MultiLanguageContent;
   isDefault: boolean;
   isReusable?: boolean; // If true, module is locked and managed in Module Library (header/footer)
-  country?: SupportedCountry; // Country that owns this global module (for headers/footers)
   created_at: Date;
   updated_at: Date;
 }
@@ -279,7 +263,6 @@ export const insertEmailModuleSchema = z.object({
   languages: multiLanguageContentSchema,
   isDefault: z.boolean().default(false),
   isReusable: z.boolean().default(false),
-  country: z.enum(supportedCountries).optional(),
 });
 
 export type InsertEmailModule = z.infer<typeof insertEmailModuleSchema>;
