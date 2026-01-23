@@ -537,8 +537,8 @@ export default function ModuleLibrary() {
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Module Library</h1>
-            <p className="text-gray-500">Manage reusable header and footer modules</p>
+            <h1 className="text-2xl font-bold">Global Modules</h1>
+            <p className="text-gray-500">Manage reusable header and footer modules for brand consistency</p>
           </div>
         </div>
       </div>

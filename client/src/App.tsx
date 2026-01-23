@@ -74,7 +74,7 @@ function Router() {
           <Route path="/carts" component={Carts} />
           <Route path="/customers" component={CustomersDashboard} />
           <Route path="/email-builder" component={EmailBuilder} />
-          <Route path="/email-builder/modules" component={ModuleLibrary} />
+          <Route path="/email-builder/global-modules" component={ModuleLibrary} />
           <Route path="/email-builder/:id" component={EmailTemplateEditor} />
           <Route path="/email-styles" component={EmailStyles} />
           <Route path="/settings" component={Settings} />

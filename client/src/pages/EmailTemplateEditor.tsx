@@ -2307,8 +2307,8 @@ function ModuleSettingsPanel({
               </SelectContent>
             </Select>
             <p className="text-xs text-blue-600 mt-2">
-              <a href="/email-builder/modules" className="hover:underline flex items-center gap-1">
-                <ExternalLink className="h-3 w-3" /> Manage in Module Library
+              <a href="/email-builder/global-modules" className="hover:underline flex items-center gap-1">
+                <ExternalLink className="h-3 w-3" /> Manage in Global Modules
               </a>
             </p>
           </div>

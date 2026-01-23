@@ -36,6 +36,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { EmailModule, EmailTemplate, ModuleType, moduleTypes, supportedLanguages, languageLabels, SupportedLanguage, MultiLanguageContent, LanguageContent } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
+  header: Layout,
   hero: Layout,
   text: Type,
   "two-column": Columns,
@@ -47,6 +48,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
 };
 
 const moduleTypeLabels: Record<ModuleType, string> = {
+  header: "Header",
   hero: "Hero Banner",
   text: "Text Block",
   "two-column": "Two Column",
@@ -655,7 +657,10 @@ export default function EmailBuilder() {
     }
   });
 
-  const groupedModules = modules.reduce((acc, module) => {
+  // Filter out reusable modules (header/footer) - they are managed in Global Modules
+  const editableModules = modules.filter(m => !m.isReusable);
+  
+  const groupedModules = editableModules.reduce((acc, module) => {
     if (!acc[module.type]) acc[module.type] = [];
     acc[module.type].push(module);
     return acc;
@@ -731,18 +736,25 @@ export default function EmailBuilder() {
         <TabsContent value="modules">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold">Module Library</h2>
-            <Button onClick={() => { setEditModule(null); setCreateModuleOpen(true); }}>
-              <Plus className="h-4 w-4 mr-2" /> New Module
-            </Button>
+            <div className="flex gap-2">
+              <Link href="/email-builder/global-modules">
+                <Button variant="outline">
+                  <Globe className="h-4 w-4 mr-2" /> Global Modules
+                </Button>
+              </Link>
+              <Button onClick={() => { setEditModule(null); setCreateModuleOpen(true); }}>
+                <Plus className="h-4 w-4 mr-2" /> New Module
+              </Button>
+            </div>
           </div>
 
           {modulesLoading ? (
             <div className="text-center py-8 text-gray-500">Loading modules...</div>
-          ) : modules.length === 0 ? (
+          ) : editableModules.length === 0 ? (
             <Card className="p-8 text-center">
               <Layers className="h-12 w-12 mx-auto text-gray-300 mb-4" />
-              <h3 className="text-lg font-medium mb-2">No modules yet</h3>
-              <p className="text-gray-500 mb-4">Modules will be seeded automatically on first load</p>
+              <h3 className="text-lg font-medium mb-2">No editable modules yet</h3>
+              <p className="text-gray-500 mb-4">Create modules like text, image, button, or product grid</p>
             </Card>
           ) : (
             <div className="space-y-4">
