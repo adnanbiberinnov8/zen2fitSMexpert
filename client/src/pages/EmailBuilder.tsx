@@ -657,8 +657,8 @@ export default function EmailBuilder() {
     }
   });
 
-  // Filter out reusable modules (header/footer) - they are managed in Global Modules
-  const editableModules = modules.filter(m => !m.isReusable);
+  // Filter out header/footer modules - they are managed in Global Modules
+  const editableModules = modules.filter(m => m.type !== "header" && m.type !== "footer");
   
   const groupedModules = editableModules.reduce((acc, module) => {
     if (!acc[module.type]) acc[module.type] = [];
