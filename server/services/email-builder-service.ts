@@ -195,9 +195,15 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...templateModule.config };
       
+      // For global modules (header/footer), use language-specific HTML from languages field
+      // For other modules, use htmlTemplate field with language fallback
       let templateToUse = module.htmlTemplate;
-      if (selectedLang !== "sl" && module.languages && (module.languages as any)[selectedLang]?.htmlTemplate) {
-        templateToUse = (module.languages as any)[selectedLang].htmlTemplate;
+      const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+      if (langContent) {
+        templateToUse = langContent;
+      } else if (selectedLang !== "sl" && module.languages && (module.languages as any)["sl"]?.htmlTemplate) {
+        // Fall back to SL if selected language has no content
+        templateToUse = (module.languages as any)["sl"].htmlTemplate;
       }
       
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
