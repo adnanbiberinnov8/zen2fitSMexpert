@@ -73,16 +73,16 @@ class ScheduledJobsService {
   
   /**
    * Schedule daily ActiveCampaign exports for flagged segments
-   * Runs at 07:50 UTC after segment recalculation (04:00) and history snapshot (05:00)
+   * Runs at 06:00 UTC after segment recalculation (04:00) and history snapshot (05:00)
    */
   private scheduleDailyActiveCampaignExports() {
-    const task = cron.schedule('50 7 * * *', async () => {
+    const task = cron.schedule('0 6 * * *', async () => {
       console.log('📤 Starting daily ActiveCampaign exports for flagged segments...');
       await this.runDailyActiveCampaignExports();
     }, { timezone: 'UTC' });
 
     this.jobs.set('daily_activecampaign_export', task);
-    console.log('✅ Scheduled daily ActiveCampaign exports for 07:50 UTC');
+    console.log('✅ Scheduled daily ActiveCampaign exports for 06:00 UTC');
   }
   
   /**
