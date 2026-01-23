@@ -625,7 +625,8 @@ function SortableModulePreview({
   onConfigChange,
   isSelected,
   onSelect,
-  selectedLanguage
+  selectedLanguage,
+  onLanguageUpdate
 }: { 
   instance: ModuleInstance;
   onRemove: () => void;
@@ -633,6 +634,7 @@ function SortableModulePreview({
   isSelected: boolean;
   onSelect: () => void;
   selectedLanguage: SupportedLanguage;
+  onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
 }) {
   const {
     attributes,
@@ -677,6 +679,7 @@ function SortableModulePreview({
         instance={instance} 
         onConfigChange={onConfigChange}
         selectedLanguage={selectedLanguage}
+        onLanguageUpdate={onLanguageUpdate}
       />
     </div>
   );
@@ -985,11 +988,13 @@ function ProductGridSettings({
 function WYSIWYGModulePreview({ 
   instance, 
   onConfigChange,
-  selectedLanguage = "sl"
+  selectedLanguage = "sl",
+  onLanguageUpdate
 }: { 
   instance: ModuleInstance;
   onConfigChange: (config: Record<string, any>) => void;
   selectedLanguage?: SupportedLanguage;
+  onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
 }) {
   const config = { ...instance.module.config, ...instance.config };
   const type = instance.module.type;
@@ -1001,17 +1006,31 @@ function WYSIWYGModulePreview({
     onConfigChange({ ...instance.config, [field]: value });
   };
 
+  const handleTranslationEdit = (e: React.FormEvent<HTMLDivElement>) => {
+    if (onLanguageUpdate && selectedLanguage !== "sl") {
+      const newHtml = (e.target as HTMLDivElement).innerHTML;
+      onLanguageUpdate(instance.module._id, selectedLanguage, newHtml);
+    }
+  };
+
   if (translatedContent?.htmlTemplate) {
     return (
       <div className="relative">
-        <div className="absolute top-2 right-2 z-10">
+        <div className="absolute top-2 right-2 z-10 flex gap-1">
           <Badge className="bg-blue-500 text-white text-xs">
             {languageLabels[selectedLanguage]}
           </Badge>
+          <Badge className="bg-green-500 text-white text-xs">
+            Editable
+          </Badge>
         </div>
         <div 
+          contentEditable
+          suppressContentEditableWarning
           dangerouslySetInnerHTML={{ __html: translatedContent.htmlTemplate }}
-          className="pointer-events-none"
+          onBlur={handleTranslationEdit}
+          className="outline-none focus:ring-2 focus:ring-blue-300 rounded"
+          style={{ minHeight: '20px' }}
         />
       </div>
     );
@@ -3039,6 +3058,15 @@ export default function EmailTemplateEditor() {
     }
   };
 
+  const updateModuleLanguageHtml = async (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => {
+    const module = modules.find(m => m.module._id === moduleId);
+    const existingContent = (module?.module.languages as Record<SupportedLanguage, LanguageContent | undefined>)?.[language] || { htmlTemplate: "", linkPrefix: "" };
+    await updateModuleLanguageContent(moduleId, language, {
+      htmlTemplate,
+      linkPrefix: existingContent.linkPrefix || ""
+    });
+  };
+
   const selectedInstance = modules.find(m => m.instanceId === selectedModuleId);
   const activeInstance = modules.find(m => m.instanceId === activeId);
 
@@ -3182,6 +3210,7 @@ export default function EmailTemplateEditor() {
                         isSelected={selectedModuleId === instance.instanceId}
                         onSelect={() => setSelectedModuleId(instance.instanceId)}
                         selectedLanguage={selectedLanguage}
+                        onLanguageUpdate={updateModuleLanguageHtml}
                       />
                     ))
                   )}
