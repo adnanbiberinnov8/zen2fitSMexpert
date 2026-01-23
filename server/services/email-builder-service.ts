@@ -53,6 +53,23 @@ class EmailBuilderService {
     return !!result;
   }
 
+  async setModuleAsDefault(id: string): Promise<EmailModule | null> {
+    const module = await EmailModuleModel.findById(id);
+    if (!module) return null;
+    
+    // Unset isDefault for all other modules of the same type
+    await EmailModuleModel.updateMany(
+      { type: module.type, _id: { $ne: id } },
+      { isDefault: false }
+    );
+    
+    // Set this module as default
+    module.isDefault = true;
+    await module.save();
+    
+    return module.toObject() as EmailModule;
+  }
+
   async createTemplate(data: InsertEmailTemplate): Promise<EmailTemplate> {
     const template = new EmailTemplateModel({
       _id: nanoid(),

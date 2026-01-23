@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { ArrowLeft, Plus, Edit2, Trash2, Copy, Lock, Layout, Square, Eye } from "lucide-react";
+import { ArrowLeft, Plus, Edit2, Trash2, Copy, Lock, Layout, Square, Eye, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -283,6 +283,21 @@ export default function ModuleLibrary() {
     }
   });
 
+  const setDefaultMutation = useMutation({
+    mutationFn: async (moduleId: string) => {
+      const response = await apiRequest(`/api/email-builder/modules/${moduleId}/set-default`, "POST");
+      if (!response.ok) throw new Error("Failed to set as default");
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
+      toast({ title: "Default module updated" });
+    },
+    onError: () => {
+      toast({ title: "Failed to set as default", variant: "destructive" });
+    }
+  });
+
   const handleCreate = () => {
     if (!newModuleName.trim()) {
       toast({ title: "Please enter a name", variant: "destructive" });
@@ -322,6 +337,16 @@ export default function ModuleLibrary() {
         </CardHeader>
         <CardContent>
           <div className="flex gap-2 justify-end">
+            {!module.isDefault && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDefaultMutation.mutate(module._id)}
+                disabled={setDefaultMutation.isPending}
+              >
+                <Star className="h-4 w-4 mr-1" /> Set Default
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

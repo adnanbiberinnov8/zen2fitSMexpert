@@ -68,6 +68,19 @@ router.delete("/modules/:id", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/modules/:id/set-default", async (req: Request, res: Response) => {
+  try {
+    const module = await emailBuilderService.setModuleAsDefault(req.params.id);
+    if (!module) {
+      return res.status(404).json({ error: "Module not found" });
+    }
+    res.json(module);
+  } catch (error: any) {
+    console.error("Error setting module as default:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get("/templates", async (_req: Request, res: Response) => {
   try {
     const templates = await emailBuilderService.getTemplates();
