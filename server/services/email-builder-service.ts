@@ -1111,7 +1111,7 @@ ${bodyHtml}
         
         const productDetailsHtml = (nameHtml || metaHtml || priceHtml) ? `
 <tr>
-<td align="center" style="font-size:0;padding:8px 5px;word-break:break-word;">
+<td align="center" style="font-size:0;padding:8px 5px;word-break:break-word;line-height:1.3;">
 ${nameHtml}
 ${metaHtml}
 ${priceHtml}
