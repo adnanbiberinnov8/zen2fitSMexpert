@@ -21,8 +21,18 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   EmailModule, 
   ModuleType,
-  reusableModuleTypes
+  reusableModuleTypes,
+  supportedCountries,
+  countryLabels,
+  SupportedCountry
 } from "../../../shared/email-builder-schema";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const moduleTypeLabels: Record<ModuleType, string> = {
   header: "Header",
@@ -145,6 +155,8 @@ export default function ModuleLibrary() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [selectedType, setSelectedType] = useState<ModuleType>("header");
+  const [selectedCountry, setSelectedCountry] = useState<SupportedCountry>("SI");
+  const [newModuleCountry, setNewModuleCountry] = useState<SupportedCountry>("SI");
   const [editingModule, setEditingModule] = useState<EmailModule | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newModuleName, setNewModuleName] = useState("");
@@ -158,28 +170,20 @@ export default function ModuleLibrary() {
     reusableModuleTypes.includes(m.type as ModuleType)
   );
 
-  const headerModules = reusableModules.filter(m => m.type === "header");
-  const footerModules = reusableModules.filter(m => m.type === "footer");
+  // Filter by selected country
+  const countryModules = reusableModules.filter(m => m.country === selectedCountry);
+  const headerModules = countryModules.filter(m => m.type === "header");
+  const footerModules = countryModules.filter(m => m.type === "footer");
 
   const createMutation = useMutation({
-    mutationFn: async (data: { name: string; type: ModuleType; description: string }) => {
+    mutationFn: async (data: { name: string; type: ModuleType; description: string; country: SupportedCountry }) => {
       const response = await apiRequest("/api/email-builder/modules", "POST", {
         name: data.name,
         type: data.type,
         description: data.description,
-        config: data.type === "header" ? {
-          backgroundColor: "#fffffe",
-          logoUrl: "",
-          logoWidth: "150px",
-          logoAlt: "Logo",
-          padding: "20px",
-          alignment: "center",
-        } : {
-          backgroundColor: "#001931",
-          textColor: "#ffffff",
-          contactText: "",
-          contactEmail: "",
-          contactPhone: "",
+        country: data.country,
+        config: {
+          htmlContent: "",
         },
         htmlTemplate: "",
         isDefault: false,
@@ -220,6 +224,7 @@ export default function ModuleLibrary() {
         name: `${module.name} (Copy)`,
         type: module.type,
         description: module.description,
+        country: module.country,
         config: module.config,
         htmlTemplate: module.htmlTemplate,
         isDefault: false,
@@ -246,6 +251,7 @@ export default function ModuleLibrary() {
       name: newModuleName,
       type: selectedType,
       description: newModuleDescription,
+      country: newModuleCountry,
     });
   };
 
@@ -328,8 +334,23 @@ export default function ModuleLibrary() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">Global Modules</h1>
-            <p className="text-gray-500">Manage reusable header and footer modules for brand consistency</p>
+            <p className="text-gray-500">Manage reusable header and footer modules by country</p>
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label className="text-sm text-gray-500">Country:</Label>
+          <Select value={selectedCountry} onValueChange={(v) => setSelectedCountry(v as SupportedCountry)}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {supportedCountries.map(country => (
+                <SelectItem key={country} value={country}>
+                  {countryLabels[country]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -353,7 +374,7 @@ export default function ModuleLibrary() {
             <TabsTrigger value="header">Headers ({headerModules.length})</TabsTrigger>
             <TabsTrigger value="footer">Footers ({footerModules.length})</TabsTrigger>
           </TabsList>
-          <Button onClick={() => setIsCreateOpen(true)}>
+          <Button onClick={() => { setNewModuleCountry(selectedCountry); setIsCreateOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" /> Create Module
           </Button>
         </div>
@@ -361,8 +382,8 @@ export default function ModuleLibrary() {
         <TabsContent value="header">
           {headerModules.length === 0 ? (
             <Card className="p-8 text-center">
-              <p className="text-gray-500 mb-4">No header modules yet</p>
-              <Button onClick={() => { setSelectedType("header"); setIsCreateOpen(true); }}>
+              <p className="text-gray-500 mb-4">No header modules for {countryLabels[selectedCountry]}</p>
+              <Button onClick={() => { setSelectedType("header"); setNewModuleCountry(selectedCountry); setIsCreateOpen(true); }}>
                 <Plus className="h-4 w-4 mr-2" /> Create Header
               </Button>
             </Card>
@@ -378,8 +399,8 @@ export default function ModuleLibrary() {
         <TabsContent value="footer">
           {footerModules.length === 0 ? (
             <Card className="p-8 text-center">
-              <p className="text-gray-500 mb-4">No footer modules yet</p>
-              <Button onClick={() => { setSelectedType("footer"); setIsCreateOpen(true); }}>
+              <p className="text-gray-500 mb-4">No footer modules for {countryLabels[selectedCountry]}</p>
+              <Button onClick={() => { setSelectedType("footer"); setNewModuleCountry(selectedCountry); setIsCreateOpen(true); }}>
                 <Plus className="h-4 w-4 mr-2" /> Create Footer
               </Button>
             </Card>
@@ -402,6 +423,21 @@ export default function ModuleLibrary() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            <div>
+              <Label>Country</Label>
+              <Select value={newModuleCountry} onValueChange={(v) => setNewModuleCountry(v as SupportedCountry)}>
+                <SelectTrigger className="w-full mt-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {supportedCountries.map(country => (
+                    <SelectItem key={country} value={country}>
+                      {countryLabels[country]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div>
               <Label>Module Type</Label>
               <div className="flex gap-2 mt-2">
