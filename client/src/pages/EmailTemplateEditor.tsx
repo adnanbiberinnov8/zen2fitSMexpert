@@ -3248,24 +3248,64 @@ export default function EmailTemplateEditor() {
             <DialogDescription>Select a module to add to your email</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-h-96 overflow-y-auto">
-            {availableModules.map((module) => {
-              const Icon = moduleTypeIcons[module.type] || Square;
-              return (
-                <Card
-                  key={module._id}
-                  className="cursor-pointer hover:shadow-md hover:border-blue-300 transition-all"
-                  onClick={() => addModule(module)}
-                >
-                  <CardContent className="p-4 text-center">
-                    <div className="p-3 rounded-lg bg-[#1E3A5F]/10 inline-block mb-2">
-                      <Icon className="h-6 w-6 text-[#1E3A5F]" />
-                    </div>
-                    <p className="font-medium text-sm">{module.name}</p>
-                    <p className="text-xs text-gray-500">{moduleTypeLabels[module.type]}</p>
-                  </CardContent>
-                </Card>
-              );
-            })}
+            {(() => {
+              // For reusable module types (header, footer), show only one entry per type
+              // Use the default variant or first one available
+              const modulesByType = new Map<ModuleType, EmailModule>();
+              
+              availableModules.forEach((module) => {
+                if (reusableModuleTypes.includes(module.type)) {
+                  const existing = modulesByType.get(module.type);
+                  // Prefer default variant, or keep first one found
+                  if (!existing || module.isDefault) {
+                    modulesByType.set(module.type, module);
+                  }
+                } else {
+                  // For editable modules, use module ID as key to show each one
+                  modulesByType.set(module.type, module);
+                }
+              });
+
+              // Also ensure all module types are available
+              const allTypes: ModuleType[] = ["header", "hero", "text", "two-column", "product-grid", "image", "button", "spacer", "footer"];
+              
+              return allTypes.map((type) => {
+                const module = modulesByType.get(type);
+                const Icon = moduleTypeIcons[type] || Square;
+                
+                // Skip if no module of this type exists
+                if (!module && reusableModuleTypes.includes(type)) {
+                  return null;
+                }
+                
+                // For types without saved modules, create a placeholder
+                const displayModule = module || {
+                  _id: `new-${type}`,
+                  name: moduleTypeLabels[type],
+                  type,
+                  config: {},
+                  htmlTemplate: "",
+                  isDefault: false,
+                  isReusable: !reusableModuleTypes.includes(type),
+                } as EmailModule;
+                
+                return (
+                  <Card
+                    key={type}
+                    className="cursor-pointer hover:shadow-md hover:border-blue-300 transition-all"
+                    onClick={() => addModule(displayModule)}
+                  >
+                    <CardContent className="p-4 text-center">
+                      <div className="p-3 rounded-lg bg-[#1E3A5F]/10 inline-block mb-2">
+                        <Icon className="h-6 w-6 text-[#1E3A5F]" />
+                      </div>
+                      <p className="font-medium text-sm">{moduleTypeLabels[type]}</p>
+                      <p className="text-xs text-gray-500">{type === "two-column" ? "Layout" : type === "product-grid" ? "Products" : ""}</p>
+                    </CardContent>
+                  </Card>
+                );
+              }).filter(Boolean);
+            })()}
           </div>
         </DialogContent>
       </Dialog>
