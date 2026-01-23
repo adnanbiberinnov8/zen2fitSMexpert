@@ -2564,63 +2564,66 @@ export default function EmailTemplateEditor() {
       return;
     }
 
-    const modulesToTranslate = modules.filter(m => m.module.htmlTemplate);
-    if (modulesToTranslate.length === 0) {
-      toast({ title: "No modules with content to translate", variant: "destructive" });
+    if (modules.length === 0) {
+      toast({ title: "No modules to translate", variant: "destructive" });
       return;
     }
 
     setIsTranslatingAll(true);
-    const totalOperations = modulesToTranslate.length * selectedTranslateLanguages.length;
-    let completedOperations = 0;
+    setTranslationProgress({ current: 1, total: 2, language: "Preparing..." });
 
     try {
-      for (const language of selectedTranslateLanguages) {
-        for (const moduleInstance of modulesToTranslate) {
-          setTranslationProgress({
-            current: completedOperations + 1,
-            total: totalOperations,
-            language: languageLabels[language]
-          });
+      const modulesData = modules.map(m => ({
+        moduleId: m.module._id,
+        type: m.module.type,
+        config: { ...m.module.config, ...m.config }
+      }));
 
-          const response = await fetch("/api/email-builder/translate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              htmlContent: moduleInstance.module.htmlTemplate,
-              targetLanguage: language
-            })
-          });
+      setTranslationProgress({ current: 1, total: 2, language: "Translating all modules..." });
 
-          if (!response.ok) throw new Error(`Translation failed for ${language}`);
-          const { translatedHtml } = await response.json();
+      const response = await fetch("/api/email-builder/translate-template", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modules: modulesData,
+          targetLanguages: selectedTranslateLanguages,
+          sourceLanguage: "sl"
+        })
+      });
 
-          const currentLanguages = (moduleInstance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
-          const existingLangContent = currentLanguages[language] || { htmlTemplate: "", linkPrefix: "" };
-          
-          await fetch(`/api/email-builder/modules/${moduleInstance.module._id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              languages: {
-                ...currentLanguages,
-                [language]: {
-                  ...existingLangContent,
-                  htmlTemplate: translatedHtml,
-                  linkPrefix: existingLangContent.linkPrefix || ""
-                }
-              }
-            })
-          });
+      if (!response.ok) throw new Error("Translation failed");
+      const { translations } = await response.json();
 
-          completedOperations++;
+      setTranslationProgress({ current: 2, total: 2, language: "Saving translations..." });
+
+      for (const moduleInstance of modules) {
+        const moduleTranslations = translations[moduleInstance.module._id];
+        if (!moduleTranslations) continue;
+
+        const currentLanguages = (moduleInstance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
+        const updatedLanguages = { ...currentLanguages };
+
+        for (const lang of selectedTranslateLanguages) {
+          if (moduleTranslations[lang]) {
+            const existingContent = currentLanguages[lang] || { htmlTemplate: "", linkPrefix: "" };
+            updatedLanguages[lang] = {
+              htmlTemplate: moduleTranslations[lang].htmlTemplate,
+              linkPrefix: existingContent.linkPrefix || ""
+            };
+          }
         }
+
+        await fetch(`/api/email-builder/modules/${moduleInstance.module._id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ languages: updatedLanguages })
+        });
       }
 
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
       toast({ 
         title: "Translation complete", 
-        description: `Translated ${modulesToTranslate.length} modules to ${selectedTranslateLanguages.length} language(s)` 
+        description: `Translated ${modules.length} modules to ${selectedTranslateLanguages.length} language(s)` 
       });
       setTranslateDialogOpen(false);
       setSelectedTranslateLanguages([]);

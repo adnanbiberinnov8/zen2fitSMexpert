@@ -345,6 +345,54 @@ router.post("/pim/products", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/translate-template", async (req: Request, res: Response) => {
+  try {
+    const { modules, targetLanguages, sourceLanguage = "sl" } = req.body;
+    
+    if (!modules || !Array.isArray(modules) || modules.length === 0) {
+      return res.status(400).json({ error: "modules array is required" });
+    }
+    if (!targetLanguages || !Array.isArray(targetLanguages) || targetLanguages.length === 0) {
+      return res.status(400).json({ error: "targetLanguages array is required" });
+    }
+
+    const results: Record<string, Record<string, { htmlTemplate: string }>> = {};
+    
+    for (const moduleData of modules) {
+      const { moduleId, type, config } = moduleData;
+      
+      const renderedHtml = emailBuilderService.renderModuleHtml(type, config || {});
+      
+      if (!renderedHtml || renderedHtml.trim() === "") {
+        continue;
+      }
+
+      results[moduleId] = {};
+      
+      for (const targetLang of targetLanguages) {
+        if (!supportedLanguages.includes(targetLang)) continue;
+        
+        try {
+          const translatedHtml = await translateHtmlTemplate(
+            renderedHtml,
+            sourceLanguage as SupportedLanguage,
+            targetLang as SupportedLanguage
+          );
+          results[moduleId][targetLang] = { htmlTemplate: translatedHtml };
+        } catch (err) {
+          console.error(`Failed to translate module ${moduleId} to ${targetLang}:`, err);
+          results[moduleId][targetLang] = { htmlTemplate: renderedHtml };
+        }
+      }
+    }
+    
+    res.json({ translations: results });
+  } catch (error: any) {
+    console.error("Error translating template:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.post("/translate", async (req: Request, res: Response) => {
   try {
     const { htmlContent, sourceLanguage, targetLanguage } = req.body;
