@@ -88,6 +88,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
   text: Type,
   "two-column": Columns,
   "product-grid": Grid3X3,
+  header: Layout,
   footer: Square,
   spacer: Square,
   button: MousePointer,
@@ -99,6 +100,7 @@ const moduleTypeLabels: Record<ModuleType, string> = {
   text: "Text Block",
   "two-column": "Two Column",
   "product-grid": "Product Grid",
+  header: "Header",
   footer: "Footer",
   spacer: "Spacer",
   button: "Button",
@@ -2405,6 +2407,181 @@ function ModuleSettingsPanel({
                 onChange={(e) => updateField("imageAlt", e.target.value)}
                 placeholder="Image description"
               />
+            </div>
+          </>
+        )}
+
+        {moduleType === "header" && (
+          <>
+            <div>
+              <Label>Logo URL</Label>
+              <Input
+                value={config.logoUrl || ""}
+                onChange={(e) => updateField("logoUrl", e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+            <div>
+              <Label>Logo Width</Label>
+              <Select
+                value={config.logoWidth || "150px"}
+                onValueChange={(v) => updateField("logoWidth", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="100px">100px</SelectItem>
+                  <SelectItem value="120px">120px</SelectItem>
+                  <SelectItem value="150px">150px</SelectItem>
+                  <SelectItem value="180px">180px</SelectItem>
+                  <SelectItem value="200px">200px</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Logo Link URL</Label>
+              <Input
+                value={config.logoLinkUrl || ""}
+                onChange={(e) => updateField("logoLinkUrl", e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+            <div>
+              <Label>Padding</Label>
+              <Select
+                value={config.padding || "20px"}
+                onValueChange={(v) => updateField("padding", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10px">10px</SelectItem>
+                  <SelectItem value="15px">15px</SelectItem>
+                  <SelectItem value="20px">20px</SelectItem>
+                  <SelectItem value="30px">30px</SelectItem>
+                  <SelectItem value="40px">40px</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
+
+        {moduleType === "footer" && (
+          <>
+            <div className="border-b pb-3 mb-3">
+              <h4 className="text-sm font-medium mb-2">Contact Information</h4>
+              <div className="space-y-2">
+                <div>
+                  <Label className="text-xs">Email</Label>
+                  <Input
+                    value={config.contactEmail || ""}
+                    onChange={(e) => updateField("contactEmail", e.target.value)}
+                    placeholder="info@example.com"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Phone</Label>
+                  <Input
+                    value={config.contactPhone || ""}
+                    onChange={(e) => updateField("contactPhone", e.target.value)}
+                    placeholder="+386 1 234 5678"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="border-b pb-3 mb-3">
+              <h4 className="text-sm font-medium mb-2">Legal Links</h4>
+              <div className="space-y-2">
+                <div>
+                  <Label className="text-xs">Terms & Conditions URL</Label>
+                  <Input
+                    value={config.termsUrl || ""}
+                    onChange={(e) => updateField("termsUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Privacy Policy URL</Label>
+                  <Input
+                    value={config.privacyUrl || ""}
+                    onChange={(e) => updateField("privacyUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Loyalty Terms URL</Label>
+                  <Input
+                    value={config.loyaltyUrl || ""}
+                    onChange={(e) => updateField("loyaltyUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="border-b pb-3 mb-3">
+              <h4 className="text-sm font-medium mb-2">Company Information</h4>
+              <div className="space-y-2">
+                <div>
+                  <Label className="text-xs">Company Name</Label>
+                  <Input
+                    value={config.companyName || ""}
+                    onChange={(e) => updateField("companyName", e.target.value)}
+                    placeholder="Company Name"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Address</Label>
+                  <Input
+                    value={config.companyAddress || ""}
+                    onChange={(e) => updateField("companyAddress", e.target.value)}
+                    placeholder="Street Address, City"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="border-b pb-3 mb-3">
+              <h4 className="text-sm font-medium mb-2">Footer Logo</h4>
+              <div className="space-y-2">
+                <div>
+                  <Label className="text-xs">Logo URL (white version)</Label>
+                  <Input
+                    value={config.footerLogoUrl || ""}
+                    onChange={(e) => updateField("footerLogoUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Logo Link URL</Label>
+                  <Input
+                    value={config.footerLogoLinkUrl || ""}
+                    onChange={(e) => updateField("footerLogoLinkUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+              </div>
+            </div>
+            <div>
+              <h4 className="text-sm font-medium mb-2">Unsubscribe</h4>
+              <div className="space-y-2">
+                <div>
+                  <Label className="text-xs">Unsubscribe Text</Label>
+                  <Input
+                    value={config.unsubscribeText || ""}
+                    onChange={(e) => updateField("unsubscribeText", e.target.value)}
+                    placeholder="Unsubscribe"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Unsubscribe URL</Label>
+                  <Input
+                    value={config.unsubscribeUrl || ""}
+                    onChange={(e) => updateField("unsubscribeUrl", e.target.value)}
+                    placeholder="{{unsubscribe_url}}"
+                  />
+                </div>
+              </div>
             </div>
           </>
         )}

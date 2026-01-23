@@ -607,10 +607,10 @@ ${bodyHtml}
         config: {
           backgroundColor: "#fffffe",
           logoUrl: "https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png",
-          logoWidth: 224,
+          logoWidth: "150px",
           logoAlt: "TOM TAILOR",
-          logoLink: "https://www.tom-tailor.store/{{country}}",
-          padding: "20px 16px",
+          logoLinkUrl: "https://www.tom-tailor.store/{{country}}",
+          padding: "20px",
           alignment: "center",
         },
         htmlTemplate: "",
@@ -689,8 +689,8 @@ ${bodyHtml}
           backgroundColor: "#001931",
           textColor: "#ffffff",
           contactText: "Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.",
-          email: "cris@tom-tailor.store",
-          phone: "+40 (727) 837 616",
+          contactEmail: "cris@tom-tailor.store",
+          contactPhone: "+40 (727) 837 616",
           termsUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termeni-si-conditii",
           termsText: "Termeni și condiții de utilizare a magazinului online",
           privacyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/prelucrarea-datelor",
@@ -698,11 +698,12 @@ ${bodyHtml}
           loyaltyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termenii-clubului",
           loyaltyText: "Termenii clubului de loialitate",
           consentText: "Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.",
-          companyAddress: "TOM TAILOR RETAIL RO SRL, B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania",
+          companyName: "TOM TAILOR RETAIL RO SRL",
+          companyAddress: "B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania",
           footerLogoUrl: "https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png",
           footerLogoWidth: 111,
-          logoLink: "https://www.tom-tailor.store/{{country}}",
-          unsubscribeUrl: "https://tom-tailor.store/{{country}}/unsubscribe?email={{email}}",
+          footerLogoLinkUrl: "https://www.tom-tailor.store/{{country}}",
+          unsubscribeUrl: "{{unsubscribe_url}}",
           unsubscribeText: "Unsubscribe",
         },
         htmlTemplate: "",
@@ -759,10 +760,12 @@ ${bodyHtml}
 
   renderHeaderModule(config: Record<string, any>, bgColor: string): string {
     const logoUrl = config.logoUrl || 'https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png';
-    const logoWidth = config.logoWidth || 224;
+    const logoWidthRaw = config.logoWidth || '150px';
+    const logoWidth = parseInt(logoWidthRaw.replace('px', '')) || 150;
     const logoAlt = config.logoAlt || '';
-    const logoLink = config.logoLink || '#';
-    const padding = config.padding || '20px 16px';
+    const logoLink = config.logoLinkUrl || config.logoLink || '#';
+    const paddingRaw = config.padding || '20px';
+    const padding = `${paddingRaw} 16px`;
     const alignment = config.alignment || 'center';
     
     return `
@@ -809,8 +812,8 @@ ${bodyHtml}
     const textColor = config.textColor || '#ffffff';
     const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
     const contactText = config.contactText || 'Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.';
-    const email = config.email || 'cris@tom-tailor.store';
-    const phone = config.phone || '+40 (727) 837 616';
+    const email = config.contactEmail || config.email || 'cris@tom-tailor.store';
+    const phone = config.contactPhone || config.phone || '+40 (727) 837 616';
     const termsUrl = config.termsUrl || '#';
     const termsText = config.termsText || 'Termeni și condiții de utilizare a magazinului online';
     const privacyUrl = config.privacyUrl || '#';
@@ -818,11 +821,13 @@ ${bodyHtml}
     const loyaltyUrl = config.loyaltyUrl || '#';
     const loyaltyText = config.loyaltyText || 'Termenii clubului de loialitate';
     const consentText = config.consentText || 'Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.';
-    const companyAddress = config.companyAddress || 'TOM TAILOR RETAIL RO SRL, B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania';
+    const companyName = config.companyName || 'TOM TAILOR RETAIL RO SRL';
+    const companyAddress = config.companyAddress || 'B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania';
+    const fullAddress = `${companyName}, ${companyAddress}`;
     const logoUrl = config.footerLogoUrl || 'https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png';
     const logoWidth = config.footerLogoWidth || 111;
-    const logoLink = config.logoLink || '#';
-    const unsubscribeUrl = config.unsubscribeUrl || 'https://tom-tailor.store/{{country}}/unsubscribe?email={{email}}';
+    const logoLink = config.footerLogoLinkUrl || config.logoLink || '#';
+    const unsubscribeUrl = config.unsubscribeUrl || '{{unsubscribe_url}}';
     const unsubscribeText = config.unsubscribeText || 'Unsubscribe';
     
     return `
@@ -912,7 +917,7 @@ ${bodyHtml}
 </tr>
 <tr>
 <td align="center" class="m" style="font-size:0;padding-bottom:10px;word-break:break-word;">
-<div style="font-family:${fontFamily};font-size:12px;font-weight:400;line-height:117%;text-align:center;color:${textColor};"><p style="Margin:0;mso-line-height-alt:14px;font-size:12px;line-height:117%;">${companyAddress}</p></div>
+<div style="font-family:${fontFamily};font-size:12px;font-weight:400;line-height:117%;text-align:center;color:${textColor};"><p style="Margin:0;mso-line-height-alt:14px;font-size:12px;line-height:117%;">${fullAddress}</p></div>
 </td>
 </tr>
 <tr>
