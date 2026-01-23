@@ -1024,7 +1024,8 @@ function WYSIWYGModulePreview({
   const type = instance.module.type;
   
   const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
-  const translatedContent = selectedLanguage !== "sl" ? moduleLanguages[selectedLanguage] : null;
+  // For SL, also check languages.sl.htmlTemplate (not just for other languages)
+  const translatedContent = moduleLanguages[selectedLanguage] || null;
 
   const updateField = (field: string, value: string) => {
     onConfigChange({ ...instance.config, [field]: value });
