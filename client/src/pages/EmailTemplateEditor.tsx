@@ -689,9 +689,10 @@ function SortableModulePreview({
       </div>
       <WYSIWYGModulePreview 
         instance={instance} 
-        onConfigChange={onConfigChange}
+        onConfigChange={isReusable ? () => {} : onConfigChange}
         selectedLanguage={selectedLanguage}
         onLanguageUpdate={onLanguageUpdate}
+        isLocked={isReusable}
       />
     </div>
   );
@@ -1010,12 +1011,14 @@ function WYSIWYGModulePreview({
   instance, 
   onConfigChange,
   selectedLanguage = "sl",
-  onLanguageUpdate
+  onLanguageUpdate,
+  isLocked = false
 }: { 
   instance: ModuleInstance;
   onConfigChange: (config: Record<string, any>) => void;
   selectedLanguage?: SupportedLanguage;
   onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
+  isLocked?: boolean;
 }) {
   const config = { ...instance.module.config, ...instance.config };
   const type = instance.module.type;
@@ -1623,13 +1626,66 @@ function WYSIWYGModulePreview({
               fontSize: "14px",
               border: "1px dashed #ccc"
             }}>
-              [Header Logo - Set URL in settings]
+              {isLocked ? "[Header - Configure in Module Library]" : "[Header Logo - Set URL in settings]"}
             </div>
           )}
         </div>
       );
 
     case "footer":
+      if (isLocked) {
+        return (
+          <div style={{ 
+            backgroundColor: config.backgroundColor || "#001931", 
+            padding: "35px 46px", 
+            textAlign: "center", 
+            fontSize: "12px", 
+            color: config.textColor || "#ffffff",
+            fontFamily: "'TT Norms Pro', Arial, sans-serif"
+          }}>
+            <p style={{ margin: "0 0 10px", lineHeight: "1.4" }}>
+              {config.contactText || "Footer contact text (edit in Module Library)"}
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <span style={{ marginRight: "25px" }}>{config.contactEmail || "email@example.com"}</span>
+              <span>{config.contactPhone || "+00 000 000 000"}</span>
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <a href={config.termsUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+                {config.termsText || "Terms and Conditions"}
+              </a>
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <a href={config.privacyUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+                {config.privacyText || "Privacy Policy"}
+              </a>
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <a href={config.loyaltyUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+                {config.loyaltyText || "Loyalty Terms"}
+              </a>
+            </p>
+            <p style={{ margin: "0 0 10px", lineHeight: "1.4" }}>
+              {config.consentText || "You received this email because you consented to receive notifications."}
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <span>{config.companyName || "Company Name"}</span>
+              <span>, </span>
+              <span>{config.companyAddress || "Company Address"}</span>
+            </p>
+            <div style={{ margin: "10px 0" }}>
+              {config.footerLogoUrl && (
+                <img src={config.footerLogoUrl} alt="Logo" style={{ width: "111px", height: "auto" }} />
+              )}
+            </div>
+            <p style={{ margin: 0 }}>
+              <a href={config.unsubscribeUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+                {config.unsubscribeText || "Unsubscribe"}
+              </a>
+            </p>
+          </div>
+        );
+      }
       return (
         <div style={{ 
           backgroundColor: config.backgroundColor || "#001931", 
@@ -2257,7 +2313,16 @@ function ModuleSettingsPanel({
             </p>
           </div>
         )}
-        {moduleType === "hero" && (
+
+        {/* For reusable modules, hide all config editing - they are managed in Module Library */}
+        {isReusable && (
+          <div className="text-sm text-gray-500 bg-gray-50 p-3 rounded border">
+            <p className="font-medium text-gray-700 mb-1">Centrally Managed</p>
+            <p>Header and Footer modules are managed in the Module Library to ensure brand consistency. Use the selector above to switch variants.</p>
+          </div>
+        )}
+
+        {!isReusable && moduleType === "hero" && (
           <div>
             <Label>Style Variant</Label>
             <Select
@@ -2278,7 +2343,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "text" && (
+        {!isReusable && moduleType === "text" && (
           <div>
             <Label>Style Variant</Label>
             <Select
@@ -2298,7 +2363,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "button" && (
+        {!isReusable && moduleType === "button" && (
           <div>
             <Label>Style Variant</Label>
             <Select
@@ -2318,7 +2383,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "image" && (
+        {!isReusable && moduleType === "image" && (
           <div>
             <Label>Style Variant</Label>
             <Select
@@ -2338,24 +2403,26 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        <div>
-          <Label>Background Color</Label>
-          <div className="flex gap-2">
-            <Input
-              type="color"
-              value={config.backgroundColor || "#ffffff"}
-              onChange={(e) => updateField("backgroundColor", e.target.value)}
-              className="w-12 h-10 p-1"
-            />
-            <Input
-              value={config.backgroundColor || "#ffffff"}
-              onChange={(e) => updateField("backgroundColor", e.target.value)}
-              className="flex-1"
-            />
+        {!isReusable && (
+          <div>
+            <Label>Background Color</Label>
+            <div className="flex gap-2">
+              <Input
+                type="color"
+                value={config.backgroundColor || "#ffffff"}
+                onChange={(e) => updateField("backgroundColor", e.target.value)}
+                className="w-12 h-10 p-1"
+              />
+              <Input
+                value={config.backgroundColor || "#ffffff"}
+                onChange={(e) => updateField("backgroundColor", e.target.value)}
+                className="flex-1"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
-        {(moduleType === "hero" || moduleType === "text" || moduleType === "footer") && (
+        {!isReusable && (moduleType === "hero" || moduleType === "text" || moduleType === "footer") && (
           <div>
             <Label>Text Color</Label>
             <div className="flex gap-2">
@@ -2374,7 +2441,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "hero" && (
+        {!isReusable && moduleType === "hero" && (
           <>
             <div>
               <Label>Headline Size</Label>
@@ -2463,7 +2530,7 @@ function ModuleSettingsPanel({
           </>
         )}
 
-        {moduleType === "two-column" && (
+        {!isReusable && moduleType === "two-column" && (
           <div>
             <Label>Column Ratio</Label>
             <Select
@@ -2484,11 +2551,11 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "product-grid" && (
+        {!isReusable && moduleType === "product-grid" && (
           <ProductGridSettings config={config} updateField={updateField} />
         )}
 
-        {moduleType === "spacer" && (
+        {!isReusable && moduleType === "spacer" && (
           <div>
             <Label>Height</Label>
             <Select
@@ -2510,7 +2577,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {moduleType === "button" && (
+        {!isReusable && moduleType === "button" && (
           <>
             <div>
               <Label>Button Color</Label>
@@ -2573,7 +2640,7 @@ function ModuleSettingsPanel({
           </>
         )}
 
-        {moduleType === "image" && (
+        {!isReusable && moduleType === "image" && (
           <>
             <div>
               <Label>Width</Label>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { ArrowLeft, Plus, Edit2, Trash2, Copy, Lock, Layout, Square } from "lucide-react";
@@ -40,6 +40,316 @@ const moduleTypeIcons: Record<string, any> = {
   header: Layout,
   footer: Square,
 };
+
+function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onClose: () => void }) {
+  const { toast } = useToast();
+  const [config, setConfig] = useState<Record<string, any>>({});
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+
+  useEffect(() => {
+    if (module) {
+      setName(module.name);
+      setDescription(module.description || "");
+      setConfig(module.config as Record<string, any>);
+    }
+  }, [module]);
+
+  const updateField = (field: string, value: any) => {
+    setConfig(prev => ({ ...prev, [field]: value }));
+  };
+
+  const updateMutation = useMutation({
+    mutationFn: async () => {
+      if (!module) return;
+      const response = await apiRequest(`/api/email-builder/modules/${module._id}`, "PATCH", {
+        name,
+        description,
+        config,
+      });
+      if (!response.ok) throw new Error("Failed to update module");
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
+      toast({ title: "Module updated successfully" });
+      onClose();
+    },
+    onError: () => {
+      toast({ title: "Failed to update module", variant: "destructive" });
+    }
+  });
+
+  if (!module) return null;
+
+  return (
+    <Dialog open={!!module} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Edit {module.type === "header" ? "Header" : "Footer"}: {module.name}</DialogTitle>
+          <DialogDescription>
+            Changes will apply to all templates using this module variant.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Name</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Module name"
+              />
+            </div>
+            <div>
+              <Label>Description</Label>
+              <Input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Brief description"
+              />
+            </div>
+          </div>
+          
+          <div>
+            <Label>Background Color</Label>
+            <div className="flex gap-2">
+              <Input
+                type="color"
+                value={config.backgroundColor || "#fffffe"}
+                onChange={(e) => updateField("backgroundColor", e.target.value)}
+                className="w-12 h-10 p-1"
+              />
+              <Input
+                value={config.backgroundColor || "#fffffe"}
+                onChange={(e) => updateField("backgroundColor", e.target.value)}
+                className="flex-1"
+              />
+            </div>
+          </div>
+
+          {module.type === "header" && (
+            <>
+              <div>
+                <Label>Logo URL</Label>
+                <Input
+                  value={config.logoUrl || ""}
+                  onChange={(e) => updateField("logoUrl", e.target.value)}
+                  placeholder="https://..."
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Logo Width</Label>
+                  <Input
+                    value={config.logoWidth || "150px"}
+                    onChange={(e) => updateField("logoWidth", e.target.value)}
+                    placeholder="150px"
+                  />
+                </div>
+                <div>
+                  <Label>Logo Alt Text</Label>
+                  <Input
+                    value={config.logoAlt || ""}
+                    onChange={(e) => updateField("logoAlt", e.target.value)}
+                    placeholder="Logo"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label>Padding</Label>
+                <Input
+                  value={config.padding || "20px"}
+                  onChange={(e) => updateField("padding", e.target.value)}
+                  placeholder="20px"
+                />
+              </div>
+            </>
+          )}
+
+          {module.type === "footer" && (
+            <>
+              <div>
+                <Label>Text Color</Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="color"
+                    value={config.textColor || "#ffffff"}
+                    onChange={(e) => updateField("textColor", e.target.value)}
+                    className="w-12 h-10 p-1"
+                  />
+                  <Input
+                    value={config.textColor || "#ffffff"}
+                    onChange={(e) => updateField("textColor", e.target.value)}
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+              
+              <div className="border-t pt-4 mt-4">
+                <h4 className="font-medium mb-3">Contact Information</h4>
+                <div className="space-y-3">
+                  <div>
+                    <Label>Contact Text</Label>
+                    <Textarea
+                      value={config.contactText || ""}
+                      onChange={(e) => updateField("contactText", e.target.value)}
+                      placeholder="For more information, please use the contact details below."
+                      rows={2}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Email</Label>
+                      <Input
+                        value={config.contactEmail || ""}
+                        onChange={(e) => updateField("contactEmail", e.target.value)}
+                        placeholder="email@example.com"
+                      />
+                    </div>
+                    <div>
+                      <Label>Phone</Label>
+                      <Input
+                        value={config.contactPhone || ""}
+                        onChange={(e) => updateField("contactPhone", e.target.value)}
+                        placeholder="+00 000 000 000"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t pt-4 mt-4">
+                <h4 className="font-medium mb-3">Legal Links</h4>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Terms Text</Label>
+                      <Input
+                        value={config.termsText || ""}
+                        onChange={(e) => updateField("termsText", e.target.value)}
+                        placeholder="Terms and Conditions"
+                      />
+                    </div>
+                    <div>
+                      <Label>Terms URL</Label>
+                      <Input
+                        value={config.termsUrl || ""}
+                        onChange={(e) => updateField("termsUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Privacy Text</Label>
+                      <Input
+                        value={config.privacyText || ""}
+                        onChange={(e) => updateField("privacyText", e.target.value)}
+                        placeholder="Privacy Policy"
+                      />
+                    </div>
+                    <div>
+                      <Label>Privacy URL</Label>
+                      <Input
+                        value={config.privacyUrl || ""}
+                        onChange={(e) => updateField("privacyUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Loyalty Text</Label>
+                      <Input
+                        value={config.loyaltyText || ""}
+                        onChange={(e) => updateField("loyaltyText", e.target.value)}
+                        placeholder="Loyalty Club Terms"
+                      />
+                    </div>
+                    <div>
+                      <Label>Loyalty URL</Label>
+                      <Input
+                        value={config.loyaltyUrl || ""}
+                        onChange={(e) => updateField("loyaltyUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t pt-4 mt-4">
+                <h4 className="font-medium mb-3">Company & Consent</h4>
+                <div className="space-y-3">
+                  <div>
+                    <Label>Consent Text</Label>
+                    <Textarea
+                      value={config.consentText || ""}
+                      onChange={(e) => updateField("consentText", e.target.value)}
+                      placeholder="You received this email because you consented..."
+                      rows={2}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Company Name</Label>
+                      <Input
+                        value={config.companyName || ""}
+                        onChange={(e) => updateField("companyName", e.target.value)}
+                        placeholder="Company Ltd."
+                      />
+                    </div>
+                    <div>
+                      <Label>Footer Logo URL</Label>
+                      <Input
+                        value={config.footerLogoUrl || ""}
+                        onChange={(e) => updateField("footerLogoUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Company Address</Label>
+                    <Input
+                      value={config.companyAddress || ""}
+                      onChange={(e) => updateField("companyAddress", e.target.value)}
+                      placeholder="Street, City, Country"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label>Unsubscribe Text</Label>
+                      <Input
+                        value={config.unsubscribeText || ""}
+                        onChange={(e) => updateField("unsubscribeText", e.target.value)}
+                        placeholder="Unsubscribe"
+                      />
+                    </div>
+                    <div>
+                      <Label>Unsubscribe URL</Label>
+                      <Input
+                        value={config.unsubscribeUrl || ""}
+                        onChange={(e) => updateField("unsubscribeUrl", e.target.value)}
+                        placeholder="{{unsubscribe_url}}"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
+            {updateMutation.isPending ? "Saving..." : "Save Changes"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function ModuleLibrary() {
   const [, setLocation] = useLocation();
@@ -346,24 +656,10 @@ export default function ModuleLibrary() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editingModule} onOpenChange={(open) => !open && setEditingModule(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Module: {editingModule?.name}</DialogTitle>
-            <DialogDescription>
-              Make changes to this reusable module. Changes will apply to all templates using this module.
-            </DialogDescription>
-          </DialogHeader>
-          {editingModule && (
-            <div className="py-4">
-              <p className="text-sm text-gray-500 mb-4">
-                To edit this module's content, open it in the email template editor.
-              </p>
-              <Button onClick={() => setEditingModule(null)}>Close</Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ModuleEditDialog
+        module={editingModule}
+        onClose={() => setEditingModule(null)}
+      />
     </div>
   );
 }
