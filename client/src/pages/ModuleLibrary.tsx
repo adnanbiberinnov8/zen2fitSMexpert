@@ -66,7 +66,14 @@ function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onC
         sl: "", hr: "", sr: "", ro: "", bg: "", mk: "", bs: "", hu: ""
       };
       supportedLanguages.forEach(lang => {
-        content[lang] = moduleLanguages[lang]?.htmlTemplate || "";
+        // For each language, check languages[lang].htmlTemplate first
+        // For SL, also fallback to main htmlTemplate field for backwards compatibility
+        if (moduleLanguages[lang]?.htmlTemplate) {
+          content[lang] = moduleLanguages[lang]!.htmlTemplate;
+        } else if (lang === "sl" && module.htmlTemplate) {
+          // Fallback to main htmlTemplate for SL (legacy content)
+          content[lang] = module.htmlTemplate;
+        }
       });
       setLanguageContent(content);
     }
