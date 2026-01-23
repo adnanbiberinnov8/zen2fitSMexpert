@@ -49,7 +49,10 @@ import {
   AlignCenter,
   AlignRight,
   Monitor,
-  Smartphone
+  Smartphone,
+  Globe,
+  Languages,
+  Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,7 +76,11 @@ import {
   LinkUtmConfig,
   UtmParameter,
   PIMProduct,
-  productGridStyles
+  productGridStyles,
+  SupportedLanguage,
+  supportedLanguages,
+  languageLabels,
+  LanguageContent
 } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
@@ -1941,17 +1948,80 @@ function UtmSettingsPanel({
 function ModuleSettingsPanel({ 
   instance, 
   onUpdate,
-  onClose
+  onClose,
+  selectedLanguage,
+  onLanguageContentUpdate
 }: { 
   instance: ModuleInstance; 
   onUpdate: (config: Record<string, any>) => void;
   onClose: () => void;
+  selectedLanguage: SupportedLanguage;
+  onLanguageContentUpdate: (moduleId: string, language: SupportedLanguage, content: LanguageContent) => void;
 }) {
+  const { toast } = useToast();
   const config = { ...instance.module.config, ...instance.config };
   const moduleType = instance.module.type;
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  
+  const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
+  const serverLangContent = moduleLanguages[selectedLanguage] || { htmlTemplate: "", linkPrefix: "" };
+  
+  const [localLinkPrefix, setLocalLinkPrefix] = useState(serverLangContent.linkPrefix || "");
+  const [localHtmlTemplate, setLocalHtmlTemplate] = useState(serverLangContent.htmlTemplate || "");
+  const [hasLocalChanges, setHasLocalChanges] = useState(false);
+  
+  useEffect(() => {
+    setLocalLinkPrefix(serverLangContent.linkPrefix || "");
+    setLocalHtmlTemplate(serverLangContent.htmlTemplate || "");
+    setHasLocalChanges(false);
+  }, [selectedLanguage, instance.module._id]);
 
   const updateField = (key: string, value: any) => {
     onUpdate({ ...instance.config, [key]: value });
+  };
+
+  const handleSaveLanguageContent = async () => {
+    setIsSaving(true);
+    try {
+      await onLanguageContentUpdate(instance.module._id, selectedLanguage, {
+        htmlTemplate: localHtmlTemplate,
+        linkPrefix: localLinkPrefix
+      });
+      setHasLocalChanges(false);
+      toast({ title: `${languageLabels[selectedLanguage]} content saved` });
+    } catch (error) {
+      toast({ title: "Failed to save", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleTranslateToLanguage = async () => {
+    if (!instance.module.htmlTemplate) {
+      toast({ title: "No main template to translate", variant: "destructive" });
+      return;
+    }
+    setIsTranslating(true);
+    try {
+      const response = await fetch("/api/email-builder/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          htmlContent: instance.module.htmlTemplate,
+          targetLanguage: selectedLanguage
+        })
+      });
+      if (!response.ok) throw new Error("Translation failed");
+      const { translatedHtml } = await response.json();
+      setLocalHtmlTemplate(translatedHtml);
+      setHasLocalChanges(true);
+      toast({ title: `Translated to ${languageLabels[selectedLanguage]} - click Save to apply` });
+    } catch (error) {
+      toast({ title: "Translation failed", variant: "destructive" });
+    } finally {
+      setIsTranslating(false);
+    }
   };
 
   return (
@@ -1963,6 +2033,66 @@ function ModuleSettingsPanel({
         </Button>
       </div>
       <div className="p-4 space-y-4">
+        <div className="border rounded-lg p-3 bg-blue-50">
+          <div className="flex items-center gap-2 mb-2">
+            <Globe className="h-4 w-4 text-blue-600" />
+            <span className="font-medium text-sm text-blue-800">
+              {languageLabels[selectedLanguage]} Content
+            </span>
+          </div>
+          
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs">Link Prefix</Label>
+              <Input
+                value={localLinkPrefix}
+                onChange={(e) => { setLocalLinkPrefix(e.target.value); setHasLocalChanges(true); }}
+                placeholder="https://www.example.com"
+                className="mt-1 text-xs"
+              />
+            </div>
+            
+            <div>
+              <Label className="text-xs">HTML Template</Label>
+              <textarea
+                value={localHtmlTemplate}
+                onChange={(e) => { setLocalHtmlTemplate(e.target.value); setHasLocalChanges(true); }}
+                placeholder="Language-specific HTML content..."
+                className="w-full mt-1 p-2 text-xs border rounded-md min-h-[120px] font-mono"
+              />
+            </div>
+            
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleTranslateToLanguage}
+              disabled={isTranslating || !instance.module.htmlTemplate}
+              className="w-full"
+            >
+              {isTranslating ? (
+                <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Translating...</>
+              ) : (
+                <><Sparkles className="h-3 w-3 mr-1" /> AI Translate from Main</>
+              )}
+            </Button>
+            
+            <Button
+              size="sm"
+              onClick={handleSaveLanguageContent}
+              disabled={isSaving || !hasLocalChanges}
+              className="w-full"
+            >
+              {isSaving ? (
+                <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saving...</>
+              ) : (
+                <><Save className="h-3 w-3 mr-1" /> Save {languageLabels[selectedLanguage]} Content</>
+              )}
+            </Button>
+            {hasLocalChanges && (
+              <p className="text-xs text-amber-600 text-center">Unsaved changes</p>
+            )}
+          </div>
+        </div>
         {moduleType === "hero" && (
           <div>
             <Label>Style Variant</Label>
@@ -2351,6 +2481,7 @@ export default function EmailTemplateEditor() {
   const [addModuleOpen, setAddModuleOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
+  const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>("sl");
   const [previewKey, setPreviewKey] = useState(0);
   const [previewHtml, setPreviewHtml] = useState<string>("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -2518,6 +2649,35 @@ export default function EmailTemplateEditor() {
     setHasChanges(true);
   };
 
+  const updateModuleLanguageContent = async (moduleId: string, language: SupportedLanguage, content: LanguageContent) => {
+    try {
+      const response = await apiRequest(`/api/email-builder/modules/${moduleId}`, "PATCH", {
+        languages: {
+          [language]: content
+        }
+      });
+      if (!response.ok) throw new Error("Failed to update language content");
+      
+      setModules(modules.map(m => {
+        if (m.module._id === moduleId) {
+          const updatedModule = {
+            ...m.module,
+            languages: {
+              ...(m.module.languages || {}),
+              [language]: content
+            }
+          } as EmailModule;
+          return { ...m, module: updatedModule };
+        }
+        return m;
+      }));
+      setHasChanges(true);
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
+    } catch (error) {
+      toast({ title: "Failed to update language content", variant: "destructive" });
+    }
+  };
+
   const selectedInstance = modules.find(m => m.instanceId === selectedModuleId);
   const activeInstance = modules.find(m => m.instanceId === activeId);
 
@@ -2576,6 +2736,28 @@ export default function EmailTemplateEditor() {
                 placeholder="Preview text"
                 className="mt-1"
               />
+            </div>
+            
+            <div>
+              <Label className="text-xs font-medium text-gray-500 flex items-center gap-1">
+                <Globe className="h-3 w-3" /> Language
+              </Label>
+              <Select
+                value={selectedLanguage}
+                onValueChange={(v) => setSelectedLanguage(v as SupportedLanguage)}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {supportedLanguages.map(lang => (
+                    <SelectItem key={lang} value={lang}>
+                      {languageLabels[lang]} ({lang.toUpperCase()})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-gray-400 mt-1">Select language to edit content</p>
             </div>
             
             <UtmSettingsPanel
@@ -2669,6 +2851,8 @@ export default function EmailTemplateEditor() {
             instance={selectedInstance}
             onUpdate={(config) => updateModuleConfig(selectedInstance.instanceId, config)}
             onClose={() => setSelectedModuleId(null)}
+            selectedLanguage={selectedLanguage}
+            onLanguageContentUpdate={updateModuleLanguageContent}
           />
         )}
       </div>
