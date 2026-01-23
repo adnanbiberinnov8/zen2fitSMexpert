@@ -2947,11 +2947,26 @@ export default function EmailTemplateEditor() {
   const detachLanguageMutation = useMutation({
     mutationFn: async (language: SupportedLanguage) => {
       const response = await apiRequest(`/api/email-builder/templates/${id}/detach-language`, "POST", { language });
-      return response.json();
+      return { data: await response.json(), language };
     },
-    onSuccess: (data: EmailTemplate) => {
+    onSuccess: ({ data, language }: { data: EmailTemplate; language: SupportedLanguage }) => {
+      // Update local perLanguageModules with a copy of current modules
+      setPerLanguageModules(prev => ({
+        ...prev,
+        [language]: [...modules] // Copy current modules for this language
+      }));
+      // Update languageVersions to reflect detached state
+      setLanguageVersions(prev => ({
+        ...prev,
+        [language]: { ...prev[language], isDetached: true, modules: modules.map((m, idx) => ({
+          moduleId: m.moduleId,
+          instanceId: m.instanceId,
+          config: m.config,
+          order: idx
+        })) }
+      }));
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates", id] });
-      toast({ title: `${languageLabels[selectedLanguage]} is now independent`, description: "You can edit this version without affecting other languages" });
+      toast({ title: `${languageLabels[language]} is now independent`, description: "You can edit this version without affecting other languages" });
     },
     onError: (error: any) => {
       toast({ title: "Error detaching language", description: error.message, variant: "destructive" });
@@ -2962,11 +2977,22 @@ export default function EmailTemplateEditor() {
   const attachLanguageMutation = useMutation({
     mutationFn: async (language: SupportedLanguage) => {
       const response = await apiRequest(`/api/email-builder/templates/${id}/attach-language`, "POST", { language });
-      return response.json();
+      return { data: await response.json(), language };
     },
-    onSuccess: () => {
+    onSuccess: ({ language }: { data: EmailTemplate; language: SupportedLanguage }) => {
+      // Remove per-language modules for this language
+      setPerLanguageModules(prev => {
+        const updated = { ...prev };
+        delete updated[language];
+        return updated;
+      });
+      // Update languageVersions to reflect attached state
+      setLanguageVersions(prev => ({
+        ...prev,
+        [language]: { ...prev[language], isDetached: false, modules: [] }
+      }));
       queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates", id] });
-      toast({ title: `${languageLabels[selectedLanguage]} is now linked`, description: "This version will use the shared modules" });
+      toast({ title: `${languageLabels[language]} is now linked`, description: "This version will use the shared modules" });
     },
     onError: (error: any) => {
       toast({ title: "Error attaching language", description: error.message, variant: "destructive" });
