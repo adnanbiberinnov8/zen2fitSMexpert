@@ -224,6 +224,9 @@ class EmailBuilderService {
     const style = config.style || "classic";
 
     switch (type) {
+      case "header":
+        return this.renderHeaderModule(config, bgColor);
+
       case "hero":
         return this.renderHeroModule(config, bgColor, textColor, padding, style);
 
@@ -278,137 +281,10 @@ class EmailBuilderService {
         `;
 
       case "product-grid":
-        const columns = config.columns || 2;
-        const pimProducts = config.pimProducts || [];
-        const fields = config.fields || {
-          showName: true,
-          showPrice: true,
-          showSalePrice: true,
-          showCategory: false,
-          showGender: false,
-          showColor: false,
-          showStock: false,
-        };
-        
-        // Use PIM products if available, otherwise fall back to dummy products
-        let products: any[] = [];
-        if (pimProducts.length > 0) {
-          products = pimProducts;
-        } else if (config.productIds && config.productIds.length > 0) {
-          products = (config.productIds || []).map((id: string) => 
-            dummyProducts.find(p => p.id === id)
-          ).filter(Boolean);
-        }
-        
-        if (products.length === 0) {
-          return `
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-              <tr>
-                <td style="padding: ${padding}; text-align: center; color: #999;">
-                  No products selected
-                </td>
-              </tr>
-            </table>
-          `;
-        }
-
-        const productWidth = Math.floor(100 / columns);
-        let productHtml = '';
-        for (let i = 0; i < products.length; i += columns) {
-          productHtml += '<tr>';
-          for (let j = 0; j < columns; j++) {
-            const product = products[i + j];
-            if (product) {
-              // Check if this is a PIM product (has variantSku) or dummy product
-              const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
-              const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
-              const productUrl = product.url || '#';
-              const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
-              
-              let priceHtml = '';
-              if (isPimProduct) {
-                if (fields.showPrice !== false && product.price) {
-                  if (hasDiscount && fields.showSalePrice !== false) {
-                    priceHtml = `
-                      <p style="margin: 0 0 10px;">
-                        <span style="text-decoration: line-through; color: #999; margin-right: 8px;">${product.price} ${product.currency || ''}</span>
-                        <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
-                      </p>
-                    `;
-                  } else {
-                    priceHtml = `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency || ''}</p>`;
-                  }
-                }
-              } else {
-                priceHtml = config.showPrice ? `<p style="margin: 0 0 10px; font-size: 16px; font-weight: bold; color: ${textColor};">${product.price} ${product.currency}</p>` : '';
-              }
-              
-              let metaHtml = '';
-              if (isPimProduct) {
-                if (fields.showCategory && product.category) {
-                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.category}</p>`;
-                }
-                if (fields.showGender && product.gender) {
-                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.gender}</p>`;
-                }
-                if (fields.showColor && product.colorName) {
-                  metaHtml += `<p style="margin: 0 0 3px; font-size: 12px; color: #888;">${product.colorName}</p>`;
-                }
-                if (fields.showStock) {
-                  const stockColor = product.inStock ? '#2a9d2a' : '#c00';
-                  const stockText = product.inStock ? 'In Stock' : 'Out of Stock';
-                  metaHtml += `<p style="margin: 0 0 5px; font-size: 11px; color: ${stockColor};">${stockText}</p>`;
-                }
-              }
-              
-              productHtml += `
-                <td width="${productWidth}%" style="padding: 10px; text-align: center; vertical-align: top;">
-                  <a href="${productUrl}" style="text-decoration: none; color: inherit;">
-                    ${imageUrl ? `<img src="${imageUrl}" alt="${product.name}" style="max-width: 100%; height: auto; margin-bottom: 10px; border-radius: 4px;" />` : `<div style="width: 100%; height: 150px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; border-radius: 4px; margin-bottom: 10px;"><span style="color: #999;">No Image</span></div>`}
-                    ${(isPimProduct ? fields.showName !== false : true) ? `<p style="margin: 0 0 5px; font-weight: bold; color: ${textColor};">${product.name}</p>` : ''}
-                    ${metaHtml}
-                    ${!isPimProduct && config.showDescription ? `<p style="margin: 0 0 5px; font-size: 14px; color: #666;">${product.description || ''}</p>` : ''}
-                    ${priceHtml}
-                  </a>
-                  ${config.buttonText ? `<a href="${productUrl}" style="display: inline-block; background-color: #1E3A5F; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-size: 14px;">${config.buttonText}</a>` : ''}
-                </td>
-              `;
-            } else {
-              productHtml += `<td width="${productWidth}%"></td>`;
-            }
-          }
-          productHtml += '</tr>';
-        }
-
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding};">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                  ${productHtml}
-                </table>
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderProductGridModule(config, bgColor, textColor, padding);
 
       case "footer":
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: center; color: ${textColor}; font-size: 12px;">
-                ${config.companyName ? `<p style="margin: 0 0 10px; font-weight: bold;">${config.companyName}</p>` : ''}
-                ${config.address ? `<p style="margin: 0 0 10px;">${config.address}</p>` : ''}
-                ${config.socialLinks && config.socialLinks.length > 0 ? `
-                  <p style="margin: 0 0 10px;">
-                    ${config.socialLinks.map((link: any) => `<a href="${link.url}" style="color: ${textColor}; margin: 0 10px;">${link.platform}</a>`).join('')}
-                  </p>
-                ` : ''}
-                ${config.unsubscribeText ? `<p style="margin: 0;"><a href="{{unsubscribe_url}}" style="color: #999;">${config.unsubscribeText}</a></p>` : ''}
-              </td>
-            </tr>
-          </table>
-        `;
+        return this.renderFooterModule(config);
 
       case "spacer":
         return `
@@ -559,66 +435,148 @@ class EmailBuilderService {
 
   wrapInEmailLayout(bodyHtml: string, globalConfig: EmailTemplate['globalConfig'], preheader?: string, baseUrl?: string): string {
     const base = baseUrl || (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : '');
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  ${base ? `<base href="${base}">` : ''}
-  <title>Email</title>
-  <!--[if mso]>
-  <noscript>
-    <xml>
-      <o:OfficeDocumentSettings>
-        <o:PixelsPerInch>96</o:PixelsPerInch>
-      </o:OfficeDocumentSettings>
-    </xml>
-  </noscript>
-  <![endif]-->
-  <style>
-    body { margin: 0; padding: 0; font-family: ${globalConfig.fontFamily}; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
-    table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
-    img { border: 0; display: block; max-width: 100%; height: auto; }
-    a { color: inherit; text-decoration: none; }
-    .email-container { width: 100%; max-width: ${globalConfig.contentWidth}; margin: 0 auto; }
-    .email-content { padding: 0 16px; }
+    const fontFamily = globalConfig.fontFamily || "'TT Norms Pro', 'Arial', sans-serif";
+    const contentWidth = parseInt(globalConfig.contentWidth || '600', 10);
     
-    /* Mobile Responsive Styles */
-    @media only screen and (max-width: 600px) {
-      .email-container { width: 100% !important; max-width: 100% !important; }
-      .email-content { padding: 0 12px !important; }
-      .mobile-full-width { width: 100% !important; max-width: 100% !important; }
-      .mobile-padding { padding-left: 16px !important; padding-right: 16px !important; }
-      .mobile-center { text-align: center !important; }
-      .mobile-stack { display: block !important; width: 100% !important; }
-      h1 { font-size: 24px !important; line-height: 1.3 !important; }
-      h2 { font-size: 20px !important; line-height: 1.3 !important; }
-      p { font-size: 16px !important; line-height: 1.5 !important; }
-      .button-td { display: block !important; width: 100% !important; }
-      .button-a { display: block !important; width: 100% !important; text-align: center !important; }
-    }
-  </style>
+    return `<!doctype html>
+<html lang="en" dir="auto" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<title>Email</title>
+<!--[if !mso]><!-->
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<!--<![endif]-->
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${base ? `<base href="${base}">` : ''}
+<style type="text/css">
+#outlook a { padding:0; }
+body { margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%; }
+table, td { border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt; }
+img { border:0;height:auto;line-height:100%; outline:none;text-decoration:none;-ms-interpolation-mode:bicubic; }
+p { display:block;margin:13px 0; }
+</style>
+<!--[if mso]>
+<noscript>
+<xml>
+<o:OfficeDocumentSettings>
+<o:AllowPNG/>
+<o:PixelsPerInch>96</o:PixelsPerInch>
+</o:OfficeDocumentSettings>
+</xml>
+</noscript>
+<![endif]-->
+<!--[if lte mso 11]>
+<style type="text/css">
+.h { width:100% !important; }
+</style>
+<![endif]-->
+<style type="text/css">
+@media only screen and (min-width:599px) {
+.p { width:${contentWidth - 32}px !important; max-width: ${contentWidth - 32}px; }
+.o { width:100% !important; max-width: 100%; }
+.f { width:${contentWidth - 60}px !important; max-width: ${contentWidth - 60}px; }
+.c { width:${contentWidth}px !important; max-width: ${contentWidth}px; }
+.u { width:33.1667% !important; max-width: 33.1667%; }
+.s { width:0.1667% !important; max-width: 0.1667%; }
+.sg { width:33.1665% !important; max-width: 33.1665%; }
+.p1 { width:31.5% !important; max-width: 31.5%; }
+.z { width:2.6667% !important; max-width: 2.6667%; }
+.d { width:31.4999% !important; max-width: 31.4999%; }
+}
+</style>
+<style media="screen and (min-width:599px)">
+.moz-text-html .p { width:${contentWidth - 32}px !important; max-width: ${contentWidth - 32}px; }
+.moz-text-html .o { width:100% !important; max-width: 100%; }
+.moz-text-html .f { width:${contentWidth - 60}px !important; max-width: ${contentWidth - 60}px; }
+.moz-text-html .c { width:${contentWidth}px !important; max-width: ${contentWidth}px; }
+.moz-text-html .u { width:33.1667% !important; max-width: 33.1667%; }
+.moz-text-html .s { width:0.1667% !important; max-width: 0.1667%; }
+.moz-text-html .sg { width:33.1665% !important; max-width: 33.1665%; }
+.moz-text-html .p1 { width:31.5% !important; max-width: 31.5%; }
+.moz-text-html .z { width:2.6667% !important; max-width: 2.6667%; }
+.moz-text-html .d { width:31.4999% !important; max-width: 31.4999%; }
+</style>
+<style type="text/css">
+@media only screen and (max-width:598px) {
+table.mq { width: 100% !important; }
+td.mq { width: auto !important; }
+}
+noinput.mn-checkbox { display:block!important; max-height:none!important; visibility:visible!important; }
+</style>
+<style type="text/css">
+body {
+-webkit-font-smoothing:antialiased;
+-moz-osx-font-smoothing:grayscale;
+}
+a[x-apple-data-detectors] {
+color: inherit !important;
+text-decoration: none !important;
+}
+[data-markjs] { color: inherit; padding: 0; background: none; }
+#MessageViewBody a {
+color: inherit !important;
+text-decoration: none!important;
+}
+[x-apple-data-detectors-type="calendar-event"] { color: inherit !important; -webkit-text-decoration-color: inherit !important; }
+u + .emailify a[href^="tel:"],
+u + .emailify a[href^="mailto:"],
+u + .emailify a[href*="maps.google"] {
+color: inherit !important;
+text-decoration: none !important;
+}
+div.w { font-size: 0; }
+@media only screen and (max-width:599px) {
+.emailify { height:100% !important; margin:0 !important; padding:0 !important; width:100% !important; }
+.mq img { width: 100%!important; max-width: 100%!important; height: auto!important; }
+td.b td { background-size: cover!important; }
+div.r > table > tbody > tr > td { direction: ltr!important; }
+img { background-color: transparent!important; }
+div.r.e > table > tbody > tr > td, div.r.e > div > table > tbody > tr > td { padding-right:16px!important }
+div.r.y > table > tbody > tr > td, div.r.y > div > table > tbody > tr > td { padding-left:16px!important }
+div.r.pt-0 > table > tbody > tr > td, div.r.pt-0 > div > table > tbody > tr > td { padding-top:0px!important }
+div.r.pr-0 > table > tbody > tr > td, div.r.pr-0 > div > table > tbody > tr > td { padding-right:0px!important }
+div.r.pb-0 > table > tbody > tr > td, div.r.pb-0 > div > table > tbody > tr > td { padding-bottom:0px!important }
+div.r.pl-0 > table > tbody > tr > td, div.r.pl-0 > div > table > tbody > tr > td { padding-left:0px!important }
+div.r.mqe > table > tbody > tr > td, div.r.mqe > div > table > tbody > tr > td { padding-top:9px!important }
+td.v.ck > div.i > a.l.m { padding-right:8px!important; }
+td.b.x > table { width:100%!important } td.x > table > tbody > tr > td > a { display: block!important; width: 100%!important; padding-left: 0!important; padding-right: 0!important; }
+td.b.x > table { width:100%!important } td.x > table > tbody > tr > td { width: 100%!important; padding-left: 0!important; padding-right: 0!important; }
+}
+</style>
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<!--[if gte mso 9]>
+<style>
+a:link {
+mso-style-priority: 99;
+color: inherit;
+text-decoration: none;
+}
+a:visited {
+mso-style-priority: 99;
+color: inherit;
+text-decoration: none;
+}
+li { margin-left: -1em !important }
+table, td, p, div, span, ul, ol, li, a, h1, h2, h3, h4, h5, h6 {
+mso-hyphenate: none;
+}
+sup, sub { font-size: 100% !important; }
+img { background-color: transparent !important; }
+</style>
+<![endif]-->
 </head>
-<body style="margin: 0; padding: 0; background-color: ${globalConfig.backgroundColor}; -webkit-font-smoothing: antialiased;">
-  ${preheader ? `<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">${preheader}</div>` : ''}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalConfig.backgroundColor};">
-    <tr>
-      <td align="center" style="padding: 20px 0;">
-        <table role="presentation" class="email-container" width="${globalConfig.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="max-width: ${globalConfig.contentWidth}; width: 100%;">
-          <tr>
-            <td class="email-content">
-              ${bodyHtml}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<body lang="en" link="#DD0000" vlink="#DD0000" class="emailify" style="mso-line-height-rule: exactly; mso-hyphenate: none; word-wrap: normal; word-spacing: normal; background-color: ${globalConfig.backgroundColor || '#ffffff'}; font-family: ${fontFamily};">
+${preheader ? `<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">${preheader}</div>` : ''}
+<div style="background-color:${globalConfig.backgroundColor || '#ffffff'}; font-family: ${fontFamily};" lang="en" dir="auto">
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:${contentWidth}px;" width="${contentWidth}"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+${bodyHtml}
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</div>
 </body>
-</html>
-    `.trim();
+</html>`.trim();
   }
 
   async seedDefaultModules(): Promise<void> {
@@ -642,6 +600,22 @@ class EmailBuilderService {
     if (existingCount > 0) return;
 
     const defaultModules: InsertEmailModule[] = [
+      {
+        name: "TOM TAILOR Header",
+        type: "header",
+        description: "Logo header with centered branding",
+        config: {
+          backgroundColor: "#fffffe",
+          logoUrl: "https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png",
+          logoWidth: 224,
+          logoAlt: "TOM TAILOR",
+          logoLink: "https://www.tom-tailor.store/{{country}}",
+          padding: "20px 16px",
+          alignment: "center",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
       {
         name: "Basic Hero Banner",
         type: "hero",
@@ -686,30 +660,50 @@ class EmailBuilderService {
         isDefault: true,
       },
       {
-        name: "Product Grid 2x2",
+        name: "Product Grid 3-Column",
         type: "product-grid",
-        description: "Display products in a 2-column grid",
+        description: "Display products in a 3-column grid with gray background",
         config: {
-          backgroundColor: "#ffffff",
-          columns: 2,
-          showPrice: true,
-          showDescription: true,
-          buttonText: "View Product",
-          productIds: ["prod-1", "prod-2"],
+          backgroundColor: "#e8e9ed",
+          columns: 3,
+          showPrice: false,
+          showDescription: false,
+          fields: {
+            showName: false,
+            showPrice: false,
+            showSalePrice: false,
+            showCategory: false,
+            showGender: false,
+            showColor: false,
+            showStock: false,
+          },
         },
         htmlTemplate: "",
         isDefault: true,
       },
       {
-        name: "Standard Footer",
+        name: "TOM TAILOR Footer",
         type: "footer",
-        description: "Email footer with company info and unsubscribe",
+        description: "Professional footer with contact info, legal links, and unsubscribe",
         config: {
-          backgroundColor: "#f5f5f5",
-          textColor: "#666666",
-          companyName: "Your Company Name",
-          address: "123 Street, City, Country",
-          unsubscribeText: "Unsubscribe from this list",
+          backgroundColor: "#001931",
+          textColor: "#ffffff",
+          contactText: "Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.",
+          email: "cris@tom-tailor.store",
+          phone: "+40 (727) 837 616",
+          termsUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termeni-si-conditii",
+          termsText: "Termeni și condiții de utilizare a magazinului online",
+          privacyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/prelucrarea-datelor",
+          privacyText: "Prelucrarea datelor cu caracter personal și GDPR",
+          loyaltyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termenii-clubului",
+          loyaltyText: "Termenii clubului de loialitate",
+          consentText: "Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.",
+          companyAddress: "TOM TAILOR RETAIL RO SRL, B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania",
+          footerLogoUrl: "https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png",
+          footerLogoWidth: 111,
+          logoLink: "https://www.tom-tailor.store/{{country}}",
+          unsubscribeUrl: "https://tom-tailor.store/{{country}}/unsubscribe?email={{email}}",
+          unsubscribeText: "Unsubscribe",
         },
         htmlTemplate: "",
         isDefault: true,
@@ -761,6 +755,398 @@ class EmailBuilderService {
       await this.createModule(moduleData);
     }
     console.log(`✅ Seeded ${defaultModules.length} default email modules`);
+  }
+
+  renderHeaderModule(config: Record<string, any>, bgColor: string): string {
+    const logoUrl = config.logoUrl || 'https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png';
+    const logoWidth = config.logoWidth || 224;
+    const logoAlt = config.logoAlt || '';
+    const logoLink = config.logoLink || '#';
+    const padding = config.padding || '20px 16px';
+    const alignment = config.alignment || 'center';
+    
+    return `
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+<div class="r e y" style="background:${bgColor};background-color:${bgColor};margin:0px auto;max-width:600px;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${bgColor};background-color:${bgColor};width:100%;">
+<tbody>
+<tr>
+<td style="border:none;direction:ltr;font-size:0;padding:${padding};text-align:${alignment};">
+<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:middle;width:568px;"><![endif]-->
+<div class="p h" style="font-size:0;text-align:${alignment};direction:ltr;display:inline-block;vertical-align:middle;width:100%;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border:none;vertical-align:middle;" width="100%">
+<tbody>
+<tr>
+<td align="${alignment}" style="font-size:0;padding:0;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border-spacing:0;">
+<tbody>
+<tr>
+<td style="width:${logoWidth}px;">
+<a href="${logoLink}" target="_blank">
+<img alt="${logoAlt}" src="${logoUrl}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;" width="${logoWidth}">
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+    `.trim();
+  }
+
+  renderFooterModule(config: Record<string, any>): string {
+    const bgColor = config.backgroundColor || '#001931';
+    const textColor = config.textColor || '#ffffff';
+    const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
+    const contactText = config.contactText || 'Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.';
+    const email = config.email || 'cris@tom-tailor.store';
+    const phone = config.phone || '+40 (727) 837 616';
+    const termsUrl = config.termsUrl || '#';
+    const termsText = config.termsText || 'Termeni și condiții de utilizare a magazinului online';
+    const privacyUrl = config.privacyUrl || '#';
+    const privacyText = config.privacyText || 'Prelucrarea datelor cu caracter personal și GDPR';
+    const loyaltyUrl = config.loyaltyUrl || '#';
+    const loyaltyText = config.loyaltyText || 'Termenii clubului de loialitate';
+    const consentText = config.consentText || 'Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.';
+    const companyAddress = config.companyAddress || 'TOM TAILOR RETAIL RO SRL, B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania';
+    const logoUrl = config.footerLogoUrl || 'https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png';
+    const logoWidth = config.footerLogoWidth || 111;
+    const logoLink = config.logoLink || '#';
+    const unsubscribeUrl = config.unsubscribeUrl || 'https://tom-tailor.store/{{country}}/unsubscribe?email={{email}}';
+    const unsubscribeText = config.unsubscribeText || 'Unsubscribe';
+    
+    return `
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+<div class="r e y" style="background:${bgColor};background-color:${bgColor};margin:0px auto;max-width:600px;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${bgColor};background-color:${bgColor};width:100%;">
+<tbody>
+<tr>
+<td style="border:none;direction:ltr;font-size:0;padding:35px 16px 35px 16px;text-align:left;">
+<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:middle;width:568px;"><![endif]-->
+<div class="p h" style="font-size:0;text-align:left;direction:ltr;display:inline-block;vertical-align:middle;width:100%;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
+<tbody>
+<tr>
+<td style="border:none;vertical-align:middle;padding:0px 30px 0px 30px;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
+<tbody>
+<tr>
+<td align="center" class="m" style="font-size:0;padding-bottom:10px;word-break:break-word;">
+<div style="font-family:${fontFamily};font-size:12px;font-weight:400;line-height:117%;text-align:center;color:${textColor};"><p style="Margin:0;mso-line-height-alt:14px;font-size:12px;line-height:117%;">${contactText}</p></div>
+</td>
+</tr>
+<tr>
+<td align="center" class="v ck m" style="font-size:0;padding-bottom:10px;word-break:break-word;">
+<div class="i">
+<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center"><tr><td style="padding:0;padding-top:0;padding-left:0;padding-right:25px;padding-bottom:0;"><![endif]-->
+<a class="l m" href="mailto:${email}" target="_blank" style="display:inline-block;color:#000000;font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:0;text-decoration:none;text-transform:none;padding:0;padding-top:0;padding-left:0;padding-right:25px;padding-bottom:0;">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:117%;mso-line-height-alt:14px;">${email}</span>
+</a>
+<!--[if mso | IE]></td><td style="padding:0;padding-top:0;padding-left:0;padding-right:0;padding-bottom:0;"><![endif]-->
+<a class="l" href="tel:${phone.replace(/[^+\d]/g, '')}" target="_blank" style="display:inline-block;color:#000000;font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:0;text-decoration:none;text-transform:none;padding:0;padding-top:0;padding-left:0;padding-right:0;padding-bottom:0;">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:117%;mso-line-height-alt:14px;">${phone}</span>
+</a>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</div>
+</td>
+</tr>
+<tr>
+<td align="center" class="b x m" style="font-size:0;padding:0;padding-bottom:10px;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:separate;line-height:100%;">
+<tbody>
+<tr>
+<td align="center" bgcolor="transparent" role="presentation" style="background:transparent;border:none;cursor:auto;mso-padding-alt:4px 0px 4px 0px;vertical-align:middle;" valign="middle">
+<a href="${termsUrl}" style="display:inline-block;color:${textColor};font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:100%;margin:0;text-decoration:none;text-transform:none;padding:4px 0px 4px 0px;mso-padding-alt:0;" target="_blank">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:125%;text-decoration:underline;mso-line-height-alt:15px;">${termsText}</span>
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" class="b x m" style="font-size:0;padding:0;padding-bottom:10px;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:separate;line-height:100%;">
+<tbody>
+<tr>
+<td align="center" bgcolor="transparent" role="presentation" style="background:transparent;border:none;cursor:auto;mso-padding-alt:4px 0px 4px 0px;vertical-align:middle;" valign="middle">
+<a href="${privacyUrl}" style="display:inline-block;color:${textColor};font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:100%;margin:0;text-decoration:none;text-transform:none;padding:4px 0px 4px 0px;mso-padding-alt:0;" target="_blank">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:42%;text-decoration:underline;mso-line-height-alt:5px;">${privacyText}</span>
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" class="b x m" style="font-size:0;padding:0;padding-bottom:10px;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:separate;line-height:100%;">
+<tbody>
+<tr>
+<td align="center" bgcolor="transparent" role="presentation" style="background:transparent;border:none;cursor:auto;mso-padding-alt:4px 0px 4px 0px;vertical-align:middle;" valign="middle">
+<a href="${loyaltyUrl}" style="display:inline-block;color:${textColor};font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:100%;margin:0;text-decoration:none;text-transform:none;padding:4px 0px 4px 0px;mso-padding-alt:0;" target="_blank">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:125%;text-decoration:underline;mso-line-height-alt:15px;">${loyaltyText}</span>
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" class="m" style="font-size:0;padding-bottom:10px;word-break:break-word;">
+<div style="font-family:${fontFamily};font-size:12px;font-weight:400;line-height:125%;text-align:center;color:${textColor};"><p style="Margin:0;mso-line-height-alt:15px;font-size:12px;line-height:125%;">${consentText}</p></div>
+</td>
+</tr>
+<tr>
+<td align="center" class="m" style="font-size:0;padding-bottom:10px;word-break:break-word;">
+<div style="font-family:${fontFamily};font-size:12px;font-weight:400;line-height:117%;text-align:center;color:${textColor};"><p style="Margin:0;mso-line-height-alt:14px;font-size:12px;line-height:117%;">${companyAddress}</p></div>
+</td>
+</tr>
+<tr>
+<td class="m" style="font-size:0;padding:0;padding-bottom:10px;word-break:break-word;" aria-hidden="true">
+<div style="height:10px;line-height:10px;">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center" class="m" style="font-size:0;padding:0;padding-bottom:10px;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border-spacing:0;">
+<tbody>
+<tr>
+<td style="width:${logoWidth}px;">
+<a href="${logoLink}" target="_blank">
+<img alt src="${logoUrl}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;" width="${logoWidth}">
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" class="b x" style="font-size:0;padding:0;padding-bottom:0;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:separate;line-height:100%;">
+<tbody>
+<tr>
+<td align="center" bgcolor="transparent" role="presentation" style="background:transparent;border:none;cursor:auto;mso-padding-alt:4px 0px 4px 0px;vertical-align:middle;" valign="middle">
+<a href="${unsubscribeUrl}" style="display:inline-block;color:${textColor};font-family:${fontFamily};font-size:13px;font-weight:normal;line-height:100%;margin:0;text-decoration:none;text-transform:none;padding:4px 0px 4px 0px;mso-padding-alt:0;" target="_blank">
+<span style="font-size:12px;font-family:${fontFamily};font-weight:400;color:${textColor};line-height:117%;text-decoration:underline;mso-line-height-alt:14px;">${unsubscribeText}</span>
+</a>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+</tbody>
+</table>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+    `.trim();
+  }
+
+  renderProductGridModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string): string {
+    const columns = config.columns || 3;
+    const gridBgColor = config.backgroundColor || '#e8e9ed';
+    const pimProducts = config.pimProducts || [];
+    const fields = config.fields || {
+      showName: true,
+      showPrice: true,
+      showSalePrice: true,
+      showCategory: false,
+      showGender: false,
+      showColor: false,
+      showStock: false,
+    };
+    
+    // Use PIM products if available, otherwise fall back to dummy products
+    let products: any[] = [];
+    if (pimProducts.length > 0) {
+      products = pimProducts;
+    } else if (config.productIds && config.productIds.length > 0) {
+      products = (config.productIds || []).map((id: string) => 
+        dummyProducts.find(p => p.id === id)
+      ).filter(Boolean);
+    }
+    
+    if (products.length === 0) {
+      return `
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
+<tbody>
+<tr>
+<td style="border:none;direction:ltr;font-size:0;padding:20px;text-align:center;">
+<p style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:14px;color:#999;">No products selected</p>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+      `.trim();
+    }
+
+    // Calculate column widths for 3-column layout (33.1667% each with small gap)
+    const colWidth = columns === 3 ? 199 : Math.floor(600 / columns);
+    const colPercent = columns === 3 ? '33.1667%' : `${Math.floor(100 / columns)}%`;
+    
+    let productHtml = '';
+    
+    for (let i = 0; i < products.length; i += columns) {
+      // Build products for this row
+      let rowProducts = '';
+      
+      for (let j = 0; j < columns; j++) {
+        const product = products[i + j];
+        if (!product) continue;
+        
+        const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
+        const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
+        const productUrl = product.url || '#';
+        
+        // Add column divider for Outlook between products
+        if (j > 0) {
+          rowProducts += `
+<!--[if mso | IE]></td><td style="vertical-align:top;width:1px;"><![endif]-->
+<div class="s h" style="font-size:0;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:0.1667%;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
+<tbody>
+<tr>
+<td style="vertical-align:top;padding:0;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
+<tbody>
+</tbody>
+</table>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
+          `;
+        }
+        
+        // Product column - build product details
+        const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
+        const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
+        
+        let priceHtml = '';
+        if (isPimProduct) {
+          if (fields.showPrice !== false && product.price) {
+            if (hasDiscount && fields.showSalePrice !== false) {
+              priceHtml = `
+                <p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px;">
+                  <span style="text-decoration: line-through; color: #999; margin-right: 4px;">${product.price} ${product.currency || ''}</span>
+                  <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
+                </p>
+              `;
+            } else {
+              priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931;">${product.price} ${product.currency || ''}</p>`;
+            }
+          }
+        } else if (config.showPrice) {
+          priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931;">${product.price} ${product.currency || ''}</p>`;
+        }
+        
+        let metaHtml = '';
+        if (isPimProduct) {
+          if (fields.showCategory && product.category) {
+            metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666;">${product.category}</p>`;
+          }
+          if (fields.showColor && product.colorName) {
+            metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666;">${product.colorName}</p>`;
+          }
+        }
+        
+        const nameHtml = (isPimProduct ? fields.showName !== false : true) && product.name
+          ? `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: 600; color: #001931; text-align: center;">${product.name}</p>`
+          : '';
+        
+        const productDetailsHtml = (nameHtml || metaHtml || priceHtml) ? `
+<tr>
+<td align="center" style="font-size:0;padding:8px 5px;word-break:break-word;">
+${nameHtml}
+${metaHtml}
+${priceHtml}
+</td>
+</tr>
+        ` : '';
+        
+        const colClass = j === columns - 1 ? 'sg' : 'u';
+        rowProducts += `
+<div class="${colClass} h m" style="font-size:0;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:${j === columns - 1 ? '33.1665%' : colPercent};">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border:none;vertical-align:top;" width="100%">
+<tbody>
+<tr>
+<td align="center" style="font-size:0;padding:0;word-break:break-word;">
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border-spacing:0;" class="mq">
+<tbody>
+<tr>
+<td style="width:${colWidth}px;" class="mq">
+<a href="${productUrl}" target="_blank">
+<img alt="${product.name || ''}" src="${imageUrl || ''}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;" width="${colWidth}">
+</a>
+</td>
+</tr>
+${productDetailsHtml}
+</tbody>
+</table>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+        `;
+      }
+      
+      // Wrap row in Outlook-safe structure
+      productHtml += `
+<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
+<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
+<tbody>
+<tr>
+<td style="border:none;direction:ltr;font-size:0;padding:0;text-align:left;">
+<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td style="width:600px;"><![endif]-->
+<div class="o h w" style="font-size:0;line-height:0;text-align:left;display:inline-block;width:100%;direction:ltr;">
+<!--[if mso | IE]><table border="0" cellpadding="0" cellspacing="0" role="presentation"><tr><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
+${rowProducts}
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!--[if mso | IE]></td></tr></table><![endif]-->
+      `;
+    }
+
+    return productHtml.trim();
   }
 
   renderHeroModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, style: string): string {

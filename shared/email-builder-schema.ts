@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const moduleTypes = [
+  "header",
   "hero",
   "text",
   "two-column",
