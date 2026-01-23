@@ -175,33 +175,47 @@ class EmailBuilderService {
 
   // Update modules for a specific language version
   async updateLanguageModules(templateId: string, language: string, modules: any[], subject?: string, preheader?: string): Promise<EmailTemplate | null> {
-    const template = await EmailTemplateModel.findById(templateId);
+    // First check if the language version is detached
+    const template = await EmailTemplateModel.findById(templateId).lean();
     if (!template) return null;
 
-    const languageVersions = template.languageVersions as Map<string, any> || new Map();
-    const existingVersion = languageVersions.get(language);
+    const languageVersions = template.languageVersions as Record<string, any> || {};
+    const existingVersion = languageVersions[language];
 
     if (!existingVersion?.isDetached) {
       throw new Error("Language version is not detached. Detach it first to edit independently.");
     }
 
-    // Update modules and optionally subject/preheader for this language
-    const updatedVersion: any = {
-      ...existingVersion,
-      modules: modules,
+    console.log(`[updateLanguageModules] Saving ${modules.length} modules for ${language}`);
+    console.log(`[updateLanguageModules] Module instanceIds:`, modules.map(m => m.instanceId));
+
+    // Build the update object for the language version
+    const updateFields: Record<string, any> = {
+      [`languageVersions.${language}.modules`]: modules,
+      updated_at: new Date()
     };
+    
     if (subject !== undefined) {
-      updatedVersion.subject = subject;
+      updateFields[`languageVersions.${language}.subject`] = subject;
     }
     if (preheader !== undefined) {
-      updatedVersion.preheader = preheader;
+      updateFields[`languageVersions.${language}.preheader`] = preheader;
     }
-    
-    languageVersions.set(language, updatedVersion);
 
-    template.languageVersions = languageVersions;
-    await template.save();
-    return template.toObject();
+    // Use findByIdAndUpdate with $set to directly update the nested Map fields
+    // This bypasses Mongoose's save() which has issues with Map + nested schema validation
+    const updatedTemplate = await EmailTemplateModel.findByIdAndUpdate(
+      templateId,
+      { $set: updateFields },
+      { new: true }
+    ).lean();
+
+    if (updatedTemplate) {
+      const savedVersion = (updatedTemplate.languageVersions as Record<string, any>)?.[language];
+      console.log(`[updateLanguageModules] Saved. langVersion now has ${savedVersion?.modules?.length} modules`);
+    }
+
+    return updatedTemplate;
   }
 
   getDummyProducts() {
