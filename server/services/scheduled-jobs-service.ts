@@ -111,11 +111,26 @@ class ScheduledJobsService {
       
       for (const segment of segments) {
         try {
-          console.log(`📤 Starting export for segment: ${segment.name} (${(segment as any)._id})`);
+          const segmentId = (segment as any)._id.toString();
+          
+          // Check for recent export jobs to prevent duplicates (within last 5 minutes)
+          const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+          const recentJob = await ExportJob.findOne({
+            segmentId: segmentId,
+            createdAt: { $gte: fiveMinutesAgo },
+            status: { $in: ['pending', 'processing'] }
+          });
+          
+          if (recentJob) {
+            console.log(`📤 Skipping export for segment: ${segment.name} - already has a recent job in progress`);
+            continue;
+          }
+          
+          console.log(`📤 Starting export for segment: ${segment.name} (${segmentId})`);
           
           // Create export job
           const job = new ExportJob({
-            segmentId: (segment as any)._id.toString(),
+            segmentId: segmentId,
             segmentName: segment.name,
             status: 'pending',
             totalContacts: 0,
