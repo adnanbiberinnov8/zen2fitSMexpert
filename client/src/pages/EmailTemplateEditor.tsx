@@ -622,13 +622,15 @@ function SortableModulePreview({
   onRemove,
   onConfigChange,
   isSelected,
-  onSelect
+  onSelect,
+  selectedLanguage
 }: { 
   instance: ModuleInstance;
   onRemove: () => void;
   onConfigChange: (config: Record<string, any>) => void;
   isSelected: boolean;
   onSelect: () => void;
+  selectedLanguage: SupportedLanguage;
 }) {
   const {
     attributes,
@@ -672,6 +674,7 @@ function SortableModulePreview({
       <WYSIWYGModulePreview 
         instance={instance} 
         onConfigChange={onConfigChange}
+        selectedLanguage={selectedLanguage}
       />
     </div>
   );
@@ -979,17 +982,48 @@ function ProductGridSettings({
 
 function WYSIWYGModulePreview({ 
   instance, 
-  onConfigChange 
+  onConfigChange,
+  selectedLanguage = "sl"
 }: { 
   instance: ModuleInstance;
   onConfigChange: (config: Record<string, any>) => void;
+  selectedLanguage?: SupportedLanguage;
 }) {
   const config = { ...instance.module.config, ...instance.config };
   const type = instance.module.type;
+  
+  const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
+  const translatedContent = selectedLanguage !== "sl" ? moduleLanguages[selectedLanguage] : null;
 
   const updateField = (field: string, value: string) => {
     onConfigChange({ ...instance.config, [field]: value });
   };
+
+  if (translatedContent?.htmlTemplate) {
+    return (
+      <div className="relative">
+        <div className="absolute top-2 right-2 z-10">
+          <Badge className="bg-blue-500 text-white text-xs">
+            {languageLabels[selectedLanguage]}
+          </Badge>
+        </div>
+        <div 
+          dangerouslySetInnerHTML={{ __html: translatedContent.htmlTemplate }}
+          className="pointer-events-none"
+        />
+      </div>
+    );
+  }
+
+  if (selectedLanguage !== "sl") {
+    return (
+      <div className="p-8 text-center bg-gray-50 border-2 border-dashed border-gray-200 rounded-lg">
+        <Globe className="h-8 w-8 mx-auto text-gray-400 mb-2" />
+        <p className="text-gray-500 text-sm">No {languageLabels[selectedLanguage]} translation</p>
+        <p className="text-gray-400 text-xs mt-1">Use "Translate" button to create translations</p>
+      </div>
+    );
+  }
 
   switch (type) {
     case "hero": {
@@ -2857,6 +2891,7 @@ export default function EmailTemplateEditor() {
                         onConfigChange={(config) => updateModuleConfig(instance.instanceId, config)}
                         isSelected={selectedModuleId === instance.instanceId}
                         onSelect={() => setSelectedModuleId(instance.instanceId)}
+                        selectedLanguage={selectedLanguage}
                       />
                     ))
                   )}
