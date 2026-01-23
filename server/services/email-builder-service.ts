@@ -162,10 +162,12 @@ class EmailBuilderService {
     preheader?: string;
     utmConfig?: any;
     name?: string;
+    language?: string;
   }, context?: Record<string, any>, baseUrl?: string): Promise<string> {
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
     const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
     const moduleMap = new Map(modules.map(m => [String(m._id), m]));
+    const selectedLang = templateData.language || "sl";
 
     let bodyHtml = "";
     const sortedModules = [...templateData.modules].sort((a, b) => a.order - b.order);
@@ -175,7 +177,13 @@ class EmailBuilderService {
       if (!module) continue;
 
       const mergedConfig = { ...module.config, ...templateModule.config };
-      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, module.htmlTemplate);
+      
+      let templateToUse = module.htmlTemplate;
+      if (selectedLang !== "sl" && module.languages && (module.languages as any)[selectedLang]?.htmlTemplate) {
+        templateToUse = (module.languages as any)[selectedLang].htmlTemplate;
+      }
+      
+      const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
       bodyHtml += renderedHtml;
     }
 

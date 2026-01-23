@@ -2509,6 +2509,7 @@ export default function EmailTemplateEditor() {
         globalConfig: template?.globalConfig || { fontFamily: 'Arial, sans-serif', backgroundColor: '#f5f5f5', contentWidth: '600px' },
         preheader,
         utmConfig,
+        language: selectedLanguage,
       };
       const response = await fetch('/api/email-builder/templates/preview', {
         method: 'POST',
@@ -2529,7 +2530,7 @@ export default function EmailTemplateEditor() {
     if (previewOpen) {
       fetchPreview();
     }
-  }, [previewOpen, previewKey]);
+  }, [previewOpen, previewKey, selectedLanguage]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
