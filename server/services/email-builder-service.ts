@@ -615,6 +615,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: true,
       },
       {
         name: "Basic Hero Banner",
@@ -708,6 +709,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: true,
       },
       {
         name: "Spacer 30px",

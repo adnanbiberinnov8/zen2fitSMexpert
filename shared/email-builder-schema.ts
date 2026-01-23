@@ -262,6 +262,7 @@ export const insertEmailModuleSchema = z.object({
   htmlTemplate: z.string().default(""),
   languages: multiLanguageContentSchema,
   isDefault: z.boolean().default(false),
+  isReusable: z.boolean().default(false),
 });
 
 export type InsertEmailModule = z.infer<typeof insertEmailModuleSchema>;
