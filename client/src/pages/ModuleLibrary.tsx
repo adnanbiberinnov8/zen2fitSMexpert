@@ -111,23 +111,6 @@ function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onC
               />
             </div>
           </div>
-          
-          <div>
-            <Label>Background Color</Label>
-            <div className="flex gap-2">
-              <Input
-                type="color"
-                value={config.backgroundColor || "#fffffe"}
-                onChange={(e) => updateField("backgroundColor", e.target.value)}
-                className="w-12 h-10 p-1"
-              />
-              <Input
-                value={config.backgroundColor || "#fffffe"}
-                onChange={(e) => updateField("backgroundColor", e.target.value)}
-                className="flex-1"
-              />
-            </div>
-          </div>
 
           {module.type === "header" && (
             <>
