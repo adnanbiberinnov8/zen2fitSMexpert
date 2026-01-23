@@ -2754,27 +2754,6 @@ function ModuleSettingsPanel({
         {moduleType === "footer" && (
           <>
             <div className="border-b pb-3 mb-3">
-              <h4 className="text-sm font-medium mb-2">Contact Information</h4>
-              <div className="space-y-2">
-                <div>
-                  <Label className="text-xs">Email</Label>
-                  <Input
-                    value={config.contactEmail || ""}
-                    onChange={(e) => updateField("contactEmail", e.target.value)}
-                    placeholder="info@example.com"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs">Phone</Label>
-                  <Input
-                    value={config.contactPhone || ""}
-                    onChange={(e) => updateField("contactPhone", e.target.value)}
-                    placeholder="+386 1 234 5678"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="border-b pb-3 mb-3">
               <h4 className="text-sm font-medium mb-2">Legal Links</h4>
               <div className="space-y-2">
                 <div>
