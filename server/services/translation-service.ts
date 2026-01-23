@@ -42,7 +42,9 @@ ${htmlContent}`
 
     const content = message.content[0];
     if (content.type === "text") {
-      return content.text.trim();
+      let result = content.text.trim();
+      result = result.replace(/^```html\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "");
+      return result.trim();
     }
     return htmlContent;
   } catch (error) {
