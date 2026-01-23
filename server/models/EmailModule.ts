@@ -26,6 +26,7 @@ const EmailModuleSchema = new mongoose.Schema<EmailModule>({
   htmlTemplate: { type: String, default: "" },
   languages: { type: LanguagesSchema, default: () => ({}) },
   isDefault: { type: Boolean, default: false },
+  isReusable: { type: Boolean, default: false }, // If true, module is locked and managed in Module Library
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }
 }, { _id: false });

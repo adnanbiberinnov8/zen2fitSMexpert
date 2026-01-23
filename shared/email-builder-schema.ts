@@ -14,6 +14,15 @@ export const moduleTypes = [
 
 export type ModuleType = typeof moduleTypes[number];
 
+// Reusable modules are locked components that can only be selected, not edited in templates
+// They are managed centrally in the Module Library
+export const reusableModuleTypes: ModuleType[] = ["header", "footer"];
+
+// Editable modules can be customized directly in the template editor
+export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", "product-grid", "spacer", "button", "image"];
+
+export const isReusableModuleType = (type: ModuleType): boolean => reusableModuleTypes.includes(type);
+
 export const supportedLanguages = ["sl", "hr", "sr", "ro", "bg", "mk", "bs", "hu"] as const;
 export type SupportedLanguage = typeof supportedLanguages[number];
 
@@ -173,6 +182,7 @@ export interface EmailModule {
   htmlTemplate: string;
   languages?: MultiLanguageContent;
   isDefault: boolean;
+  isReusable?: boolean; // If true, module is locked and managed in Module Library (header/footer)
   created_at: Date;
   updated_at: Date;
 }
