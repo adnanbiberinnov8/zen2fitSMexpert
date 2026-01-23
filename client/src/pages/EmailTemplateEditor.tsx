@@ -53,7 +53,9 @@ import {
   Globe,
   Languages,
   Sparkles,
-  Lock
+  Lock,
+  Unlink,
+  Link2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,6 +84,7 @@ import {
   supportedLanguages,
   languageLabels,
   LanguageContent,
+  LanguageVersion,
   isReusableModuleType,
   reusableModuleTypes
 } from "../../../shared/email-builder-schema";
@@ -2768,6 +2771,8 @@ export default function EmailTemplateEditor() {
   const [selectedTranslateLanguages, setSelectedTranslateLanguages] = useState<SupportedLanguage[]>([]);
   const [isTranslatingAll, setIsTranslatingAll] = useState(false);
   const [translationProgress, setTranslationProgress] = useState({ current: 0, total: 0, language: "" });
+  const [languageVersions, setLanguageVersions] = useState<Partial<Record<SupportedLanguage, LanguageVersion>>>({});
+  const [perLanguageModules, setPerLanguageModules] = useState<Partial<Record<SupportedLanguage, ModuleInstance[]>>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -2796,7 +2801,13 @@ export default function EmailTemplateEditor() {
       setPreheader(template.preheader);
       setUtmConfig(template.utmConfig || defaultUtmConfig);
       
+      // Load language versions from template
+      const versions = (template.languageVersions || {}) as Partial<Record<SupportedLanguage, LanguageVersion>>;
+      setLanguageVersions(versions);
+      
       const moduleMap = new Map(availableModules.map(m => [m._id, m]));
+      
+      // Load default modules (SL or base)
       const instances: ModuleInstance[] = template.modules
         .map(tm => {
           const mod = moduleMap.get(tm.moduleId);
@@ -2807,6 +2818,24 @@ export default function EmailTemplateEditor() {
         .sort((a, b) => a.order - b.order);
       
       setModules(instances);
+      
+      // Load per-language modules for detached languages
+      const langModules: Partial<Record<SupportedLanguage, ModuleInstance[]>> = {};
+      for (const lang of supportedLanguages) {
+        const langVersion = versions[lang];
+        if (langVersion?.isDetached && langVersion.modules) {
+          const langInstances: ModuleInstance[] = langVersion.modules
+            .map((tm: any) => {
+              const mod = moduleMap.get(tm.moduleId);
+              if (!mod) return null;
+              return { ...tm, module: mod };
+            })
+            .filter((m: any): m is ModuleInstance => m !== null)
+            .sort((a: ModuleInstance, b: ModuleInstance) => a.order - b.order);
+          langModules[lang] = langInstances;
+        }
+      }
+      setPerLanguageModules(langModules);
     }
   }, [template, availableModules]);
 
@@ -2880,6 +2909,44 @@ export default function EmailTemplateEditor() {
       toast({ title: "Error saving template", description: error.message, variant: "destructive" });
     }
   });
+
+  // Detach a language to make it independent
+  const detachLanguageMutation = useMutation({
+    mutationFn: async (language: SupportedLanguage) => {
+      const response = await apiRequest(`/api/email-builder/templates/${id}/detach-language`, "POST", { language });
+      return response.json();
+    },
+    onSuccess: (data: EmailTemplate) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates", id] });
+      toast({ title: `${languageLabels[selectedLanguage]} is now independent`, description: "You can edit this version without affecting other languages" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error detaching language", description: error.message, variant: "destructive" });
+    }
+  });
+
+  // Attach a language back to use shared modules
+  const attachLanguageMutation = useMutation({
+    mutationFn: async (language: SupportedLanguage) => {
+      const response = await apiRequest(`/api/email-builder/templates/${id}/attach-language`, "POST", { language });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates", id] });
+      toast({ title: `${languageLabels[selectedLanguage]} is now linked`, description: "This version will use the shared modules" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error attaching language", description: error.message, variant: "destructive" });
+    }
+  });
+
+  // Check if current language is detached
+  const isCurrentLanguageDetached = languageVersions[selectedLanguage]?.isDetached || false;
+
+  // Get current modules (use per-language if detached, otherwise default)
+  const currentModules = isCurrentLanguageDetached && perLanguageModules[selectedLanguage] 
+    ? perLanguageModules[selectedLanguage]! 
+    : modules;
 
   const handleTranslateAll = async () => {
     if (selectedTranslateLanguages.length === 0) {
@@ -3095,18 +3162,46 @@ export default function EmailTemplateEditor() {
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1 border rounded-lg p-1">
-            {supportedLanguages.map(lang => (
-              <Button
-                key={lang}
-                size="sm"
-                variant={selectedLanguage === lang ? "default" : "ghost"}
-                onClick={() => setSelectedLanguage(lang)}
-                className="h-7 px-2 text-xs"
-              >
-                {lang.toUpperCase()}
-              </Button>
-            ))}
+            {supportedLanguages.map(lang => {
+              const isDetached = languageVersions[lang]?.isDetached;
+              return (
+                <Button
+                  key={lang}
+                  size="sm"
+                  variant={selectedLanguage === lang ? "default" : "ghost"}
+                  onClick={() => setSelectedLanguage(lang)}
+                  className={`h-7 px-2 text-xs relative ${isDetached ? "pr-4" : ""}`}
+                >
+                  {lang.toUpperCase()}
+                  {isDetached && (
+                    <Unlink className="h-2.5 w-2.5 absolute -top-0.5 -right-0.5 text-orange-500" />
+                  )}
+                </Button>
+              );
+            })}
           </div>
+          {selectedLanguage !== "sl" && (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => isCurrentLanguageDetached 
+                ? attachLanguageMutation.mutate(selectedLanguage)
+                : detachLanguageMutation.mutate(selectedLanguage)
+              }
+              disabled={detachLanguageMutation.isPending || attachLanguageMutation.isPending}
+              className="h-8"
+            >
+              {isCurrentLanguageDetached ? (
+                <>
+                  <Link2 className="h-4 w-4 mr-1" /> Link
+                </>
+              ) : (
+                <>
+                  <Unlink className="h-4 w-4 mr-1" /> Detach
+                </>
+              )}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setTranslateDialogOpen(true)}>
             <Languages className="h-4 w-4 mr-2" /> Translate
           </Button>
@@ -3149,6 +3244,18 @@ export default function EmailTemplateEditor() {
             />
           </div>
 
+          {isCurrentLanguageDetached && (
+            <div className="mb-3 p-2 bg-orange-50 border border-orange-200 rounded-lg">
+              <div className="flex items-center gap-2 text-orange-700 text-xs">
+                <Unlink className="h-3 w-3" />
+                <span className="font-medium">{languageLabels[selectedLanguage]} is independent</span>
+              </div>
+              <p className="text-orange-600 text-xs mt-1">
+                Changes here won't affect other languages
+              </p>
+            </div>
+          )}
+
           <div className="mb-3">
             <Button className="w-full" onClick={() => setAddModuleOpen(true)}>
               <Plus className="h-4 w-4 mr-2" /> Add Module
@@ -3156,7 +3263,7 @@ export default function EmailTemplateEditor() {
           </div>
 
           <div className="space-y-2">
-            {modules.map((instance) => {
+            {currentModules.map((instance) => {
               const Icon = moduleTypeIcons[instance.module.type] || Square;
               return (
                 <Card 
