@@ -21,7 +21,11 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   EmailModule, 
   ModuleType,
-  reusableModuleTypes
+  reusableModuleTypes,
+  supportedLanguages,
+  languageLabels,
+  SupportedLanguage,
+  LanguageContent
 } from "../../../shared/email-builder-schema";
 
 const moduleTypeLabels: Record<ModuleType, string> = {
@@ -43,30 +47,60 @@ const moduleTypeIcons: Record<string, any> = {
 
 function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onClose: () => void }) {
   const { toast } = useToast();
-  const [config, setConfig] = useState<Record<string, any>>({});
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>("sl");
   const [showPreview, setShowPreview] = useState(false);
+  const [languageContent, setLanguageContent] = useState<Record<SupportedLanguage, string>>({
+    sl: "", hr: "", sr: "", ro: "", bg: "", mk: "", bs: "", hu: ""
+  });
 
   useEffect(() => {
     if (module) {
       setName(module.name);
       setDescription(module.description || "");
-      setConfig(module.config as Record<string, any>);
+      
+      // Load existing language content
+      const moduleLanguages = (module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
+      const content: Record<SupportedLanguage, string> = {
+        sl: "", hr: "", sr: "", ro: "", bg: "", mk: "", bs: "", hu: ""
+      };
+      supportedLanguages.forEach(lang => {
+        content[lang] = moduleLanguages[lang]?.htmlTemplate || "";
+      });
+      setLanguageContent(content);
     }
   }, [module]);
 
-  const updateField = (field: string, value: any) => {
-    setConfig(prev => ({ ...prev, [field]: value }));
+  const updateLanguageContent = (lang: SupportedLanguage, html: string) => {
+    setLanguageContent(prev => ({ ...prev, [lang]: html }));
+  };
+
+  const copyFromSlovenian = () => {
+    const slContent = languageContent.sl;
+    if (slContent && selectedLanguage !== "sl") {
+      setLanguageContent(prev => ({ ...prev, [selectedLanguage]: slContent }));
+      toast({ title: `Copied content from Slovenian to ${languageLabels[selectedLanguage]}` });
+    }
   };
 
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!module) return;
+      
+      // Build languages object for saving
+      const languages: Record<string, { htmlTemplate: string; linkPrefix: string }> = {};
+      supportedLanguages.forEach(lang => {
+        languages[lang] = {
+          htmlTemplate: languageContent[lang] || "",
+          linkPrefix: ""
+        };
+      });
+      
       const response = await apiRequest(`/api/email-builder/modules/${module._id}`, "PATCH", {
         name,
         description,
-        config,
+        languages,
       });
       if (!response.ok) throw new Error("Failed to update module");
       return response.json();
@@ -83,9 +117,11 @@ function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onC
 
   if (!module) return null;
 
+  const currentHtml = languageContent[selectedLanguage] || "";
+
   return (
     <Dialog open={!!module} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit {module.type === "header" ? "Header" : "Footer"}: {module.name}</DialogTitle>
           <DialogDescription>
@@ -112,69 +148,68 @@ function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onC
             </div>
           </div>
 
-          {module.type === "header" && (
-            <>
-              <div className="border-t pt-4 mt-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-medium">HTML Content</h4>
+          <div className="border-t pt-4 mt-4">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="font-medium">HTML Content by Country</h4>
+              <div className="flex items-center gap-2">
+                {selectedLanguage !== "sl" && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setShowPreview(!showPreview)}
+                    onClick={copyFromSlovenian}
+                    disabled={!languageContent.sl}
                   >
-                    <Eye className="h-4 w-4 mr-1" />
-                    {showPreview ? "Edit" : "Preview"}
+                    Copy from SL
                   </Button>
-                </div>
-                {showPreview ? (
-                  <div 
-                    className="border rounded-lg p-4 bg-white min-h-[200px]"
-                    dangerouslySetInnerHTML={{ __html: config.htmlContent || "<p>No HTML content</p>" }}
-                  />
-                ) : (
-                  <Textarea
-                    value={config.htmlContent || ""}
-                    onChange={(e) => updateField("htmlContent", e.target.value)}
-                    placeholder="Enter header HTML content..."
-                    rows={10}
-                    className="font-mono text-sm"
-                  />
                 )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowPreview(!showPreview)}
+                >
+                  <Eye className="h-4 w-4 mr-1" />
+                  {showPreview ? "Edit" : "Preview"}
+                </Button>
               </div>
-            </>
-          )}
-
-          {module.type === "footer" && (
-            <>
-              <div className="border-t pt-4 mt-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-medium">HTML Content</h4>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowPreview(!showPreview)}
+            </div>
+            
+            <Tabs value={selectedLanguage} onValueChange={(v) => setSelectedLanguage(v as SupportedLanguage)}>
+              <TabsList className="grid grid-cols-8 mb-4">
+                {supportedLanguages.map(lang => (
+                  <TabsTrigger 
+                    key={lang} 
+                    value={lang}
+                    className={languageContent[lang] ? "data-[state=active]:bg-blue-500" : ""}
                   >
-                    <Eye className="h-4 w-4 mr-1" />
-                    {showPreview ? "Edit" : "Preview"}
-                  </Button>
-                </div>
-                {showPreview ? (
-                  <div 
-                    className="border rounded-lg p-4 bg-white min-h-[200px]"
-                    dangerouslySetInnerHTML={{ __html: config.htmlContent || "<p>No HTML content</p>" }}
-                  />
-                ) : (
-                  <Textarea
-                    value={config.htmlContent || ""}
-                    onChange={(e) => updateField("htmlContent", e.target.value)}
-                    placeholder="Enter footer HTML content..."
-                    rows={10}
-                    className="font-mono text-sm"
-                  />
-                )}
-              </div>
-            </>
-          )}
+                    <span className="uppercase">{lang}</span>
+                    {languageContent[lang] && <span className="ml-1 text-green-500">•</span>}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              
+              {supportedLanguages.map(lang => (
+                <TabsContent key={lang} value={lang} className="mt-0">
+                  <div className="text-sm text-gray-500 mb-2">
+                    {languageLabels[lang]} content
+                  </div>
+                  {showPreview ? (
+                    <div 
+                      className="border rounded-lg p-4 bg-white min-h-[250px]"
+                      dangerouslySetInnerHTML={{ __html: languageContent[lang] || "<p class='text-gray-400'>No HTML content for this language</p>" }}
+                    />
+                  ) : (
+                    <Textarea
+                      value={languageContent[lang] || ""}
+                      onChange={(e) => updateLanguageContent(lang, e.target.value)}
+                      placeholder={`Enter ${module.type} HTML content for ${languageLabels[lang]}...`}
+                      rows={12}
+                      className="font-mono text-sm"
+                    />
+                  )}
+                </TabsContent>
+              ))}
+            </Tabs>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
