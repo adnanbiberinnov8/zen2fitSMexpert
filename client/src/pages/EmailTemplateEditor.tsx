@@ -1961,7 +1961,6 @@ function ModuleSettingsPanel({
   const { toast } = useToast();
   const config = { ...instance.module.config, ...instance.config };
   const moduleType = instance.module.type;
-  const [isTranslating, setIsTranslating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
   const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
@@ -1975,7 +1974,7 @@ function ModuleSettingsPanel({
     setLocalLinkPrefix(serverLangContent.linkPrefix || "");
     setLocalHtmlTemplate(serverLangContent.htmlTemplate || "");
     setHasLocalChanges(false);
-  }, [selectedLanguage, instance.module._id]);
+  }, [selectedLanguage, instance.module._id, serverLangContent.linkPrefix, serverLangContent.htmlTemplate]);
 
   const updateField = (key: string, value: any) => {
     onUpdate({ ...instance.config, [key]: value });
@@ -1994,33 +1993,6 @@ function ModuleSettingsPanel({
       toast({ title: "Failed to save", variant: "destructive" });
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleTranslateToLanguage = async () => {
-    if (!instance.module.htmlTemplate) {
-      toast({ title: "No main template to translate", variant: "destructive" });
-      return;
-    }
-    setIsTranslating(true);
-    try {
-      const response = await fetch("/api/email-builder/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          htmlContent: instance.module.htmlTemplate,
-          targetLanguage: selectedLanguage
-        })
-      });
-      if (!response.ok) throw new Error("Translation failed");
-      const { translatedHtml } = await response.json();
-      setLocalHtmlTemplate(translatedHtml);
-      setHasLocalChanges(true);
-      toast({ title: `Translated to ${languageLabels[selectedLanguage]} - click Save to apply` });
-    } catch (error) {
-      toast({ title: "Translation failed", variant: "destructive" });
-    } finally {
-      setIsTranslating(false);
     }
   };
 
@@ -2057,24 +2029,11 @@ function ModuleSettingsPanel({
               <textarea
                 value={localHtmlTemplate}
                 onChange={(e) => { setLocalHtmlTemplate(e.target.value); setHasLocalChanges(true); }}
-                placeholder="Language-specific HTML content..."
-                className="w-full mt-1 p-2 text-xs border rounded-md min-h-[120px] font-mono"
+                placeholder="Use Translate button in toolbar to translate all modules..."
+                className="w-full mt-1 p-2 text-xs border rounded-md min-h-[100px] font-mono"
               />
+              <p className="text-xs text-gray-500 mt-1">Use the "Translate" button in the toolbar to translate all modules at once.</p>
             </div>
-            
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleTranslateToLanguage}
-              disabled={isTranslating || !instance.module.htmlTemplate}
-              className="w-full"
-            >
-              {isTranslating ? (
-                <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Translating...</>
-              ) : (
-                <><Sparkles className="h-3 w-3 mr-1" /> AI Translate from Main</>
-              )}
-            </Button>
             
             <Button
               size="sm"
@@ -2085,7 +2044,7 @@ function ModuleSettingsPanel({
               {isSaving ? (
                 <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saving...</>
               ) : (
-                <><Save className="h-3 w-3 mr-1" /> Save {languageLabels[selectedLanguage]} Content</>
+                <><Save className="h-3 w-3 mr-1" /> Save Changes</>
               )}
             </Button>
             {hasLocalChanges && (
@@ -2487,6 +2446,10 @@ export default function EmailTemplateEditor() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [translateDialogOpen, setTranslateDialogOpen] = useState(false);
+  const [selectedTranslateLanguages, setSelectedTranslateLanguages] = useState<SupportedLanguage[]>([]);
+  const [isTranslatingAll, setIsTranslatingAll] = useState(false);
+  const [translationProgress, setTranslationProgress] = useState({ current: 0, total: 0, language: "" });
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -2599,6 +2562,80 @@ export default function EmailTemplateEditor() {
     }
   });
 
+  const handleTranslateAll = async () => {
+    if (selectedTranslateLanguages.length === 0) {
+      toast({ title: "Please select at least one language", variant: "destructive" });
+      return;
+    }
+
+    const modulesToTranslate = modules.filter(m => m.module.htmlTemplate);
+    if (modulesToTranslate.length === 0) {
+      toast({ title: "No modules with content to translate", variant: "destructive" });
+      return;
+    }
+
+    setIsTranslatingAll(true);
+    const totalOperations = modulesToTranslate.length * selectedTranslateLanguages.length;
+    let completedOperations = 0;
+
+    try {
+      for (const language of selectedTranslateLanguages) {
+        for (const moduleInstance of modulesToTranslate) {
+          setTranslationProgress({
+            current: completedOperations + 1,
+            total: totalOperations,
+            language: languageLabels[language]
+          });
+
+          const response = await fetch("/api/email-builder/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              htmlContent: moduleInstance.module.htmlTemplate,
+              targetLanguage: language
+            })
+          });
+
+          if (!response.ok) throw new Error(`Translation failed for ${language}`);
+          const { translatedHtml } = await response.json();
+
+          const currentLanguages = (moduleInstance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
+          const existingLangContent = currentLanguages[language] || { htmlTemplate: "", linkPrefix: "" };
+          
+          await fetch(`/api/email-builder/modules/${moduleInstance.module._id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              languages: {
+                ...currentLanguages,
+                [language]: {
+                  ...existingLangContent,
+                  htmlTemplate: translatedHtml,
+                  linkPrefix: existingLangContent.linkPrefix || ""
+                }
+              }
+            })
+          });
+
+          completedOperations++;
+        }
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
+      toast({ 
+        title: "Translation complete", 
+        description: `Translated ${modulesToTranslate.length} modules to ${selectedTranslateLanguages.length} language(s)` 
+      });
+      setTranslateDialogOpen(false);
+      setSelectedTranslateLanguages([]);
+    } catch (error) {
+      toast({ title: "Translation failed", description: String(error), variant: "destructive" });
+    } finally {
+      setIsTranslatingAll(false);
+      setTranslationProgress({ current: 0, total: 0, language: "" });
+    }
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id as string);
   };
@@ -2707,6 +2744,9 @@ export default function EmailTemplateEditor() {
           )}
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setTranslateDialogOpen(true)}>
+            <Languages className="h-4 w-4 mr-2" /> Translate
+          </Button>
           <Button variant="outline" onClick={() => setPreviewOpen(true)}>
             <Eye className="h-4 w-4 mr-2" /> Preview
           </Button>
@@ -2944,6 +2984,93 @@ export default function EmailTemplateEditor() {
                   <div className="text-gray-500">No preview content available</div>
                 </div>
               )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={translateDialogOpen} onOpenChange={(open) => { if (!isTranslatingAll) setTranslateDialogOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Languages className="h-5 w-5" /> Translate Template
+            </DialogTitle>
+            <DialogDescription>
+              Select the languages you want to translate all modules to. This will translate the main content to each selected language.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Select Languages</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {supportedLanguages.map(lang => (
+                  <label key={lang} className="flex items-center gap-2 p-2 border rounded-lg hover:bg-gray-50 cursor-pointer">
+                    <Checkbox
+                      checked={selectedTranslateLanguages.includes(lang)}
+                      onCheckedChange={(checked) => {
+                        if (checked) {
+                          setSelectedTranslateLanguages([...selectedTranslateLanguages, lang]);
+                        } else {
+                          setSelectedTranslateLanguages(selectedTranslateLanguages.filter(l => l !== lang));
+                        }
+                      }}
+                      disabled={isTranslatingAll}
+                    />
+                    <span className="text-sm">{languageLabels[lang]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedTranslateLanguages([...supportedLanguages])}
+                disabled={isTranslatingAll}
+              >
+                Select All
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedTranslateLanguages([])}
+                disabled={isTranslatingAll}
+              >
+                Clear
+              </Button>
+            </div>
+
+            {isTranslatingAll && (
+              <div className="p-3 bg-blue-50 rounded-lg">
+                <div className="flex items-center gap-2 text-sm text-blue-800">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Translating to {translationProgress.language}...</span>
+                </div>
+                <div className="mt-2 h-2 bg-blue-200 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-blue-600 transition-all duration-300"
+                    style={{ width: `${(translationProgress.current / translationProgress.total) * 100}%` }}
+                  />
+                </div>
+                <p className="text-xs text-blue-600 mt-1">
+                  {translationProgress.current} of {translationProgress.total} translations complete
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setTranslateDialogOpen(false)} disabled={isTranslatingAll}>
+                Cancel
+              </Button>
+              <Button onClick={handleTranslateAll} disabled={isTranslatingAll || selectedTranslateLanguages.length === 0}>
+                {isTranslatingAll ? (
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Translating...</>
+                ) : (
+                  <><Sparkles className="h-4 w-4 mr-2" /> Translate {selectedTranslateLanguages.length > 0 ? `(${selectedTranslateLanguages.length})` : ""}</>
+                )}
+              </Button>
             </div>
           </div>
         </DialogContent>
