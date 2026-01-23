@@ -154,6 +154,58 @@ router.post("/templates/:id/duplicate", async (req: Request, res: Response) => {
   }
 });
 
+// Detach a language version - creates independent copy of modules for that language
+router.post("/templates/:id/detach-language", async (req: Request, res: Response) => {
+  try {
+    const { language } = req.body;
+    if (!language) {
+      return res.status(400).json({ error: "Language is required" });
+    }
+    const template = await emailBuilderService.detachLanguageVersion(req.params.id, language);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
+    res.json(template);
+  } catch (error: any) {
+    console.error("Error detaching language:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Attach a language version back - removes independent copy, uses default modules
+router.post("/templates/:id/attach-language", async (req: Request, res: Response) => {
+  try {
+    const { language } = req.body;
+    if (!language) {
+      return res.status(400).json({ error: "Language is required" });
+    }
+    const template = await emailBuilderService.attachLanguageVersion(req.params.id, language);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
+    res.json(template);
+  } catch (error: any) {
+    console.error("Error attaching language:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update modules for a specific language version
+router.patch("/templates/:id/language/:lang/modules", async (req: Request, res: Response) => {
+  try {
+    const { id, lang } = req.params;
+    const { modules } = req.body;
+    const template = await emailBuilderService.updateLanguageModules(id, lang, modules);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
+    res.json(template);
+  } catch (error: any) {
+    console.error("Error updating language modules:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get("/templates/:id/render", async (req: Request, res: Response) => {
   try {
     const html = await emailBuilderService.renderTemplate(req.params.id);

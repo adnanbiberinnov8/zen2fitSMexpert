@@ -125,6 +125,77 @@ class EmailBuilderService {
     return await duplicate.save();
   }
 
+  // Detach a language version - creates independent copy of modules for that language
+  async detachLanguageVersion(templateId: string, language: string): Promise<EmailTemplate | null> {
+    const template = await EmailTemplateModel.findById(templateId);
+    if (!template) return null;
+
+    // Get current modules (use language-specific if exists, otherwise use default)
+    const languageVersions = template.languageVersions as Map<string, any> || new Map();
+    const existingVersion = languageVersions.get(language);
+    
+    // Copy current modules to this language with new instance IDs
+    const modulesToCopy = existingVersion?.modules || template.modules;
+    const copiedModules = modulesToCopy.map((m: any) => ({
+      moduleId: m.moduleId,
+      instanceId: nanoid(),
+      config: { ...m.config },
+      order: m.order,
+    }));
+
+    // Set this language as detached with its own modules
+    languageVersions.set(language, {
+      modules: copiedModules,
+      subject: existingVersion?.subject || template.subject,
+      preheader: existingVersion?.preheader || template.preheader,
+      isDetached: true,
+    });
+
+    template.languageVersions = languageVersions;
+    await template.save();
+    return template.toObject();
+  }
+
+  // Attach a language version back - removes independent copy, uses default modules
+  async attachLanguageVersion(templateId: string, language: string): Promise<EmailTemplate | null> {
+    const template = await EmailTemplateModel.findById(templateId);
+    if (!template) return null;
+
+    const languageVersions = template.languageVersions as Map<string, any> || new Map();
+    
+    // Remove the detached version for this language
+    if (languageVersions.has(language)) {
+      languageVersions.delete(language);
+    }
+
+    template.languageVersions = languageVersions;
+    await template.save();
+    return template.toObject();
+  }
+
+  // Update modules for a specific language version
+  async updateLanguageModules(templateId: string, language: string, modules: any[]): Promise<EmailTemplate | null> {
+    const template = await EmailTemplateModel.findById(templateId);
+    if (!template) return null;
+
+    const languageVersions = template.languageVersions as Map<string, any> || new Map();
+    const existingVersion = languageVersions.get(language);
+
+    if (!existingVersion?.isDetached) {
+      throw new Error("Language version is not detached. Detach it first to edit independently.");
+    }
+
+    // Update modules for this language
+    languageVersions.set(language, {
+      ...existingVersion,
+      modules: modules,
+    });
+
+    template.languageVersions = languageVersions;
+    await template.save();
+    return template.toObject();
+  }
+
   getDummyProducts() {
     return dummyProducts;
   }

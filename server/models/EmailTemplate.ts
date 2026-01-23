@@ -40,6 +40,14 @@ const UtmConfigSchema = new mongoose.Schema({
   linkUtms: { type: [LinkUtmConfigSchema], default: [] }
 }, { _id: false });
 
+// Per-language version with its own modules (for detached languages)
+const LanguageVersionSchema = new mongoose.Schema({
+  modules: { type: [EmailTemplateModuleSchema], default: [] },
+  subject: { type: String },
+  preheader: { type: String },
+  isDetached: { type: Boolean, default: false }
+}, { _id: false });
+
 const EmailTemplateSchema = new mongoose.Schema<EmailTemplate>({
   _id: { type: String, required: true },
   name: { type: String, required: true },
@@ -47,6 +55,11 @@ const EmailTemplateSchema = new mongoose.Schema<EmailTemplate>({
   subject: { type: String, default: "" },
   preheader: { type: String, default: "" },
   modules: { type: [EmailTemplateModuleSchema], default: [] },
+  languageVersions: { 
+    type: Map, 
+    of: LanguageVersionSchema,
+    default: () => new Map()
+  },
   globalConfig: { type: GlobalConfigSchema, default: () => ({}) },
   utmConfig: { type: UtmConfigSchema },
   status: { 

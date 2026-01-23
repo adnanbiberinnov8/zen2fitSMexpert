@@ -220,6 +220,14 @@ export interface UtmConfig {
   linkUtms: LinkUtmConfig[];
 }
 
+// Per-language configuration for detached language versions
+export interface LanguageVersion {
+  modules: EmailTemplateModule[];
+  subject?: string;
+  preheader?: string;
+  isDetached: boolean; // If true, this language version is independent
+}
+
 export interface EmailTemplate {
   _id: string;
   name: string;
@@ -227,6 +235,7 @@ export interface EmailTemplate {
   subject: string;
   preheader: string;
   modules: EmailTemplateModule[];
+  languageVersions?: Partial<Record<SupportedLanguage, LanguageVersion>>; // Per-language module configurations
   globalConfig: {
     backgroundColor: string;
     contentWidth: string;
