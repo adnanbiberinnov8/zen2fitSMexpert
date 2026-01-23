@@ -52,7 +52,8 @@ import {
   Smartphone,
   Globe,
   Languages,
-  Sparkles
+  Sparkles,
+  Lock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -80,7 +81,9 @@ import {
   SupportedLanguage,
   supportedLanguages,
   languageLabels,
-  LanguageContent
+  LanguageContent,
+  isReusableModuleType,
+  reusableModuleTypes
 } from "../../../shared/email-builder-schema";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
@@ -651,6 +654,8 @@ function SortableModulePreview({
     opacity: isDragging ? 0.5 : 1,
   };
 
+  const isReusable = isReusableModuleType(instance.module.type);
+
   return (
     <div
       ref={setNodeRef}
@@ -665,6 +670,13 @@ function SortableModulePreview({
       >
         <GripVertical className="h-5 w-5 text-white" />
       </div>
+      {/* Lock indicator for reusable modules */}
+      {isReusable && (
+        <div className="absolute left-10 top-2 z-10 flex items-center gap-1 bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded-full">
+          <Lock className="h-3 w-3" />
+          <span>Locked</span>
+        </div>
+      )}
       <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity z-10 flex gap-1">
         <Button 
           size="icon" 
@@ -2148,18 +2160,23 @@ function ModuleSettingsPanel({
   onUpdate,
   onClose,
   selectedLanguage,
-  onLanguageContentUpdate
+  onLanguageContentUpdate,
+  onSwitchModule,
+  availableModules
 }: { 
   instance: ModuleInstance; 
   onUpdate: (config: Record<string, any>) => void;
   onClose: () => void;
   selectedLanguage: SupportedLanguage;
   onLanguageContentUpdate: (moduleId: string, language: SupportedLanguage, content: LanguageContent) => void;
+  onSwitchModule?: (instanceId: string, newModuleId: string) => void;
+  availableModules?: EmailModule[];
 }) {
   const { toast } = useToast();
   const config = { ...instance.module.config, ...instance.config };
   const moduleType = instance.module.type;
   const [isSaving, setIsSaving] = useState(false);
+  const isReusable = isReusableModuleType(moduleType);
   
   const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
   const serverLangContent = moduleLanguages[selectedLanguage] || { htmlTemplate: "", linkPrefix: "" };
@@ -2194,15 +2211,52 @@ function ModuleSettingsPanel({
     }
   };
 
+  // Get available variants for this module type
+  const typeVariants = availableModules?.filter(m => m.type === moduleType) || [];
+
   return (
     <div className="w-80 bg-white border-l shadow-lg overflow-y-auto">
       <div className="p-4 border-b flex items-center justify-between sticky top-0 bg-white z-10">
-        <h3 className="font-semibold">{moduleTypeLabels[moduleType]} Settings</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-semibold">{moduleTypeLabels[moduleType]} Settings</h3>
+          {isReusable && (
+            <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Locked</span>
+          )}
+        </div>
         <Button variant="ghost" size="icon" onClick={onClose}>
           <X className="h-4 w-4" />
         </Button>
       </div>
       <div className="p-4 space-y-4">
+        {/* For reusable modules, show variant selector first */}
+        {isReusable && typeVariants.length > 0 && onSwitchModule && (
+          <div className="border-b pb-4 mb-4">
+            <Label className="text-sm font-medium">Select Variant</Label>
+            <p className="text-xs text-gray-500 mb-2">
+              This module is managed in the Module Library. Content cannot be edited here.
+            </p>
+            <Select
+              value={instance.module._id}
+              onValueChange={(newModuleId) => onSwitchModule(instance.instanceId, newModuleId)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select a variant" />
+              </SelectTrigger>
+              <SelectContent>
+                {typeVariants.map((variant) => (
+                  <SelectItem key={variant._id} value={variant._id}>
+                    {variant.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-blue-600 mt-2">
+              <a href="/email-builder/modules" className="hover:underline flex items-center gap-1">
+                <ExternalLink className="h-3 w-3" /> Manage in Module Library
+              </a>
+            </p>
+          </div>
+        )}
         {moduleType === "hero" && (
           <div>
             <Label>Style Variant</Label>
@@ -3059,6 +3113,25 @@ export default function EmailTemplateEditor() {
     setHasChanges(true);
   };
 
+  // Switch a module instance to use a different module variant (for reusable modules like header/footer)
+  const switchModuleInstance = (instanceId: string, newModuleId: string) => {
+    const newModule = availableModules.find(m => m._id === newModuleId);
+    if (!newModule) return;
+    
+    setModules(modules.map(m => {
+      if (m.instanceId === instanceId) {
+        return {
+          ...m,
+          moduleId: newModuleId,
+          module: newModule,
+          config: {} // Reset config to use new module's defaults
+        };
+      }
+      return m;
+    }));
+    setHasChanges(true);
+  };
+
   const updateModuleLanguageContent = async (moduleId: string, language: SupportedLanguage, content: LanguageContent) => {
     try {
       const response = await apiRequest(`/api/email-builder/modules/${moduleId}`, "PATCH", {
@@ -3268,6 +3341,8 @@ export default function EmailTemplateEditor() {
             onClose={() => setSelectedModuleId(null)}
             selectedLanguage={selectedLanguage}
             onLanguageContentUpdate={updateModuleLanguageContent}
+            onSwitchModule={switchModuleInstance}
+            availableModules={availableModules}
           />
         )}
       </div>
