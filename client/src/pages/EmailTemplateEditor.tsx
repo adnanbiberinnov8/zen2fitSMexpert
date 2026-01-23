@@ -1538,31 +1538,144 @@ function WYSIWYGModulePreview({
         </div>
       );
 
+    case "header":
+      return (
+        <div style={{ 
+          backgroundColor: config.backgroundColor || "#fffffe", 
+          padding: config.padding || "20px",
+          textAlign: "center"
+        }}>
+          {config.logoUrl ? (
+            <img 
+              src={config.logoUrl} 
+              alt={config.logoAlt || "Logo"} 
+              style={{ 
+                width: config.logoWidth || "150px", 
+                height: "auto",
+                display: "inline-block"
+              }}
+            />
+          ) : (
+            <div style={{ 
+              padding: "20px", 
+              color: "#999", 
+              fontSize: "14px",
+              border: "1px dashed #ccc"
+            }}>
+              [Header Logo - Set URL in settings]
+            </div>
+          )}
+        </div>
+      );
+
     case "footer":
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#f5f5f5", padding: "20px", textAlign: "center", fontSize: "12px", color: config.textColor || "#666" }}>
+        <div style={{ 
+          backgroundColor: config.backgroundColor || "#001931", 
+          padding: "35px 46px", 
+          textAlign: "center", 
+          fontSize: "12px", 
+          color: config.textColor || "#ffffff",
+          fontFamily: "'TT Norms Pro', Arial, sans-serif"
+        }}>
           <EditableText
-            value={config.companyName || ""}
-            onChange={(v) => updateField("companyName", v)}
+            value={config.contactText || ""}
+            onChange={(v) => updateField("contactText", v)}
             tag="p"
-            style={{ fontWeight: "bold", margin: "0 0 10px" }}
-            placeholder="Company Name"
+            style={{ margin: "0 0 10px", lineHeight: "1.4" }}
+            placeholder="Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos."
           />
-          <EditableText
-            value={config.address || ""}
-            onChange={(v) => updateField("address", v)}
-            tag="p"
-            style={{ margin: "0 0 10px" }}
-            placeholder="123 Street, City, Country"
-          />
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: "0 0 10px" }}>
             <EditableText
-              value={config.unsubscribeText || ""}
-              onChange={(v) => updateField("unsubscribeText", v)}
+              value={config.contactEmail || ""}
+              onChange={(v) => updateField("contactEmail", v)}
               tag="span"
-              style={{ color: "#999" }}
-              placeholder="Unsubscribe"
+              style={{ marginRight: "25px" }}
+              placeholder="cris@tom-tailor.store"
             />
+            <EditableText
+              value={config.contactPhone || ""}
+              onChange={(v) => updateField("contactPhone", v)}
+              tag="span"
+              placeholder="+40 (727) 837 616"
+            />
+          </p>
+          <p style={{ margin: "0 0 10px" }}>
+            <a href={config.termsUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+              <EditableText
+                value={config.termsText || ""}
+                onChange={(v) => updateField("termsText", v)}
+                tag="span"
+                placeholder="Termeni și condiții de utilizare a magazinului online"
+              />
+            </a>
+          </p>
+          <p style={{ margin: "0 0 10px" }}>
+            <a href={config.privacyUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+              <EditableText
+                value={config.privacyText || ""}
+                onChange={(v) => updateField("privacyText", v)}
+                tag="span"
+                placeholder="Prelucrarea datelor cu caracter personal și GDPR"
+              />
+            </a>
+          </p>
+          <p style={{ margin: "0 0 10px" }}>
+            <a href={config.loyaltyUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+              <EditableText
+                value={config.loyaltyText || ""}
+                onChange={(v) => updateField("loyaltyText", v)}
+                tag="span"
+                placeholder="Termenii clubului de loialitate"
+              />
+            </a>
+          </p>
+          <EditableText
+            value={config.consentText || ""}
+            onChange={(v) => updateField("consentText", v)}
+            tag="p"
+            style={{ margin: "0 0 10px", lineHeight: "1.4" }}
+            placeholder="Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate."
+          />
+          <p style={{ margin: "0 0 10px" }}>
+            <EditableText
+              value={config.companyName || ""}
+              onChange={(v) => updateField("companyName", v)}
+              tag="span"
+              style={{ fontWeight: "normal" }}
+              placeholder="TOM TAILOR RETAIL RO SRL"
+            />
+            <span>, </span>
+            <EditableText
+              value={config.companyAddress || ""}
+              onChange={(v) => updateField("companyAddress", v)}
+              tag="span"
+              placeholder="B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania"
+            />
+          </p>
+          <div style={{ margin: "10px 0" }}>
+            {config.footerLogoUrl && (
+              <img 
+                src={config.footerLogoUrl} 
+                alt="Logo" 
+                style={{ width: "111px", height: "auto" }}
+              />
+            )}
+            {!config.footerLogoUrl && (
+              <div style={{ color: "#ffffff", opacity: 0.5, fontSize: "10px" }}>
+                [Footer Logo - Set URL in settings]
+              </div>
+            )}
+          </div>
+          <p style={{ margin: 0 }}>
+            <a href={config.unsubscribeUrl || "#"} style={{ color: config.textColor || "#ffffff", textDecoration: "underline" }}>
+              <EditableText
+                value={config.unsubscribeText || ""}
+                onChange={(v) => updateField("unsubscribeText", v)}
+                tag="span"
+                placeholder="Unsubscribe"
+              />
+            </a>
           </p>
         </div>
       );
