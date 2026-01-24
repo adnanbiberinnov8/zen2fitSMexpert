@@ -176,11 +176,26 @@ class ScheduledJobsService {
       
       // First, recalculate the segment to get fresh user IDs
       console.log(`📤 Recalculating segment ${segment.name} before export...`);
+      console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
+      console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+      
       const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
       const freshUserIds = segmentResult.userIds;
       
-      // Guard against empty segments - skip export if no users
+      console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
+      
+      // If recalculation returns no users, fallback to pre-calculated userIds from segment
+      let userIdsToExport = freshUserIds;
       if (!freshUserIds || freshUserIds.length === 0) {
+        console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
+        if (segment.userIds && segment.userIds.length > 0) {
+          console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
+          userIdsToExport = segment.userIds;
+        }
+      }
+      
+      // Guard against empty segments - skip export if no users
+      if (!userIdsToExport || userIdsToExport.length === 0) {
         console.log(`📤 Segment ${segment.name} has no users, skipping export`);
         job.status = 'completed';
         job.totalContacts = 0;
@@ -194,10 +209,10 @@ class ScheduledJobsService {
       }
       
       // Get contacts using fresh user IDs from segment calculation
-      const limitToUse = Math.min(freshUserIds.length, 100000);
+      const limitToUse = Math.min(userIdsToExport.length, 100000);
       
       const users = await enhancedUserAggregationService.getAggregatedUsers(
-        0, limitToUse, '', { userIds: freshUserIds }, 'createdAt', 'desc'
+        0, limitToUse, '', { userIds: userIdsToExport }, 'createdAt', 'desc'
       );
       
       // Update job with total contacts
