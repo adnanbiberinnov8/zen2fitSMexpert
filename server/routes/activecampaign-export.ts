@@ -4,6 +4,7 @@ import { Segment } from "../models/Segment";
 import { activeCampaignService } from "../services/activecampaign-service";
 import { enhancedUserAggregationService } from "../services/enhanced-user-aggregation-service";
 import { validateAndFormatPhone } from "../services/phone-validator";
+import { mongoSegmentationService } from "../services/mongo-segmentation-service";
 
 export function setupActiveCampaignExportRoutes(app: Express) {
   /**
@@ -22,6 +23,27 @@ export function setupActiveCampaignExportRoutes(app: Express) {
           error: "Segment not found"
         });
       }
+
+      // Recalculate segment to get fresh user IDs before creating job
+      console.log(`📤 Recalculating segment ${segment.name} before manual export...`);
+      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
+      let userIdsToExport = segmentResult.userIds || [];
+      
+      // Fallback to pre-calculated userIds if recalculation returns empty
+      if (userIdsToExport.length === 0 && segment.userIds && segment.userIds.length > 0) {
+        console.log(`📤 Recalculation returned 0 users, using pre-calculated userIds: ${segment.userIds.length}`);
+        userIdsToExport = segment.userIds;
+      }
+      
+      // Check if we have users to export
+      if (userIdsToExport.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Segment has no users to export after recalculation."
+        });
+      }
+      
+      console.log(`📤 Found ${userIdsToExport.length} users to export for segment ${segment.name}`);
 
       // Create export job
       const job = new ExportJob({
@@ -43,23 +65,23 @@ export function setupActiveCampaignExportRoutes(app: Express) {
 
       await job.save();
 
+      // Capture userIds for background task (already calculated above)
+      const exportUserIds = userIdsToExport;
+      
       // Start export in background
       (async () => {
         try {
-          // Get contacts from segment
-          // Ensure limit is always positive
-          const segmentCount = segment.userCount || (segment.userIds || []).length;
-          const limitToUse = Math.max(1, Math.min(segmentCount || 10000, 100000)); // Ensure positive, cap at 100k
+          // Get contacts using the pre-calculated userIds from segment recalculation
+          const limitToUse = Math.min(exportUserIds.length, 100000);
           
-          console.log('🔍 Fetching users for export with userIds filter:', segment.userIds);
-          console.log('📊 Segment userCount:', segmentCount, 'limit:', limitToUse);
+          console.log('🔍 Fetching users for export with pre-calculated userIds:', exportUserIds.length);
           
           const users = await enhancedUserAggregationService.getAggregatedUsers(
             0, // page (first page)
             limitToUse, // limit (number of users)
             '', // searchTerm
             {
-              userIds: segment.userIds || [] // Filter by segment user IDs
+              userIds: exportUserIds // Use pre-calculated userIds
             }, // filters
             'createdAt', // sortBy
             'desc' // sortOrder

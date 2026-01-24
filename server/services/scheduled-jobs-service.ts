@@ -126,6 +126,8 @@ class ScheduledJobsService {
             continue;
           }
           
+          // Note: Don't pre-check for users here - processActiveCampaignExport will recalculate
+          // and has a fallback to pre-calculated userIds, then skips if truly empty
           console.log(`📤 Starting export for segment: ${segment.name} (${segmentId})`);
           
           // Create export job
