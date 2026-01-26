@@ -2712,6 +2712,18 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("counterUnitBgColor", v)}
                         defaultColor="#f5f5f5"
                       />
+                      <ColorPickerWithTransparent
+                        label="Numbers Color"
+                        value={config.counterNumberColor}
+                        onChange={(v) => updateField("counterNumberColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
+                      <ColorPickerWithTransparent
+                        label="Labels Color"
+                        value={config.counterLabelColor}
+                        onChange={(v) => updateField("counterLabelColor", v)}
+                        defaultColor="#6B7280"
+                      />
                       <FontFamilySelect
                         label="Font Family"
                         value={config.counterFontFamily}
