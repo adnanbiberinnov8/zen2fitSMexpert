@@ -1406,7 +1406,10 @@ function WYSIWYGModulePreview({
       const txtColor = config.contentTextColor || config.textColor || "#333";
       const textSize = config.textSize || "16px";
       const textPosition = config.textPosition || "left";
-      const desktopPadding = config.desktopPadding || config.padding || "20px";
+      const paddingTop = config.desktopPaddingTop || "20px";
+      const paddingRight = config.desktopPaddingRight || "0px";
+      const paddingBottom = config.desktopPaddingBottom || "20px";
+      const paddingLeft = config.desktopPaddingLeft || "0px";
       
       // Wrapper for 600px max-width
       const wrapperStyle = {
@@ -1422,10 +1425,12 @@ function WYSIWYGModulePreview({
             <div 
               style={{ 
                 backgroundColor: bgColor, 
-                padding: desktopPadding,
+                paddingTop: paddingTop,
+                paddingRight: paddingRight,
+                paddingBottom: paddingBottom,
+                paddingLeft: paddingLeft,
                 color: txtColor,
                 borderLeft: `4px solid ${config.accentColor || "#1E3A5F"}`,
-                minHeight: "80px",
                 fontFamily: fontFamilyStyle,
                 fontSize: textSize,
                 textAlign: textPosition as "left" | "center" | "right"
@@ -1449,9 +1454,11 @@ function WYSIWYGModulePreview({
             <div 
               style={{ 
                 backgroundColor: bgColor, 
-                padding: desktopPadding,
+                paddingTop: paddingTop,
+                paddingRight: paddingRight,
+                paddingBottom: paddingBottom,
+                paddingLeft: paddingLeft,
                 color: txtColor,
-                minHeight: "80px",
                 textAlign: textPosition as "left" | "center" | "right",
                 fontFamily: fontFamilyStyle,
                 fontSize: textSize
@@ -1476,11 +1483,13 @@ function WYSIWYGModulePreview({
             <div 
               style={{ 
                 backgroundColor: bgColor || "#fff3cd", 
-                padding: desktopPadding,
+                paddingTop: paddingTop,
+                paddingRight: paddingRight,
+                paddingBottom: paddingBottom,
+                paddingLeft: paddingLeft,
                 color: txtColor || "#856404",
                 borderRadius: "8px",
                 border: `1px solid ${txtColor || "#ffc107"}`,
-                minHeight: "80px",
                 fontFamily: fontFamilyStyle,
                 fontSize: textSize,
                 textAlign: textPosition as "left" | "center" | "right"
@@ -1503,10 +1512,10 @@ function WYSIWYGModulePreview({
           <div 
             style={{ 
               backgroundColor: bgColor, 
-              paddingTop: desktopPadding,
-              paddingBottom: desktopPadding,
-              paddingLeft: "0",
-              paddingRight: "0",
+              paddingTop: paddingTop,
+              paddingRight: paddingRight,
+              paddingBottom: paddingBottom,
+              paddingLeft: paddingLeft,
               color: txtColor,
               fontFamily: fontFamilyStyle,
               fontSize: textSize,
@@ -2980,22 +2989,94 @@ function ModuleSettingsPanel({
               </Select>
             </div>
             <div>
-              <Label>Desktop Padding</Label>
-              <Input
-                type="text"
-                value={config.desktopPadding || "20px"}
-                onChange={(e) => updateField("desktopPadding", e.target.value)}
-                placeholder="20px"
-              />
+              <Label className="text-xs font-medium">Desktop Padding</Label>
+              <div className="grid grid-cols-4 gap-1 mt-1">
+                <div>
+                  <Label className="text-[10px] text-gray-500">Top</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.desktopPaddingTop || "20") || 0}
+                    onChange={(e) => updateField("desktopPaddingTop", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Right</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.desktopPaddingRight || "0") || 0}
+                    onChange={(e) => updateField("desktopPaddingRight", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Bottom</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.desktopPaddingBottom || "20") || 0}
+                    onChange={(e) => updateField("desktopPaddingBottom", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Left</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.desktopPaddingLeft || "0") || 0}
+                    onChange={(e) => updateField("desktopPaddingLeft", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
             </div>
             <div>
-              <Label>Mobile Padding</Label>
-              <Input
-                type="text"
-                value={config.mobilePadding || "16px"}
-                onChange={(e) => updateField("mobilePadding", e.target.value)}
-                placeholder="16px"
-              />
+              <Label className="text-xs font-medium">Mobile Padding</Label>
+              <div className="grid grid-cols-4 gap-1 mt-1">
+                <div>
+                  <Label className="text-[10px] text-gray-500">Top</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.mobilePaddingTop || "16") || 0}
+                    onChange={(e) => updateField("mobilePaddingTop", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Right</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.mobilePaddingRight || "0") || 0}
+                    onChange={(e) => updateField("mobilePaddingRight", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Bottom</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.mobilePaddingBottom || "16") || 0}
+                    onChange={(e) => updateField("mobilePaddingBottom", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-gray-500">Left</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={parseInt(config.mobilePaddingLeft || "0") || 0}
+                    onChange={(e) => updateField("mobilePaddingLeft", `${e.target.value}px`)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
             </div>
           </>
         )}

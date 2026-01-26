@@ -1581,10 +1581,17 @@ ${rowProducts}
     const contentBgColor = config.contentBgColor || bgColor;
     const contentTextColor = config.contentTextColor || textColor;
     const textPosition = config.textPosition || alignment || 'left';
-    const desktopPadding = config.desktopPadding || padding || '20px';
-    const mobilePadding = config.mobilePadding || '16px';
+    const paddingTop = config.desktopPaddingTop || '20px';
+    const paddingRight = config.desktopPaddingRight || '0px';
+    const paddingBottom = config.desktopPaddingBottom || '20px';
+    const paddingLeft = config.desktopPaddingLeft || '0px';
+    const mobilePaddingTop = config.mobilePaddingTop || '16px';
+    const mobilePaddingRight = config.mobilePaddingRight || '0px';
+    const mobilePaddingBottom = config.mobilePaddingBottom || '16px';
+    const mobilePaddingLeft = config.mobilePaddingLeft || '0px';
 
     // Helper to build inner content
+    const desktopPaddingStyle = `padding-top: ${paddingTop}; padding-right: ${paddingRight}; padding-bottom: ${paddingBottom}; padding-left: ${paddingLeft};`;
     const buildContent = (innerBg: string, innerText: string, extraStyles: string = '') => {
       return `
         <!--[if mso]>
@@ -1594,7 +1601,7 @@ ${rowProducts}
         <![endif]-->
         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${innerBg};" class="mobile-full-width">
           <tr>
-            <td style="padding: ${desktopPadding}; text-align: ${textPosition}; color: ${innerText}; font-size: ${fontSize}; line-height: ${lineHeight}; ${extraStyles}" class="mobile-text-padding">
+            <td style="${desktopPaddingStyle} text-align: ${textPosition}; color: ${innerText}; font-size: ${fontSize}; line-height: ${lineHeight}; ${extraStyles}" class="mobile-text-padding" data-mobile-padding-top="${mobilePaddingTop}" data-mobile-padding-right="${mobilePaddingRight}" data-mobile-padding-bottom="${mobilePaddingBottom}" data-mobile-padding-left="${mobilePaddingLeft}">
               ${content}
             </td>
           </tr>
@@ -1616,11 +1623,11 @@ ${rowProducts}
                 <!--[if mso]>
                 <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="padding: ${desktopPadding};">
+                    <td style="${desktopPaddingStyle}">
                 <![endif]-->
                 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;" class="mobile-full-width">
                   <tr>
-                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                    <td style="${desktopPaddingStyle}" class="mobile-text-padding">
                       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${contentBgColor}; border-radius: 8px;">
                         <tr>
                           <td style="padding: 32px; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
@@ -1649,11 +1656,11 @@ ${rowProducts}
                 <!--[if mso]>
                 <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="padding: ${desktopPadding};">
+                    <td style="${desktopPaddingStyle}">
                 <![endif]-->
                 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${contentBgColor};" class="mobile-full-width">
                   <tr>
-                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                    <td style="${desktopPaddingStyle}" class="mobile-text-padding">
                       <table width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td style="border-left: 4px solid ${contentTextColor}; padding-left: 24px; text-align: ${textPosition}; color: ${contentTextColor}; font-size: 20px; font-style: italic; line-height: 1.5;">
@@ -1682,11 +1689,11 @@ ${rowProducts}
                 <!--[if mso]>
                 <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="padding: ${desktopPadding};">
+                    <td style="${desktopPaddingStyle}">
                 <![endif]-->
                 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;" class="mobile-full-width">
                   <tr>
-                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                    <td style="${desktopPaddingStyle}" class="mobile-text-padding">
                       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${contentBgColor || '#fff3cd'}; border: 1px solid ${contentTextColor || '#ffc107'}; border-radius: 8px;">
                         <tr>
                           <td style="padding: 24px; text-align: ${textPosition}; color: ${contentTextColor || '#856404'}; font-size: ${fontSize}; line-height: ${lineHeight};">
@@ -1721,7 +1728,7 @@ ${rowProducts}
                 <![endif]-->
                 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${contentBgColor};" class="mobile-full-width">
                   <tr>
-                    <td style="padding-top: ${desktopPadding}; padding-bottom: ${desktopPadding}; padding-left: 0; padding-right: 0; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};" class="mobile-text-padding">
+                    <td style="${desktopPaddingStyle} text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};" class="mobile-text-padding">
                       ${content}
                     </td>
                   </tr>
