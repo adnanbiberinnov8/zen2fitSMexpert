@@ -1553,10 +1553,10 @@ ${rowProducts}
           .${mobilePaddingClass} { padding: ${mobilePaddingValue}px !important; }
         }
       </style>
-      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};" class="mobile-full-width">
+      <table width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="max-width: 600px; margin: 0 auto; background-color: ${globalPaddingColor};" class="mobile-full-width">
         <tr>
           <td style="padding: ${globalPaddingSize};" class="${mobilePaddingClass}">
-            <table width="${contentWidth}" cellpadding="0" cellspacing="0" border="0" align="center" style="${backgroundStyle} min-height: 300px;" class="mobile-full-width">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="${backgroundStyle} min-height: 300px;">
               <tr>
                 <td style="padding: 40px 20px; position: relative; vertical-align: ${verticalAlign};" class="hero-content">
                   ${overlayHtml}
