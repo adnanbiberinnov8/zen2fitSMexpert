@@ -913,26 +913,21 @@ class WorkflowService {
     await ensureMongoConnection();
     const emailLower = userEmail.toLowerCase();
     try {
-      // Use findOneAndUpdate with upsert for better atomic control
-      const result = await WorkflowProcessedEntry.findOneAndUpdate(
-        { workflowId, userEmail: emailLower },
-        { 
-          $setOnInsert: { 
-            _id: nanoid(),
-            workflowId,
-            userEmail: emailLower,
-            userId,
-            processedAt: new Date()
-          } 
-        },
-        { upsert: true, new: true, rawResult: true }
-      );
+      // Try to insert directly - unique index will prevent duplicates atomically
+      // This is the only truly race-safe approach
+      await WorkflowProcessedEntry.create({
+        _id: nanoid(),
+        workflowId,
+        userEmail: emailLower,
+        userId,
+        processedAt: new Date()
+      });
       
-      // If lastErrorObject.updatedExisting is false, it means a new document was inserted
-      return !(result as any).lastErrorObject?.updatedExisting;
+      return true; // Successfully marked as processed
     } catch (error: any) {
-      // Duplicate key error still possible in high concurrency
+      // Duplicate key error (code 11000) - user already processed
       if (error.code === 11000) {
+        console.log(`⚠️ User ${emailLower} already processed for workflow ${workflowId} (duplicate key)`);
         return false;
       }
       throw error;
@@ -1346,6 +1341,67 @@ class WorkflowService {
       };
     } catch (error: any) {
       console.error('❌ Error restarting workflow:', error);
+      throw error;
+    }
+  }
+  /**
+   * Deduplicate workflow runs and messages - keeps the oldest run per user and removes duplicates
+   */
+  async deduplicateWorkflow(workflowId: string): Promise<{ removedRuns: number; removedMessages: number }> {
+    await ensureMongoConnection();
+    
+    try {
+      // Get all runs for this workflow
+      const allRuns = await WorkflowRun.find({ workflowId }).sort({ createdAt: 1 }).lean();
+      
+      // Group by userId
+      const runsByUser: Record<string, typeof allRuns> = {};
+      allRuns.forEach(run => {
+        if (!runsByUser[run.userId]) runsByUser[run.userId] = [];
+        runsByUser[run.userId].push(run);
+      });
+      
+      // Find duplicate run IDs to remove (keep the first/oldest one per user)
+      const runIdsToRemove: string[] = [];
+      for (const [userId, runs] of Object.entries(runsByUser)) {
+        if (runs.length > 1) {
+          // Keep the first (oldest), remove the rest
+          const duplicates = runs.slice(1);
+          runIdsToRemove.push(...duplicates.map(r => r._id));
+          console.log(`🔄 User ${runs[0].userEmail}: keeping run ${runs[0]._id}, removing ${duplicates.length} duplicates`);
+        }
+      }
+      
+      if (runIdsToRemove.length === 0) {
+        console.log(`✅ No duplicates found in workflow ${workflowId}`);
+        return { removedRuns: 0, removedMessages: 0 };
+      }
+      
+      // Delete duplicate runs and their messages
+      const messagesResult = await WorkflowMessage.deleteMany({ workflowRunId: { $in: runIdsToRemove } });
+      const runsResult = await WorkflowRun.deleteMany({ _id: { $in: runIdsToRemove } });
+      
+      // Update workflow stats
+      const activeCount = await WorkflowRun.countDocuments({ workflowId, status: 'active' });
+      const completedCount = await WorkflowRun.countDocuments({ workflowId, status: 'completed' });
+      const totalCount = await WorkflowRun.countDocuments({ workflowId });
+      
+      await Workflow.findByIdAndUpdate(workflowId, {
+        $set: { 
+          'stats.totalRuns': totalCount,
+          'stats.activeRuns': activeCount, 
+          'stats.completedRuns': completedCount 
+        }
+      });
+      
+      console.log(`✅ Deduplication complete: removed ${runsResult.deletedCount} runs and ${messagesResult.deletedCount} messages`);
+      
+      return { 
+        removedRuns: runsResult.deletedCount, 
+        removedMessages: messagesResult.deletedCount 
+      };
+    } catch (error: any) {
+      console.error('❌ Error deduplicating workflow:', error);
       throw error;
     }
   }

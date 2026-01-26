@@ -446,4 +446,18 @@ router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) =>
   }
 });
 
+router.post('/:id/deduplicate', async (req: Request, res: Response) => {
+  try {
+    const result = await workflowService.deduplicateWorkflow(req.params.id);
+    res.json({ 
+      success: true, 
+      data: result,
+      message: `Removed ${result.removedRuns} duplicate runs and ${result.removedMessages} duplicate messages`
+    });
+  } catch (error: any) {
+    console.error('Error deduplicating workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;
