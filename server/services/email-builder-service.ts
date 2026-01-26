@@ -1367,64 +1367,75 @@ ${rowProducts}
       `;
     }
     
-    // Counter with live JavaScript countdown
+    // Counter with Sendtric countdown (works in all email clients)
     if (config.showCounter) {
-      const counterBgColor = config.counterUnitBgColor || '#f5f5f5';
-      const counterNumberColor = config.counterNumberColor || '#1E3A5F';
-      const counterLabelColor = config.counterLabelColor || '#6B7280';
-      const counterFontFamily = config.counterFontFamily || 'Arial, sans-serif';
-      const counterId = `countdown_${Date.now()}`;
       const counterEndDate = config.counterEndDate || '';
-      const units = [
-        { id: 'days', value: config.counterDays || '00', label: config.counterLabelDays || 'DAYS' },
-        { id: 'hours', value: config.counterHours || '00', label: config.counterLabelHours || 'HOURS' },
-        { id: 'minutes', value: config.counterMinutes || '00', label: config.counterLabelMin || 'MIN' },
-        { id: 'seconds', value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
-      ];
       
-      contentHtml += `
-        <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;" id="${counterId}">
-          <tr>
-            ${units.map((unit) => `
-              <td style="padding: 0 4px;">
-                <div style="background-color: ${counterBgColor}; padding: ${config.counterUnitPadding || '12px 16px'}; border-radius: ${config.counterUnitBorderRadius || '8px'}; text-align: center;">
-                  <div id="${counterId}_${unit.id}" style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
-                  <div style="font-family: ${counterFontFamily}; font-size: ${config.counterLabelFontSize || '10px'}; color: ${counterLabelColor}; text-transform: uppercase;">${unit.label}</div>
-                </div>
-              </td>
-            `).join('')}
-          </tr>
-        </table>
-        ${counterEndDate ? `
-        <script>
-        (function() {
-          var endDate = new Date("${counterEndDate}").getTime();
-          var counterId = "${counterId}";
-          function updateCountdown() {
-            var now = new Date().getTime();
-            var diff = endDate - now;
-            if (diff <= 0) {
-              document.getElementById(counterId + "_days").textContent = "00";
-              document.getElementById(counterId + "_hours").textContent = "00";
-              document.getElementById(counterId + "_minutes").textContent = "00";
-              document.getElementById(counterId + "_seconds").textContent = "00";
-              return;
-            }
-            var days = Math.floor(diff / (1000 * 60 * 60 * 24));
-            var hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            var minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-            var seconds = Math.floor((diff % (1000 * 60)) / 1000);
-            document.getElementById(counterId + "_days").textContent = String(days).padStart(2, "0");
-            document.getElementById(counterId + "_hours").textContent = String(hours).padStart(2, "0");
-            document.getElementById(counterId + "_minutes").textContent = String(minutes).padStart(2, "0");
-            document.getElementById(counterId + "_seconds").textContent = String(seconds).padStart(2, "0");
-          }
-          updateCountdown();
-          setInterval(updateCountdown, 1000);
-        })();
-        </script>
-        ` : ''}
-      `;
+      if (counterEndDate) {
+        // Use Sendtric for live countdown - works in all email clients
+        const endDate = new Date(counterEndDate);
+        const year = endDate.getFullYear();
+        const month = String(endDate.getMonth() + 1).padStart(2, '0');
+        const day = String(endDate.getDate()).padStart(2, '0');
+        const hours = String(endDate.getHours()).padStart(2, '0');
+        const minutes = String(endDate.getMinutes()).padStart(2, '0');
+        const seconds = String(endDate.getSeconds()).padStart(2, '0');
+        
+        // Sendtric color parameters (without # prefix)
+        const labelColor = (config.counterLabelColor || '#6B7280').replace('#', '');
+        const numberColor = (config.counterNumberColor || '#1E3A5F').replace('#', '');
+        const bgColor = (config.counterUnitBgColor || '#f5f5f5').replace('#', '');
+        
+        // Custom labels
+        const dayLabel = config.counterLabelDays || 'DAYS';
+        const hourLabel = config.counterLabelHours || 'HOURS';
+        const minLabel = config.counterLabelMin || 'MIN';
+        const secLabel = config.counterLabelSec || 'SEC';
+        
+        // Build Sendtric URL with styling
+        const sendtricUrl = `https://www.sendtric.com/countdown/white/${year}/${month}/${day}/${hours}/${minutes}/${seconds}?` +
+          `font=arial&` +
+          `font_color=${numberColor}&` +
+          `label_color=${labelColor}&` +
+          `bg_color=${bgColor}&` +
+          `day=${encodeURIComponent(dayLabel)}&` +
+          `hour=${encodeURIComponent(hourLabel)}&` +
+          `min=${encodeURIComponent(minLabel)}&` +
+          `sec=${encodeURIComponent(secLabel)}`;
+        
+        contentHtml += `
+          <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
+            <img src="${sendtricUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
+          </div>
+        `;
+      } else {
+        // Fallback: static counter when no end date is set
+        const counterBgColor = config.counterUnitBgColor || '#f5f5f5';
+        const counterNumberColor = config.counterNumberColor || '#1E3A5F';
+        const counterLabelColor = config.counterLabelColor || '#6B7280';
+        const counterFontFamily = config.counterFontFamily || 'Arial, sans-serif';
+        const units = [
+          { value: config.counterDays || '00', label: config.counterLabelDays || 'DAYS' },
+          { value: config.counterHours || '00', label: config.counterLabelHours || 'HOURS' },
+          { value: config.counterMinutes || '00', label: config.counterLabelMin || 'MIN' },
+          { value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
+        ];
+        
+        contentHtml += `
+          <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;">
+            <tr>
+              ${units.map((unit) => `
+                <td style="padding: 0 4px;">
+                  <div style="background-color: ${counterBgColor}; padding: ${config.counterUnitPadding || '12px 16px'}; border-radius: ${config.counterUnitBorderRadius || '8px'}; text-align: center;">
+                    <div style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
+                    <div style="font-family: ${counterFontFamily}; font-size: ${config.counterLabelFontSize || '10px'}; color: ${counterLabelColor}; text-transform: uppercase;">${unit.label}</div>
+                  </div>
+                </td>
+              `).join('')}
+            </tr>
+          </table>
+        `;
+      }
     }
     
     // Primary Button
