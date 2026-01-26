@@ -103,21 +103,6 @@ interface SendGridTemplate {
   }>;
 }
 
-interface EmailBuilderTemplate {
-  _id: string;
-  name: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface CombinedTemplate {
-  id: string;
-  name: string;
-  type: 'sendgrid' | 'email-builder';
-  updated_at: string;
-  versions?: number;
-}
-
 interface Segment {
   _id: string;
   name: string;
@@ -153,17 +138,10 @@ export default function CampaignCreate() {
 
   const selectedTemplateId = form.watch("sendgrid_template_id");
 
-  const { data: sendgridTemplates, isLoading: sendgridTemplatesLoading } = useQuery({
+  const { data: templates, isLoading: templatesLoading } = useQuery({
     queryKey: ["/api/sendgrid/templates"],
     enabled: true,
   });
-
-  const { data: emailBuilderTemplates, isLoading: emailBuilderTemplatesLoading } = useQuery({
-    queryKey: ["/api/email-builder/templates"],
-    enabled: true,
-  });
-
-  const templatesLoading = sendgridTemplatesLoading || emailBuilderTemplatesLoading;
 
   const { data: segments, isLoading: segmentsLoading } = useQuery({
     queryKey: ["/api/segments"],
@@ -278,28 +256,11 @@ export default function CampaignCreate() {
 
   const userFieldOptions = (userFields as any)?.data || [];
 
-  // Combine SendGrid and Email Builder templates
-  const sendgridTemplateOptions: CombinedTemplate[] = ((sendgridTemplates as any)?.data || []).map((t: SendGridTemplate) => ({
-    id: t.id,
-    name: t.name,
-    type: 'sendgrid' as const,
-    updated_at: t.updated_at,
-    versions: t.versions?.length || 0
-  }));
-  
-  const emailBuilderTemplateOptions: CombinedTemplate[] = (Array.isArray(emailBuilderTemplates) ? emailBuilderTemplates : []).map((t: EmailBuilderTemplate) => ({
-    id: `eb_${t._id}`,
-    name: t.name,
-    type: 'email-builder' as const,
-    updated_at: t.updatedAt || t.createdAt,
-    versions: undefined
-  }));
-  
-  const templateOptions: CombinedTemplate[] = [...emailBuilderTemplateOptions, ...sendgridTemplateOptions];
+  const templateOptions = (templates as any)?.data || [];
   const segmentOptions = (segments as any)?.data || [];
 
   const selectedSegment = segmentOptions.find((s: Segment) => s._id === form.watch("segment_id"));
-  const selectedTemplate = templateOptions.find((t: CombinedTemplate) => t.id === form.watch("sendgrid_template_id"));
+  const selectedTemplate = templateOptions.find((t: SendGridTemplate) => t.id === form.watch("sendgrid_template_id"));
 
   if (templatesLoading || segmentsLoading) {
     return (
@@ -485,7 +446,7 @@ export default function CampaignCreate() {
                               data-testid="select-template"
                             >
                               {field.value
-                                ? templateOptions.find((t: CombinedTemplate) => t.id === field.value)?.name
+                                ? templateOptions.find((t: SendGridTemplate) => t.id === field.value)?.name
                                 : "Search and select a template..."}
                               <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                             </Button>
@@ -502,10 +463,10 @@ export default function CampaignCreate() {
                               <CommandEmpty>No templates found.</CommandEmpty>
                               <CommandGroup>
                                 {templateOptions
-                                  .filter((t: CombinedTemplate) => 
+                                  .filter((t: SendGridTemplate) => 
                                     t.name.toLowerCase().includes(templateSearch.toLowerCase())
                                   )
-                                  .map((template: CombinedTemplate) => (
+                                  .map((template: SendGridTemplate) => (
                                     <CommandItem
                                       key={template.id}
                                       value={template.id}
@@ -522,16 +483,9 @@ export default function CampaignCreate() {
                                         )}
                                       />
                                       <div className="flex flex-col">
-                                        <div className="flex items-center gap-2">
-                                          <span>{template.name}</span>
-                                          <Badge variant={template.type === 'email-builder' ? 'default' : 'secondary'} className="text-xs px-1.5 py-0">
-                                            {template.type === 'email-builder' ? 'Email Builder' : 'SendGrid'}
-                                          </Badge>
-                                        </div>
+                                        <span>{template.name}</span>
                                         <span className="text-xs text-muted-foreground">
-                                          {template.type === 'sendgrid' 
-                                            ? `${template.versions || 0} version(s)` 
-                                            : 'Custom template'}
+                                          {template.versions?.length || 0} version(s)
                                         </span>
                                       </div>
                                     </CommandItem>
