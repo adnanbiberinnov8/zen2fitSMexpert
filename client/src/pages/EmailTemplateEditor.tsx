@@ -1902,11 +1902,10 @@ function WYSIWYGModulePreview({
             backgroundColor: config.backgroundColor || "#ffffff",
             position: "relative"
           }}
-          className="group"
         >
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            <span className="text-xs text-gray-400 bg-white px-2 py-1 rounded shadow">
-              Spacer: {config.height || "30px"}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-xs text-gray-400 flex items-center gap-1">
+              <Minus className="h-3 w-3" /> Spacer: {config.height || "30px"}
             </span>
           </div>
         </div>
@@ -3148,23 +3147,14 @@ function ModuleSettingsPanel({
 
         {!isReusable && moduleType === "spacer" && (
           <div>
-            <Label>Height</Label>
-            <Select
-              value={config.height || "30px"}
-              onValueChange={(v) => updateField("height", v)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="10px">10px</SelectItem>
-                <SelectItem value="20px">20px</SelectItem>
-                <SelectItem value="30px">30px</SelectItem>
-                <SelectItem value="50px">50px</SelectItem>
-                <SelectItem value="80px">80px</SelectItem>
-                <SelectItem value="100px">100px</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label>Height (px)</Label>
+            <Input
+              type="number"
+              min={1}
+              max={500}
+              value={parseInt(config.height) || 30}
+              onChange={(e) => updateField("height", `${e.target.value}px`)}
+            />
           </div>
         )}
 
