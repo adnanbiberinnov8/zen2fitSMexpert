@@ -1204,12 +1204,12 @@ class WorkflowService {
 
   /**
    * Check segment membership for active runs and handle exits with grace period
-   * Grace period: 10 minutes (protects against temporary segment recalculation issues)
+   * Grace period: 1 hour (protects against temporary segment recalculation issues)
    */
   async processSegmentExits(): Promise<{ checked: number; exited: number; cancelled: number }> {
     await ensureMongoConnection();
     
-    const GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutes
+    const GRACE_PERIOD_MS = 60 * 60 * 1000; // 1 hour
     let checked = 0;
     let exited = 0;
     let cancelled = 0;
@@ -1253,7 +1253,7 @@ class WorkflowService {
                 leftSegmentAt: new Date() 
               });
               exited++;
-              console.log(`⏱️ User ${run.userEmail} left segment, starting 10min grace period`);
+              console.log(`⏱️ User ${run.userEmail} left segment, starting 1h grace period`);
             } else {
               // Check if grace period has expired
               const timeSinceExit = Date.now() - new Date(run.leftSegmentAt).getTime();
@@ -1261,7 +1261,7 @@ class WorkflowService {
                 // Grace period expired - cancel the run
                 await this.cancelRun(run._id);
                 cancelled++;
-                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >10min ago)`);
+                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >1h ago)`);
               }
             }
           }
