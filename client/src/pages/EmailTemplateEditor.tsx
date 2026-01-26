@@ -1402,26 +1402,42 @@ function WYSIWYGModulePreview({
       const textStyle = config.style || "simple";
       const fontFamily = config.fontFamily || "TTRegular";
       const fontFamilyStyle = `'${fontFamily}', 'TT Norms Pro', Arial, sans-serif`;
+      const bgColor = config.contentBgColor || config.backgroundColor || "#ffffff";
+      const txtColor = config.contentTextColor || config.textColor || "#333";
+      const textSize = config.textSize || "16px";
+      const textPosition = config.textPosition || "left";
+      const desktopPadding = config.desktopPadding || config.padding || "20px";
+      
+      // Wrapper for 600px max-width
+      const wrapperStyle = {
+        maxWidth: "600px",
+        margin: "0 auto",
+        width: "100%"
+      };
       
       // Featured style - highlighted background
       if (textStyle === "featured") {
         return (
-          <div 
-            style={{ 
-              backgroundColor: config.backgroundColor || "#f0f7ff", 
-              padding: config.padding || "30px",
-              color: config.textColor || "#333",
-              borderLeft: `4px solid ${config.accentColor || "#1E3A5F"}`,
-              minHeight: "80px",
-              fontFamily: fontFamilyStyle
-            }}
-          >
-            <EditableHtml
-              value={config.content || ""}
-              onChange={(v) => updateField("content", v)}
-              style={{ lineHeight: config.lineHeight || "1.6", fontSize: "16px" }}
-              placeholder="<p>Click to edit featured text...</p>"
-            />
+          <div style={wrapperStyle}>
+            <div 
+              style={{ 
+                backgroundColor: bgColor, 
+                padding: desktopPadding,
+                color: txtColor,
+                borderLeft: `4px solid ${config.accentColor || "#1E3A5F"}`,
+                minHeight: "80px",
+                fontFamily: fontFamilyStyle,
+                fontSize: textSize,
+                textAlign: textPosition as "left" | "center" | "right"
+              }}
+            >
+              <EditableHtml
+                value={config.content || ""}
+                onChange={(v) => updateField("content", v)}
+                style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+                placeholder="<p>Click to edit featured text...</p>"
+              />
+            </div>
           </div>
         );
       }
@@ -1429,23 +1445,26 @@ function WYSIWYGModulePreview({
       // Quote style - blockquote appearance
       if (textStyle === "quote") {
         return (
-          <div 
-            style={{ 
-              backgroundColor: config.backgroundColor || "#ffffff", 
-              padding: config.padding || "30px 40px",
-              color: config.textColor || "#555",
-              minHeight: "80px",
-              textAlign: "center",
-              fontFamily: fontFamilyStyle
-            }}
-          >
-            <div style={{ fontSize: "48px", color: "#ddd", lineHeight: 1, marginBottom: "10px" }}>"</div>
-            <EditableHtml
-              value={config.content || ""}
-              onChange={(v) => updateField("content", v)}
-              style={{ lineHeight: config.lineHeight || "1.8", fontStyle: "italic", fontSize: "18px" }}
-              placeholder="<p>Click to edit quote...</p>"
-            />
+          <div style={wrapperStyle}>
+            <div 
+              style={{ 
+                backgroundColor: bgColor, 
+                padding: desktopPadding,
+                color: txtColor,
+                minHeight: "80px",
+                textAlign: textPosition as "left" | "center" | "right",
+                fontFamily: fontFamilyStyle,
+                fontSize: textSize
+              }}
+            >
+              <div style={{ fontSize: "48px", color: "#ddd", lineHeight: 1, marginBottom: "10px" }}>"</div>
+              <EditableHtml
+                value={config.content || ""}
+                onChange={(v) => updateField("content", v)}
+                style={{ lineHeight: config.lineHeight || "1.8", fontStyle: "italic", fontSize: textSize }}
+                placeholder="<p>Click to edit quote...</p>"
+              />
+            </div>
           </div>
         );
       }
@@ -1453,45 +1472,52 @@ function WYSIWYGModulePreview({
       // Callout style - attention-grabbing box
       if (textStyle === "callout") {
         return (
-          <div 
-            style={{ 
-              backgroundColor: config.backgroundColor || "#fff3cd", 
-              padding: config.padding || "20px",
-              color: config.textColor || "#856404",
-              borderRadius: "8px",
-              border: "1px solid #ffc107",
-              minHeight: "80px",
-              margin: "10px",
-              fontFamily: fontFamilyStyle
-            }}
-          >
-            <EditableHtml
-              value={config.content || ""}
-              onChange={(v) => updateField("content", v)}
-              style={{ lineHeight: config.lineHeight || "1.6" }}
-              placeholder="<p>Click to edit callout text...</p>"
-            />
+          <div style={wrapperStyle}>
+            <div 
+              style={{ 
+                backgroundColor: bgColor || "#fff3cd", 
+                padding: desktopPadding,
+                color: txtColor || "#856404",
+                borderRadius: "8px",
+                border: `1px solid ${txtColor || "#ffc107"}`,
+                minHeight: "80px",
+                fontFamily: fontFamilyStyle,
+                fontSize: textSize,
+                textAlign: textPosition as "left" | "center" | "right"
+              }}
+            >
+              <EditableHtml
+                value={config.content || ""}
+                onChange={(v) => updateField("content", v)}
+                style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+                placeholder="<p>Click to edit callout text...</p>"
+              />
+            </div>
           </div>
         );
       }
       
       // Simple style (default)
       return (
-        <div 
-          style={{ 
-            backgroundColor: config.backgroundColor || "#ffffff", 
-            padding: config.padding || "20px",
-            color: config.textColor || "#333",
-            minHeight: "80px",
-            fontFamily: fontFamilyStyle
-          }}
-        >
-          <EditableHtml
-            value={config.content || ""}
-            onChange={(v) => updateField("content", v)}
-            style={{ lineHeight: config.lineHeight || "1.6" }}
-            placeholder="<p>Click to edit text content...</p>"
-          />
+        <div style={wrapperStyle}>
+          <div 
+            style={{ 
+              backgroundColor: bgColor, 
+              padding: desktopPadding,
+              color: txtColor,
+              minHeight: "80px",
+              fontFamily: fontFamilyStyle,
+              fontSize: textSize,
+              textAlign: textPosition as "left" | "center" | "right"
+            }}
+          >
+            <EditableHtml
+              value={config.content || ""}
+              onChange={(v) => updateField("content", v)}
+              style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+              placeholder="<p>Click to edit text content...</p>"
+            />
+          </div>
         </div>
       );
     }
