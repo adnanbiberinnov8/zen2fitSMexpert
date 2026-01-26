@@ -680,6 +680,16 @@ div.r.mqe > table > tbody > tr > td, div.r.mqe > div > table > tbody > tr > td {
 td.v.ck > div.i > a.l.m { padding-right:8px!important; }
 td.b.x > table { width:100%!important } td.x > table > tbody > tr > td > a { display: block!important; width: 100%!important; padding-left: 0!important; padding-right: 0!important; }
 td.b.x > table { width:100%!important } td.x > table > tbody > tr > td { width: 100%!important; padding-left: 0!important; padding-right: 0!important; }
+.mobile-full-width { width: 100% !important; max-width: 100% !important; }
+.mobile-stack { display: block !important; width: 100% !important; max-width: 100% !important; }
+.mobile-padding { padding-left: 16px !important; padding-right: 16px !important; }
+.mobile-center { text-align: center !important; }
+.hero-content { padding: 24px 16px !important; }
+.hero-title { font-size: 28px !important; line-height: 1.2 !important; }
+.hero-subtitle { font-size: 14px !important; }
+.countdown-box { min-width: 40px !important; padding: 8px 10px !important; }
+.countdown-number { font-size: 20px !important; }
+.countdown-label { font-size: 8px !important; }
 }
 </style>
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
@@ -1394,30 +1404,30 @@ ${rowProducts}
         // Live HTML countdown (works in browsers, preview, "view in browser" links)
         contentHtml += `
           <div id="${counterId}" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
-            <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;">
+            <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;" class="countdown-table">
               <tr>
                 <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
-                    <div id="${counterId}_days" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${dayLabel}</div>
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
+                    <div id="${counterId}_days" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${dayLabel}</div>
                   </div>
                 </td>
                 <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
-                    <div id="${counterId}_hours" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${hourLabel}</div>
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
+                    <div id="${counterId}_hours" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${hourLabel}</div>
                   </div>
                 </td>
                 <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
-                    <div id="${counterId}_min" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${minLabel}</div>
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
+                    <div id="${counterId}_min" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${minLabel}</div>
                   </div>
                 </td>
                 <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
-                    <div id="${counterId}_sec" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${secLabel}</div>
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
+                    <div id="${counterId}_sec" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${secLabel}</div>
                   </div>
                 </td>
               </tr>
@@ -1526,12 +1536,12 @@ ${rowProducts}
     const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
     
     return `
-      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};" class="mobile-full-width">
         <tr>
-          <td style="padding: ${globalPaddingSize};">
+          <td style="padding: ${globalPaddingSize};" class="mobile-padding">
             <table width="${contentWidth}" cellpadding="0" cellspacing="0" border="0" align="center" style="${backgroundStyle} min-height: 300px;" class="mobile-full-width">
               <tr>
-                <td style="padding: 40px 20px; position: relative; vertical-align: ${verticalAlign};">
+                <td style="padding: 40px 20px; position: relative; vertical-align: ${verticalAlign};" class="hero-content">
                   ${overlayHtml}
                   <div style="position: relative; max-width: ${config.contentMaxWidth || '540px'}; margin: 0 auto; text-align: ${contentAlign};">
                     ${contentHtml}
