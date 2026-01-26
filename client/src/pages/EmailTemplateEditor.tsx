@@ -1173,12 +1173,14 @@ function WYSIWYGModulePreview({
       return (
         <div 
           style={{ 
-            backgroundColor: config.backgroundColor || "#ffffff",
+            backgroundColor: config.globalPaddingColor || "transparent",
+            padding: config.globalPaddingSize || "40px",
             position: "relative"
           }}
         >
           <div 
             style={{ 
+              backgroundColor: config.backgroundColor || "#ffffff",
               padding: "40px 20px",
               backgroundImage: hasImage ? `url(${config.heroImage})` : undefined,
               backgroundSize: config.backgroundSize || "cover",
@@ -1187,7 +1189,8 @@ function WYSIWYGModulePreview({
               minHeight: "500px",
               display: "flex",
               flexDirection: "column",
-              justifyContent: config.verticalAlign === "top" ? "flex-start" : config.verticalAlign === "bottom" ? "flex-end" : "center"
+              justifyContent: config.verticalAlign === "top" ? "flex-start" : config.verticalAlign === "bottom" ? "flex-end" : "center",
+              position: "relative"
             }}
             className="hero-banner-content"
           >
@@ -2867,43 +2870,6 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {!isReusable && (
-          <div>
-            <Label>Background Color</Label>
-            <div className="flex gap-2">
-              <Input
-                type="color"
-                value={config.backgroundColor || "#ffffff"}
-                onChange={(e) => updateField("backgroundColor", e.target.value)}
-                className="w-12 h-10 p-1"
-              />
-              <Input
-                value={config.backgroundColor || "#ffffff"}
-                onChange={(e) => updateField("backgroundColor", e.target.value)}
-                className="flex-1"
-              />
-            </div>
-          </div>
-        )}
-
-        {!isReusable && (moduleType === "hero" || moduleType === "text" || moduleType === "footer") && (
-          <div>
-            <Label>Text Color</Label>
-            <div className="flex gap-2">
-              <Input
-                type="color"
-                value={config.textColor || "#333333"}
-                onChange={(e) => updateField("textColor", e.target.value)}
-                className="w-12 h-10 p-1"
-              />
-              <Input
-                value={config.textColor || "#333333"}
-                onChange={(e) => updateField("textColor", e.target.value)}
-                className="flex-1"
-              />
-            </div>
-          </div>
-        )}
 
 
         {!isReusable && moduleType === "two-column" && (
@@ -3071,6 +3037,45 @@ function ModuleSettingsPanel({
         )}
 
 
+
+        {/* Global Settings */}
+        {!isReusable && moduleType === "hero" && (
+          <Accordion type="single" collapsible className="border rounded-lg mt-4">
+            <AccordionItem value="global" className="border-0">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-medium">Global Settings</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-4">
+                <div>
+                  <Label className="text-xs">Padding Size</Label>
+                  <Select
+                    value={config.globalPaddingSize || "40px"}
+                    onValueChange={(v) => updateField("globalPaddingSize", v)}
+                  >
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0px">None</SelectItem>
+                      <SelectItem value="16px">Small (16px)</SelectItem>
+                      <SelectItem value="24px">Medium (24px)</SelectItem>
+                      <SelectItem value="32px">Large (32px)</SelectItem>
+                      <SelectItem value="40px">Extra Large (40px)</SelectItem>
+                      <SelectItem value="60px">XXL (60px)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">Padding Color</Label>
+                  <ColorPickerWithTransparent
+                    value={config.globalPaddingColor || "transparent"}
+                    onChange={(v) => updateField("globalPaddingColor", v)}
+                  />
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
 
         <details className="border rounded-lg mt-4">
           <summary className="p-3 bg-blue-50 cursor-pointer flex items-center gap-2 text-sm font-medium text-blue-800 rounded-lg">
