@@ -2012,6 +2012,10 @@ function WYSIWYGModulePreview({
       const imageAlignment = config.imageAlignment || "center";
       const imagePosition = config.imagePosition || "center";
       const moduleBgColor = config.backgroundColor || "#ffffff";
+      const paddingTop = config.paddingTop || "20";
+      const paddingRight = config.paddingRight || "20";
+      const paddingBottom = config.paddingBottom || "20";
+      const paddingLeft = config.paddingLeft || "20";
       
       const alignmentMap: Record<string, string> = {
         left: "flex-start",
@@ -2031,7 +2035,10 @@ function WYSIWYGModulePreview({
         width: "100%",
         margin: "0 auto",
         backgroundColor: moduleBgColor,
-        padding: "20px",
+        paddingTop: `${paddingTop}px`,
+        paddingRight: `${paddingRight}px`,
+        paddingBottom: `${paddingBottom}px`,
+        paddingLeft: `${paddingLeft}px`,
         display: "flex",
         justifyContent: alignmentMap[imageAlignment] || "center"
       };
@@ -2050,28 +2057,20 @@ function WYSIWYGModulePreview({
           <ModuleLabel type="image" />
           <div style={containerStyle}>
             <div style={imageContainerStyle}>
-              {config.imageUrl ? (
-                <img 
-                  src={config.imageUrl}
-                  alt={config.imageAlt || ""}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    objectPosition: imagePosition
-                  }}
-                />
-              ) : (
-                <div 
-                  className="flex items-center justify-center bg-gray-100 border-2 border-dashed border-gray-300 rounded cursor-pointer hover:bg-gray-200"
-                  style={{ width: "100%", height: "100%" }}
-                >
-                  <div className="text-center text-gray-500">
-                    <Image className="h-8 w-8 mx-auto mb-2" />
-                    <p className="text-sm">Click to add image</p>
-                  </div>
-                </div>
-              )}
+              <InlineImageEditor
+                imageUrl={config.imageUrl || ""}
+                width={parseInt(imageWidth) || 100}
+                widthUnit="%"
+                alignment={imageAlignment as "left" | "center" | "right"}
+                altText={config.imageAlt || ""}
+                linkUrl={config.linkUrl || ""}
+                onSave={(url) => updateField("imageUrl", url)}
+                onSettingsChange={(settings) => {
+                  if (settings.altText !== undefined) updateField("imageAlt", settings.altText);
+                  if (settings.linkUrl !== undefined) updateField("linkUrl", settings.linkUrl);
+                }}
+                placeholder="Click to add image"
+              />
             </div>
           </div>
         </div>
@@ -3412,13 +3411,47 @@ function ModuleSettingsPanel({
 
         {!isReusable && moduleType === "image" && (
           <>
-            <div>
-              <Label>Image URL</Label>
-              <Input
-                value={config.imageUrl || ""}
-                onChange={(e) => updateField("imageUrl", e.target.value)}
-                placeholder="https://example.com/image.jpg"
-              />
+            <div className="grid grid-cols-4 gap-2">
+              <div>
+                <Label>Pad Top</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={parseInt(config.paddingTop) || 20}
+                  onChange={(e) => updateField("paddingTop", e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Pad Right</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={parseInt(config.paddingRight) || 20}
+                  onChange={(e) => updateField("paddingRight", e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Pad Bottom</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={parseInt(config.paddingBottom) || 20}
+                  onChange={(e) => updateField("paddingBottom", e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Pad Left</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={parseInt(config.paddingLeft) || 20}
+                  onChange={(e) => updateField("paddingLeft", e.target.value)}
+                />
+              </div>
             </div>
             <div>
               <Label>Image Width (%)</Label>

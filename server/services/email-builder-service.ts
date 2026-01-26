@@ -1806,6 +1806,11 @@ ${rowProducts}
     const imgAlt = config.imageAlt || config.imageAltText || '';
     const imgLink = config.linkUrl || config.imageLinkUrl || '';
     const imageUrl = config.imageUrl || 'https://placehold.co/600x400/e5e7eb/9ca3af?text=Image';
+    const paddingTop = config.paddingTop || '20';
+    const paddingRight = config.paddingRight || '20';
+    const paddingBottom = config.paddingBottom || '20';
+    const paddingLeft = config.paddingLeft || '20';
+    const containerPadding = `padding-top: ${paddingTop}px; padding-right: ${paddingRight}px; padding-bottom: ${paddingBottom}px; padding-left: ${paddingLeft}px;`;
     
     const alignmentMap: Record<string, string> = {
       left: 'left',
@@ -1829,7 +1834,7 @@ ${rowProducts}
             <![endif]-->
             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${bgColor};" class="mobile-full-width">
               <tr>
-                <td style="padding: 20px; text-align: ${alignmentMap[imgAlignment] || 'center'};">
+                <td style="${containerPadding} text-align: ${alignmentMap[imgAlignment] || 'center'};">
                   <div style="width: ${imgWidthNum}%; max-width: ${widthPx}px; display: inline-block; overflow: hidden;">
                     ${linkedImage}
                   </div>
