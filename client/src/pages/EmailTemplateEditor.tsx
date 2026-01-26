@@ -1596,7 +1596,7 @@ function WYSIWYGModulePreview({
         const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
         const uniqueKey = product.variantSku || product.sku || `pim-${index}`;
         return (
-          <div key={uniqueKey} style={{ textAlign: "center", padding: productStyle === "compact" ? "0" : "10px", overflow: "hidden", minWidth: 0 }}>
+          <div key={uniqueKey} style={{ textAlign: "center", overflow: "hidden", minWidth: 0 }}>
             <a href={product.url || "#"} style={{ textDecoration: "none", color: "inherit", display: "block" }}>
               {product.primaryImageUrl ? (
                 <img 
@@ -1678,40 +1678,42 @@ function WYSIWYGModulePreview({
 
       
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", position: "relative" }}>
           <ModuleLabel type="products" />
-          {config.sectionTitle && (
-            <h2 style={{ 
-              fontFamily: "'TT Norms Pro', Arial, sans-serif",
-              fontSize: "24px",
-              fontWeight: "bold",
-              color: "#001931",
-              textAlign: "center",
-              margin: "0 0 20px",
-              padding: "0"
-            }}>
-              {config.sectionTitle}
-            </h2>
-          )}
-          <div style={{ 
-            display: "grid",
-            gridTemplateColumns: `repeat(${cols}, 1fr)`, 
-            gap: `${productGap}px`
-          }}>
-            {pimProductsData.length > 0 ? (
-              pimProductsData.map((product, index) => renderPIMProduct(product, index))
-            ) : (
-              <div 
-                style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#666", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px", backgroundColor: "#f9f9f9" }}
-              >
-                <Grid3X3 className="h-10 w-10 mx-auto mb-3 text-gray-400" />
-                <p style={{ fontWeight: "bold", marginBottom: "8px" }}>No products added yet</p>
-                <p style={{ fontSize: "13px", color: "#888" }}>
-                  Enter product SKUs in the settings panel<br/>
-                  (e.g., 1046905_38271) and click +
-                </p>
-              </div>
+          <div style={{ maxWidth: "600px", margin: "0 auto" }}>
+            {config.sectionTitle && (
+              <h2 style={{ 
+                fontFamily: "'TT Norms Pro', Arial, sans-serif",
+                fontSize: "24px",
+                fontWeight: "bold",
+                color: "#001931",
+                textAlign: "center",
+                margin: "0 0 20px",
+                padding: "0"
+              }}>
+                {config.sectionTitle}
+              </h2>
             )}
+            <div style={{ 
+              display: "grid",
+              gridTemplateColumns: `repeat(${cols}, 1fr)`, 
+              gap: `${productGap}px`
+            }}>
+              {pimProductsData.length > 0 ? (
+                pimProductsData.map((product, index) => renderPIMProduct(product, index))
+              ) : (
+                <div 
+                  style={{ gridColumn: `span ${cols}`, textAlign: "center", color: "#666", padding: "40px", border: "2px dashed #ccc", borderRadius: "8px", backgroundColor: "#f9f9f9" }}
+                >
+                  <Grid3X3 className="h-10 w-10 mx-auto mb-3 text-gray-400" />
+                  <p style={{ fontWeight: "bold", marginBottom: "8px" }}>No products added yet</p>
+                  <p style={{ fontSize: "13px", color: "#888" }}>
+                    Enter product SKUs in the settings panel<br/>
+                    (e.g., 1046905_38271) and click +
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       );
