@@ -1926,6 +1926,8 @@ function WYSIWYGModulePreview({
       const buttonBgColor = config.buttonColor || "#1E3A5F";
       const buttonTextColor = config.buttonTextColor || "#ffffff";
       const borderRadius = config.borderRadius || "4px";
+      const fontFamily = config.fontFamily || "TTNormsProMedium, Arial, sans-serif";
+      const fontSize = config.fontSize || "14px";
       
       const getButtonStyles = () => {
         const base = {
@@ -1933,9 +1935,11 @@ function WYSIWYGModulePreview({
           paddingRight: buttonPaddingRight,
           paddingBottom: buttonPaddingBottom,
           paddingLeft: buttonPaddingLeft,
-          fontWeight: "bold" as const,
+          fontWeight: "600" as const,
           display: "inline-block" as const,
-          cursor: "pointer"
+          cursor: "pointer",
+          fontFamily: fontFamily,
+          fontSize: fontSize
         };
         
         switch (buttonStyle) {
@@ -1975,22 +1979,30 @@ function WYSIWYGModulePreview({
         }
       };
       
+      const wrapperStyle = {
+        backgroundColor: moduleBgColor,
+        width: "100%"
+      };
+      
       return (
-        <div style={{ 
-          backgroundColor: moduleBgColor, 
-          paddingTop: containerPaddingTop,
-          paddingRight: containerPaddingRight,
-          paddingBottom: containerPaddingBottom,
-          paddingLeft: containerPaddingLeft,
-          textAlign: config.alignment || "center" 
-        }}>
-          <EditableText
-            value={config.text || ""}
-            onChange={(v) => updateField("text", v)}
-            tag="span"
-            style={getButtonStyles()}
-            placeholder="Button"
-          />
+        <div style={wrapperStyle}>
+          <div style={{ 
+            maxWidth: "600px",
+            margin: "0 auto",
+            paddingTop: containerPaddingTop,
+            paddingRight: containerPaddingRight,
+            paddingBottom: containerPaddingBottom,
+            paddingLeft: containerPaddingLeft,
+            textAlign: config.alignment || "center" as const
+          }}>
+            <EditableText
+              value={config.text || ""}
+              onChange={(v) => updateField("text", v)}
+              tag="span"
+              style={getButtonStyles()}
+              placeholder="Button"
+            />
+          </div>
         </div>
       );
     }
@@ -3352,6 +3364,34 @@ function ModuleSettingsPanel({
                   />
                 </div>
               </div>
+            </div>
+            <div>
+              <Label>Font Family</Label>
+              <Select
+                value={config.fontFamily || "TTNormsProMedium, Arial, sans-serif"}
+                onValueChange={(v) => updateField("fontFamily", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TTNormsProRegular, Arial, sans-serif">TT Norms Pro Regular</SelectItem>
+                  <SelectItem value="TTNormsProMedium, Arial, sans-serif">TT Norms Pro Medium</SelectItem>
+                  <SelectItem value="TTNormsProBold, Arial, sans-serif">TT Norms Pro Bold</SelectItem>
+                  <SelectItem value="Arial, Helvetica, sans-serif">Arial</SelectItem>
+                  <SelectItem value="Georgia, serif">Georgia</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Font Size (px)</Label>
+              <Input
+                type="number"
+                min={10}
+                max={24}
+                value={parseInt(config.fontSize || "14") || 14}
+                onChange={(e) => updateField("fontSize", `${e.target.value}px`)}
+              />
             </div>
           </>
         )}

@@ -1753,6 +1753,8 @@ ${rowProducts}
     const url = config.url || '#';
     const fullWidth = config.fullWidth ? 'block' : 'inline-block';
     const moduleBgColor = config.moduleBgColor || bgColor;
+    const fontFamily = config.fontFamily || 'TTNormsProMedium, Arial, sans-serif';
+    const fontSize = config.fontSize || '14px';
     
     const buttonPaddingTop = config.buttonPaddingTop || '14px';
     const buttonPaddingRight = config.buttonPaddingRight || '32px';
@@ -1766,59 +1768,49 @@ ${rowProducts}
     const containerPaddingLeft = config.containerPaddingLeft || '20px';
     const containerPadding = `padding-top: ${containerPaddingTop}; padding-right: ${containerPaddingRight}; padding-bottom: ${containerPaddingBottom}; padding-left: ${containerPaddingLeft};`;
 
+    const buildButtonHtml = (buttonBg: string, textCol: string, borderStyle: string, extraStyles: string = '') => {
+      return `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
+          <tr>
+            <td align="center">
+              <!--[if mso]>
+              <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
+                <tr>
+                  <td>
+              <![endif]-->
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;" class="mobile-full-width">
+                <tr>
+                  <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
+                    <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonBg}; color: ${textCol}; padding: ${buttonPadding}; text-decoration: none; ${borderStyle} font-weight: 600; text-align: center; font-family: ${fontFamily}; font-size: ${fontSize}; ${extraStyles}">
+                      ${buttonText}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <!--[if mso]>
+                  </td>
+                </tr>
+              </table>
+              <![endif]-->
+            </td>
+          </tr>
+        </table>
+      `;
+    };
+
     switch (style) {
       case 'outline':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
-            <tr>
-              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: ${buttonPadding}; text-decoration: none; border: 2px solid ${buttonColor}; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
-                  ${buttonText}
-                </a>
-              </td>
-            </tr>
-          </table>
-        `;
+        return buildButtonHtml('transparent', buttonColor, `border: 2px solid ${buttonColor}; border-radius: ${borderRadius};`);
 
       case 'pill':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
-            <tr>
-              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: ${buttonPadding}; text-decoration: none; border-radius: 50px; font-weight: 600; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-                  ${buttonText}
-                </a>
-              </td>
-            </tr>
-          </table>
-        `;
+        return buildButtonHtml(buttonColor, buttonTextColor, 'border-radius: 50px;', 'box-shadow: 0 4px 12px rgba(0,0,0,0.15);');
 
       case 'ghost':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
-            <tr>
-              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: ${buttonPadding}; text-decoration: underline; font-weight: 600; text-align: center;">
-                  ${buttonText} →
-                </a>
-              </td>
-            </tr>
-          </table>
-        `;
+        return buildButtonHtml('transparent', buttonColor, '', 'text-decoration: underline;');
 
       case 'solid':
       default:
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
-            <tr>
-              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: ${buttonPadding}; text-decoration: none; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
-                  ${buttonText}
-                </a>
-              </td>
-            </tr>
-          </table>
-        `;
+        return buildButtonHtml(buttonColor, buttonTextColor, `border-radius: ${borderRadius};`);
     }
   }
 
