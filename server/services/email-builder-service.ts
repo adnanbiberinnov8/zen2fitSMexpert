@@ -1284,10 +1284,12 @@ ${productDetailsHtml}
     }
     
     // Wrap in container with responsive CSS
+    // Add vertical gap on mobile for 4-product 2x2 layout in spaced mode
+    const mobileRowGap = (columns === 4 && productGap > 0) ? `margin-bottom: ${productGap}px;` : '';
     productHtml += `
 <style>
 @media only screen and (max-width: 600px) {
-  .${moduleId}-col { width: ${mobileColPercent} !important; }
+  .${moduleId}-col { width: ${mobileColPercent} !important; ${mobileRowGap} }
 }
 </style>
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
