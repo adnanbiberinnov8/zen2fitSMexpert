@@ -1142,10 +1142,11 @@ ${bodyHtml}
     const pimProducts = config.pimProducts || [];
     const style = config.style || 'compact';
     const productGap = style === 'spaced' ? (config.productGap || 10) : 0;
-    const fields = config.fields || {
-      showName: true,
-      showPrice: true,
-      showSalePrice: true,
+    // Check both fieldVisibility (client) and fields (legacy) for field settings
+    const fields = config.fieldVisibility || config.fields || {
+      showName: false,
+      showPrice: false,
+      showSalePrice: false,
       showCategory: false,
       showGender: false,
       showColor: false,
@@ -1226,34 +1227,36 @@ ${bodyHtml}
       const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
       
       let priceHtml = '';
-      if (isPimProduct) {
-        if (fields.showPrice !== false && product.price) {
-          if (hasDiscount && fields.showSalePrice !== false) {
-            priceHtml = `
-              <p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; text-align: center;">
-                <span style="text-decoration: line-through; color: #999; margin-right: 4px;">${product.price} ${product.currency || ''}</span>
-                <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
-              </p>
-            `;
-          } else {
-            priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
-          }
+      if (fields.showPrice && product.price) {
+        if (hasDiscount && fields.showSalePrice) {
+          priceHtml = `
+            <p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; text-align: center;">
+              <span style="text-decoration: line-through; color: #999; margin-right: 4px;">${product.price} ${product.currency || ''}</span>
+              <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
+            </p>
+          `;
+        } else {
+          priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
         }
-      } else if (config.showPrice) {
-        priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
       }
       
       let metaHtml = '';
-      if (isPimProduct) {
-        if (fields.showCategory && product.category) {
-          metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.category}</p>`;
-        }
-        if (fields.showColor && product.colorName) {
-          metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.colorName}</p>`;
-        }
+      if (fields.showCategory && product.category) {
+        metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.category}</p>`;
+      }
+      if (fields.showColor && product.colorName) {
+        metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.colorName}</p>`;
+      }
+      if (fields.showGender && product.gender) {
+        metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.gender}</p>`;
+      }
+      if (fields.showStock) {
+        const stockText = product.inStock ? 'In Stock' : 'Out of Stock';
+        const stockColor = product.inStock ? '#2a9d2a' : '#c00';
+        metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: ${stockColor}; text-align: center;">${stockText}</p>`;
       }
       
-      const nameHtml = (isPimProduct ? fields.showName !== false : true) && product.name
+      const nameHtml = fields.showName && product.name
         ? `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: 600; color: #001931; text-align: center;">${product.name}</p>`
         : '';
       
