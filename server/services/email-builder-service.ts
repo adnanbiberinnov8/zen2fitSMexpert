@@ -682,8 +682,12 @@ td.b.x > table { width:100%!important } td.x > table > tbody > tr > td > a { dis
 td.b.x > table { width:100%!important } td.x > table > tbody > tr > td { width: 100%!important; padding-left: 0!important; padding-right: 0!important; }
 .mobile-full-width { width: 100% !important; max-width: 100% !important; }
 .mobile-stack { display: block !important; width: 100% !important; max-width: 100% !important; }
-.mobile-padding { padding-left: 16px !important; padding-right: 16px !important; }
 .mobile-padding-none { padding: 0 !important; }
+.mobile-padding-small { padding-left: 8px !important; padding-right: 8px !important; }
+.mobile-padding-medium { padding-left: 12px !important; padding-right: 12px !important; }
+.mobile-padding-large { padding-left: 16px !important; padding-right: 16px !important; }
+.mobile-padding-xl { padding-left: 20px !important; padding-right: 20px !important; }
+.mobile-padding-xxl { padding-left: 30px !important; padding-right: 30px !important; }
 .mobile-center { text-align: center !important; }
 .hero-content { padding: 24px 16px !important; }
 .hero-title { font-size: 28px !important; line-height: 1.2 !important; }
@@ -1536,9 +1540,24 @@ ${rowProducts}
     
     const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
     
-    // Determine mobile padding class - if padding is 0 or none, don't add padding on mobile
-    const hasPadding = globalPaddingSize && globalPaddingSize !== '0' && globalPaddingSize !== '0px';
-    const mobilePaddingClass = hasPadding ? 'mobile-padding' : 'mobile-padding-none';
+    // Determine mobile padding class - proportional to desktop padding
+    let mobilePaddingClass = 'mobile-padding-none';
+    if (globalPaddingSize) {
+      const paddingValue = parseInt(globalPaddingSize) || 0;
+      if (paddingValue === 0) {
+        mobilePaddingClass = 'mobile-padding-none';
+      } else if (paddingValue <= 16) {
+        mobilePaddingClass = 'mobile-padding-small'; // 8px on mobile
+      } else if (paddingValue <= 24) {
+        mobilePaddingClass = 'mobile-padding-medium'; // 12px on mobile
+      } else if (paddingValue <= 32) {
+        mobilePaddingClass = 'mobile-padding-large'; // 16px on mobile
+      } else if (paddingValue <= 40) {
+        mobilePaddingClass = 'mobile-padding-xl'; // 20px on mobile
+      } else {
+        mobilePaddingClass = 'mobile-padding-xxl'; // 30px on mobile
+      }
+    }
     
     return `
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};" class="mobile-full-width">
