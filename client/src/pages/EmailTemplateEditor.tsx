@@ -1099,7 +1099,10 @@ function WYSIWYGModulePreview({
               backgroundSize: config.backgroundSize || "cover",
               backgroundPosition: config.imagePosition || "center center",
               backgroundRepeat: "no-repeat",
-              minHeight: "500px"
+              minHeight: "500px",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: config.verticalAlign === "top" ? "flex-start" : config.verticalAlign === "bottom" ? "flex-end" : "center"
             }}
             className="hero-banner-content"
           >
@@ -1117,7 +1120,8 @@ function WYSIWYGModulePreview({
               position: "relative", 
               maxWidth: config.contentMaxWidth || "540px", 
               margin: "0 auto",
-              textAlign: textAlignMap[contentAlign] || "center"
+              textAlign: textAlignMap[contentAlign] || "center",
+              width: "100%"
             }}>
               {/* Tags */}
               {config.showTags && (
@@ -2373,6 +2377,24 @@ function ModuleSettingsPanel({
                 )}
               </>
             )}
+            
+            {/* Content Vertical Position */}
+            <div>
+              <Label className="font-semibold">Vertical Position</Label>
+              <Select
+                value={config.verticalAlign || "center"}
+                onValueChange={(v) => updateField("verticalAlign", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="top">Top</SelectItem>
+                  <SelectItem value="center">Center</SelectItem>
+                  <SelectItem value="bottom">Bottom</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             
             <hr className="my-4 border-gray-200" />
             
