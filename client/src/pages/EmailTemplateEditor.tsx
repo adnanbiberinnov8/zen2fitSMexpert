@@ -55,7 +55,8 @@ import {
   Sparkles,
   Lock,
   Unlink,
-  Link2
+  Link2,
+  Minus
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1096,6 +1097,24 @@ function ProductGridSettings({
   );
 }
 
+const ModuleLabel = ({ type }: { type: string }) => {
+  const labelMap: Record<string, string> = {
+    hero: "Hero",
+    text: "Text",
+    "two-column": "Two Column",
+    "product-grid": "Product Grid",
+    button: "Button",
+    spacer: "Spacer",
+    image: "Image",
+    countdown: "Countdown"
+  };
+  return (
+    <div className="absolute top-1 left-1 z-10 bg-gray-800 text-white text-xs px-2 py-0.5 rounded opacity-70">
+      {labelMap[type] || type}
+    </div>
+  );
+};
+
 function WYSIWYGModulePreview({ 
   instance, 
   onConfigChange,
@@ -1184,6 +1203,7 @@ function WYSIWYGModulePreview({
             position: "relative"
           }}
         >
+          <ModuleLabel type="hero" />
           <div 
             style={{ 
               backgroundColor: config.backgroundColor || "#ffffff",
@@ -1412,16 +1432,18 @@ function WYSIWYGModulePreview({
       const paddingLeft = config.desktopPaddingLeft || "0px";
       
       // Wrapper for 600px max-width
-      const wrapperStyle = {
+      const wrapperStyle: React.CSSProperties = {
         maxWidth: "600px",
         margin: "0 auto",
-        width: "100%"
+        width: "100%",
+        position: "relative"
       };
       
       // Featured style - highlighted background
       if (textStyle === "featured") {
         return (
           <div style={wrapperStyle}>
+            <ModuleLabel type="text" />
             <div 
               style={{ 
                 backgroundColor: bgColor, 
@@ -1451,6 +1473,7 @@ function WYSIWYGModulePreview({
       if (textStyle === "quote") {
         return (
           <div style={wrapperStyle}>
+            <ModuleLabel type="text" />
             <div 
               style={{ 
                 backgroundColor: bgColor, 
@@ -1480,6 +1503,7 @@ function WYSIWYGModulePreview({
       if (textStyle === "callout") {
         return (
           <div style={wrapperStyle}>
+            <ModuleLabel type="text" />
             <div 
               style={{ 
                 backgroundColor: bgColor || "#fff3cd", 
@@ -1509,6 +1533,7 @@ function WYSIWYGModulePreview({
       // Simple style (default)
       return (
         <div style={wrapperStyle}>
+          <ModuleLabel type="text" />
           <div 
             style={{ 
               backgroundColor: bgColor, 
@@ -1537,7 +1562,8 @@ function WYSIWYGModulePreview({
       const ratio = config.columnRatio || "50-50";
       const [left, right] = ratio.split("-");
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
+          <ModuleLabel type="two-column" />
           <div style={{ display: "flex", gap: config.gap || "20px" }}>
             <div style={{ flex: left }}>
               <EditableHtml
@@ -1661,7 +1687,8 @@ function WYSIWYGModulePreview({
 
       
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
+          <ModuleLabel type="product-grid" />
           {config.sectionTitle && (
             <h2 style={{ 
               fontFamily: "'TT Norms Pro', Arial, sans-serif",
@@ -1903,9 +1930,10 @@ function WYSIWYGModulePreview({
             position: "relative"
           }}
         >
+          <ModuleLabel type="spacer" />
           <div className="absolute inset-0 flex items-center justify-center">
             <span className="text-xs text-gray-400 flex items-center gap-1">
-              <Minus className="h-3 w-3" /> Spacer: {config.height || "30px"}
+              <Minus className="h-3 w-3" /> {config.height || "30px"}
             </span>
           </div>
         </div>
@@ -1948,11 +1976,13 @@ function WYSIWYGModulePreview({
         backgroundColor: "#f5f5f5",
         width: "100%",
         display: "flex",
-        justifyContent: "center"
+        justifyContent: "center",
+        position: "relative"
       };
       
       return (
         <div style={wrapperStyle}>
+          <ModuleLabel type="button" />
           <div style={{ 
             maxWidth: "600px",
             width: "100%",
@@ -1994,7 +2024,8 @@ function WYSIWYGModulePreview({
       };
       
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px" }}>
+        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
+          <ModuleLabel type="image" />
           <div style={getImageContainerStyles()}>
             <InlineImageEditor
               imageUrl={config.imageUrl || ""}
