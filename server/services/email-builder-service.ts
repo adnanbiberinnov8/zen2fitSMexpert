@@ -1164,15 +1164,20 @@ ${bodyHtml}
     
     // Auto-calculate columns based on number of products (max 4)
     const columns = Math.min(products.length || 1, 4);
+    // Mobile: 1-3 products stay inline, 4 products become 2x2
+    const mobileColumns = columns === 4 ? 2 : columns;
+    
+    // Generate unique ID for this module's CSS
+    const moduleId = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
     
     if (products.length === 0) {
       return `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
-<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<div style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
 <table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
 <tbody>
 <tr>
-<td style="border:none;direction:ltr;font-size:0;padding:20px;text-align:center;">
+<td style="border:none;direction:ltr;font-size:0;padding:20px 0;text-align:center;">
 <p style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:14px;color:#999;">No products selected</p>
 </td>
 </tr>
@@ -1183,11 +1188,10 @@ ${bodyHtml}
       `.trim();
     }
 
-    // Calculate column widths based on number of products and gap
-    const totalGap = productGap * (columns - 1);
-    const availableWidth = 600 - totalGap;
-    const colWidth = Math.floor(availableWidth / columns);
-    const colPercent = `${(colWidth / 600) * 100}%`;
+    // Calculate column widths - no gap padding, gap applied via CSS
+    const colWidth = Math.floor(600 / columns);
+    const colPercent = `${100 / columns}%`;
+    const mobileColPercent = `${100 / mobileColumns}%`;
     
     let productHtml = '';
     
@@ -1195,11 +1199,11 @@ ${bodyHtml}
     if (config.sectionTitle) {
       productHtml += `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
-<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<div style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
 <table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
 <tbody>
 <tr>
-<td style="border:none;direction:ltr;font-size:0;padding:20px 20px 0 20px;text-align:center;">
+<td style="border:none;direction:ltr;font-size:0;padding:0 0 10px 0;text-align:center;">
 <h2 style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:24px;font-weight:bold;color:#001931;margin:0;padding:0;">${config.sectionTitle}</h2>
 </td>
 </tr>
@@ -1210,136 +1214,95 @@ ${bodyHtml}
       `;
     }
     
-    for (let i = 0; i < products.length; i += columns) {
-      // Build products for this row
-      let rowProducts = '';
+    // Build all products as inline-block divs
+    let allProducts = '';
+    const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
+    
+    for (let i = 0; i < products.length; i++) {
+      const product = products[i];
+      const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
+      const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
+      const productUrl = product.url || '#';
+      const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
       
-      for (let j = 0; j < columns; j++) {
-        const product = products[i + j];
-        if (!product) continue;
-        
-        const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
-        const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
-        const productUrl = product.url || '#';
-        
-        // Add column divider for Outlook between products
-        if (j > 0) {
-          rowProducts += `
-<!--[if mso | IE]></td><td style="vertical-align:top;width:1px;"><![endif]-->
-<div class="s h" style="font-size:0;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:0.1667%;">
-<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
-<tbody>
-<tr>
-<td style="vertical-align:top;padding:0;">
-<table border="0" cellpadding="0" cellspacing="0" role="presentation" width="100%">
-<tbody>
-</tbody>
-</table>
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-<!--[if mso | IE]></td><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
-          `;
-        }
-        
-        // Product column - build product details
-        const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
-        const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
-        
-        let priceHtml = '';
-        if (isPimProduct) {
-          if (fields.showPrice !== false && product.price) {
-            if (hasDiscount && fields.showSalePrice !== false) {
-              priceHtml = `
-                <p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px;">
-                  <span style="text-decoration: line-through; color: #999; margin-right: 4px;">${product.price} ${product.currency || ''}</span>
-                  <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
-                </p>
-              `;
-            } else {
-              priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931;">${product.price} ${product.currency || ''}</p>`;
-            }
-          }
-        } else if (config.showPrice) {
-          priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931;">${product.price} ${product.currency || ''}</p>`;
-        }
-        
-        let metaHtml = '';
-        if (isPimProduct) {
-          if (fields.showCategory && product.category) {
-            metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666;">${product.category}</p>`;
-          }
-          if (fields.showColor && product.colorName) {
-            metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666;">${product.colorName}</p>`;
+      let priceHtml = '';
+      if (isPimProduct) {
+        if (fields.showPrice !== false && product.price) {
+          if (hasDiscount && fields.showSalePrice !== false) {
+            priceHtml = `
+              <p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; text-align: center;">
+                <span style="text-decoration: line-through; color: #999; margin-right: 4px;">${product.price} ${product.currency || ''}</span>
+                <span style="font-weight: bold; color: #c00;">${product.salePrice} ${product.currency || ''}</span>
+              </p>
+            `;
+          } else {
+            priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
           }
         }
-        
-        const nameHtml = (isPimProduct ? fields.showName !== false : true) && product.name
-          ? `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: 600; color: #001931; text-align: center;">${product.name}</p>`
-          : '';
-        
-        const productDetailsHtml = (nameHtml || metaHtml || priceHtml) ? `
-<tr>
-<td align="center" style="font-size:0;padding:8px 5px;word-break:break-word;line-height:1.3;">
+      } else if (config.showPrice) {
+        priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
+      }
+      
+      let metaHtml = '';
+      if (isPimProduct) {
+        if (fields.showCategory && product.category) {
+          metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.category}</p>`;
+        }
+        if (fields.showColor && product.colorName) {
+          metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.colorName}</p>`;
+        }
+      }
+      
+      const nameHtml = (isPimProduct ? fields.showName !== false : true) && product.name
+        ? `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: 600; color: #001931; text-align: center;">${product.name}</p>`
+        : '';
+      
+      const productDetailsHtml = (nameHtml || metaHtml || priceHtml) ? `
+<div style="padding: 8px 0 0 0;">
 ${nameHtml}
 ${metaHtml}
 ${priceHtml}
-</td>
-</tr>
-        ` : '';
-        
-        const colClass = j === columns - 1 ? 'sg' : 'u';
-        rowProducts += `
-<div class="${colClass} h m" style="font-size:0;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:${j === columns - 1 ? '33.1665%' : colPercent};">
-<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border:none;vertical-align:top;" width="100%">
-<tbody>
-<tr>
-<td align="center" style="font-size:0;padding:0;word-break:break-word;">
-<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border-spacing:0;" class="mq">
-<tbody>
-<tr>
-<td style="width:${colWidth}px;" class="mq">
-<a href="${productUrl}" target="_blank">
-<img alt="${product.name || ''}" src="${imageUrl || ''}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;" width="${colWidth}">
-</a>
-</td>
-</tr>
-${productDetailsHtml}
-</tbody>
-</table>
-</td>
-</tr>
-</tbody>
-</table>
 </div>
-        `;
-      }
+      ` : '';
       
-      // Wrap row in Outlook-safe structure
-      productHtml += `
+      // Calculate gap padding: half gap on each side, but not on outer edges
+      const gapPadding = productGap > 0 ? `padding: 0 ${productGap / 2}px;` : '';
+      
+      allProducts += `
+<!--[if mso | IE]><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
+<div class="${moduleId}-col" style="font-size:0;text-align:center;display:inline-block;vertical-align:top;width:${colPercent};${gapPadding}box-sizing:border-box;">
+<a href="${productUrl}" target="_blank" style="text-decoration:none;color:inherit;display:block;">
+<img alt="${product.name || ''}" src="${imageUrl || ''}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;">
+</a>
+${productDetailsHtml}
+</div>
+<!--[if mso | IE]></td><![endif]-->
+      `;
+    }
+    
+    // Wrap in container with responsive CSS
+    productHtml += `
+<style>
+@media only screen and (max-width: 600px) {
+  .${moduleId}-col { width: ${mobileColPercent} !important; }
+}
+</style>
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
-<div class="r e y" style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
+<div style="background:${gridBgColor};background-color:${gridBgColor};margin:0px auto;max-width:600px;">
 <table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:${gridBgColor};background-color:${gridBgColor};width:100%;">
 <tbody>
 <tr>
-<td style="border:none;direction:ltr;font-size:0;padding:0;text-align:left;">
-<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td style="width:600px;"><![endif]-->
-<div class="o h w" style="font-size:0;line-height:0;text-align:left;display:inline-block;width:100%;direction:ltr;">
-<!--[if mso | IE]><table border="0" cellpadding="0" cellspacing="0" role="presentation"><tr><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
-${rowProducts}
-<!--[if mso | IE]></td></tr></table><![endif]-->
-</div>
-<!--[if mso | IE]></td></tr></table><![endif]-->
+<td style="border:none;direction:ltr;font-size:0;padding:0;text-align:center;">
+<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><![endif]-->
+${allProducts}
+<!--[if mso | IE]></tr></table><![endif]-->
 </td>
 </tr>
 </tbody>
 </table>
 </div>
 <!--[if mso | IE]></td></tr></table><![endif]-->
-      `;
-    }
+    `;
 
     return productHtml.trim();
   }
