@@ -2507,12 +2507,29 @@ function ModuleSettingsPanel({
             {config.backgroundMode === "image" && (
               <>
                 <div>
-                  <Label>Background Image URL</Label>
-                  <Input
-                    value={config.heroImage || ""}
-                    onChange={(e) => updateField("heroImage", e.target.value)}
-                    placeholder="https://..."
-                  />
+                  <Label>Background Image</Label>
+                  <div className="mt-2">
+                    <InlineImageEditor
+                      imageUrl={config.heroImage || ""}
+                      width={100}
+                      widthUnit="%"
+                      alignment="center"
+                      altText=""
+                      linkUrl=""
+                      onSave={(url) => updateField("heroImage", url)}
+                      onSettingsChange={() => {}}
+                    />
+                  </div>
+                  {config.heroImage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2 w-full"
+                      onClick={() => updateField("heroImage", "")}
+                    >
+                      Remove Image
+                    </Button>
+                  )}
                 </div>
                 <div>
                   <ColorPickerWithTransparent
