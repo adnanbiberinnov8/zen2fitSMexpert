@@ -316,13 +316,24 @@
   }
 }
 
-/* Hero Banner Responsive Min-Height */
+/* Hero Banner Responsive - 600px total width with proportional mobile */
 .hero-banner-content {
-  min-height: 500px;
+  min-height: 500px !important;
 }
 
-@media (max-width: 768px) {
+.responsive-hero {
+  max-width: 100% !important;
+}
+
+@media (max-width: 600px) {
   .hero-banner-content {
-    min-height: 300px;
+    min-height: 250px !important; /* Proportional: 500px * (screen/600) ≈ 250px on small screens */
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-banner-content {
+    min-height: 200px !important;
+    padding: 24px 16px !important;
   }
 }

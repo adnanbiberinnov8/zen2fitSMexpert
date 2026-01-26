@@ -1170,11 +1170,17 @@ function WYSIWYGModulePreview({
       const contentAlign = config.contentAlign || "center";
       const textAlignMap: Record<string, "left" | "center" | "right"> = { left: "left", center: "center", right: "right" };
       
+      // Calculate content width: 600px total minus padding on both sides
+      const paddingSize = parseInt(config.globalPaddingSize || "0") || 0;
+      const contentWidth = 600 - (paddingSize * 2);
+      
       return (
         <div 
           style={{ 
             backgroundColor: config.globalPaddingColor || "transparent",
-            padding: config.globalPaddingSize || "40px",
+            padding: config.globalPaddingSize || "0px",
+            maxWidth: "600px",
+            margin: "0 auto",
             position: "relative"
           }}
         >
@@ -1187,15 +1193,15 @@ function WYSIWYGModulePreview({
               backgroundPosition: config.imagePosition || "center center",
               backgroundRepeat: "no-repeat",
               width: "100%",
-              maxWidth: "600px",
+              maxWidth: `${contentWidth}px`,
               margin: "0 auto",
-              minHeight: "300px",
+              minHeight: "500px",
               display: "flex",
               flexDirection: "column",
               justifyContent: config.verticalAlign === "top" ? "flex-start" : config.verticalAlign === "bottom" ? "flex-end" : "center",
               position: "relative"
             }}
-            className="hero-banner-content"
+            className="hero-banner-content responsive-hero"
           >
             {/* Overlay for image backgrounds */}
             {hasImage && config.showOverlay && (
