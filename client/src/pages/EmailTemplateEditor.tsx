@@ -1048,16 +1048,18 @@ function WYSIWYGModulePreview({
           <Badge className="bg-blue-500 text-white text-xs">
             {languageLabels[selectedLanguage]}
           </Badge>
-          <Badge className="bg-green-500 text-white text-xs">
-            Editable
-          </Badge>
+          {!isLocked && (
+            <Badge className="bg-green-500 text-white text-xs">
+              Editable
+            </Badge>
+          )}
         </div>
         <div 
-          contentEditable
+          contentEditable={!isLocked}
           suppressContentEditableWarning
           dangerouslySetInnerHTML={{ __html: translatedContent.htmlTemplate }}
-          onBlur={handleTranslationEdit}
-          className="outline-none focus:ring-2 focus:ring-blue-300 rounded"
+          onBlur={isLocked ? undefined : handleTranslationEdit}
+          className={isLocked ? "" : "outline-none focus:ring-2 focus:ring-blue-300 rounded"}
           style={{ minHeight: '20px' }}
         />
       </div>
