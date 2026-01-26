@@ -1,0 +1,220 @@
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {{backgroundColor}};">
+  <tr>
+    <td align="center" style="padding: {{paddingTop}} {{paddingRight}} {{paddingBottom}} {{paddingLeft}};">
+      
+      <!-- Container -->
+      <table role="presentation" width="{{containerWidth}}" cellspacing="0" cellpadding="0" border="0" style="max-width: {{containerWidth}};">
+        <tr>
+          <td style="{{#if heroImage}}background-image: url('{{heroImage}}'); background-size: {{backgroundSize}}; background-position: {{imagePosition}}; background-repeat: no-repeat;{{/if}} {{#if imageHeight}}min-height: {{imageHeight}};{{/if}}">
+            
+            {{!-- Outlook VML Background Image Fallback --}}
+            <!--[if gte mso 9]>
+            <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:{{containerWidth}};">
+            <v:fill type="frame" src="{{heroImage}}" color="{{backgroundColor}}" />
+            <v:textbox inset="0,0,0,0">
+            <![endif]-->
+            
+            {{#if showOverlay}}
+            <!-- Overlay -->
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {{overlayColor}};">
+              <tr>
+                <td style="padding: 40px 20px;">
+            {{/if}}
+            
+            <!-- Content Wrapper -->
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+              <tr>
+                <td align="{{contentAlign}}">
+                  
+                  <!-- Inner Content Container -->
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: {{contentMaxWidth}}; margin: 0 auto;">
+                    <tr>
+                      <td>
+                        
+                        {{!-- TAGS --}}
+                        {{#if showTags}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 0 {{tagsMarginBottom}} 0;">
+                          <tr>
+                            <td align="{{tagsAlign}}">
+                              <span style="display: inline-block; font-family: {{tagFontStack}}; font-size: {{tagFontSize}}; font-weight: {{tagFontWeight}}; color: {{tagTextColor}}; background-color: {{tagBgColor}}; padding: {{tagPaddingTop}} {{tagPaddingRight}} {{tagPaddingBottom}} {{tagPaddingLeft}}; border-radius: {{tagBorderRadius}}; text-transform: {{tagTextTransform}}; letter-spacing: {{tagLetterSpacing}}; margin-right: {{tagMarginRight}}; {{#if tagBorder}}border: {{tagBorderWidth}} {{tagBorderStyle}} {{tagBorderColor}};{{/if}}">
+                                {{tagText}}
+                              </span>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        
+                        {{!-- TITLE --}}
+                        {{#if showTitle}}
+                        <{{titleTag}} style="margin: {{titleMarginTop}} 0 {{titleMarginBottom}} 0; padding: {{titlePaddingTop}} {{titlePaddingRight}} {{titlePaddingBottom}} {{titlePaddingLeft}}; font-family: {{titleFontStack}}; font-size: {{titleFontSize}}; font-weight: {{titleFontWeight}}; color: {{titleColor}}; line-height: {{titleLineHeight}}; text-align: {{titleTextAlign}}; text-transform: {{titleTextTransform}}; letter-spacing: {{titleLetterSpacing}}; font-style: {{titleFontStyle}}; {{#if titleTextShadow}}text-shadow: {{titleTextShadow}};{{/if}}">
+                          {{titleText}}
+                        </{{titleTag}}>
+                        {{/if}}
+                        
+                        {{!-- SUBTITLE --}}
+                        {{#if showSubtitle}}
+                        <p style="margin: {{subtitleMarginTop}} 0 {{subtitleMarginBottom}} 0; padding: {{subtitlePaddingTop}} {{subtitlePaddingRight}} {{subtitlePaddingBottom}} {{subtitlePaddingLeft}}; font-family: {{subtitleFontStack}}; font-size: {{subtitleFontSize}}; font-weight: {{subtitleFontWeight}}; color: {{subtitleColor}}; line-height: {{subtitleLineHeight}}; text-align: {{subtitleTextAlign}}; text-transform: {{subtitleTextTransform}}; letter-spacing: {{subtitleLetterSpacing}}; font-style: {{subtitleFontStyle}}; {{#if subtitleTextShadow}}text-shadow: {{subtitleTextShadow}};{{/if}}">
+                          {{subtitleText}}
+                        </p>
+                        {{/if}}
+                        
+                        {{!-- COUNTER --}}
+                        {{#if showCounter}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto {{counterMarginBottom}} auto;">
+                          <tr>
+                            <td align="{{counterAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="display: inline-block;">
+                                <tr>
+                                  <!-- Days -->
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}}; {{#if counterUnitBorder}}border: {{counterUnitBorderWidth}} {{counterUnitBorderStyle}} {{counterUnitBorderColor}};{{/if}}">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr>
+                                        <td style="font-family: {{counterNumberFontStack}}; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; line-height: {{counterNumberLineHeight}}; text-align: center;">
+                                          {{counterDays}}
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td style="font-family: {{counterLabelFontStack}}; font-size: {{counterLabelFontSize}}; font-weight: {{counterLabelFontWeight}}; color: {{counterLabelColor}}; text-transform: {{counterLabelTextTransform}}; letter-spacing: {{counterLabelLetterSpacing}}; padding-top: {{counterLabelMarginTop}}; text-align: center;">
+                                          DAYS
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </td>
+                                  
+                                  {{#if counterSeparator}}
+                                  <td style="padding: 0 8px; font-size: {{counterSeparatorFontSize}}; color: {{counterSeparatorColor}}; vertical-align: middle;">
+                                    {{counterSeparator}}
+                                  </td>
+                                  {{/if}}
+                                  
+                                  <!-- Hours -->
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}}; {{#if counterUnitBorder}}border: {{counterUnitBorderWidth}} {{counterUnitBorderStyle}} {{counterUnitBorderColor}};{{/if}}">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr>
+                                        <td style="font-family: {{counterNumberFontStack}}; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; line-height: {{counterNumberLineHeight}}; text-align: center;">
+                                          {{counterHours}}
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td style="font-family: {{counterLabelFontStack}}; font-size: {{counterLabelFontSize}}; font-weight: {{counterLabelFontWeight}}; color: {{counterLabelColor}}; text-transform: {{counterLabelTextTransform}}; letter-spacing: {{counterLabelLetterSpacing}}; padding-top: {{counterLabelMarginTop}}; text-align: center;">
+                                          HOURS
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </td>
+                                  
+                                  {{#if counterSeparator}}
+                                  <td style="padding: 0 8px; font-size: {{counterSeparatorFontSize}}; color: {{counterSeparatorColor}}; vertical-align: middle;">
+                                    {{counterSeparator}}
+                                  </td>
+                                  {{/if}}
+                                  
+                                  <!-- Minutes -->
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}}; {{#if counterUnitBorder}}border: {{counterUnitBorderWidth}} {{counterUnitBorderStyle}} {{counterUnitBorderColor}};{{/if}}">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr>
+                                        <td style="font-family: {{counterNumberFontStack}}; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; line-height: {{counterNumberLineHeight}}; text-align: center;">
+                                          {{counterMinutes}}
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td style="font-family: {{counterLabelFontStack}}; font-size: {{counterLabelFontSize}}; font-weight: {{counterLabelFontWeight}}; color: {{counterLabelColor}}; text-transform: {{counterLabelTextTransform}}; letter-spacing: {{counterLabelLetterSpacing}}; padding-top: {{counterLabelMarginTop}}; text-align: center;">
+                                          MIN
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </td>
+                                  
+                                  {{#if counterSeparator}}
+                                  <td style="padding: 0 8px; font-size: {{counterSeparatorFontSize}}; color: {{counterSeparatorColor}}; vertical-align: middle;">
+                                    {{counterSeparator}}
+                                  </td>
+                                  {{/if}}
+                                  
+                                  <!-- Seconds -->
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}}; {{#if counterUnitBorder}}border: {{counterUnitBorderWidth}} {{counterUnitBorderStyle}} {{counterUnitBorderColor}};{{/if}}">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr>
+                                        <td style="font-family: {{counterNumberFontStack}}; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; line-height: {{counterNumberLineHeight}}; text-align: center;">
+                                          {{counterSeconds}}
+                                        </td>
+                                      </tr>
+                                      <tr>
+                                        <td style="font-family: {{counterLabelFontStack}}; font-size: {{counterLabelFontSize}}; font-weight: {{counterLabelFontWeight}}; color: {{counterLabelColor}}; text-transform: {{counterLabelTextTransform}}; letter-spacing: {{counterLabelLetterSpacing}}; padding-top: {{counterLabelMarginTop}}; text-align: center;">
+                                          SEC
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </td>
+                                  
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        
+                        {{!-- PRIMARY BUTTON --}}
+                        {{#if showButton}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: {{buttonMarginTop}} auto {{buttonMarginBottom}} auto;">
+                          <tr>
+                            <td align="{{buttonAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                  <td style="border-radius: {{buttonBorderRadius}}; background-color: {{buttonBgColor}}; {{#if buttonBorder}}border: {{buttonBorderWidth}} {{buttonBorderStyle}} {{buttonBorderColor}};{{/if}} {{#if buttonShadow}}box-shadow: {{buttonShadow}};{{/if}}">
+                                    <a href="{{buttonUrl}}" target="_blank" style="display: inline-block; padding: {{buttonPaddingTop}} {{buttonPaddingRight}} {{buttonPaddingBottom}} {{buttonPaddingLeft}}; font-family: {{buttonFontStack}}; font-size: {{buttonFontSize}}; font-weight: {{buttonFontWeight}}; color: {{buttonTextColor}}; text-decoration: none; border-radius: {{buttonBorderRadius}}; text-transform: {{buttonTextTransform}}; letter-spacing: {{buttonLetterSpacing}}; line-height: {{buttonLineHeight}};">
+                                      {{#if buttonIcon}}{{#if (eq buttonIconPosition 'left')}}{{buttonIcon}} {{/if}}{{/if}}{{buttonText}}{{#if buttonIcon}}{{#if (eq buttonIconPosition 'right')}} {{buttonIcon}}{{/if}}{{/if}}
+                                    </a>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        
+                        {{!-- SECONDARY BUTTON --}}
+                        {{#if showSecondaryButton}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: {{secondaryButtonMarginTop}} auto 0 auto;">
+                          <tr>
+                            <td align="{{buttonAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                  <td style="border-radius: {{secondaryButtonBorderRadius}}; background-color: {{secondaryButtonBgColor}}; {{#if secondaryButtonBorder}}border: {{secondaryButtonBorderWidth}} {{secondaryButtonBorderStyle}} {{secondaryButtonBorderColor}};{{/if}}">
+                                    <a href="{{secondaryButtonUrl}}" target="_blank" style="display: inline-block; padding: {{secondaryButtonPaddingTop}} {{secondaryButtonPaddingRight}} {{secondaryButtonPaddingBottom}} {{secondaryButtonPaddingLeft}}; font-family: {{secondaryButtonFontStack}}; font-size: {{secondaryButtonFontSize}}; font-weight: {{secondaryButtonFontWeight}}; color: {{secondaryButtonTextColor}}; text-decoration: none; border-radius: {{secondaryButtonBorderRadius}}; text-transform: {{secondaryButtonTextTransform}}; letter-spacing: {{secondaryButtonLetterSpacing}};">
+                                      {{secondaryButtonText}}
+                                    </a>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        
+                      </td>
+                    </tr>
+                  </table>
+                  
+                </td>
+              </tr>
+            </table>
+            
+            {{#if showOverlay}}
+                </td>
+              </tr>
+            </table>
+            {{/if}}
+            
+            <!--[if gte mso 9]>
+            </v:textbox>
+            </v:rect>
+            <![endif]-->
+            
+          </td>
+        </tr>
+      </table>
+      
+    </td>
+  </tr>
+</table>
