@@ -66,6 +66,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { nanoid } from "nanoid";
@@ -1098,8 +1099,9 @@ function WYSIWYGModulePreview({
               backgroundSize: config.backgroundSize || "cover",
               backgroundPosition: config.imagePosition || "center center",
               backgroundRepeat: "no-repeat",
-              minHeight: hasImage ? (config.imageHeight || "400px") : undefined
+              minHeight: "500px"
             }}
+            className="hero-banner-content"
           >
             {/* Overlay for image backgrounds */}
             {hasImage && config.showOverlay && (
@@ -2376,8 +2378,8 @@ function ModuleSettingsPanel({
             
             {/* Component Toggles */}
             <div>
-              <Label className="font-semibold">Visible Components</Label>
-              <div className="space-y-2 mt-2">
+              <Label className="font-semibold mb-2 block">Enable Components</Label>
+              <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -2386,7 +2388,7 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showTags", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showTags">Show Tags</Label>
+                  <Label htmlFor="showTags" className="text-sm">Tags</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2396,7 +2398,7 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showTitle", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showTitle">Show Title</Label>
+                  <Label htmlFor="showTitle" className="text-sm">Title</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2406,7 +2408,7 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showSubtitle", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showSubtitle">Show Subtitle</Label>
+                  <Label htmlFor="showSubtitle" className="text-sm">Subtitle</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2416,7 +2418,7 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showCounter", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showCounter">Show Counter</Label>
+                  <Label htmlFor="showCounter" className="text-sm">Counter</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2426,7 +2428,7 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showButton", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showButton">Show Primary Button</Label>
+                  <Label htmlFor="showButton" className="text-sm">Primary Button</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2436,172 +2438,317 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("showSecondaryButton", e.target.checked)}
                     className="h-4 w-4"
                   />
-                  <Label htmlFor="showSecondaryButton">Show Secondary Button</Label>
+                  <Label htmlFor="showSecondaryButton" className="text-sm">Secondary Button</Label>
                 </div>
               </div>
             </div>
             
             <hr className="my-4 border-gray-200" />
             
-            {/* Content Alignment */}
-            <div>
-              <Label>Content Alignment</Label>
-              <Select
-                value={config.contentAlign || "center"}
-                onValueChange={(v) => updateField("contentAlign", v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="left">Left</SelectItem>
-                  <SelectItem value="center">Center</SelectItem>
-                  <SelectItem value="right">Right</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            {/* Counter Settings */}
-            {config.showCounter && (
-              <>
-                <hr className="my-4 border-gray-200" />
-                <div>
-                  <Label className="font-semibold">Counter Values</Label>
-                  <div className="grid grid-cols-4 gap-2 mt-2">
-                    <div>
-                      <Label className="text-xs">Days</Label>
-                      <Input
-                        value={config.counterDays || "05"}
-                        onChange={(e) => updateField("counterDays", e.target.value)}
-                        className="text-center"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Hours</Label>
-                      <Input
-                        value={config.counterHours || "12"}
-                        onChange={(e) => updateField("counterHours", e.target.value)}
-                        className="text-center"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Min</Label>
-                      <Input
-                        value={config.counterMinutes || "30"}
-                        onChange={(e) => updateField("counterMinutes", e.target.value)}
-                        className="text-center"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Sec</Label>
-                      <Input
-                        value={config.counterSeconds || "00"}
-                        onChange={(e) => updateField("counterSeconds", e.target.value)}
-                        className="text-center"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-            
-            {/* Button Settings */}
-            {config.showButton !== false && (
-              <>
-                <hr className="my-4 border-gray-200" />
-                <div>
-                  <Label className="font-semibold">Primary Button</Label>
-                  <div className="space-y-2 mt-2">
-                    <div>
-                      <Label className="text-xs">Button URL</Label>
-                      <Input
-                        value={config.buttonUrl || "#"}
-                        onChange={(e) => updateField("buttonUrl", e.target.value)}
-                        placeholder="https://..."
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Button Color</Label>
-                      <div className="flex gap-2">
-                        <Input
-                          type="color"
-                          value={config.buttonBgColor || "#1E3A5F"}
-                          onChange={(e) => updateField("buttonBgColor", e.target.value)}
-                          className="w-12 h-10 p-1"
-                        />
-                        <Input
-                          value={config.buttonBgColor || "#1E3A5F"}
-                          onChange={(e) => updateField("buttonBgColor", e.target.value)}
-                          className="flex-1"
-                        />
+            {/* Component Settings Accordions - only show enabled components */}
+            <Accordion type="multiple" className="w-full">
+              {/* Tags Settings */}
+              {config.showTags && (
+                <AccordionItem value="tags">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Tags Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Tag Background Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.tagBgColor || "#1E3A5F"}
+                            onChange={(e) => updateField("tagBgColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.tagBgColor || "#1E3A5F"}
+                            onChange={(e) => updateField("tagBgColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Tag Text Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.tagTextColor || "#ffffff"}
+                            onChange={(e) => updateField("tagTextColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.tagTextColor || "#ffffff"}
+                            onChange={(e) => updateField("tagTextColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div>
-                      <Label className="text-xs">Text Color</Label>
-                      <div className="flex gap-2">
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              
+              {/* Title Settings */}
+              {config.showTitle !== false && (
+                <AccordionItem value="title">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Title Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Title Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.titleColor || "#1E3A5F"}
+                            onChange={(e) => updateField("titleColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.titleColor || "#1E3A5F"}
+                            onChange={(e) => updateField("titleColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Font Size</Label>
                         <Input
-                          type="color"
-                          value={config.buttonTextColor || "#ffffff"}
-                          onChange={(e) => updateField("buttonTextColor", e.target.value)}
-                          className="w-12 h-10 p-1"
-                        />
-                        <Input
-                          value={config.buttonTextColor || "#ffffff"}
-                          onChange={(e) => updateField("buttonTextColor", e.target.value)}
-                          className="flex-1"
+                          value={config.titleFontSize || "36px"}
+                          onChange={(e) => updateField("titleFontSize", e.target.value)}
+                          placeholder="36px"
                         />
                       </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-            
-            {/* Secondary Button Settings */}
-            {config.showSecondaryButton && (
-              <>
-                <hr className="my-4 border-gray-200" />
-                <div>
-                  <Label className="font-semibold">Secondary Button</Label>
-                  <div className="space-y-2 mt-2">
-                    <div>
-                      <Label className="text-xs">Button URL</Label>
-                      <Input
-                        value={config.secondaryButtonUrl || "#"}
-                        onChange={(e) => updateField("secondaryButtonUrl", e.target.value)}
-                        placeholder="https://..."
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Text Color</Label>
-                      <div className="flex gap-2">
-                        <Input
-                          type="color"
-                          value={config.secondaryButtonTextColor || "#1E3A5F"}
-                          onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
-                          className="w-12 h-10 p-1"
-                        />
-                        <Input
-                          value={config.secondaryButtonTextColor || "#1E3A5F"}
-                          onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
-                          className="flex-1"
-                        />
+                      <div>
+                        <Label className="text-xs">Text Alignment</Label>
+                        <Select
+                          value={config.titleTextAlign || "center"}
+                          onValueChange={(v) => updateField("titleTextAlign", v)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="left">Left</SelectItem>
+                            <SelectItem value="center">Center</SelectItem>
+                            <SelectItem value="right">Right</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        id="secondaryButtonBorder"
-                        checked={config.secondaryButtonBorder !== false}
-                        onChange={(e) => updateField("secondaryButtonBorder", e.target.checked)}
-                        className="h-4 w-4"
-                      />
-                      <Label htmlFor="secondaryButtonBorder">Show Border</Label>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              
+              {/* Subtitle Settings */}
+              {config.showSubtitle !== false && (
+                <AccordionItem value="subtitle">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Subtitle Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Subtitle Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.subtitleColor || "#4B5563"}
+                            onChange={(e) => updateField("subtitleColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.subtitleColor || "#4B5563"}
+                            onChange={(e) => updateField("subtitleColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Font Size</Label>
+                        <Input
+                          value={config.subtitleFontSize || "16px"}
+                          onChange={(e) => updateField("subtitleFontSize", e.target.value)}
+                          placeholder="16px"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Text Alignment</Label>
+                        <Select
+                          value={config.subtitleTextAlign || "center"}
+                          onValueChange={(v) => updateField("subtitleTextAlign", v)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="left">Left</SelectItem>
+                            <SelectItem value="center">Center</SelectItem>
+                            <SelectItem value="right">Right</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              </>
-            )}
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              
+              {/* Counter Settings */}
+              {config.showCounter && (
+                <AccordionItem value="counter">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Counter Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-4 gap-2">
+                        <div>
+                          <Label className="text-xs">Days</Label>
+                          <Input
+                            value={config.counterDays || "05"}
+                            onChange={(e) => updateField("counterDays", e.target.value)}
+                            className="text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Hours</Label>
+                          <Input
+                            value={config.counterHours || "12"}
+                            onChange={(e) => updateField("counterHours", e.target.value)}
+                            className="text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Min</Label>
+                          <Input
+                            value={config.counterMinutes || "30"}
+                            onChange={(e) => updateField("counterMinutes", e.target.value)}
+                            className="text-center"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Sec</Label>
+                          <Input
+                            value={config.counterSeconds || "00"}
+                            onChange={(e) => updateField("counterSeconds", e.target.value)}
+                            className="text-center"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Counter Background Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.counterUnitBgColor || "#f5f5f5"}
+                            onChange={(e) => updateField("counterUnitBgColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.counterUnitBgColor || "#f5f5f5"}
+                            onChange={(e) => updateField("counterUnitBgColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              
+              {/* Primary Button Settings */}
+              {config.showButton !== false && (
+                <AccordionItem value="primaryButton">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Primary Button Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Button URL</Label>
+                        <Input
+                          value={config.buttonUrl || "#"}
+                          onChange={(e) => updateField("buttonUrl", e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Button Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.buttonBgColor || "#1E3A5F"}
+                            onChange={(e) => updateField("buttonBgColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.buttonBgColor || "#1E3A5F"}
+                            onChange={(e) => updateField("buttonBgColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Text Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.buttonTextColor || "#ffffff"}
+                            onChange={(e) => updateField("buttonTextColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.buttonTextColor || "#ffffff"}
+                            onChange={(e) => updateField("buttonTextColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              
+              {/* Secondary Button Settings */}
+              {config.showSecondaryButton && (
+                <AccordionItem value="secondaryButton">
+                  <AccordionTrigger className="text-sm font-semibold py-2">Secondary Button Settings</AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Button URL</Label>
+                        <Input
+                          value={config.secondaryButtonUrl || "#"}
+                          onChange={(e) => updateField("secondaryButtonUrl", e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Text Color</Label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={config.secondaryButtonTextColor || "#1E3A5F"}
+                            onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
+                            className="h-10 w-14 rounded border cursor-pointer"
+                          />
+                          <Input
+                            value={config.secondaryButtonTextColor || "#1E3A5F"}
+                            onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
+                            className="flex-1"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="secondaryButtonBorder"
+                          checked={config.secondaryButtonBorder !== false}
+                          onChange={(e) => updateField("secondaryButtonBorder", e.target.checked)}
+                          className="h-4 w-4"
+                        />
+                        <Label htmlFor="secondaryButtonBorder" className="text-sm">Show Border</Label>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+            </Accordion>
           </div>
         )}
 

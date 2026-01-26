@@ -288,3 +288,14 @@
     }
   }
 }
+
+/* Hero Banner Responsive Min-Height */
+.hero-banner-content {
+  min-height: 500px;
+}
+
+@media (max-width: 768px) {
+  .hero-banner-content {
+    min-height: 300px;
+  }
+}
