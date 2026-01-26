@@ -1596,7 +1596,7 @@ function WYSIWYGModulePreview({
         const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
         const uniqueKey = product.variantSku || product.sku || `pim-${index}`;
         return (
-          <div key={uniqueKey} style={{ textAlign: "center", padding: "10px", overflow: "hidden", minWidth: 0 }}>
+          <div key={uniqueKey} style={{ textAlign: "center", padding: productStyle === "compact" ? "0" : "10px", overflow: "hidden", minWidth: 0 }}>
             <a href={product.url || "#"} style={{ textDecoration: "none", color: "inherit", display: "block" }}>
               {product.primaryImageUrl ? (
                 <img 
@@ -1605,12 +1605,11 @@ function WYSIWYGModulePreview({
                   style={{ 
                     maxWidth: "100%", 
                     height: "auto", 
-                    borderRadius: "4px",
                     boxShadow: "none"
                   }} 
                 />
               ) : (
-                <div style={{ width: "100%", height: "150px", backgroundColor: "#f0f0f0", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "4px" }}>
+                <div style={{ width: "100%", height: "150px", backgroundColor: "#f0f0f0", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <span style={{ color: "#999" }}>No Image</span>
                 </div>
               )}
@@ -1665,7 +1664,6 @@ function WYSIWYGModulePreview({
                   color: "#fff", 
                   padding: "8px 16px", 
                   border: "none", 
-                  borderRadius: "4px",
                   textDecoration: "none",
                   fontSize: "13px",
                   marginTop: "5px"
