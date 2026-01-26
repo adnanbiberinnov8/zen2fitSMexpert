@@ -1288,10 +1288,10 @@ function WYSIWYGModulePreview({
               {config.showCounter && (
                 <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center", gap: "8px" }}>
                   {[
-                    { value: config.counterDays || "05", label: "DAYS" },
-                    { value: config.counterHours || "12", label: "HOURS" },
-                    { value: config.counterMinutes || "30", label: "MIN" },
-                    { value: config.counterSeconds || "00", label: "SEC" }
+                    { value: config.counterDays || "05", label: config.counterLabelDays || "DAYS", labelKey: "counterLabelDays" },
+                    { value: config.counterHours || "12", label: config.counterLabelHours || "HOURS", labelKey: "counterLabelHours" },
+                    { value: config.counterMinutes || "30", label: config.counterLabelMin || "MIN", labelKey: "counterLabelMin" },
+                    { value: config.counterSeconds || "00", label: config.counterLabelSec || "SEC", labelKey: "counterLabelSec" }
                   ].map((unit, idx) => (
                     <div key={idx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <div style={{
@@ -1306,12 +1306,18 @@ function WYSIWYGModulePreview({
                           fontWeight: config.counterNumberFontWeight || "700",
                           color: config.counterNumberColor || "#1E3A5F"
                         }}>{unit.value}</div>
-                        <div style={{
-                          fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
-                          fontSize: config.counterLabelFontSize || "10px",
-                          color: config.counterLabelColor || "#6B7280",
-                          textTransform: "uppercase"
-                        }}>{unit.label}</div>
+                        <EditableText
+                          value={unit.label}
+                          onChange={(v) => updateField(unit.labelKey, v)}
+                          tag="div"
+                          style={{
+                            fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
+                            fontSize: config.counterLabelFontSize || "10px",
+                            color: config.counterLabelColor || "#6B7280",
+                            textTransform: "uppercase"
+                          }}
+                          placeholder="Label"
+                        />
                       </div>
                       {idx < 3 && config.counterSeparator && (
                         <span style={{ fontSize: "20px", color: config.counterNumberColor || "#1E3A5F" }}>{config.counterSeparator}</span>
