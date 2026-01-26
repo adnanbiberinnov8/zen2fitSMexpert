@@ -564,6 +564,48 @@ function EditableText({
   );
 }
 
+const FONT_FAMILIES = [
+  { value: "'TT Norms Pro', Arial, sans-serif", label: "TT Norms Pro" },
+  { value: "Arial, sans-serif", label: "Arial" },
+  { value: "Helvetica, Arial, sans-serif", label: "Helvetica" },
+  { value: "Georgia, serif", label: "Georgia" },
+  { value: "'Times New Roman', serif", label: "Times New Roman" },
+  { value: "Verdana, sans-serif", label: "Verdana" },
+  { value: "'Trebuchet MS', sans-serif", label: "Trebuchet MS" },
+  { value: "'Courier New', monospace", label: "Courier New" },
+];
+
+function FontFamilySelect({
+  value,
+  onChange,
+  label
+}: {
+  value: string | undefined;
+  onChange: (value: string) => void;
+  label?: string;
+}) {
+  return (
+    <div>
+      {label && <Label className="text-xs">{label}</Label>}
+      <Select
+        value={value || "'TT Norms Pro', Arial, sans-serif"}
+        onValueChange={onChange}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {FONT_FAMILIES.map((font) => (
+            <SelectItem key={font.value} value={font.value}>
+              {font.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 function ColorPickerWithTransparent({
   value,
   onChange,
@@ -2515,6 +2557,11 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("tagTextColor", v)}
                         defaultColor="#ffffff"
                       />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.tagFontFamily}
+                        onChange={(v) => updateField("tagFontFamily", v)}
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2531,6 +2578,11 @@ function ModuleSettingsPanel({
                         value={config.titleColor}
                         onChange={(v) => updateField("titleColor", v)}
                         defaultColor="#1E3A5F"
+                      />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.titleFontFamily}
+                        onChange={(v) => updateField("titleFontFamily", v)}
                       />
                       <div>
                         <Label className="text-xs">Font Size</Label>
@@ -2572,6 +2624,11 @@ function ModuleSettingsPanel({
                         value={config.subtitleColor}
                         onChange={(v) => updateField("subtitleColor", v)}
                         defaultColor="#4B5563"
+                      />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.subtitleFontFamily}
+                        onChange={(v) => updateField("subtitleFontFamily", v)}
                       />
                       <div>
                         <Label className="text-xs">Font Size</Label>
@@ -2648,6 +2705,11 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("counterUnitBgColor", v)}
                         defaultColor="#f5f5f5"
                       />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.counterFontFamily}
+                        onChange={(v) => updateField("counterFontFamily", v)}
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2679,6 +2741,11 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("buttonTextColor", v)}
                         defaultColor="#ffffff"
                       />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.buttonFontFamily}
+                        onChange={(v) => updateField("buttonFontFamily", v)}
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2703,6 +2770,11 @@ function ModuleSettingsPanel({
                         value={config.secondaryButtonTextColor}
                         onChange={(v) => updateField("secondaryButtonTextColor", v)}
                         defaultColor="#1E3A5F"
+                      />
+                      <FontFamilySelect
+                        label="Font Family"
+                        value={config.secondaryButtonFontFamily}
+                        onChange={(v) => updateField("secondaryButtonFontFamily", v)}
                       />
                       <div className="flex items-center gap-2">
                         <input
