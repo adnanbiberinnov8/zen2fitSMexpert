@@ -2685,29 +2685,27 @@ function ModuleSettingsPanel({
                           value={config.counterEndDate || ""}
                           onChange={(e) => {
                             const dateValue = e.target.value;
-                            // Calculate countdown values immediately
+                            // Calculate countdown values and update all at once
                             if (dateValue) {
                               const endDate = new Date(dateValue);
                               const now = new Date();
                               const diff = endDate.getTime() - now.getTime();
+                              let days = "00", hours = "00", minutes = "00", seconds = "00";
                               if (diff > 0) {
-                                const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-                                const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                                const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-                                const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-                                // Update all fields at once
-                                updateField("counterEndDate", dateValue);
-                                updateField("counterDays", String(days).padStart(2, '0'));
-                                updateField("counterHours", String(hours).padStart(2, '0'));
-                                updateField("counterMinutes", String(minutes).padStart(2, '0'));
-                                updateField("counterSeconds", String(seconds).padStart(2, '0'));
-                              } else {
-                                updateField("counterEndDate", dateValue);
-                                updateField("counterDays", "00");
-                                updateField("counterHours", "00");
-                                updateField("counterMinutes", "00");
-                                updateField("counterSeconds", "00");
+                                days = String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, '0');
+                                hours = String(Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))).padStart(2, '0');
+                                minutes = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
+                                seconds = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
                               }
+                              // Update all fields in a single call
+                              onUpdate({
+                                ...instance.config,
+                                counterEndDate: dateValue,
+                                counterDays: days,
+                                counterHours: hours,
+                                counterMinutes: minutes,
+                                counterSeconds: seconds
+                              });
                             }
                           }}
                           className="mt-1"
