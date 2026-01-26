@@ -1913,7 +1913,6 @@ function WYSIWYGModulePreview({
       );
 
     case "button": {
-      const buttonStyle = config.style || "solid";
       const buttonPaddingTop = config.buttonPaddingTop || "14px";
       const buttonPaddingRight = config.buttonPaddingRight || "32px";
       const buttonPaddingBottom = config.buttonPaddingBottom || "14px";
@@ -1929,66 +1928,37 @@ function WYSIWYGModulePreview({
       const fontFamily = config.fontFamily || "TTNormsProMedium, Arial, sans-serif";
       const fontSize = config.fontSize || "14px";
       
-      const getButtonStyles = () => {
-        const base = {
-          paddingTop: buttonPaddingTop,
-          paddingRight: buttonPaddingRight,
-          paddingBottom: buttonPaddingBottom,
-          paddingLeft: buttonPaddingLeft,
-          fontWeight: "600" as const,
-          display: "inline-block" as const,
-          cursor: "pointer",
-          fontFamily: fontFamily,
-          fontSize: fontSize
-        };
-        
-        switch (buttonStyle) {
-          case "outline":
-            return {
-              ...base,
-              backgroundColor: "transparent",
-              color: buttonBgColor,
-              border: `2px solid ${buttonBgColor}`,
-              borderRadius: borderRadius
-            };
-          case "pill":
-            return {
-              ...base,
-              backgroundColor: buttonBgColor,
-              color: buttonTextColor,
-              borderRadius: "50px",
-              border: "none"
-            };
-          case "ghost":
-            return {
-              ...base,
-              backgroundColor: "transparent",
-              color: buttonBgColor,
-              border: "none",
-              textDecoration: "underline"
-            };
-          case "solid":
-          default:
-            return {
-              ...base,
-              backgroundColor: buttonBgColor,
-              color: buttonTextColor,
-              borderRadius: borderRadius,
-              border: "none"
-            };
-        }
+      const buttonStyles = {
+        paddingTop: buttonPaddingTop,
+        paddingRight: buttonPaddingRight,
+        paddingBottom: buttonPaddingBottom,
+        paddingLeft: buttonPaddingLeft,
+        fontWeight: "600" as const,
+        display: "inline-block" as const,
+        cursor: "pointer",
+        fontFamily: fontFamily,
+        fontSize: fontSize,
+        backgroundColor: buttonBgColor,
+        color: buttonTextColor,
+        borderRadius: borderRadius,
+        border: "none",
+        textDecoration: "none"
       };
       
-      const wrapperStyle = {
-        backgroundColor: moduleBgColor,
-        width: "100%"
+      const wrapperStyle: React.CSSProperties = {
+        backgroundColor: "#f5f5f5",
+        width: "100%",
+        display: "flex",
+        justifyContent: "center"
       };
       
       return (
         <div style={wrapperStyle}>
           <div style={{ 
             maxWidth: "600px",
+            width: "100%",
             margin: "0 auto",
+            backgroundColor: moduleBgColor,
             paddingTop: containerPaddingTop,
             paddingRight: containerPaddingRight,
             paddingBottom: containerPaddingBottom,
@@ -1999,7 +1969,7 @@ function WYSIWYGModulePreview({
               value={config.text || ""}
               onChange={(v) => updateField("text", v)}
               tag="span"
-              style={getButtonStyles()}
+              style={buttonStyles}
               placeholder="Button"
             />
           </div>
@@ -3116,17 +3086,14 @@ function ModuleSettingsPanel({
           <div>
             <Label>Style Variant</Label>
             <Select
-              value={config.style || "solid"}
+              value={config.style || "regular"}
               onValueChange={(v) => updateField("style", v)}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="solid">Solid - Filled background</SelectItem>
-                <SelectItem value="outline">Outline - Border only</SelectItem>
-                <SelectItem value="pill">Pill - Rounded with shadow</SelectItem>
-                <SelectItem value="ghost">Ghost - Text link style</SelectItem>
+                <SelectItem value="regular">Regular</SelectItem>
               </SelectContent>
             </Select>
           </div>
