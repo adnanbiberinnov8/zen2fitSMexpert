@@ -2888,6 +2888,53 @@ function ModuleSettingsPanel({
                 </SelectContent>
               </Select>
             </div>
+            <ColorPickerWithTransparent
+              label="Background Color"
+              value={config.contentBgColor}
+              onChange={(v) => updateField("contentBgColor", v)}
+              defaultColor="#ffffff"
+            />
+            <ColorPickerWithTransparent
+              label="Text Color"
+              value={config.contentTextColor}
+              onChange={(v) => updateField("contentTextColor", v)}
+              defaultColor="#333333"
+            />
+            <div>
+              <Label>Text Size</Label>
+              <Select
+                value={config.textSize || "16px"}
+                onValueChange={(v) => updateField("textSize", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="12px">Small (12px)</SelectItem>
+                  <SelectItem value="14px">Medium (14px)</SelectItem>
+                  <SelectItem value="16px">Regular (16px)</SelectItem>
+                  <SelectItem value="18px">Large (18px)</SelectItem>
+                  <SelectItem value="20px">X-Large (20px)</SelectItem>
+                  <SelectItem value="24px">XX-Large (24px)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Text Position</Label>
+              <Select
+                value={config.textPosition || "left"}
+                onValueChange={(v) => updateField("textPosition", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="left">Left</SelectItem>
+                  <SelectItem value="center">Center</SelectItem>
+                  <SelectItem value="right">Right</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div>
               <Label>Font Family</Label>
               <Select
@@ -2903,6 +2950,24 @@ function ModuleSettingsPanel({
                   <SelectItem value="TTBold">TT Norms Pro Bold</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div>
+              <Label>Desktop Padding</Label>
+              <Input
+                type="text"
+                value={config.desktopPadding || "20px"}
+                onChange={(e) => updateField("desktopPadding", e.target.value)}
+                placeholder="20px"
+              />
+            </div>
+            <div>
+              <Label>Mobile Padding</Label>
+              <Input
+                type="text"
+                value={config.mobilePadding || "16px"}
+                onChange={(e) => updateField("mobilePadding", e.target.value)}
+                placeholder="16px"
+              />
             </div>
           </>
         )}

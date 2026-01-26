@@ -1575,23 +1575,67 @@ ${rowProducts}
   }
 
   renderTextModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, alignment: string, style: string): string {
-    const fontSize = config.fontSize || '16px';
+    const fontSize = config.textSize || config.fontSize || '16px';
     const lineHeight = config.lineHeight || '1.6';
     const content = config.content || '';
+    const contentBgColor = config.contentBgColor || bgColor;
+    const contentTextColor = config.contentTextColor || textColor;
+    const textPosition = config.textPosition || alignment || 'left';
+    const desktopPadding = config.desktopPadding || padding || '20px';
+    const mobilePadding = config.mobilePadding || '16px';
+
+    // Helper to build inner content
+    const buildContent = (innerBg: string, innerText: string, extraStyles: string = '') => {
+      return `
+        <!--[if mso]>
+        <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
+          <tr>
+            <td>
+        <![endif]-->
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${innerBg};" class="mobile-full-width">
+          <tr>
+            <td style="padding: ${desktopPadding}; text-align: ${textPosition}; color: ${innerText}; font-size: ${fontSize}; line-height: ${lineHeight}; ${extraStyles}" class="mobile-text-padding">
+              ${content}
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]>
+            </td>
+          </tr>
+        </table>
+        <![endif]-->
+      `;
+    };
 
     switch (style) {
       case 'featured':
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding};">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8f9fa; border-radius: 8px;">
+              <td align="center">
+                <!--[if mso]>
+                <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="padding: 32px; text-align: ${alignment}; color: ${textColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
-                      ${content}
+                    <td style="padding: ${desktopPadding};">
+                <![endif]-->
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;" class="mobile-full-width">
+                  <tr>
+                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${contentBgColor}; border-radius: 8px;">
+                        <tr>
+                          <td style="padding: 32px; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
+                            ${content}
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
                 </table>
+                <!--[if mso]>
+                    </td>
+                  </tr>
+                </table>
+                <![endif]-->
               </td>
             </tr>
           </table>
@@ -1601,14 +1645,30 @@ ${rowProducts}
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding};">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <td align="center">
+                <!--[if mso]>
+                <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="border-left: 4px solid ${textColor}; padding-left: 24px; text-align: ${alignment}; color: ${textColor}; font-size: 20px; font-style: italic; line-height: 1.5;">
-                      ${content}
+                    <td style="padding: ${desktopPadding};">
+                <![endif]-->
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${contentBgColor};" class="mobile-full-width">
+                  <tr>
+                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="border-left: 4px solid ${contentTextColor}; padding-left: 24px; text-align: ${textPosition}; color: ${contentTextColor}; font-size: 20px; font-style: italic; line-height: 1.5;">
+                            ${content}
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
                 </table>
+                <!--[if mso]>
+                    </td>
+                  </tr>
+                </table>
+                <![endif]-->
               </td>
             </tr>
           </table>
@@ -1618,15 +1678,31 @@ ${rowProducts}
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding};">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 8px;">
+              <td align="center">
+                <!--[if mso]>
+                <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
                   <tr>
-                    <td style="padding: 24px; text-align: ${alignment}; color: #856404; font-size: ${fontSize}; line-height: ${lineHeight};">
-                      <strong style="display: block; margin-bottom: 8px;">📣 Important</strong>
-                      ${content}
+                    <td style="padding: ${desktopPadding};">
+                <![endif]-->
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto;" class="mobile-full-width">
+                  <tr>
+                    <td style="padding: ${desktopPadding};" class="mobile-text-padding">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${contentBgColor || '#fff3cd'}; border: 1px solid ${contentTextColor || '#ffc107'}; border-radius: 8px;">
+                        <tr>
+                          <td style="padding: 24px; text-align: ${textPosition}; color: ${contentTextColor || '#856404'}; font-size: ${fontSize}; line-height: ${lineHeight};">
+                            <strong style="display: block; margin-bottom: 8px;">📣 Important</strong>
+                            ${content}
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
                 </table>
+                <!--[if mso]>
+                    </td>
+                  </tr>
+                </table>
+                <![endif]-->
               </td>
             </tr>
           </table>
@@ -1637,8 +1713,24 @@ ${rowProducts}
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment}; color: ${textColor}; font-size: ${fontSize}; line-height: ${lineHeight};">
-                ${content}
+              <td align="center">
+                <!--[if mso]>
+                <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
+                  <tr>
+                    <td>
+                <![endif]-->
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${contentBgColor};" class="mobile-full-width">
+                  <tr>
+                    <td style="padding: ${desktopPadding}; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};" class="mobile-text-padding">
+                      ${content}
+                    </td>
+                  </tr>
+                </table>
+                <!--[if mso]>
+                    </td>
+                  </tr>
+                </table>
+                <![endif]-->
               </td>
             </tr>
           </table>
