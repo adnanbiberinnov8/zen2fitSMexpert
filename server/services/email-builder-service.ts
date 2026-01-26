@@ -1373,28 +1373,87 @@ ${rowProducts}
       const sendtricTimerUrl = config.sendtricTimerUrl || '';
       
       if (counterEndDate) {
-        // Use our own countdown image generator
         const endDate = new Date(counterEndDate);
         const unixTimestamp = Math.floor(endDate.getTime() / 1000);
+        const counterId = `cd_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         
-        // Color parameters (without # prefix)
-        const labelColor = (config.counterLabelColor || '#6B7280').replace('#', '');
-        const numberColor = (config.counterNumberColor || '#1E3A5F').replace('#', '');
-        const boxBgColor = (config.counterUnitBgColor || '#f5f5f5').replace('#', '');
+        // Colors
+        const numberColor = config.counterNumberColor || '#1E3A5F';
+        const labelColor = config.counterLabelColor || '#6B7280';
+        const boxBgColor = config.counterUnitBgColor || '#f5f5f5';
         
         // Labels
-        const dayLabel = encodeURIComponent(config.counterLabelDays || 'DAYS');
-        const hourLabel = encodeURIComponent(config.counterLabelHours || 'HOURS');
-        const minLabel = encodeURIComponent(config.counterLabelMin || 'MIN');
-        const secLabel = encodeURIComponent(config.counterLabelSec || 'SEC');
+        const dayLabel = config.counterLabelDays || 'DAYS';
+        const hourLabel = config.counterLabelHours || 'HOURS';
+        const minLabel = config.counterLabelMin || 'MIN';
+        const secLabel = config.counterLabelSec || 'SEC';
         
-        // Build our own countdown URL
-        const countdownUrl = `/api/countdown?to=${unixTimestamp}&fg=${numberColor}&lc=${labelColor}&boxBg=${boxBgColor}&day=${dayLabel}&hour=${hourLabel}&min=${minLabel}&sec=${secLabel}`;
+        // Build image URL for email clients (fallback)
+        const imgUrl = `/api/countdown?to=${unixTimestamp}&fg=${numberColor.replace('#', '')}&lc=${labelColor.replace('#', '')}&boxBg=${boxBgColor.replace('#', '')}&day=${encodeURIComponent(dayLabel)}&hour=${encodeURIComponent(hourLabel)}&min=${encodeURIComponent(minLabel)}&sec=${encodeURIComponent(secLabel)}`;
         
+        // Live HTML countdown (works in browsers, preview, "view in browser" links)
         contentHtml += `
-          <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
-            <img src="${countdownUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
+          <div id="${counterId}" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
+            <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;">
+              <tr>
+                <td style="padding: 0 4px;">
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
+                    <div id="${counterId}_days" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${dayLabel}</div>
+                  </div>
+                </td>
+                <td style="padding: 0 4px;">
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
+                    <div id="${counterId}_hours" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${hourLabel}</div>
+                  </div>
+                </td>
+                <td style="padding: 0 4px;">
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
+                    <div id="${counterId}_min" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${minLabel}</div>
+                  </div>
+                </td>
+                <td style="padding: 0 4px;">
+                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;">
+                    <div id="${counterId}_sec" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};">00</div>
+                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;">${secLabel}</div>
+                  </div>
+                </td>
+              </tr>
+            </table>
           </div>
+          <script>
+          (function() {
+            var endTime = ${unixTimestamp} * 1000;
+            var id = "${counterId}";
+            function update() {
+              var now = Date.now();
+              var diff = Math.max(0, endTime - now);
+              var d = Math.floor(diff / 86400000);
+              var h = Math.floor((diff % 86400000) / 3600000);
+              var m = Math.floor((diff % 3600000) / 60000);
+              var s = Math.floor((diff % 60000) / 1000);
+              var de = document.getElementById(id + "_days");
+              var he = document.getElementById(id + "_hours");
+              var me = document.getElementById(id + "_min");
+              var se = document.getElementById(id + "_sec");
+              if (de) de.textContent = String(d).padStart(2, "0");
+              if (he) he.textContent = String(h).padStart(2, "0");
+              if (me) me.textContent = String(m).padStart(2, "0");
+              if (se) se.textContent = String(s).padStart(2, "0");
+            }
+            update();
+            setInterval(update, 1000);
+          })();
+          </script>
+          <!--[if !mso]><!-->
+          <noscript>
+            <div style="margin: 0 auto; text-align: center;">
+              <img src="${imgUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
+            </div>
+          </noscript>
+          <!--<![endif]-->
         `;
       } else {
         // Fallback: static counter when no end date is set
