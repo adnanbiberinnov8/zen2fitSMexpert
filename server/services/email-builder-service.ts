@@ -1721,7 +1721,7 @@ ${rowProducts}
                 <![endif]-->
                 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${contentBgColor};" class="mobile-full-width">
                   <tr>
-                    <td style="padding: ${desktopPadding}; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};" class="mobile-text-padding">
+                    <td style="padding-top: ${desktopPadding}; padding-bottom: ${desktopPadding}; padding-left: 0; padding-right: 0; text-align: ${textPosition}; color: ${contentTextColor}; font-size: ${fontSize}; line-height: ${lineHeight};" class="mobile-text-padding">
                       ${content}
                     </td>
                   </tr>

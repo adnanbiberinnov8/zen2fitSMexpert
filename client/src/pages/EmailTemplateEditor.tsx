@@ -1503,9 +1503,11 @@ function WYSIWYGModulePreview({
           <div 
             style={{ 
               backgroundColor: bgColor, 
-              padding: desktopPadding,
+              paddingTop: desktopPadding,
+              paddingBottom: desktopPadding,
+              paddingLeft: "0",
+              paddingRight: "0",
               color: txtColor,
-              minHeight: "80px",
               fontFamily: fontFamilyStyle,
               fontSize: textSize,
               textAlign: textPosition as "left" | "center" | "right"
@@ -1514,7 +1516,7 @@ function WYSIWYGModulePreview({
             <EditableHtml
               value={config.content || ""}
               onChange={(v) => updateField("content", v)}
-              style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+              style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize, margin: 0 }}
               placeholder="<p>Click to edit text content...</p>"
             />
           </div>
