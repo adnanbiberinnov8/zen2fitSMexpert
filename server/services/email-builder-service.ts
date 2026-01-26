@@ -1372,29 +1372,28 @@ ${rowProducts}
       const counterEndDate = config.counterEndDate || '';
       const sendtricTimerUrl = config.sendtricTimerUrl || '';
       
-      if (sendtricTimerUrl) {
-        // Use custom Sendtric timer URL provided by user
-        contentHtml += `
-          <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
-            <img src="${sendtricTimerUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
-          </div>
-        `;
-      } else if (counterEndDate) {
-        // Use Sendtric image endpoint with Unix timestamp
+      if (counterEndDate) {
+        // Use our own countdown image generator
         const endDate = new Date(counterEndDate);
         const unixTimestamp = Math.floor(endDate.getTime() / 1000);
         
-        // Sendtric color parameters (without # prefix)
+        // Color parameters (without # prefix)
         const labelColor = (config.counterLabelColor || '#6B7280').replace('#', '');
         const numberColor = (config.counterNumberColor || '#1E3A5F').replace('#', '');
-        const bgColor = (config.counterUnitBgColor || '#f5f5f5').replace('#', '');
+        const boxBgColor = (config.counterUnitBgColor || '#f5f5f5').replace('#', '');
         
-        // Build Sendtric URL with Unix timestamp format
-        const sendtricUrl = `https://gen.sendtric.com/image/countdown?to=${unixTimestamp}&bg=${bgColor}&fg=${numberColor}&days=1&lang=en`;
+        // Labels
+        const dayLabel = encodeURIComponent(config.counterLabelDays || 'DAYS');
+        const hourLabel = encodeURIComponent(config.counterLabelHours || 'HOURS');
+        const minLabel = encodeURIComponent(config.counterLabelMin || 'MIN');
+        const secLabel = encodeURIComponent(config.counterLabelSec || 'SEC');
+        
+        // Build our own countdown URL
+        const countdownUrl = `/api/countdown?to=${unixTimestamp}&fg=${numberColor}&lc=${labelColor}&boxBg=${boxBgColor}&day=${dayLabel}&hour=${hourLabel}&min=${minLabel}&sec=${secLabel}`;
         
         contentHtml += `
           <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
-            <img src="${sendtricUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
+            <img src="${countdownUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
           </div>
         `;
       } else {

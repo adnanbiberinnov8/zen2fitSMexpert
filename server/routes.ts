@@ -37,6 +37,7 @@ import testEmailChunksRouter from "./routes/test-email-chunks";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
+import { generateCountdownImage } from "./services/countdown-timer-service";
 import path from "path";
 import fs from "fs";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
@@ -126,6 +127,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     }
     next();
+  });
+  
+  // Countdown timer image generator (replaces Sendtric)
+  app.get("/api/countdown", async (req, res) => {
+    try {
+      const { to, bg, fg, lc, boxBg, day, hour, min, sec, showDays } = req.query;
+      
+      if (!to) {
+        return res.status(400).json({ error: 'Missing "to" parameter (Unix timestamp)' });
+      }
+      
+      const endDate = new Date(parseInt(to as string) * 1000);
+      
+      const imageBuffer = generateCountdownImage({
+        endDate,
+        bgColor: bg ? `#${bg}` : undefined,
+        numberColor: fg ? `#${fg}` : undefined,
+        labelColor: lc ? `#${lc}` : undefined,
+        boxBgColor: boxBg ? `#${boxBg}` : undefined,
+        dayLabel: day as string || undefined,
+        hourLabel: hour as string || undefined,
+        minLabel: min as string || undefined,
+        secLabel: sec as string || undefined,
+        showDays: showDays !== '0'
+      });
+      
+      res.set({
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      });
+      
+      res.send(imageBuffer);
+    } catch (error) {
+      console.error('Error generating countdown image:', error);
+      res.status(500).json({ error: 'Failed to generate countdown image' });
+    }
   });
   
   // Dashboard stats endpoint (MongoDB primary)
