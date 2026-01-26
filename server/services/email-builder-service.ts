@@ -1540,26 +1540,19 @@ ${rowProducts}
     
     const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
     
-    // Determine mobile padding class - proportional to desktop padding
-    let mobilePaddingClass = 'mobile-padding-none';
-    if (globalPaddingSize) {
-      const paddingValue = parseInt(globalPaddingSize) || 0;
-      if (paddingValue === 0) {
-        mobilePaddingClass = 'mobile-padding-none';
-      } else if (paddingValue <= 16) {
-        mobilePaddingClass = 'mobile-padding-small'; // 8px on mobile
-      } else if (paddingValue <= 24) {
-        mobilePaddingClass = 'mobile-padding-medium'; // 12px on mobile
-      } else if (paddingValue <= 32) {
-        mobilePaddingClass = 'mobile-padding-large'; // 16px on mobile
-      } else if (paddingValue <= 40) {
-        mobilePaddingClass = 'mobile-padding-xl'; // 20px on mobile
-      } else {
-        mobilePaddingClass = 'mobile-padding-xxl'; // 30px on mobile
-      }
-    }
+    // Get mobile padding from config or use proportional fallback
+    const mobilePaddingSize = config.globalMobilePaddingSize || '20px';
+    const mobilePaddingValue = parseInt(mobilePaddingSize) || 0;
+    
+    // Generate unique class name for this specific mobile padding value
+    const mobilePaddingClass = `mobile-padding-${mobilePaddingValue}`;
     
     return `
+      <style>
+        @media only screen and (max-width: 599px) {
+          .${mobilePaddingClass} { padding: ${mobilePaddingValue}px !important; }
+        }
+      </style>
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};" class="mobile-full-width">
         <tr>
           <td style="padding: ${globalPaddingSize};" class="${mobilePaddingClass}">

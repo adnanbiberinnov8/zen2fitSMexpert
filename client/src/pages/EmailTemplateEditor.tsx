@@ -3120,24 +3120,29 @@ function ModuleSettingsPanel({
                 <span className="text-sm font-medium">Global Settings</span>
               </AccordionTrigger>
               <AccordionContent className="px-3 pb-3 space-y-4">
-                <div>
-                  <Label className="text-xs">Padding Size</Label>
-                  <Select
-                    value={config.globalPaddingSize || "40px"}
-                    onValueChange={(v) => updateField("globalPaddingSize", v)}
-                  >
-                    <SelectTrigger className="mt-1">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="0px">None</SelectItem>
-                      <SelectItem value="16px">Small (16px)</SelectItem>
-                      <SelectItem value="24px">Medium (24px)</SelectItem>
-                      <SelectItem value="32px">Large (32px)</SelectItem>
-                      <SelectItem value="40px">Extra Large (40px)</SelectItem>
-                      <SelectItem value="60px">XXL (60px)</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Desktop Padding (px)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={parseInt(config.globalPaddingSize || "40") || 0}
+                      onChange={(e) => updateField("globalPaddingSize", `${e.target.value}px`)}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Mobile Padding (px)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={parseInt(config.globalMobilePaddingSize || "20") || 0}
+                      onChange={(e) => updateField("globalMobilePaddingSize", `${e.target.value}px`)}
+                      className="mt-1"
+                    />
+                  </div>
                 </div>
                 <div>
                   <Label className="text-xs">Padding Color</Label>
