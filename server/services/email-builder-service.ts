@@ -1799,69 +1799,57 @@ ${rowProducts}
 
   renderImageModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string, style: string): string {
     const imgWidthNum = parseInt(config.imageWidth) || 100;
-    const imgWidthUnit = config.imageWidthUnit || '%';
-    const imgWidthClamped = imgWidthUnit === '%' ? Math.min(100, Math.max(1, imgWidthNum)) : Math.min(1200, Math.max(1, imgWidthNum));
-    const imgWidth = config.imageWidth ? `${imgWidthClamped}${imgWidthUnit}` : (config.width || '100%');
-    const imgAlignment = config.imageAlignment || alignment;
-    const imgAlt = config.imageAltText || config.imageAlt || '';
-    const imgLink = config.imageLinkUrl || config.linkUrl || '';
-    const imageUrl = config.imageUrl || 'https://placehold.co/600x300/e5e7eb/9ca3af?text=Image';
+    const desktopHeight = parseInt(config.desktopHeight) || 400;
+    const mobileHeight = parseInt(config.mobileHeight) || 300;
+    const imgAlignment = config.imageAlignment || alignment || 'center';
+    const imgPosition = config.imagePosition || 'center';
+    const imgAlt = config.imageAlt || config.imageAltText || '';
+    const imgLink = config.linkUrl || config.imageLinkUrl || '';
+    const imageUrl = config.imageUrl || 'https://placehold.co/600x400/e5e7eb/9ca3af?text=Image';
     
-    const imageTag = `<img src="${imageUrl}" alt="${imgAlt}" style="width: ${imgWidth}; max-width: 100%; height: auto; display: block;" />`;
-    const linkedImage = imgLink ? `<a href="${imgLink}" style="display: block;">${imageTag}</a>` : imageTag;
+    const alignmentMap: Record<string, string> = {
+      left: 'left',
+      center: 'center',
+      right: 'right'
+    };
+    
+    const imageTag = `<img src="${imageUrl}" alt="${imgAlt}" style="width: 100%; height: ${desktopHeight}px; object-fit: cover; object-position: ${imgPosition}; display: block;" class="mobile-image" />`;
+    const linkedImage = imgLink ? `<a href="${imgLink}" style="display: block; text-decoration: none;">${imageTag}</a>` : imageTag;
+    
+    const widthPx = Math.round((imgWidthNum / 100) * 600);
 
-    switch (style) {
-      case 'rounded':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${imgAlignment};">
-                <div style="display: inline-block; border-radius: 12px; overflow: hidden;">
-                  ${linkedImage}
-                </div>
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'framed':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${imgAlignment};">
-                <div style="display: inline-block; border: 4px solid #e5e7eb; padding: 8px; background: #ffffff;">
-                  ${linkedImage}
-                </div>
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'shadow':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${imgAlignment};">
-                <div style="display: inline-block; box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 4px; overflow: hidden;">
-                  ${linkedImage}
-                </div>
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'full-width':
-      default:
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: ${imgAlignment};">
-                ${linkedImage}
-              </td>
-            </tr>
-          </table>
-        `;
-    }
+    return `
+      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td align="center">
+            <!--[if mso]>
+            <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width: 600px;">
+              <tr>
+                <td style="background-color: ${bgColor};">
+            <![endif]-->
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${bgColor};" class="mobile-full-width">
+              <tr>
+                <td style="padding: 20px; text-align: ${alignmentMap[imgAlignment] || 'center'};">
+                  <div style="width: ${imgWidthNum}%; max-width: ${widthPx}px; display: inline-block; overflow: hidden;">
+                    ${linkedImage}
+                  </div>
+                </td>
+              </tr>
+            </table>
+            <!--[if mso]>
+                </td>
+              </tr>
+            </table>
+            <![endif]-->
+          </td>
+        </tr>
+      </table>
+      <style>
+        @media only screen and (max-width: 600px) {
+          .mobile-image { height: ${mobileHeight}px !important; }
+        }
+      </style>
+    `;
   }
 }
 

@@ -1194,17 +1194,17 @@ function WYSIWYGModulePreview({
       const contentWidth = 600 - (paddingSize * 2);
       
       return (
-        <div style={{ width: "100%", position: "relative" }}>
+        <div 
+          style={{ 
+            backgroundColor: config.globalPaddingColor || "transparent",
+            padding: config.globalPaddingSize || "0px",
+            maxWidth: "600px",
+            margin: "0 auto",
+            position: "relative"
+          }}
+        >
           <ModuleLabel type="hero" />
           <div 
-            style={{ 
-              backgroundColor: config.globalPaddingColor || "transparent",
-              padding: config.globalPaddingSize || "0px",
-              maxWidth: "600px",
-              margin: "0 auto"
-            }}
-          >
-            <div 
             style={{ 
               backgroundColor: config.backgroundColor || "#ffffff",
               padding: "40px 20px",
@@ -1414,9 +1414,7 @@ function WYSIWYGModulePreview({
               />
             </div>
           )}
-          </div>
         </div>
-      </div>
       );
     }
 
@@ -1433,26 +1431,20 @@ function WYSIWYGModulePreview({
       const paddingBottom = config.desktopPaddingBottom || "20px";
       const paddingLeft = config.desktopPaddingLeft || "0px";
       
-      // Outer wrapper for label positioning
-      const outerWrapperStyle: React.CSSProperties = {
-        width: "100%",
-        position: "relative"
-      };
-      
       // Wrapper for 600px max-width
       const wrapperStyle: React.CSSProperties = {
         maxWidth: "600px",
         margin: "0 auto",
-        width: "100%"
+        width: "100%",
+        position: "relative"
       };
       
       // Featured style - highlighted background
       if (textStyle === "featured") {
         return (
-          <div style={outerWrapperStyle}>
+          <div style={wrapperStyle}>
             <ModuleLabel type="text" />
-            <div style={wrapperStyle}>
-              <div 
+            <div 
               style={{ 
                 backgroundColor: bgColor, 
                 paddingTop: paddingTop,
@@ -1467,12 +1459,11 @@ function WYSIWYGModulePreview({
               }}
             >
               <EditableHtml
-                  value={config.content || ""}
-                  onChange={(v) => updateField("content", v)}
-                  style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
-                  placeholder="<p>Click to edit featured text...</p>"
-                />
-              </div>
+                value={config.content || ""}
+                onChange={(v) => updateField("content", v)}
+                style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+                placeholder="<p>Click to edit featured text...</p>"
+              />
             </div>
           </div>
         );
@@ -1481,10 +1472,9 @@ function WYSIWYGModulePreview({
       // Quote style - blockquote appearance
       if (textStyle === "quote") {
         return (
-          <div style={outerWrapperStyle}>
+          <div style={wrapperStyle}>
             <ModuleLabel type="text" />
-            <div style={wrapperStyle}>
-              <div 
+            <div 
               style={{ 
                 backgroundColor: bgColor, 
                 paddingTop: paddingTop,
@@ -2017,43 +2007,72 @@ function WYSIWYGModulePreview({
     }
 
     case "image": {
-      const imageStyle = config.style || "full-width";
+      const imageWidth = config.imageWidth || "100";
+      const imageHeight = config.desktopHeight || "400";
+      const imageAlignment = config.imageAlignment || "center";
+      const imagePosition = config.imagePosition || "center";
+      const moduleBgColor = config.backgroundColor || "#ffffff";
       
-      const getImageContainerStyles = () => {
-        switch (imageStyle) {
-          case "rounded":
-            return { borderRadius: "12px", overflow: "hidden" as const };
-          case "framed":
-            return { border: "4px solid #e0e0e0", padding: "8px", backgroundColor: "#fff" };
-          case "shadow":
-            return { boxShadow: "0 4px 20px rgba(0,0,0,0.15)" };
-          case "full-width":
-          default:
-            return {};
-        }
+      const alignmentMap: Record<string, string> = {
+        left: "flex-start",
+        center: "center",
+        right: "flex-end"
+      };
+      
+      const wrapperStyle: React.CSSProperties = {
+        width: "100%",
+        display: "flex",
+        justifyContent: "center",
+        position: "relative"
+      };
+      
+      const containerStyle: React.CSSProperties = {
+        maxWidth: "600px",
+        width: "100%",
+        margin: "0 auto",
+        backgroundColor: moduleBgColor,
+        padding: "20px",
+        display: "flex",
+        justifyContent: alignmentMap[imageAlignment] || "center"
+      };
+      
+      const imageContainerStyle: React.CSSProperties = {
+        width: `${imageWidth}%`,
+        height: `${imageHeight}px`,
+        overflow: "hidden",
+        display: "flex",
+        alignItems: imagePosition === "top" ? "flex-start" : imagePosition === "bottom" ? "flex-end" : "center",
+        justifyContent: imagePosition === "left" ? "flex-start" : imagePosition === "right" ? "flex-end" : "center"
       };
       
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
+        <div style={wrapperStyle}>
           <ModuleLabel type="image" />
-          <div style={getImageContainerStyles()}>
-            <InlineImageEditor
-              imageUrl={config.imageUrl || ""}
-              width={parseInt(config.imageWidth) || 100}
-              widthUnit={config.imageWidthUnit || "%"}
-              alignment={config.imageAlignment || "center"}
-              altText={config.imageAltText || ""}
-              linkUrl={config.imageLinkUrl || ""}
-              onSave={(url) => updateField("imageUrl", url)}
-              onSettingsChange={(settings) => {
-                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
-                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
-                if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
-                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
-                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
-              }}
-              placeholder="Click to add image"
-            />
+          <div style={containerStyle}>
+            <div style={imageContainerStyle}>
+              {config.imageUrl ? (
+                <img 
+                  src={config.imageUrl}
+                  alt={config.imageAlt || ""}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    objectPosition: imagePosition
+                  }}
+                />
+              ) : (
+                <div 
+                  className="flex items-center justify-center bg-gray-100 border-2 border-dashed border-gray-300 rounded cursor-pointer hover:bg-gray-200"
+                  style={{ width: "100%", height: "100%" }}
+                >
+                  <div className="text-center text-gray-500">
+                    <Image className="h-8 w-8 mx-auto mb-2" />
+                    <p className="text-sm">Click to add image</p>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       );
@@ -3143,17 +3162,14 @@ function ModuleSettingsPanel({
           <div>
             <Label>Style Variant</Label>
             <Select
-              value={config.style || "full-width"}
+              value={config.style || "regular"}
               onValueChange={(v) => updateField("style", v)}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="full-width">Full Width - Edge to edge</SelectItem>
-                <SelectItem value="rounded">Rounded - Soft corners</SelectItem>
-                <SelectItem value="framed">Framed - With border</SelectItem>
-                <SelectItem value="shadow">Shadow - Elevated look</SelectItem>
+                <SelectItem value="regular">Regular</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -3397,27 +3413,50 @@ function ModuleSettingsPanel({
         {!isReusable && moduleType === "image" && (
           <>
             <div>
-              <Label>Width</Label>
-              <Select
-                value={config.width || "100%"}
-                onValueChange={(v) => updateField("width", v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="100%">Full Width</SelectItem>
-                  <SelectItem value="75%">75%</SelectItem>
-                  <SelectItem value="50%">50%</SelectItem>
-                  <SelectItem value="300px">300px</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label>Image URL</Label>
+              <Input
+                value={config.imageUrl || ""}
+                onChange={(e) => updateField("imageUrl", e.target.value)}
+                placeholder="https://example.com/image.jpg"
+              />
+            </div>
+            <div>
+              <Label>Image Width (%)</Label>
+              <Input
+                type="number"
+                min={10}
+                max={100}
+                value={parseInt(config.imageWidth) || 100}
+                onChange={(e) => updateField("imageWidth", e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Desktop Height (px)</Label>
+                <Input
+                  type="number"
+                  min={50}
+                  max={1000}
+                  value={parseInt(config.desktopHeight) || 400}
+                  onChange={(e) => updateField("desktopHeight", e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Mobile Height (px)</Label>
+                <Input
+                  type="number"
+                  min={50}
+                  max={800}
+                  value={parseInt(config.mobileHeight) || 300}
+                  onChange={(e) => updateField("mobileHeight", e.target.value)}
+                />
+              </div>
             </div>
             <div>
               <Label>Alignment</Label>
               <Select
-                value={config.alignment || "center"}
-                onValueChange={(v) => updateField("alignment", v)}
+                value={config.imageAlignment || "center"}
+                onValueChange={(v) => updateField("imageAlignment", v)}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -3425,6 +3464,24 @@ function ModuleSettingsPanel({
                 <SelectContent>
                   <SelectItem value="left">Left</SelectItem>
                   <SelectItem value="center">Center</SelectItem>
+                  <SelectItem value="right">Right</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Image Position</Label>
+              <Select
+                value={config.imagePosition || "center"}
+                onValueChange={(v) => updateField("imagePosition", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="top">Top</SelectItem>
+                  <SelectItem value="center">Center</SelectItem>
+                  <SelectItem value="bottom">Bottom</SelectItem>
+                  <SelectItem value="left">Left</SelectItem>
                   <SelectItem value="right">Right</SelectItem>
                 </SelectContent>
               </Select>
