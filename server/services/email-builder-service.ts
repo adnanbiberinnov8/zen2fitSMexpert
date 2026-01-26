@@ -1806,11 +1806,16 @@ ${rowProducts}
     const imgAlt = config.imageAlt || config.imageAltText || '';
     const imgLink = config.linkUrl || config.imageLinkUrl || '';
     const imageUrl = config.imageUrl || 'https://placehold.co/600x400/e5e7eb/9ca3af?text=Image';
-    const paddingTop = config.paddingTop || '20';
-    const paddingRight = config.paddingRight || '20';
-    const paddingBottom = config.paddingBottom || '20';
-    const paddingLeft = config.paddingLeft || '20';
+    const paddingTop = config.paddingTop !== undefined ? config.paddingTop : '20';
+    const paddingRight = config.paddingRight !== undefined ? config.paddingRight : '20';
+    const paddingBottom = config.paddingBottom !== undefined ? config.paddingBottom : '20';
+    const paddingLeft = config.paddingLeft !== undefined ? config.paddingLeft : '20';
+    const mobilePaddingTop = config.mobilePaddingTop !== undefined ? config.mobilePaddingTop : '10';
+    const mobilePaddingRight = config.mobilePaddingRight !== undefined ? config.mobilePaddingRight : '10';
+    const mobilePaddingBottom = config.mobilePaddingBottom !== undefined ? config.mobilePaddingBottom : '10';
+    const mobilePaddingLeft = config.mobilePaddingLeft !== undefined ? config.mobilePaddingLeft : '10';
     const containerPadding = `padding-top: ${paddingTop}px; padding-right: ${paddingRight}px; padding-bottom: ${paddingBottom}px; padding-left: ${paddingLeft}px;`;
+    const moduleId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     
     const alignmentMap: Record<string, string> = {
       left: 'left',
@@ -1834,7 +1839,7 @@ ${rowProducts}
             <![endif]-->
             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: ${bgColor};" class="mobile-full-width">
               <tr>
-                <td style="${containerPadding} text-align: ${alignmentMap[imgAlignment] || 'center'};">
+                <td style="${containerPadding} text-align: ${alignmentMap[imgAlignment] || 'center'};" class="${moduleId}-container">
                   <div style="width: ${imgWidthNum}%; max-width: ${widthPx}px; display: inline-block; overflow: hidden;">
                     ${linkedImage}
                   </div>
@@ -1852,6 +1857,7 @@ ${rowProducts}
       <style>
         @media only screen and (max-width: 600px) {
           .mobile-image { height: ${mobileHeight}px !important; }
+          .${moduleId}-container { padding: ${mobilePaddingTop}px ${mobilePaddingRight}px ${mobilePaddingBottom}px ${mobilePaddingLeft}px !important; }
         }
       </style>
     `;

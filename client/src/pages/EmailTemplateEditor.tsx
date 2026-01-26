@@ -3411,46 +3411,94 @@ function ModuleSettingsPanel({
 
         {!isReusable && moduleType === "image" && (
           <>
-            <div className="grid grid-cols-4 gap-2">
-              <div>
-                <Label>Pad Top</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={parseInt(config.paddingTop) || 20}
-                  onChange={(e) => updateField("paddingTop", e.target.value)}
-                />
+            <div>
+              <Label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Desktop Padding</Label>
+              <div className="grid grid-cols-4 gap-2 mt-1">
+                <div>
+                  <Label className="text-xs">Top</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.paddingTop !== undefined ? parseInt(config.paddingTop) : 20}
+                    onChange={(e) => updateField("paddingTop", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Right</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.paddingRight !== undefined ? parseInt(config.paddingRight) : 20}
+                    onChange={(e) => updateField("paddingRight", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Bottom</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.paddingBottom !== undefined ? parseInt(config.paddingBottom) : 20}
+                    onChange={(e) => updateField("paddingBottom", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Left</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.paddingLeft !== undefined ? parseInt(config.paddingLeft) : 20}
+                    onChange={(e) => updateField("paddingLeft", e.target.value)}
+                  />
+                </div>
               </div>
-              <div>
-                <Label>Pad Right</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={parseInt(config.paddingRight) || 20}
-                  onChange={(e) => updateField("paddingRight", e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Pad Bottom</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={parseInt(config.paddingBottom) || 20}
-                  onChange={(e) => updateField("paddingBottom", e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Pad Left</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={parseInt(config.paddingLeft) || 20}
-                  onChange={(e) => updateField("paddingLeft", e.target.value)}
-                />
+            </div>
+            <div>
+              <Label className="text-xs font-medium text-gray-500 uppercase tracking-wide">Mobile Padding</Label>
+              <div className="grid grid-cols-4 gap-2 mt-1">
+                <div>
+                  <Label className="text-xs">Top</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.mobilePaddingTop !== undefined ? parseInt(config.mobilePaddingTop) : 10}
+                    onChange={(e) => updateField("mobilePaddingTop", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Right</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.mobilePaddingRight !== undefined ? parseInt(config.mobilePaddingRight) : 10}
+                    onChange={(e) => updateField("mobilePaddingRight", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Bottom</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.mobilePaddingBottom !== undefined ? parseInt(config.mobilePaddingBottom) : 10}
+                    onChange={(e) => updateField("mobilePaddingBottom", e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Left</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.mobilePaddingLeft !== undefined ? parseInt(config.mobilePaddingLeft) : 10}
+                    onChange={(e) => updateField("mobilePaddingLeft", e.target.value)}
+                  />
+                </div>
               </div>
             </div>
             <div>
