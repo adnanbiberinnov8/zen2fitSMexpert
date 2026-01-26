@@ -1505,9 +1505,11 @@ ${rowProducts}
       const buttonBgColor = config.buttonBgColor || '#1E3A5F';
       const buttonTextColor = config.buttonTextColor || '#ffffff';
       const buttonFontFamily = config.buttonFontFamily || 'Arial, sans-serif';
+      const buttonBorderColor = config.buttonBorderColor || buttonBgColor;
+      const buttonBorder = `1px solid ${buttonBorderColor}`;
       contentHtml += `
         <div style="margin-top: ${config.buttonMarginTop || '0'}; margin-bottom: ${config.buttonMarginBottom || '0'}; text-align: center;">
-          <a href="${config.buttonUrl || '#'}" style="display: inline-block; padding: ${config.buttonPadding || '14px 32px'}; font-family: ${buttonFontFamily}; font-size: ${config.buttonFontSize || '14px'}; font-weight: ${config.buttonFontWeight || '600'}; color: ${buttonTextColor}; background-color: ${buttonBgColor}; border-radius: ${config.buttonBorderRadius || '4px'}; text-transform: ${config.buttonTextTransform || 'uppercase'}; letter-spacing: ${config.buttonLetterSpacing || '1px'}; text-decoration: none;">
+          <a href="${config.buttonUrl || '#'}" style="display: inline-block; padding: ${config.buttonPadding || '14px 32px'}; font-family: ${buttonFontFamily}; font-size: ${config.buttonFontSize || '14px'}; font-weight: ${config.buttonFontWeight || '600'}; color: ${buttonTextColor}; background-color: ${buttonBgColor}; border-radius: ${config.buttonBorderRadius || '4px'}; border: ${buttonBorder}; text-transform: ${config.buttonTextTransform || 'uppercase'}; letter-spacing: ${config.buttonLetterSpacing || '1px'}; text-decoration: none;">
             ${config.buttonText || 'Shop Now'}
           </a>
         </div>

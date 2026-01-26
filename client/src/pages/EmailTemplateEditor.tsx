@@ -1343,6 +1343,7 @@ function WYSIWYGModulePreview({
                       color: config.buttonTextColor || "#ffffff",
                       backgroundColor: config.buttonBgColor || "#1E3A5F",
                       borderRadius: config.buttonBorderRadius || "4px",
+                      border: `1px solid ${config.buttonBorderColor || config.buttonBgColor || "#1E3A5F"}`,
                       textTransform: config.buttonTextTransform || "uppercase",
                       letterSpacing: config.buttonLetterSpacing || "1px",
                       cursor: "pointer"
@@ -2775,29 +2776,27 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("buttonTextColor", v)}
                         defaultColor="#ffffff"
                       />
+                      <ColorPickerWithTransparent
+                        label="Border Color"
+                        value={config.buttonBorderColor}
+                        onChange={(v) => updateField("buttonBorderColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
                       <FontFamilySelect
                         label="Font Family"
                         value={config.buttonFontFamily}
                         onChange={(v) => updateField("buttonFontFamily", v)}
                       />
                       <div>
-                        <Label className="text-xs">Border Radius</Label>
-                        <Select
-                          value={config.buttonBorderRadius || "4px"}
-                          onValueChange={(v) => updateField("buttonBorderRadius", v)}
-                        >
-                          <SelectTrigger className="mt-1">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0px">None (0px)</SelectItem>
-                            <SelectItem value="4px">Small (4px)</SelectItem>
-                            <SelectItem value="8px">Medium (8px)</SelectItem>
-                            <SelectItem value="12px">Large (12px)</SelectItem>
-                            <SelectItem value="20px">Pill (20px)</SelectItem>
-                            <SelectItem value="50px">Full Round (50px)</SelectItem>
-                          </SelectContent>
-                        </Select>
+                        <Label className="text-xs">Border Radius (px)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="50"
+                          value={parseInt(config.buttonBorderRadius || "4") || 0}
+                          onChange={(e) => updateField("buttonBorderRadius", `${e.target.value}px`)}
+                          className="mt-1"
+                        />
                       </div>
                     </div>
                   </AccordionContent>
@@ -2819,9 +2818,21 @@ function ModuleSettingsPanel({
                         />
                       </div>
                       <ColorPickerWithTransparent
+                        label="Button Color"
+                        value={config.secondaryButtonBgColor}
+                        onChange={(v) => updateField("secondaryButtonBgColor", v)}
+                        defaultColor="transparent"
+                      />
+                      <ColorPickerWithTransparent
                         label="Text Color"
                         value={config.secondaryButtonTextColor}
                         onChange={(v) => updateField("secondaryButtonTextColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
+                      <ColorPickerWithTransparent
+                        label="Border Color"
+                        value={config.secondaryButtonBorderColor}
+                        onChange={(v) => updateField("secondaryButtonBorderColor", v)}
                         defaultColor="#1E3A5F"
                       />
                       <FontFamilySelect
@@ -2830,23 +2841,15 @@ function ModuleSettingsPanel({
                         onChange={(v) => updateField("secondaryButtonFontFamily", v)}
                       />
                       <div>
-                        <Label className="text-xs">Border Radius</Label>
-                        <Select
-                          value={config.secondaryButtonBorderRadius || "4px"}
-                          onValueChange={(v) => updateField("secondaryButtonBorderRadius", v)}
-                        >
-                          <SelectTrigger className="mt-1">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0px">None (0px)</SelectItem>
-                            <SelectItem value="4px">Small (4px)</SelectItem>
-                            <SelectItem value="8px">Medium (8px)</SelectItem>
-                            <SelectItem value="12px">Large (12px)</SelectItem>
-                            <SelectItem value="20px">Pill (20px)</SelectItem>
-                            <SelectItem value="50px">Full Round (50px)</SelectItem>
-                          </SelectContent>
-                        </Select>
+                        <Label className="text-xs">Border Radius (px)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="50"
+                          value={parseInt(config.secondaryButtonBorderRadius || "4") || 0}
+                          onChange={(e) => updateField("secondaryButtonBorderRadius", `${e.target.value}px`)}
+                          className="mt-1"
+                        />
                       </div>
                       <div className="flex items-center gap-2">
                         <input
