@@ -564,6 +564,54 @@ function EditableText({
   );
 }
 
+function ColorPickerWithTransparent({
+  value,
+  onChange,
+  label,
+  defaultColor = "#ffffff"
+}: {
+  value: string | undefined;
+  onChange: (value: string) => void;
+  label?: string;
+  defaultColor?: string;
+}) {
+  const isTransparent = value === "transparent";
+  const colorValue = isTransparent ? defaultColor : (value || defaultColor);
+  
+  return (
+    <div>
+      {label && <Label>{label}</Label>}
+      <div className="flex gap-2 items-center">
+        <input
+          type="color"
+          value={colorValue}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-10 w-14 rounded border cursor-pointer"
+          disabled={isTransparent}
+          style={{ opacity: isTransparent ? 0.5 : 1 }}
+        />
+        <Input
+          value={isTransparent ? "transparent" : (value || defaultColor)}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={defaultColor}
+          className="flex-1"
+          disabled={isTransparent}
+        />
+        <div className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            id={`transparent-${label}`}
+            checked={isTransparent}
+            onChange={(e) => onChange(e.target.checked ? "transparent" : defaultColor)}
+            className="h-4 w-4"
+          />
+          <Label htmlFor={`transparent-${label}`} className="text-xs whitespace-nowrap">Transparent</Label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function EditableHtml({
   value,
   onChange,
@@ -2299,23 +2347,12 @@ function ModuleSettingsPanel({
             
             {/* Color settings when background mode is color */}
             {(!config.backgroundMode || config.backgroundMode === "color") && (
-              <div>
-                <Label>Background Color</Label>
-                <div className="flex gap-2">
-                  <input
-                    type="color"
-                    value={config.backgroundColor || "#ffffff"}
-                    onChange={(e) => updateField("backgroundColor", e.target.value)}
-                    className="h-10 w-14 rounded border cursor-pointer"
-                  />
-                  <Input
-                    value={config.backgroundColor || "#ffffff"}
-                    onChange={(e) => updateField("backgroundColor", e.target.value)}
-                    placeholder="#ffffff"
-                    className="flex-1"
-                  />
-                </div>
-              </div>
+              <ColorPickerWithTransparent
+                label="Background Color"
+                value={config.backgroundColor}
+                onChange={(v) => updateField("backgroundColor", v)}
+                defaultColor="#ffffff"
+              />
             )}
             
             {/* Image settings when background mode is image */}
@@ -2330,21 +2367,12 @@ function ModuleSettingsPanel({
                   />
                 </div>
                 <div>
-                  <Label>Fallback Background Color</Label>
-                  <div className="flex gap-2">
-                    <input
-                      type="color"
-                      value={config.backgroundColor || "#1E3A5F"}
-                      onChange={(e) => updateField("backgroundColor", e.target.value)}
-                      className="h-10 w-14 rounded border cursor-pointer"
-                    />
-                    <Input
-                      value={config.backgroundColor || "#1E3A5F"}
-                      onChange={(e) => updateField("backgroundColor", e.target.value)}
-                      placeholder="#1E3A5F"
-                      className="flex-1"
-                    />
-                  </div>
+                  <ColorPickerWithTransparent
+                    label="Fallback Background Color"
+                    value={config.backgroundColor}
+                    onChange={(v) => updateField("backgroundColor", v)}
+                    defaultColor="#1E3A5F"
+                  />
                   <p className="text-xs text-gray-500 mt-1">Shows while image loads or if it fails</p>
                 </div>
                 <div>
@@ -2475,38 +2503,18 @@ function ModuleSettingsPanel({
                   <AccordionTrigger className="text-sm font-semibold py-2">Tags Settings</AccordionTrigger>
                   <AccordionContent>
                     <div className="space-y-3">
-                      <div>
-                        <Label className="text-xs">Tag Background Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.tagBgColor || "#1E3A5F"}
-                            onChange={(e) => updateField("tagBgColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.tagBgColor || "#1E3A5F"}
-                            onChange={(e) => updateField("tagBgColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <Label className="text-xs">Tag Text Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.tagTextColor || "#ffffff"}
-                            onChange={(e) => updateField("tagTextColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.tagTextColor || "#ffffff"}
-                            onChange={(e) => updateField("tagTextColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Tag Background Color"
+                        value={config.tagBgColor}
+                        onChange={(v) => updateField("tagBgColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
+                      <ColorPickerWithTransparent
+                        label="Tag Text Color"
+                        value={config.tagTextColor}
+                        onChange={(v) => updateField("tagTextColor", v)}
+                        defaultColor="#ffffff"
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2518,22 +2526,12 @@ function ModuleSettingsPanel({
                   <AccordionTrigger className="text-sm font-semibold py-2">Title Settings</AccordionTrigger>
                   <AccordionContent>
                     <div className="space-y-3">
-                      <div>
-                        <Label className="text-xs">Title Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.titleColor || "#1E3A5F"}
-                            onChange={(e) => updateField("titleColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.titleColor || "#1E3A5F"}
-                            onChange={(e) => updateField("titleColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Title Color"
+                        value={config.titleColor}
+                        onChange={(v) => updateField("titleColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
                       <div>
                         <Label className="text-xs">Font Size</Label>
                         <Input
@@ -2569,22 +2567,12 @@ function ModuleSettingsPanel({
                   <AccordionTrigger className="text-sm font-semibold py-2">Subtitle Settings</AccordionTrigger>
                   <AccordionContent>
                     <div className="space-y-3">
-                      <div>
-                        <Label className="text-xs">Subtitle Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.subtitleColor || "#4B5563"}
-                            onChange={(e) => updateField("subtitleColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.subtitleColor || "#4B5563"}
-                            onChange={(e) => updateField("subtitleColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Subtitle Color"
+                        value={config.subtitleColor}
+                        onChange={(v) => updateField("subtitleColor", v)}
+                        defaultColor="#4B5563"
+                      />
                       <div>
                         <Label className="text-xs">Font Size</Label>
                         <Input
@@ -2654,22 +2642,12 @@ function ModuleSettingsPanel({
                           />
                         </div>
                       </div>
-                      <div>
-                        <Label className="text-xs">Counter Background Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.counterUnitBgColor || "#f5f5f5"}
-                            onChange={(e) => updateField("counterUnitBgColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.counterUnitBgColor || "#f5f5f5"}
-                            onChange={(e) => updateField("counterUnitBgColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Counter Background Color"
+                        value={config.counterUnitBgColor}
+                        onChange={(v) => updateField("counterUnitBgColor", v)}
+                        defaultColor="#f5f5f5"
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2689,38 +2667,18 @@ function ModuleSettingsPanel({
                           placeholder="https://..."
                         />
                       </div>
-                      <div>
-                        <Label className="text-xs">Button Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.buttonBgColor || "#1E3A5F"}
-                            onChange={(e) => updateField("buttonBgColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.buttonBgColor || "#1E3A5F"}
-                            onChange={(e) => updateField("buttonBgColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <Label className="text-xs">Text Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.buttonTextColor || "#ffffff"}
-                            onChange={(e) => updateField("buttonTextColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.buttonTextColor || "#ffffff"}
-                            onChange={(e) => updateField("buttonTextColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Button Color"
+                        value={config.buttonBgColor}
+                        onChange={(v) => updateField("buttonBgColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
+                      <ColorPickerWithTransparent
+                        label="Text Color"
+                        value={config.buttonTextColor}
+                        onChange={(v) => updateField("buttonTextColor", v)}
+                        defaultColor="#ffffff"
+                      />
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2740,22 +2698,12 @@ function ModuleSettingsPanel({
                           placeholder="https://..."
                         />
                       </div>
-                      <div>
-                        <Label className="text-xs">Text Color</Label>
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={config.secondaryButtonTextColor || "#1E3A5F"}
-                            onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
-                            className="h-10 w-14 rounded border cursor-pointer"
-                          />
-                          <Input
-                            value={config.secondaryButtonTextColor || "#1E3A5F"}
-                            onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
-                            className="flex-1"
-                          />
-                        </div>
-                      </div>
+                      <ColorPickerWithTransparent
+                        label="Text Color"
+                        value={config.secondaryButtonTextColor}
+                        onChange={(v) => updateField("secondaryButtonTextColor", v)}
+                        defaultColor="#1E3A5F"
+                      />
                       <div className="flex items-center gap-2">
                         <input
                           type="checkbox"
