@@ -2720,6 +2720,25 @@ function ModuleSettingsPanel({
                           <span className="font-medium">{config.counterSeconds || "00"}</span> sec
                         </div>
                       )}
+                      
+                      <div className="border-t pt-3 mt-3">
+                        <Label className="text-xs font-medium">Sendtric Timer URL (Recommended)</Label>
+                        <Input
+                          type="text"
+                          placeholder="Paste Sendtric timer image URL here..."
+                          value={config.sendtricTimerUrl || ""}
+                          onChange={(e) => updateField("sendtricTimerUrl", e.target.value)}
+                          className="mt-1 text-sm"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Get a free timer at{" "}
+                          <a href="https://www.sendtric.com" target="_blank" rel="noopener noreferrer" className="text-blue-500 underline">
+                            sendtric.com
+                          </a>
+                          {" "}and paste the image URL here. This ensures the countdown works in all email clients.
+                        </p>
+                      </div>
+                      
                       <ColorPickerWithTransparent
                         label="Counter Background Color"
                         value={config.counterUnitBgColor}

@@ -1370,38 +1370,27 @@ ${rowProducts}
     // Counter with Sendtric countdown (works in all email clients)
     if (config.showCounter) {
       const counterEndDate = config.counterEndDate || '';
+      const sendtricTimerUrl = config.sendtricTimerUrl || '';
       
-      if (counterEndDate) {
-        // Use Sendtric for live countdown - works in all email clients
+      if (sendtricTimerUrl) {
+        // Use custom Sendtric timer URL provided by user
+        contentHtml += `
+          <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
+            <img src="${sendtricTimerUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
+          </div>
+        `;
+      } else if (counterEndDate) {
+        // Use Sendtric image endpoint with Unix timestamp
         const endDate = new Date(counterEndDate);
-        const year = endDate.getFullYear();
-        const month = String(endDate.getMonth() + 1).padStart(2, '0');
-        const day = String(endDate.getDate()).padStart(2, '0');
-        const hours = String(endDate.getHours()).padStart(2, '0');
-        const minutes = String(endDate.getMinutes()).padStart(2, '0');
-        const seconds = String(endDate.getSeconds()).padStart(2, '0');
+        const unixTimestamp = Math.floor(endDate.getTime() / 1000);
         
         // Sendtric color parameters (without # prefix)
         const labelColor = (config.counterLabelColor || '#6B7280').replace('#', '');
         const numberColor = (config.counterNumberColor || '#1E3A5F').replace('#', '');
         const bgColor = (config.counterUnitBgColor || '#f5f5f5').replace('#', '');
         
-        // Custom labels
-        const dayLabel = config.counterLabelDays || 'DAYS';
-        const hourLabel = config.counterLabelHours || 'HOURS';
-        const minLabel = config.counterLabelMin || 'MIN';
-        const secLabel = config.counterLabelSec || 'SEC';
-        
-        // Build Sendtric URL with styling
-        const sendtricUrl = `https://www.sendtric.com/countdown/white/${year}/${month}/${day}/${hours}/${minutes}/${seconds}?` +
-          `font=arial&` +
-          `font_color=${numberColor}&` +
-          `label_color=${labelColor}&` +
-          `bg_color=${bgColor}&` +
-          `day=${encodeURIComponent(dayLabel)}&` +
-          `hour=${encodeURIComponent(hourLabel)}&` +
-          `min=${encodeURIComponent(minLabel)}&` +
-          `sec=${encodeURIComponent(secLabel)}`;
+        // Build Sendtric URL with Unix timestamp format
+        const sendtricUrl = `https://gen.sendtric.com/image/countdown?to=${unixTimestamp}&bg=${bgColor}&fg=${numberColor}&days=1&lang=en`;
         
         contentHtml += `
           <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
