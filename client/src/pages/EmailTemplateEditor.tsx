@@ -2684,10 +2684,10 @@ function ModuleSettingsPanel({
                           type="datetime-local"
                           value={config.counterEndDate || ""}
                           onChange={(e) => {
-                            updateField("counterEndDate", e.target.value);
-                            // Calculate countdown values
-                            if (e.target.value) {
-                              const endDate = new Date(e.target.value);
+                            const dateValue = e.target.value;
+                            // Calculate countdown values immediately
+                            if (dateValue) {
+                              const endDate = new Date(dateValue);
                               const now = new Date();
                               const diff = endDate.getTime() - now.getTime();
                               if (diff > 0) {
@@ -2695,11 +2695,14 @@ function ModuleSettingsPanel({
                                 const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
                                 const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
                                 const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+                                // Update all fields at once
+                                updateField("counterEndDate", dateValue);
                                 updateField("counterDays", String(days).padStart(2, '0'));
                                 updateField("counterHours", String(hours).padStart(2, '0'));
                                 updateField("counterMinutes", String(minutes).padStart(2, '0'));
                                 updateField("counterSeconds", String(seconds).padStart(2, '0'));
                               } else {
+                                updateField("counterEndDate", dateValue);
                                 updateField("counterDays", "00");
                                 updateField("counterHours", "00");
                                 updateField("counterMinutes", "00");
@@ -2709,42 +2712,16 @@ function ModuleSettingsPanel({
                           }}
                           className="mt-1"
                         />
-                        <p className="text-xs text-gray-500 mt-1">Set end date to auto-calculate countdown values</p>
+                        <p className="text-xs text-gray-500 mt-1">Countdown will display time remaining until this date</p>
                       </div>
-                      <div className="grid grid-cols-4 gap-2">
-                        <div>
-                          <Label className="text-xs">Days</Label>
-                          <Input
-                            value={config.counterDays || "05"}
-                            onChange={(e) => updateField("counterDays", e.target.value)}
-                            className="text-center"
-                          />
+                      {config.counterEndDate && (
+                        <div className="p-2 bg-gray-50 rounded text-center text-sm">
+                          <span className="font-medium">{config.counterDays || "00"}</span> days{" "}
+                          <span className="font-medium">{config.counterHours || "00"}</span> hours{" "}
+                          <span className="font-medium">{config.counterMinutes || "00"}</span> min{" "}
+                          <span className="font-medium">{config.counterSeconds || "00"}</span> sec
                         </div>
-                        <div>
-                          <Label className="text-xs">Hours</Label>
-                          <Input
-                            value={config.counterHours || "12"}
-                            onChange={(e) => updateField("counterHours", e.target.value)}
-                            className="text-center"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs">Min</Label>
-                          <Input
-                            value={config.counterMinutes || "30"}
-                            onChange={(e) => updateField("counterMinutes", e.target.value)}
-                            className="text-center"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs">Sec</Label>
-                          <Input
-                            value={config.counterSeconds || "00"}
-                            onChange={(e) => updateField("counterSeconds", e.target.value)}
-                            className="text-center"
-                          />
-                        </div>
-                      </div>
+                      )}
                       <ColorPickerWithTransparent
                         label="Counter Background Color"
                         value={config.counterUnitBgColor}
