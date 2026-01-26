@@ -2753,6 +2753,25 @@ function ModuleSettingsPanel({
                         value={config.buttonFontFamily}
                         onChange={(v) => updateField("buttonFontFamily", v)}
                       />
+                      <div>
+                        <Label className="text-xs">Border Radius</Label>
+                        <Select
+                          value={config.buttonBorderRadius || "4px"}
+                          onValueChange={(v) => updateField("buttonBorderRadius", v)}
+                        >
+                          <SelectTrigger className="mt-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0px">None (0px)</SelectItem>
+                            <SelectItem value="4px">Small (4px)</SelectItem>
+                            <SelectItem value="8px">Medium (8px)</SelectItem>
+                            <SelectItem value="12px">Large (12px)</SelectItem>
+                            <SelectItem value="20px">Pill (20px)</SelectItem>
+                            <SelectItem value="50px">Full Round (50px)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
                   </AccordionContent>
                 </AccordionItem>
@@ -2783,6 +2802,25 @@ function ModuleSettingsPanel({
                         value={config.secondaryButtonFontFamily}
                         onChange={(v) => updateField("secondaryButtonFontFamily", v)}
                       />
+                      <div>
+                        <Label className="text-xs">Border Radius</Label>
+                        <Select
+                          value={config.secondaryButtonBorderRadius || "4px"}
+                          onValueChange={(v) => updateField("secondaryButtonBorderRadius", v)}
+                        >
+                          <SelectTrigger className="mt-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0px">None (0px)</SelectItem>
+                            <SelectItem value="4px">Small (4px)</SelectItem>
+                            <SelectItem value="8px">Medium (8px)</SelectItem>
+                            <SelectItem value="12px">Large (12px)</SelectItem>
+                            <SelectItem value="20px">Pill (20px)</SelectItem>
+                            <SelectItem value="50px">Full Round (50px)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                       <div className="flex items-center gap-2">
                         <input
                           type="checkbox"
