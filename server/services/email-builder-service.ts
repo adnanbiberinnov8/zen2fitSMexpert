@@ -1747,19 +1747,32 @@ ${rowProducts}
 
   renderButtonModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string, style: string): string {
     const buttonColor = config.buttonColor || '#1E3A5F';
-    const buttonTextColor = config.textColor || '#ffffff';
+    const buttonTextColor = config.buttonTextColor || '#ffffff';
     const borderRadius = config.borderRadius || '4px';
     const buttonText = config.text || 'Click Here';
     const url = config.url || '#';
     const fullWidth = config.fullWidth ? 'block' : 'inline-block';
+    const moduleBgColor = config.moduleBgColor || bgColor;
+    
+    const buttonPaddingTop = config.buttonPaddingTop || '14px';
+    const buttonPaddingRight = config.buttonPaddingRight || '32px';
+    const buttonPaddingBottom = config.buttonPaddingBottom || '14px';
+    const buttonPaddingLeft = config.buttonPaddingLeft || '32px';
+    const buttonPadding = `${buttonPaddingTop} ${buttonPaddingRight} ${buttonPaddingBottom} ${buttonPaddingLeft}`;
+    
+    const containerPaddingTop = config.containerPaddingTop || '20px';
+    const containerPaddingRight = config.containerPaddingRight || '20px';
+    const containerPaddingBottom = config.containerPaddingBottom || '20px';
+    const containerPaddingLeft = config.containerPaddingLeft || '20px';
+    const containerPadding = `padding-top: ${containerPaddingTop}; padding-right: ${containerPaddingRight}; padding-bottom: ${containerPaddingBottom}; padding-left: ${containerPaddingLeft};`;
 
     switch (style) {
       case 'outline':
         return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: 14px 32px; text-decoration: none; border: 2px solid ${buttonColor}; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
+              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: ${buttonPadding}; text-decoration: none; border: 2px solid ${buttonColor}; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
                   ${buttonText}
                 </a>
               </td>
@@ -1769,10 +1782,10 @@ ${rowProducts}
 
       case 'pill':
         return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: 16px 40px; text-decoration: none; border-radius: 50px; font-weight: 600; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: ${buttonPadding}; text-decoration: none; border-radius: 50px; font-weight: 600; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
                   ${buttonText}
                 </a>
               </td>
@@ -1782,10 +1795,10 @@ ${rowProducts}
 
       case 'ghost':
         return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: 14px 28px; text-decoration: underline; font-weight: 600; text-align: center;">
+              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: transparent; color: ${buttonColor}; padding: ${buttonPadding}; text-decoration: underline; font-weight: 600; text-align: center;">
                   ${buttonText} →
                 </a>
               </td>
@@ -1796,10 +1809,10 @@ ${rowProducts}
       case 'solid':
       default:
         return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${moduleBgColor};">
             <tr>
-              <td style="padding: ${padding}; text-align: ${alignment};" class="button-td mobile-center">
-                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: 14px 32px; text-decoration: none; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
+              <td style="${containerPadding} text-align: ${alignment};" class="button-td mobile-center">
+                <a href="${url}" class="button-a" style="display: ${fullWidth}; background-color: ${buttonColor}; color: ${buttonTextColor}; padding: ${buttonPadding}; text-decoration: none; border-radius: ${borderRadius}; font-weight: 600; text-align: center;">
                   ${buttonText}
                 </a>
               </td>

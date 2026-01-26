@@ -1914,10 +1914,25 @@ function WYSIWYGModulePreview({
 
     case "button": {
       const buttonStyle = config.style || "solid";
+      const buttonPaddingTop = config.buttonPaddingTop || "14px";
+      const buttonPaddingRight = config.buttonPaddingRight || "32px";
+      const buttonPaddingBottom = config.buttonPaddingBottom || "14px";
+      const buttonPaddingLeft = config.buttonPaddingLeft || "32px";
+      const containerPaddingTop = config.containerPaddingTop || "20px";
+      const containerPaddingRight = config.containerPaddingRight || "20px";
+      const containerPaddingBottom = config.containerPaddingBottom || "20px";
+      const containerPaddingLeft = config.containerPaddingLeft || "20px";
+      const moduleBgColor = config.moduleBgColor || "#ffffff";
+      const buttonBgColor = config.buttonColor || "#1E3A5F";
+      const buttonTextColor = config.buttonTextColor || "#ffffff";
+      const borderRadius = config.borderRadius || "4px";
       
       const getButtonStyles = () => {
         const base = {
-          padding: "14px 28px",
+          paddingTop: buttonPaddingTop,
+          paddingRight: buttonPaddingRight,
+          paddingBottom: buttonPaddingBottom,
+          paddingLeft: buttonPaddingLeft,
           fontWeight: "bold" as const,
           display: "inline-block" as const,
           cursor: "pointer"
@@ -1928,15 +1943,15 @@ function WYSIWYGModulePreview({
             return {
               ...base,
               backgroundColor: "transparent",
-              color: config.buttonColor || "#1E3A5F",
-              border: `2px solid ${config.buttonColor || "#1E3A5F"}`,
-              borderRadius: config.borderRadius || "4px"
+              color: buttonBgColor,
+              border: `2px solid ${buttonBgColor}`,
+              borderRadius: borderRadius
             };
           case "pill":
             return {
               ...base,
-              backgroundColor: config.buttonColor || "#1E3A5F",
-              color: config.textColor || "#fff",
+              backgroundColor: buttonBgColor,
+              color: buttonTextColor,
               borderRadius: "50px",
               border: "none"
             };
@@ -1944,7 +1959,7 @@ function WYSIWYGModulePreview({
             return {
               ...base,
               backgroundColor: "transparent",
-              color: config.buttonColor || "#1E3A5F",
+              color: buttonBgColor,
               border: "none",
               textDecoration: "underline"
             };
@@ -1952,16 +1967,23 @@ function WYSIWYGModulePreview({
           default:
             return {
               ...base,
-              backgroundColor: config.buttonColor || "#1E3A5F",
-              color: config.textColor || "#fff",
-              borderRadius: config.borderRadius || "4px",
+              backgroundColor: buttonBgColor,
+              color: buttonTextColor,
+              borderRadius: borderRadius,
               border: "none"
             };
         }
       };
       
       return (
-        <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", textAlign: config.alignment || "center" }}>
+        <div style={{ 
+          backgroundColor: moduleBgColor, 
+          paddingTop: containerPaddingTop,
+          paddingRight: containerPaddingRight,
+          paddingBottom: containerPaddingBottom,
+          paddingLeft: containerPaddingLeft,
+          textAlign: config.alignment || "center" 
+        }}>
           <EditableText
             value={config.text || ""}
             onChange={(v) => updateField("text", v)}
@@ -2919,9 +2941,6 @@ function ModuleSettingsPanel({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="simple">Simple - Plain text block</SelectItem>
-                  <SelectItem value="featured">Featured - With background</SelectItem>
-                  <SelectItem value="quote">Quote - Styled blockquote</SelectItem>
-                  <SelectItem value="callout">Callout - Highlighted notice</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -3172,8 +3191,14 @@ function ModuleSettingsPanel({
 
         {!isReusable && moduleType === "button" && (
           <>
+            <ColorPickerWithTransparent
+              label="Module Background"
+              value={config.moduleBgColor}
+              onChange={(v) => updateField("moduleBgColor", v)}
+              defaultColor="#ffffff"
+            />
             <div>
-              <Label>Button Color</Label>
+              <Label>Button Background Color</Label>
               <div className="flex gap-2">
                 <Input
                   type="color"
@@ -3184,6 +3209,22 @@ function ModuleSettingsPanel({
                 <Input
                   value={config.buttonColor || "#1E3A5F"}
                   onChange={(e) => updateField("buttonColor", e.target.value)}
+                  className="flex-1"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Button Text Color</Label>
+              <div className="flex gap-2">
+                <Input
+                  type="color"
+                  value={config.buttonTextColor || "#ffffff"}
+                  onChange={(e) => updateField("buttonTextColor", e.target.value)}
+                  className="w-12 h-10 p-1"
+                />
+                <Input
+                  value={config.buttonTextColor || "#ffffff"}
+                  onChange={(e) => updateField("buttonTextColor", e.target.value)}
                   className="flex-1"
                 />
               </div>
@@ -3213,22 +3254,104 @@ function ModuleSettingsPanel({
               </Select>
             </div>
             <div>
-              <Label>Border Radius</Label>
-              <Select
-                value={config.borderRadius || "4px"}
-                onValueChange={(v) => updateField("borderRadius", v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0px">None</SelectItem>
-                  <SelectItem value="4px">Small</SelectItem>
-                  <SelectItem value="8px">Medium</SelectItem>
-                  <SelectItem value="20px">Rounded</SelectItem>
-                  <SelectItem value="50px">Pill</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label>Border Radius (px)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={50}
+                value={parseInt(config.borderRadius || "4") || 0}
+                onChange={(e) => updateField("borderRadius", `${e.target.value}px`)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Button Padding (inside)</Label>
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <Label className="text-xs text-gray-500">Top</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={parseInt(config.buttonPaddingTop || "14") || 0}
+                    onChange={(e) => updateField("buttonPaddingTop", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Right</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.buttonPaddingRight || "32") || 0}
+                    onChange={(e) => updateField("buttonPaddingRight", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Bottom</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={parseInt(config.buttonPaddingBottom || "14") || 0}
+                    onChange={(e) => updateField("buttonPaddingBottom", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Left</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.buttonPaddingLeft || "32") || 0}
+                    onChange={(e) => updateField("buttonPaddingLeft", `${e.target.value}px`)}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Container Padding</Label>
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <Label className="text-xs text-gray-500">Top</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.containerPaddingTop || "20") || 0}
+                    onChange={(e) => updateField("containerPaddingTop", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Right</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.containerPaddingRight || "20") || 0}
+                    onChange={(e) => updateField("containerPaddingRight", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Bottom</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.containerPaddingBottom || "20") || 0}
+                    onChange={(e) => updateField("containerPaddingBottom", `${e.target.value}px`)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">Left</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={parseInt(config.containerPaddingLeft || "20") || 0}
+                    onChange={(e) => updateField("containerPaddingLeft", `${e.target.value}px`)}
+                  />
+                </div>
+              </div>
             </div>
           </>
         )}
