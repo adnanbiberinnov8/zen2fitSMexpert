@@ -2291,6 +2291,27 @@ function ModuleSettingsPanel({
               </Select>
             </div>
             
+            {/* Color settings when background mode is color */}
+            {(!config.backgroundMode || config.backgroundMode === "color") && (
+              <div>
+                <Label>Background Color</Label>
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    value={config.backgroundColor || "#ffffff"}
+                    onChange={(e) => updateField("backgroundColor", e.target.value)}
+                    className="h-10 w-14 rounded border cursor-pointer"
+                  />
+                  <Input
+                    value={config.backgroundColor || "#ffffff"}
+                    onChange={(e) => updateField("backgroundColor", e.target.value)}
+                    placeholder="#ffffff"
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+            )}
+            
             {/* Image settings when background mode is image */}
             {config.backgroundMode === "image" && (
               <>
@@ -2301,6 +2322,24 @@ function ModuleSettingsPanel({
                     onChange={(e) => updateField("heroImage", e.target.value)}
                     placeholder="https://..."
                   />
+                </div>
+                <div>
+                  <Label>Fallback Background Color</Label>
+                  <div className="flex gap-2">
+                    <input
+                      type="color"
+                      value={config.backgroundColor || "#1E3A5F"}
+                      onChange={(e) => updateField("backgroundColor", e.target.value)}
+                      className="h-10 w-14 rounded border cursor-pointer"
+                    />
+                    <Input
+                      value={config.backgroundColor || "#1E3A5F"}
+                      onChange={(e) => updateField("backgroundColor", e.target.value)}
+                      placeholder="#1E3A5F"
+                      className="flex-1"
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Shows while image loads or if it fails</p>
                 </div>
                 <div>
                   <Label>Image Height</Label>
