@@ -34,21 +34,23 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: 'At least one valid email is required' });
     }
     
-    const emailsKey = normalizedEmails.sort().join(',');
-    const existingChunk = await TestEmailChunk.findOne({
-      $expr: {
-        $eq: [
-          { $reduce: { input: { $sortArray: { input: "$emails", sortBy: 1 } }, initialValue: "", in: { $concat: ["$$value", { $cond: [{ $eq: ["$$value", ""] }, "", ","] }, "$$this"] } } },
-          emailsKey
-        ]
-      }
+    const emailsKey = normalizedEmails.slice().sort().join(',');
+    
+    const allChunks = await TestEmailChunk.find().lean();
+    const existingChunk = allChunks.find(chunk => {
+      const chunkKey = chunk.emails.slice().sort().join(',');
+      return chunkKey === emailsKey;
     });
     
     if (existingChunk) {
-      existingChunk.lastUsedAt = new Date();
-      if (label) existingChunk.label = label;
-      await existingChunk.save();
-      return res.json({ success: true, data: existingChunk, isExisting: true });
+      const updateData: any = { lastUsedAt: new Date() };
+      if (label) updateData.label = label;
+      const updated = await TestEmailChunk.findByIdAndUpdate(
+        existingChunk._id,
+        updateData,
+        { new: true }
+      );
+      return res.json({ success: true, data: updated, isExisting: true });
     }
     
     const chunk = new TestEmailChunk({

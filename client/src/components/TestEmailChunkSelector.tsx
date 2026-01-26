@@ -36,7 +36,7 @@ export function TestEmailChunkSelector({
 
   const deleteChunkMutation = useMutation({
     mutationFn: async (id: string) => {
-      await apiRequest('DELETE', `/api/test-email-chunks/${id}`);
+      await apiRequest(`/api/test-email-chunks/${id}`, 'DELETE');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/test-email-chunks'] });
@@ -45,7 +45,7 @@ export function TestEmailChunkSelector({
 
   const markUsedMutation = useMutation({
     mutationFn: async (id: string) => {
-      await apiRequest('PATCH', `/api/test-email-chunks/${id}/use`);
+      await apiRequest(`/api/test-email-chunks/${id}/use`, 'PATCH');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/test-email-chunks'] });
@@ -164,7 +164,7 @@ export async function saveTestEmailChunk(emails: string[]): Promise<void> {
   if (emails.length === 0) return;
   
   try {
-    await apiRequest('POST', '/api/test-email-chunks', { emails });
+    await apiRequest('/api/test-email-chunks', 'POST', { emails });
     queryClient.invalidateQueries({ queryKey: ['/api/test-email-chunks'] });
   } catch (error) {
     console.error('Failed to save test email chunk:', error);

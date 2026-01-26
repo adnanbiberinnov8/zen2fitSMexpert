@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
+import { TestEmailChunkSelector, saveTestEmailChunk } from "@/components/TestEmailChunkSelector";
 
 // Supported languages for workflow localization
 const WORKFLOW_LANGUAGES = [
@@ -417,12 +418,16 @@ export default function WorkflowEdit() {
     mutationFn: async ({ stepIndex, testEmail, testCountry }: { stepIndex: number; testEmail: string; testCountry: string }) => {
       return apiRequest(`/api/workflows/${id}/steps/${stepIndex}/test`, 'POST', { testEmail, testCountry });
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: any, variables) => {
       const result = data?.data;
       toast({ 
         title: "Test Email Sent", 
         description: result?.message || `Test email sent successfully`
       });
+      const emails = variables.testEmail.split(',').map(e => e.trim()).filter(e => e.length > 0);
+      if (emails.length > 0) {
+        saveTestEmailChunk(emails);
+      }
       setTestEmailDialog({ open: false, stepIndex: -1, email: '', country: 'ro' });
     },
     onError: (error: any) => {
@@ -1309,17 +1314,10 @@ export default function WorkflowEdit() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="test-email">Email Address</Label>
-              <Input
-                id="test-email"
-                type="email"
-                placeholder="test@example.com"
-                value={testEmailDialog.email}
-                onChange={(e) => setTestEmailDialog({ ...testEmailDialog, email: e.target.value })}
-                data-testid="input-test-email"
-              />
-            </div>
+            <TestEmailChunkSelector
+              value={testEmailDialog.email}
+              onChange={(email) => setTestEmailDialog({ ...testEmailDialog, email })}
+            />
             <div className="space-y-2">
               <Label htmlFor="test-language">Language</Label>
               <Select 
