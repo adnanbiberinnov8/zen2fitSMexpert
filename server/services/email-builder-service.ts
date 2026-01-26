@@ -1315,131 +1315,145 @@ ${rowProducts}
   }
 
   renderHeroModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, style: string): string {
-    const heroImgWidthNum = parseInt(config.imageWidth) || 100;
-    const heroImgWidthUnit = config.imageWidthUnit || '%';
-    const heroImgWidthClamped = heroImgWidthUnit === '%' ? Math.min(100, Math.max(1, heroImgWidthNum)) : Math.min(1200, Math.max(1, heroImgWidthNum));
-    const heroImgWidth = config.imageWidth ? `${heroImgWidthClamped}${heroImgWidthUnit}` : '100%';
-    const heroImgAlign = config.imageAlignment || 'center';
-    const heroImgAlt = config.imageAltText || config.imageAlt || '';
-    const heroImgLink = config.imageLinkUrl || '';
-    const buttonColor = config.buttonColor || '#1E3A5F';
-    const overlayColor = config.overlayColor || 'rgba(0,0,0,0.4)';
-    const headlineSize = config.headlineSize === 'small' ? '24px' : config.headlineSize === 'large' ? '48px' : '36px';
-
-    const imageHtml = config.imageUrl 
-      ? `${heroImgLink ? `<a href="${heroImgLink}">` : ''}
-         <img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: ${heroImgWidth}; max-width: 100%; height: auto; display: block;" />
-         ${heroImgLink ? '</a>' : ''}`
-      : '';
-
-    const buttonHtml = config.buttonText 
-      ? `<a href="${config.buttonUrl || '#'}" style="display: inline-block; background-color: ${buttonColor}; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 4px; font-weight: 600; font-size: 16px;">
-           ${config.buttonText}
-         </a>`
-      : '';
-
-    switch (style) {
-      case 'minimal':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: center;">
-                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 300; letter-spacing: -0.5px;">${config.headline}</h1>` : ''}
-                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; opacity: 0.8;">${config.subheadline}</p>` : ''}
-                ${buttonHtml}
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'overlay':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: 0; position: relative;">
-                <div style="position: relative;">
-                  ${config.imageUrl ? `<img src="${config.imageUrl}" alt="${heroImgAlt}" style="width: 100%; height: auto; display: block;" />` : ''}
-                  <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: ${overlayColor}; display: flex; align-items: center; justify-content: center;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td style="padding: 40px; text-align: center;">
-                          ${config.headline ? `<h1 style="color: #ffffff; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">${config.headline}</h1>` : ''}
-                          ${config.subheadline ? `<p style="color: #ffffff; font-size: 18px; margin: 0 0 24px; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">${config.subheadline}</p>` : ''}
-                          ${buttonHtml}
-                        </td>
-                      </tr>
-                    </table>
-                  </div>
+    // Universal Hero Banner - supports new config structure
+    const backgroundMode = config.backgroundMode || 'color';
+    const hasImage = backgroundMode === 'image' && config.heroImage;
+    const contentBgColor = config.backgroundColor || bgColor;
+    const globalPaddingSize = config.globalPaddingSize || '0px';
+    const globalPaddingColor = config.globalPaddingColor || 'transparent';
+    const verticalAlign = config.verticalAlign || 'center';
+    const contentAlign = config.contentAlign || 'center';
+    
+    // Calculate content width based on padding (600px total)
+    const paddingNum = parseInt(globalPaddingSize) || 0;
+    const contentWidth = 600 - (paddingNum * 2);
+    
+    // Build components
+    let contentHtml = '';
+    
+    // Tags
+    if (config.showTags) {
+      const tagBgColor = config.tagBgColor || '#1E3A5F';
+      const tagTextColor = config.tagTextColor || '#ffffff';
+      const tagFontFamily = config.tagFontFamily || 'Arial, sans-serif';
+      contentHtml += `
+        <div style="margin-bottom: ${config.tagsMarginBottom || '16px'}; text-align: ${config.tagsAlign || 'center'};">
+          <span style="display: inline-block; padding: ${config.tagPadding || '6px 16px'}; background-color: ${tagBgColor}; color: ${tagTextColor}; font-family: ${tagFontFamily}; font-size: ${config.tagFontSize || '12px'}; font-weight: ${config.tagFontWeight || '600'}; text-transform: uppercase; letter-spacing: 1px; border-radius: ${config.tagBorderRadius || '4px'};">
+            ${config.tagText || 'NEW'}
+          </span>
+        </div>
+      `;
+    }
+    
+    // Title
+    if (config.showTitle !== false) {
+      const titleColor = hasImage && config.showOverlay ? '#ffffff' : (config.titleColor || textColor);
+      const titleFontFamily = config.titleFontFamily || 'Arial, sans-serif';
+      contentHtml += `
+        <h1 style="margin: 0 0 ${config.titleMarginBottom || '16px'} 0; font-family: ${titleFontFamily}; font-size: ${config.titleFontSize || '36px'}; font-weight: ${config.titleFontWeight || '700'}; color: ${titleColor}; line-height: ${config.titleLineHeight || '1.2'}; text-align: ${config.titleTextAlign || 'center'};">
+          ${config.titleText || 'Your Headline Here'}
+        </h1>
+      `;
+    }
+    
+    // Subtitle
+    if (config.showSubtitle !== false) {
+      const subtitleColor = hasImage && config.showOverlay ? '#ffffff' : (config.subtitleColor || '#4B5563');
+      const subtitleFontFamily = config.subtitleFontFamily || 'Arial, sans-serif';
+      contentHtml += `
+        <p style="margin: 0 0 ${config.subtitleMarginBottom || '24px'} 0; font-family: ${subtitleFontFamily}; font-size: ${config.subtitleFontSize || '16px'}; font-weight: ${config.subtitleFontWeight || '400'}; color: ${subtitleColor}; line-height: ${config.subtitleLineHeight || '1.5'}; text-align: ${config.subtitleTextAlign || 'center'};">
+          ${config.subtitleText || 'Add your subheadline text here'}
+        </p>
+      `;
+    }
+    
+    // Counter
+    if (config.showCounter) {
+      const counterBgColor = config.counterUnitBgColor || '#f5f5f5';
+      const counterNumberColor = config.counterNumberColor || '#1E3A5F';
+      const counterLabelColor = config.counterLabelColor || '#6B7280';
+      const counterFontFamily = config.counterFontFamily || 'Arial, sans-serif';
+      const units = [
+        { value: config.counterDays || '05', label: config.counterLabelDays || 'DAYS' },
+        { value: config.counterHours || '12', label: config.counterLabelHours || 'HOURS' },
+        { value: config.counterMinutes || '30', label: config.counterLabelMin || 'MIN' },
+        { value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
+      ];
+      
+      contentHtml += `
+        <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;">
+          <tr>
+            ${units.map((unit, idx) => `
+              <td style="padding: 0 4px;">
+                <div style="background-color: ${counterBgColor}; padding: ${config.counterUnitPadding || '12px 16px'}; border-radius: ${config.counterUnitBorderRadius || '8px'}; text-align: center;">
+                  <div style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
+                  <div style="font-family: ${counterFontFamily}; font-size: ${config.counterLabelFontSize || '10px'}; color: ${counterLabelColor}; text-transform: uppercase;">${unit.label}</div>
                 </div>
               </td>
-            </tr>
-          </table>
-        `;
-
-      case 'split':
-        const layout = config.layout || 'image-left';
-        const isImageLeft = layout === 'image-left' || layout === 'image-top';
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: 0;">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    ${isImageLeft ? `
-                      <td width="50%" style="vertical-align: middle;" class="mobile-full-width mobile-stack">
-                        <div style="text-align: ${heroImgAlign};">${imageHtml}</div>
-                      </td>
-                      <td width="50%" style="padding: 40px; vertical-align: middle;" class="mobile-full-width mobile-stack">
-                        ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
-                        ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
-                        ${buttonHtml}
-                      </td>
-                    ` : `
-                      <td width="50%" style="padding: 40px; vertical-align: middle;" class="mobile-full-width mobile-stack">
-                        ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
-                        ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
-                        ${buttonHtml}
-                      </td>
-                      <td width="50%" style="vertical-align: middle;" class="mobile-full-width mobile-stack">
-                        <div style="text-align: ${heroImgAlign};">${imageHtml}</div>
-                      </td>
-                    `}
-                  </tr>
-                </table>
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'centered':
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: 60px ${padding}; text-align: center;">
-                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700; line-height: 1.2;">${config.headline}</h1>` : ''}
-                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 20px; margin: 0 0 32px; line-height: 1.5; max-width: 560px; margin-left: auto; margin-right: auto;">${config.subheadline}</p>` : ''}
-                ${buttonHtml}
-                ${config.imageUrl ? `<div style="margin-top: 40px; text-align: ${heroImgAlign};">${imageHtml}</div>` : ''}
-              </td>
-            </tr>
-          </table>
-        `;
-
-      case 'classic':
-      default:
-        return `
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
-            <tr>
-              <td style="padding: ${padding}; text-align: center;">
-                ${config.imageUrl ? `<div style="text-align: ${heroImgAlign}; margin-bottom: 24px;">${imageHtml}</div>` : ''}
-                ${config.headline ? `<h1 style="color: ${textColor}; font-size: ${headlineSize}; margin: 0 0 16px; font-weight: 700;">${config.headline}</h1>` : ''}
-                ${config.subheadline ? `<p style="color: ${textColor}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">${config.subheadline}</p>` : ''}
-                ${buttonHtml}
-              </td>
-            </tr>
-          </table>
-        `;
+            `).join('')}
+          </tr>
+        </table>
+      `;
     }
+    
+    // Primary Button
+    if (config.showButton !== false) {
+      const buttonBgColor = config.buttonBgColor || '#1E3A5F';
+      const buttonTextColor = config.buttonTextColor || '#ffffff';
+      const buttonFontFamily = config.buttonFontFamily || 'Arial, sans-serif';
+      contentHtml += `
+        <div style="margin-top: ${config.buttonMarginTop || '0'}; margin-bottom: ${config.buttonMarginBottom || '0'}; text-align: center;">
+          <a href="${config.buttonUrl || '#'}" style="display: inline-block; padding: ${config.buttonPadding || '14px 32px'}; font-family: ${buttonFontFamily}; font-size: ${config.buttonFontSize || '14px'}; font-weight: ${config.buttonFontWeight || '600'}; color: ${buttonTextColor}; background-color: ${buttonBgColor}; border-radius: ${config.buttonBorderRadius || '4px'}; text-transform: ${config.buttonTextTransform || 'uppercase'}; letter-spacing: ${config.buttonLetterSpacing || '1px'}; text-decoration: none;">
+            ${config.buttonText || 'Shop Now'}
+          </a>
+        </div>
+      `;
+    }
+    
+    // Secondary Button
+    if (config.showSecondaryButton) {
+      const secButtonTextColor = config.secondaryButtonTextColor || '#1E3A5F';
+      const secButtonBgColor = config.secondaryButtonBgColor || 'transparent';
+      const secButtonFontFamily = config.secondaryButtonFontFamily || 'Arial, sans-serif';
+      const secButtonBorder = config.secondaryButtonBorder !== false ? `1px solid ${config.secondaryButtonBorderColor || '#1E3A5F'}` : 'none';
+      contentHtml += `
+        <div style="margin-top: ${config.secondaryButtonMarginTop || '12px'}; text-align: center;">
+          <a href="${config.secondaryButtonUrl || '#'}" style="display: inline-block; padding: ${config.secondaryButtonPadding || '12px 24px'}; font-family: ${secButtonFontFamily}; font-size: ${config.secondaryButtonFontSize || '14px'}; font-weight: ${config.secondaryButtonFontWeight || '500'}; color: ${secButtonTextColor}; background-color: ${secButtonBgColor}; border-radius: ${config.secondaryButtonBorderRadius || '4px'}; border: ${secButtonBorder}; text-decoration: none;">
+            ${config.secondaryButtonText || 'Learn More'}
+          </a>
+        </div>
+      `;
+    }
+    
+    // Build hero HTML with proper structure
+    const backgroundStyle = hasImage 
+      ? `background-image: url(${config.heroImage}); background-size: ${config.backgroundSize || 'cover'}; background-position: ${config.imagePosition || 'center center'}; background-repeat: no-repeat;`
+      : `background-color: ${contentBgColor};`;
+    
+    const overlayHtml = hasImage && config.showOverlay 
+      ? `<div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: ${config.overlayColor || 'rgba(0,0,0,0.4)'};"></div>`
+      : '';
+    
+    const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
+    
+    return `
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};">
+        <tr>
+          <td style="padding: ${globalPaddingSize};">
+            <table width="${contentWidth}" cellpadding="0" cellspacing="0" border="0" align="center" style="${backgroundStyle} min-height: 300px;" class="mobile-full-width">
+              <tr>
+                <td style="padding: 40px 20px; position: relative; vertical-align: ${verticalAlign};">
+                  ${overlayHtml}
+                  <div style="position: relative; max-width: ${config.contentMaxWidth || '540px'}; margin: 0 auto; text-align: ${contentAlign};">
+                    ${contentHtml}
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    `;
   }
 
   renderTextModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string, alignment: string, style: string): string {
