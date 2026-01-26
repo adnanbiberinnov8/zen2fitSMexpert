@@ -40,7 +40,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
   hero: Layout,
   text: Type,
   "two-column": Columns,
-  "product-grid": Grid3X3,
+  products: Grid3X3,
   footer: Square,
   spacer: Square,
   button: MousePointer,
@@ -52,7 +52,7 @@ const moduleTypeLabels: Record<ModuleType, string> = {
   hero: "Hero Banner",
   text: "Text Block",
   "two-column": "Two Column",
-  "product-grid": "Product Grid",
+  products: "Products",
   footer: "Footer",
   spacer: "Spacer",
   button: "Button",
@@ -65,6 +65,9 @@ function ModuleCard({ module, onEdit, onDelete }: {
   onDelete: (id: string) => void;
 }) {
   const Icon = moduleTypeIcons[module.type] || Square;
+  const styles = styleOptions[module.type] || [];
+  const currentStyle = module.config?.style;
+  const styleLabel = styles.find(s => s.value === currentStyle)?.label;
   
   return (
     <Card className="hover:shadow-md transition-shadow">
@@ -76,9 +79,16 @@ function ModuleCard({ module, onEdit, onDelete }: {
             </div>
             <div>
               <CardTitle className="text-base">{module.name}</CardTitle>
-              <Badge variant="secondary" className="mt-1 text-xs">
-                {moduleTypeLabels[module.type]}
-              </Badge>
+              <div className="flex gap-1 mt-1 flex-wrap">
+                <Badge variant="secondary" className="text-xs">
+                  {moduleTypeLabels[module.type]}
+                </Badge>
+                {styleLabel && (
+                  <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                    {styleLabel}
+                  </Badge>
+                )}
+              </div>
             </div>
           </div>
           <div className="flex gap-1">
@@ -158,18 +168,29 @@ const templateVariables: Record<string, string[]> = {
   text: ['bgColor', 'textColor', 'padding', 'content', 'fontSize', 'lineHeight', 'alignment'],
   button: ['buttonText', 'buttonUrl', 'buttonColor', 'buttonTextColor', 'borderRadius', 'padding'],
   image: ['imageUrl', 'imageAlt', 'imageWidth', 'alignment', 'bgColor', 'padding'],
-  'product-grid': ['products', 'columns', 'bgColor', 'textColor', 'buttonColor', 'currency', 'showPrices', 'showButtons'],
+  products: ['pimProducts', 'pimCountry', 'style', 'productGap', 'fieldVisibility', 'buttonText', 'gridBgColor'],
   'two-column': ['leftContent', 'rightContent', 'bgColor', 'padding', 'gap'],
   footer: ['content', 'bgColor', 'textColor', 'links', 'socialLinks'],
   spacer: ['height', 'bgColor']
 };
 
-const styleOptions: Record<string, string[]> = {
-  hero: ['universal'],
-  text: ['simple', 'featured', 'quote', 'callout'],
-  button: ['solid', 'outline', 'pill', 'ghost'],
-  image: ['full-width', 'rounded', 'framed', 'shadow'],
-  'product-grid': ['grid', 'carousel', 'list', 'cards'],
+const styleOptions: Record<string, { value: string; label: string }[]> = {
+  hero: [
+    { value: 'universal', label: 'Universal' }
+  ],
+  text: [
+    { value: 'simple', label: 'Simple - Plain text block' }
+  ],
+  button: [
+    { value: 'regular', label: 'Regular' }
+  ],
+  image: [
+    { value: 'regular', label: 'Regular' }
+  ],
+  products: [
+    { value: 'compact', label: 'Compact (No Spacing)' },
+    { value: 'spaced', label: 'Spaced (With Gap)' }
+  ],
   'two-column': [],
   footer: [],
   spacer: []
@@ -382,7 +403,7 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
                       </SelectTrigger>
                       <SelectContent>
                         {styles.map((s) => (
-                          <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>
+                          <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
