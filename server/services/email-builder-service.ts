@@ -425,14 +425,23 @@ class EmailBuilderService {
       case "footer":
         return this.renderFooterModule(config);
 
-      case "spacer":
+      case "spacer": {
+        const spacerId = `spacer-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const desktopHeight = config.height || '30px';
+        const mobileHeight = config.mobileHeight || '20px';
         return `
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
             <tr>
-              <td style="height: ${config.height || '30px'};"></td>
+              <td class="${spacerId}" style="height: ${desktopHeight};"></td>
             </tr>
           </table>
+          <style>
+            @media only screen and (max-width: 600px) {
+              .${spacerId} { height: ${mobileHeight} !important; }
+            }
+          </style>
         `;
+      }
 
       case "button":
         return this.renderButtonModule(config, bgColor, padding, alignment, style);

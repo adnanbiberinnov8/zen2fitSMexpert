@@ -3202,15 +3202,27 @@ function ModuleSettingsPanel({
         )}
 
         {!isReusable && moduleType === "spacer" && (
-          <div>
-            <Label>Height (px)</Label>
-            <Input
-              type="number"
-              min={1}
-              max={500}
-              value={parseInt(config.height) || 30}
-              onChange={(e) => updateField("height", `${e.target.value}px`)}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Desktop Height (px)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={500}
+                value={parseInt(config.height) || 30}
+                onChange={(e) => updateField("height", `${e.target.value}px`)}
+              />
+            </div>
+            <div>
+              <Label>Mobile Height (px)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={500}
+                value={parseInt(config.mobileHeight) || 20}
+                onChange={(e) => updateField("mobileHeight", `${e.target.value}px`)}
+              />
+            </div>
           </div>
         )}
 
