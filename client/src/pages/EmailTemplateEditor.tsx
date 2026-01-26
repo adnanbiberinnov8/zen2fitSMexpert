@@ -1078,274 +1078,212 @@ function WYSIWYGModulePreview({
 
   switch (type) {
     case "hero": {
-      const heroStyle = config.style || "classic";
-      const headlineSize = config.headlineSize || "36px";
+      // Universal Hero - supports image or color background with optional components
+      const backgroundMode = config.backgroundMode || "color";
+      const hasImage = backgroundMode === "image" && config.heroImage;
+      const contentAlign = config.contentAlign || "center";
+      const textAlignMap: Record<string, "left" | "center" | "right"> = { left: "left", center: "center", right: "right" };
       
-      // Overlay style - image as background with text overlay
-      if (heroStyle === "overlay") {
-        return (
-          <div 
-            style={{ 
-              position: "relative",
-              minHeight: "300px",
-              backgroundImage: config.imageUrl ? `url(${config.imageUrl})` : undefined,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              backgroundColor: config.backgroundColor || "#333"
-            }}
-          >
-            <div 
-              style={{ 
-                position: "absolute", 
-                inset: 0, 
-                backgroundColor: config.overlayColor || "rgba(0,0,0,0.5)",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                alignItems: "center",
-                padding: "40px 20px",
-                textAlign: "center"
-              }}
-            >
-              <EditableText
-                value={config.headline || ""}
-                onChange={(v) => updateField("headline", v)}
-                tag="h1"
-                style={{ color: "#fff", fontSize: headlineSize, margin: "0 0 10px", fontWeight: "bold" }}
-                placeholder="Click to edit headline"
-              />
-              <EditableText
-                value={config.subheadline || ""}
-                onChange={(v) => updateField("subheadline", v)}
-                tag="p"
-                style={{ color: "#fff", fontSize: "18px", margin: "0 0 20px", opacity: 0.9 }}
-                placeholder="Click to edit subheadline"
-              />
-              <EditableText
-                value={config.buttonText || ""}
-                onChange={(v) => updateField("buttonText", v)}
-                tag="span"
-                style={{ 
-                  backgroundColor: config.buttonColor || "#fff", 
-                  color: "#333", 
-                  padding: "14px 28px", 
-                  borderRadius: "4px",
-                  display: "inline-block",
-                  fontWeight: "bold"
-                }}
-                placeholder="Button Text"
-              />
-            </div>
-            {!config.imageUrl && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <InlineImageEditor
-                  imageUrl=""
-                  width={100}
-                  widthUnit="%"
-                  alignment="center"
-                  altText=""
-                  linkUrl=""
-                  onSave={(url) => updateField("imageUrl", url)}
-                  onSettingsChange={() => {}}
-                />
-              </div>
-            )}
-          </div>
-        );
-      }
-      
-      // Split style - side by side layout
-      if (heroStyle === "split") {
-        const layout = config.splitLayout || "image-left";
-        const imageSection = (
-          <div style={{ flex: 1, minHeight: "200px" }}>
-            <InlineImageEditor
-              imageUrl={config.imageUrl || ""}
-              width={parseInt(config.imageWidth) || 100}
-              widthUnit={config.imageWidthUnit || "%"}
-              alignment="center"
-              altText={config.imageAltText || ""}
-              linkUrl={config.imageLinkUrl || ""}
-              onSave={(url) => updateField("imageUrl", url)}
-              onSettingsChange={(settings) => {
-                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
-                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
-                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
-                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
-              }}
-            />
-          </div>
-        );
-        const contentSection = (
-          <div style={{ flex: 1, padding: "30px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <EditableText
-              value={config.headline || ""}
-              onChange={(v) => updateField("headline", v)}
-              tag="h1"
-              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 10px", fontWeight: "bold" }}
-              placeholder="Click to edit headline"
-            />
-            <EditableText
-              value={config.subheadline || ""}
-              onChange={(v) => updateField("subheadline", v)}
-              tag="p"
-              style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
-              placeholder="Click to edit subheadline"
-            />
-            <div>
-              <EditableText
-                value={config.buttonText || ""}
-                onChange={(v) => updateField("buttonText", v)}
-                tag="span"
-                style={{ 
-                  backgroundColor: config.buttonColor || "#1E3A5F", 
-                  color: "#fff", 
-                  padding: "12px 24px", 
-                  borderRadius: "4px",
-                  display: "inline-block"
-                }}
-                placeholder="Button Text"
-              />
-            </div>
-          </div>
-        );
-        
-        return (
-          <div 
-            style={{ backgroundColor: config.backgroundColor || "#ffffff", display: "flex", minHeight: "250px" }}
-          >
-            {layout === "image-left" ? <>{imageSection}{contentSection}</> : <>{contentSection}{imageSection}</>}
-          </div>
-        );
-      }
-      
-      // Minimal style - clean, simple layout
-      if (heroStyle === "minimal") {
-        return (
-          <div 
-            style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "30px 20px", textAlign: "center" }}
-          >
-            <EditableText
-              value={config.headline || ""}
-              onChange={(v) => updateField("headline", v)}
-              tag="h1"
-              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 15px", fontWeight: "300" }}
-              placeholder="Click to edit headline"
-            />
-            <EditableText
-              value={config.subheadline || ""}
-              onChange={(v) => updateField("subheadline", v)}
-              tag="p"
-              style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
-              placeholder="Click to edit subheadline"
-            />
-            <EditableText
-              value={config.buttonText || ""}
-              onChange={(v) => updateField("buttonText", v)}
-              tag="span"
-              style={{ 
-                backgroundColor: "transparent", 
-                color: config.buttonColor || "#1E3A5F", 
-                padding: "10px 20px", 
-                border: `2px solid ${config.buttonColor || "#1E3A5F"}`,
-                borderRadius: "4px",
-                display: "inline-block"
-              }}
-              placeholder="Button Text"
-            />
-          </div>
-        );
-      }
-      
-      // Centered style - emphasis on text
-      if (heroStyle === "centered") {
-        return (
-          <div 
-            style={{ backgroundColor: config.backgroundColor || "#f8f9fa", padding: "60px 20px", textAlign: "center" }}
-          >
-            <EditableText
-              value={config.headline || ""}
-              onChange={(v) => updateField("headline", v)}
-              tag="h1"
-              style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 15px", fontWeight: "bold", letterSpacing: "-0.5px" }}
-              placeholder="Click to edit headline"
-            />
-            <EditableText
-              value={config.subheadline || ""}
-              onChange={(v) => updateField("subheadline", v)}
-              tag="p"
-              style={{ color: config.textColor || "#666", fontSize: "18px", margin: "0 auto 25px", maxWidth: "500px" }}
-              placeholder="Click to edit subheadline"
-            />
-            <EditableText
-              value={config.buttonText || ""}
-              onChange={(v) => updateField("buttonText", v)}
-              tag="span"
-              style={{ 
-                backgroundColor: config.buttonColor || "#1E3A5F", 
-                color: "#fff", 
-                padding: "14px 32px", 
-                borderRadius: "30px",
-                display: "inline-block",
-                fontWeight: "500"
-              }}
-              placeholder="Button Text"
-            />
-          </div>
-        );
-      }
-      
-      // Classic style (default) - full featured with image
       return (
         <div 
-          style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "40px 20px", textAlign: "center" }}
-          className="min-h-[200px]"
+          style={{ 
+            backgroundColor: config.backgroundColor || "#ffffff",
+            position: "relative"
+          }}
         >
-          <div className="mb-4">
-            <InlineImageEditor
-              imageUrl={config.imageUrl || ""}
-              width={parseInt(config.imageWidth) || 100}
-              widthUnit={config.imageWidthUnit || "%"}
-              alignment={config.imageAlignment || "center"}
-              altText={config.imageAltText || ""}
-              linkUrl={config.imageLinkUrl || ""}
-              onSave={(url) => updateField("imageUrl", url)}
-              onSettingsChange={(settings) => {
-                if (settings.width !== undefined) updateField("imageWidth", String(settings.width));
-                if (settings.widthUnit !== undefined) updateField("imageWidthUnit", settings.widthUnit);
-                if (settings.alignment !== undefined) updateField("imageAlignment", settings.alignment);
-                if (settings.altText !== undefined) updateField("imageAltText", settings.altText);
-                if (settings.linkUrl !== undefined) updateField("imageLinkUrl", settings.linkUrl);
-              }}
-            />
-          </div>
-          <EditableText
-            value={config.headline || ""}
-            onChange={(v) => updateField("headline", v)}
-            tag="h1"
-            style={{ color: config.textColor || "#333", fontSize: headlineSize, margin: "0 0 10px" }}
-            placeholder="Click to edit headline"
-          />
-          <EditableText
-            value={config.subheadline || ""}
-            onChange={(v) => updateField("subheadline", v)}
-            tag="p"
-            style={{ color: config.textColor || "#666", fontSize: "16px", margin: "0 0 20px" }}
-            placeholder="Click to edit subheadline"
-          />
-          <EditableText
-            value={config.buttonText || ""}
-            onChange={(v) => updateField("buttonText", v)}
-            tag="span"
+          <div 
             style={{ 
-              backgroundColor: config.buttonColor || "#1E3A5F", 
-              color: "#fff", 
-              padding: "12px 24px", 
-              borderRadius: "4px",
-              display: "inline-block"
+              padding: "40px 20px",
+              backgroundImage: hasImage ? `url(${config.heroImage})` : undefined,
+              backgroundSize: config.backgroundSize || "cover",
+              backgroundPosition: config.imagePosition || "center center",
+              backgroundRepeat: "no-repeat",
+              minHeight: hasImage ? (config.imageHeight || "400px") : undefined
             }}
-            placeholder="Button Text"
-          />
+          >
+            {/* Overlay for image backgrounds */}
+            {hasImage && config.showOverlay && (
+              <div style={{ 
+                position: "absolute", 
+                inset: 0, 
+                backgroundColor: config.overlayColor || "rgba(0,0,0,0.4)" 
+              }} />
+            )}
+            
+            {/* Content container */}
+            <div style={{ 
+              position: "relative", 
+              maxWidth: config.contentMaxWidth || "540px", 
+              margin: "0 auto",
+              textAlign: textAlignMap[contentAlign] || "center"
+            }}>
+              {/* Tags */}
+              {config.showTags && (
+                <div style={{ marginBottom: config.tagsMarginBottom || "16px", textAlign: textAlignMap[config.tagsAlign || "center"] }}>
+                  <EditableText
+                    value={config.tagText || "NEW"}
+                    onChange={(v) => updateField("tagText", v)}
+                    tag="span"
+                    style={{
+                      display: "inline-block",
+                      fontFamily: config.tagFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontSize: config.tagFontSize || "12px",
+                      fontWeight: config.tagFontWeight || "600",
+                      color: config.tagTextColor || "#ffffff",
+                      backgroundColor: config.tagBgColor || "#1E3A5F",
+                      padding: config.tagPadding || "4px 12px",
+                      borderRadius: config.tagBorderRadius || "4px",
+                      textTransform: config.tagTextTransform || "uppercase",
+                      letterSpacing: config.tagLetterSpacing || "0.5px"
+                    }}
+                    placeholder="Tag text"
+                  />
+                </div>
+              )}
+              
+              {/* Title */}
+              {config.showTitle !== false && (
+                <EditableText
+                  value={config.titleText || "Your Headline Here"}
+                  onChange={(v) => updateField("titleText", v)}
+                  tag={config.titleTag || "h1"}
+                  style={{
+                    margin: `0 0 ${config.titleMarginBottom || "16px"} 0`,
+                    fontFamily: config.titleFontStack || "'TT Norms Pro', Arial, sans-serif",
+                    fontSize: config.titleFontSize || "36px",
+                    fontWeight: config.titleFontWeight || "700",
+                    color: hasImage && config.showOverlay ? "#ffffff" : (config.titleColor || "#1E3A5F"),
+                    lineHeight: config.titleLineHeight || "1.2",
+                    textAlign: textAlignMap[config.titleTextAlign || "center"],
+                    textTransform: config.titleTextTransform || "none",
+                    letterSpacing: config.titleLetterSpacing || "0"
+                  }}
+                  placeholder="Click to edit headline"
+                />
+              )}
+              
+              {/* Subtitle */}
+              {config.showSubtitle !== false && (
+                <EditableText
+                  value={config.subtitleText || "Add your subheadline text here"}
+                  onChange={(v) => updateField("subtitleText", v)}
+                  tag="p"
+                  style={{
+                    margin: `0 0 ${config.subtitleMarginBottom || "24px"} 0`,
+                    fontFamily: config.subtitleFontStack || "'TT Norms Pro', Arial, sans-serif",
+                    fontSize: config.subtitleFontSize || "16px",
+                    fontWeight: config.subtitleFontWeight || "400",
+                    color: hasImage && config.showOverlay ? "#ffffff" : (config.subtitleColor || "#4B5563"),
+                    lineHeight: config.subtitleLineHeight || "1.5",
+                    textAlign: textAlignMap[config.subtitleTextAlign || "center"]
+                  }}
+                  placeholder="Click to edit subheadline"
+                />
+              )}
+              
+              {/* Counter */}
+              {config.showCounter && (
+                <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center", gap: "8px" }}>
+                  {[
+                    { value: config.counterDays || "05", label: "DAYS" },
+                    { value: config.counterHours || "12", label: "HOURS" },
+                    { value: config.counterMinutes || "30", label: "MIN" },
+                    { value: config.counterSeconds || "00", label: "SEC" }
+                  ].map((unit, idx) => (
+                    <div key={idx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <div style={{
+                        backgroundColor: config.counterUnitBgColor || "#f5f5f5",
+                        padding: config.counterUnitPadding || "12px 16px",
+                        borderRadius: config.counterUnitBorderRadius || "8px",
+                        textAlign: "center"
+                      }}>
+                        <div style={{
+                          fontFamily: "'TT Norms Pro', Arial, sans-serif",
+                          fontSize: config.counterNumberFontSize || "28px",
+                          fontWeight: config.counterNumberFontWeight || "700",
+                          color: config.counterNumberColor || "#1E3A5F"
+                        }}>{unit.value}</div>
+                        <div style={{
+                          fontFamily: "'TT Norms Pro', Arial, sans-serif",
+                          fontSize: config.counterLabelFontSize || "10px",
+                          color: config.counterLabelColor || "#6B7280",
+                          textTransform: "uppercase"
+                        }}>{unit.label}</div>
+                      </div>
+                      {idx < 3 && config.counterSeparator && (
+                        <span style={{ fontSize: "20px", color: config.counterNumberColor || "#1E3A5F" }}>{config.counterSeparator}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {/* Primary Button */}
+              {config.showButton !== false && (
+                <div style={{ marginTop: config.buttonMarginTop || "0", marginBottom: config.buttonMarginBottom || "0" }}>
+                  <EditableText
+                    value={config.buttonText || "Shop Now"}
+                    onChange={(v) => updateField("buttonText", v)}
+                    tag="span"
+                    style={{
+                      display: "inline-block",
+                      padding: config.buttonPadding || "14px 32px",
+                      fontFamily: config.buttonFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontSize: config.buttonFontSize || "14px",
+                      fontWeight: config.buttonFontWeight || "600",
+                      color: config.buttonTextColor || "#ffffff",
+                      backgroundColor: config.buttonBgColor || "#1E3A5F",
+                      borderRadius: config.buttonBorderRadius || "4px",
+                      textTransform: config.buttonTextTransform || "uppercase",
+                      letterSpacing: config.buttonLetterSpacing || "1px",
+                      cursor: "pointer"
+                    }}
+                    placeholder="Button Text"
+                  />
+                </div>
+              )}
+              
+              {/* Secondary Button */}
+              {config.showSecondaryButton && (
+                <div style={{ marginTop: config.secondaryButtonMarginTop || "12px" }}>
+                  <EditableText
+                    value={config.secondaryButtonText || "Learn More"}
+                    onChange={(v) => updateField("secondaryButtonText", v)}
+                    tag="span"
+                    style={{
+                      display: "inline-block",
+                      padding: config.secondaryButtonPadding || "12px 24px",
+                      fontFamily: config.secondaryButtonFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontSize: config.secondaryButtonFontSize || "14px",
+                      fontWeight: config.secondaryButtonFontWeight || "500",
+                      color: config.secondaryButtonTextColor || "#1E3A5F",
+                      backgroundColor: config.secondaryButtonBgColor || "transparent",
+                      borderRadius: config.secondaryButtonBorderRadius || "4px",
+                      border: config.secondaryButtonBorder ? `1px solid ${config.secondaryButtonBorderColor || "#1E3A5F"}` : "none",
+                      cursor: "pointer"
+                    }}
+                    placeholder="Secondary Button"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+          
+          {/* Image upload for background mode */}
+          {backgroundMode === "image" && !config.heroImage && (
+            <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+              <InlineImageEditor
+                imageUrl=""
+                width={100}
+                widthUnit="%"
+                alignment="center"
+                altText=""
+                linkUrl=""
+                onSave={(url) => updateField("heroImage", url)}
+                onSettingsChange={() => {}}
+              />
+            </div>
+          )}
         </div>
       );
     }
@@ -2335,23 +2273,296 @@ function ModuleSettingsPanel({
         )}
 
         {!isReusable && moduleType === "hero" && (
-          <div>
-            <Label>Style Variant</Label>
-            <Select
-              value={config.style || "classic"}
-              onValueChange={(v) => updateField("style", v)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="minimal">Minimal - Text only, light fonts</SelectItem>
-                <SelectItem value="classic">Classic - Image + text stacked</SelectItem>
-                <SelectItem value="overlay">Overlay - Text over image</SelectItem>
-                <SelectItem value="split">Split - Side by side layout</SelectItem>
-                <SelectItem value="centered">Centered - Prominent headline</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="space-y-4">
+            {/* Background Mode */}
+            <div>
+              <Label className="font-semibold">Background Mode</Label>
+              <Select
+                value={config.backgroundMode || "color"}
+                onValueChange={(v) => updateField("backgroundMode", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="color">Solid Color</SelectItem>
+                  <SelectItem value="image">Background Image</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Image settings when background mode is image */}
+            {config.backgroundMode === "image" && (
+              <>
+                <div>
+                  <Label>Background Image URL</Label>
+                  <Input
+                    value={config.heroImage || ""}
+                    onChange={(e) => updateField("heroImage", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+                <div>
+                  <Label>Image Height</Label>
+                  <Input
+                    value={config.imageHeight || "400px"}
+                    onChange={(e) => updateField("imageHeight", e.target.value)}
+                    placeholder="400px"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showOverlay"
+                    checked={config.showOverlay || false}
+                    onChange={(e) => updateField("showOverlay", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showOverlay">Add Dark Overlay</Label>
+                </div>
+                {config.showOverlay && (
+                  <div>
+                    <Label>Overlay Color</Label>
+                    <Input
+                      value={config.overlayColor || "rgba(0,0,0,0.4)"}
+                      onChange={(e) => updateField("overlayColor", e.target.value)}
+                      placeholder="rgba(0,0,0,0.4)"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            
+            <hr className="my-4 border-gray-200" />
+            
+            {/* Component Toggles */}
+            <div>
+              <Label className="font-semibold">Visible Components</Label>
+              <div className="space-y-2 mt-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showTags"
+                    checked={config.showTags || false}
+                    onChange={(e) => updateField("showTags", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showTags">Show Tags</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showTitle"
+                    checked={config.showTitle !== false}
+                    onChange={(e) => updateField("showTitle", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showTitle">Show Title</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showSubtitle"
+                    checked={config.showSubtitle !== false}
+                    onChange={(e) => updateField("showSubtitle", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showSubtitle">Show Subtitle</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showCounter"
+                    checked={config.showCounter || false}
+                    onChange={(e) => updateField("showCounter", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showCounter">Show Counter</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showButton"
+                    checked={config.showButton !== false}
+                    onChange={(e) => updateField("showButton", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showButton">Show Primary Button</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="showSecondaryButton"
+                    checked={config.showSecondaryButton || false}
+                    onChange={(e) => updateField("showSecondaryButton", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="showSecondaryButton">Show Secondary Button</Label>
+                </div>
+              </div>
+            </div>
+            
+            <hr className="my-4 border-gray-200" />
+            
+            {/* Content Alignment */}
+            <div>
+              <Label>Content Alignment</Label>
+              <Select
+                value={config.contentAlign || "center"}
+                onValueChange={(v) => updateField("contentAlign", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="left">Left</SelectItem>
+                  <SelectItem value="center">Center</SelectItem>
+                  <SelectItem value="right">Right</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Counter Settings */}
+            {config.showCounter && (
+              <>
+                <hr className="my-4 border-gray-200" />
+                <div>
+                  <Label className="font-semibold">Counter Values</Label>
+                  <div className="grid grid-cols-4 gap-2 mt-2">
+                    <div>
+                      <Label className="text-xs">Days</Label>
+                      <Input
+                        value={config.counterDays || "05"}
+                        onChange={(e) => updateField("counterDays", e.target.value)}
+                        className="text-center"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Hours</Label>
+                      <Input
+                        value={config.counterHours || "12"}
+                        onChange={(e) => updateField("counterHours", e.target.value)}
+                        className="text-center"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Min</Label>
+                      <Input
+                        value={config.counterMinutes || "30"}
+                        onChange={(e) => updateField("counterMinutes", e.target.value)}
+                        className="text-center"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Sec</Label>
+                      <Input
+                        value={config.counterSeconds || "00"}
+                        onChange={(e) => updateField("counterSeconds", e.target.value)}
+                        className="text-center"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            
+            {/* Button Settings */}
+            {config.showButton !== false && (
+              <>
+                <hr className="my-4 border-gray-200" />
+                <div>
+                  <Label className="font-semibold">Primary Button</Label>
+                  <div className="space-y-2 mt-2">
+                    <div>
+                      <Label className="text-xs">Button URL</Label>
+                      <Input
+                        value={config.buttonUrl || "#"}
+                        onChange={(e) => updateField("buttonUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Button Color</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="color"
+                          value={config.buttonBgColor || "#1E3A5F"}
+                          onChange={(e) => updateField("buttonBgColor", e.target.value)}
+                          className="w-12 h-10 p-1"
+                        />
+                        <Input
+                          value={config.buttonBgColor || "#1E3A5F"}
+                          onChange={(e) => updateField("buttonBgColor", e.target.value)}
+                          className="flex-1"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Text Color</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="color"
+                          value={config.buttonTextColor || "#ffffff"}
+                          onChange={(e) => updateField("buttonTextColor", e.target.value)}
+                          className="w-12 h-10 p-1"
+                        />
+                        <Input
+                          value={config.buttonTextColor || "#ffffff"}
+                          onChange={(e) => updateField("buttonTextColor", e.target.value)}
+                          className="flex-1"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            
+            {/* Secondary Button Settings */}
+            {config.showSecondaryButton && (
+              <>
+                <hr className="my-4 border-gray-200" />
+                <div>
+                  <Label className="font-semibold">Secondary Button</Label>
+                  <div className="space-y-2 mt-2">
+                    <div>
+                      <Label className="text-xs">Button URL</Label>
+                      <Input
+                        value={config.secondaryButtonUrl || "#"}
+                        onChange={(e) => updateField("secondaryButtonUrl", e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Text Color</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="color"
+                          value={config.secondaryButtonTextColor || "#1E3A5F"}
+                          onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
+                          className="w-12 h-10 p-1"
+                        />
+                        <Input
+                          value={config.secondaryButtonTextColor || "#1E3A5F"}
+                          onChange={(e) => updateField("secondaryButtonTextColor", e.target.value)}
+                          className="flex-1"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="secondaryButtonBorder"
+                        checked={config.secondaryButtonBorder !== false}
+                        onChange={(e) => updateField("secondaryButtonBorder", e.target.checked)}
+                        className="h-4 w-4"
+                      />
+                      <Label htmlFor="secondaryButtonBorder">Show Border</Label>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -2471,94 +2682,6 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {!isReusable && moduleType === "hero" && (
-          <>
-            <div>
-              <Label>Headline Size</Label>
-              <Select
-                value={config.headlineSize || "medium"}
-                onValueChange={(v) => updateField("headlineSize", v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="small">Small (24px)</SelectItem>
-                  <SelectItem value="medium">Medium (36px)</SelectItem>
-                  <SelectItem value="large">Large (48px)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {config.style === "split" && (
-              <div>
-                <Label>Layout</Label>
-                <Select
-                  value={config.layout || "image-left"}
-                  onValueChange={(v) => updateField("layout", v)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="image-left">Image Left</SelectItem>
-                    <SelectItem value="image-right">Image Right</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            {config.style === "overlay" && (
-              <div>
-                <Label>Overlay Color</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="color"
-                    value={config.overlayColor?.replace(/rgba?\([^)]+\)/, '#000000') || "#000000"}
-                    onChange={(e) => updateField("overlayColor", `${e.target.value}66`)}
-                    className="w-12 h-10 p-1"
-                  />
-                  <Select
-                    value={String(Math.round((config.overlayOpacity || 0.4) * 100))}
-                    onValueChange={(v) => updateField("overlayOpacity", parseInt(v) / 100)}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="Opacity" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="20">20% Opacity</SelectItem>
-                      <SelectItem value="40">40% Opacity</SelectItem>
-                      <SelectItem value="60">60% Opacity</SelectItem>
-                      <SelectItem value="80">80% Opacity</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
-            <div>
-              <Label>Button Color</Label>
-              <div className="flex gap-2">
-                <Input
-                  type="color"
-                  value={config.buttonColor || "#1E3A5F"}
-                  onChange={(e) => updateField("buttonColor", e.target.value)}
-                  className="w-12 h-10 p-1"
-                />
-                <Input
-                  value={config.buttonColor || "#1E3A5F"}
-                  onChange={(e) => updateField("buttonColor", e.target.value)}
-                  className="flex-1"
-                />
-              </div>
-            </div>
-            <div>
-              <Label>Button URL</Label>
-              <Input
-                value={config.buttonUrl || ""}
-                onChange={(e) => updateField("buttonUrl", e.target.value)}
-                placeholder="https://..."
-              />
-            </div>
-          </>
-        )}
 
         {!isReusable && moduleType === "two-column" && (
           <div>

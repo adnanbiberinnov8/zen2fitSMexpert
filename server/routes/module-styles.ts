@@ -4,84 +4,144 @@ import { heroStyles, textStyles, buttonStyles, imageStyles, productGridStyles } 
 
 const router = Router();
 
-const defaultStyleTemplates: Record<string, Record<string, { label: string; description: string; htmlTemplate: string }>> = {
-  hero: {
-    minimal: {
-      label: 'Minimal',
-      description: 'Clean, minimal hero with text focus',
-      htmlTemplate: `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: {{bgColor}};">
+const universalHeroTemplate = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {{backgroundColor}};">
   <tr>
-    <td style="padding: {{padding}};">
-      {{#if headline}}<h1 style="color: {{textColor}}; font-size: {{headlineSize}}; margin: 0 0 12px; font-weight: 400; letter-spacing: -0.5px;">{{headline}}</h1>{{/if}}
-      {{#if subheadline}}<p style="color: {{textColor}}; font-size: 16px; margin: 0 0 24px; line-height: 1.6; opacity: 0.8;">{{subheadline}}</p>{{/if}}
-      {{buttonHtml}}
-      {{#if imageUrl}}<div style="margin-top: 32px;">{{imageHtml}}</div>{{/if}}
-    </td>
-  </tr>
-</table>`
-    },
-    classic: {
-      label: 'Classic',
-      description: 'Traditional centered hero layout',
-      htmlTemplate: `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: {{bgColor}};">
-  <tr>
-    <td style="padding: {{padding}}; text-align: center;">
-      {{#if imageUrl}}<div style="text-align: {{heroImgAlign}}; margin-bottom: 24px;">{{imageHtml}}</div>{{/if}}
-      {{#if headline}}<h1 style="color: {{textColor}}; font-size: {{headlineSize}}; margin: 0 0 16px; font-weight: 700;">{{headline}}</h1>{{/if}}
-      {{#if subheadline}}<p style="color: {{textColor}}; font-size: 18px; margin: 0 0 24px; line-height: 1.5;">{{subheadline}}</p>{{/if}}
-      {{buttonHtml}}
-    </td>
-  </tr>
-</table>`
-    },
-    overlay: {
-      label: 'Overlay',
-      description: 'Image background with text overlay',
-      htmlTemplate: `<table width="100%" cellpadding="0" cellspacing="0" border="0">
-  <tr>
-    <td style="background-image: url('{{imageUrl}}'); background-size: cover; background-position: center;">
-      <div style="background-color: {{overlayColor}}; padding: 80px {{padding}}; text-align: center;">
-        {{#if headline}}<h1 style="color: #ffffff; font-size: {{headlineSize}}; margin: 0 0 16px; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">{{headline}}</h1>{{/if}}
-        {{#if subheadline}}<p style="color: #ffffff; font-size: 18px; margin: 0 0 32px; line-height: 1.5; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">{{subheadline}}</p>{{/if}}
-        {{buttonHtml}}
-      </div>
-    </td>
-  </tr>
-</table>`
-    },
-    split: {
-      label: 'Split',
-      description: 'Two-column layout with image and text',
-      htmlTemplate: `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: {{bgColor}};">
-  <tr>
-    <td style="padding: {{padding}};">
-      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+    <td align="center" style="padding: {{paddingTop}} {{paddingRight}} {{paddingBottom}} {{paddingLeft}};">
+      <table role="presentation" width="{{containerWidth}}" cellspacing="0" cellpadding="0" border="0" style="max-width: {{containerWidth}};">
         <tr>
-          {{#if imageUrl}}<td width="50%" style="vertical-align: middle; padding-right: 20px;">{{imageHtml}}</td>{{/if}}
-          <td style="vertical-align: middle;">
-            {{#if headline}}<h1 style="color: {{textColor}}; font-size: {{headlineSize}}; margin: 0 0 16px; font-weight: 700;">{{headline}}</h1>{{/if}}
-            {{#if subheadline}}<p style="color: {{textColor}}; font-size: 16px; margin: 0 0 24px; line-height: 1.5;">{{subheadline}}</p>{{/if}}
-            {{buttonHtml}}
+          <td style="{{#if heroImage}}background-image: url('{{heroImage}}'); background-size: {{backgroundSize}}; background-position: {{imagePosition}}; background-repeat: no-repeat;{{/if}} {{#if imageHeight}}min-height: {{imageHeight}};{{/if}}">
+            {{#if heroImage}}
+            <!--[if gte mso 9]>
+            <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:{{containerWidth}};">
+            <v:fill type="frame" src="{{heroImage}}" color="{{backgroundColor}}" />
+            <v:textbox inset="0,0,0,0">
+            <![endif]-->
+            {{/if}}
+            {{#if heroImage}}{{#if showOverlay}}
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {{overlayColor}};">
+              <tr>
+                <td style="padding: 40px 20px;">
+            {{/if}}{{/if}}
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+              <tr>
+                <td align="{{contentAlign}}">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: {{contentMaxWidth}}; margin: 0 auto;">
+                    <tr>
+                      <td>
+                        {{#if showTags}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 0 {{tagsMarginBottom}} 0;">
+                          <tr>
+                            <td align="{{tagsAlign}}">
+                              <span style="display: inline-block; font-family: {{tagFontStack}}; font-size: {{tagFontSize}}; font-weight: {{tagFontWeight}}; color: {{tagTextColor}}; background-color: {{tagBgColor}}; padding: {{tagPadding}}; border-radius: {{tagBorderRadius}}; text-transform: {{tagTextTransform}}; letter-spacing: {{tagLetterSpacing}};">{{tagText}}</span>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        {{#if showTitle}}
+                        <{{titleTag}} style="margin: 0 0 {{titleMarginBottom}} 0; font-family: {{titleFontStack}}; font-size: {{titleFontSize}}; font-weight: {{titleFontWeight}}; color: {{titleColor}}; line-height: {{titleLineHeight}}; text-align: {{titleTextAlign}}; text-transform: {{titleTextTransform}}; letter-spacing: {{titleLetterSpacing}};">{{titleText}}</{{titleTag}}>
+                        {{/if}}
+                        {{#if showSubtitle}}
+                        <p style="margin: 0 0 {{subtitleMarginBottom}} 0; font-family: {{subtitleFontStack}}; font-size: {{subtitleFontSize}}; font-weight: {{subtitleFontWeight}}; color: {{subtitleColor}}; line-height: {{subtitleLineHeight}}; text-align: {{subtitleTextAlign}};">{{subtitleText}}</p>
+                        {{/if}}
+                        {{#if showCounter}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto {{counterMarginBottom}} auto;">
+                          <tr>
+                            <td align="{{counterAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="display: inline-block;">
+                                <tr>
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}};">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; text-align: center;">{{counterDays}}</td></tr>
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterLabelFontSize}}; color: {{counterLabelColor}}; text-transform: uppercase; text-align: center;">DAYS</td></tr>
+                                    </table>
+                                  </td>
+                                  {{#if counterSeparator}}<td style="padding: 0 8px; font-size: 20px; color: {{counterNumberColor}}; vertical-align: middle;">{{counterSeparator}}</td>{{/if}}
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}};">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; text-align: center;">{{counterHours}}</td></tr>
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterLabelFontSize}}; color: {{counterLabelColor}}; text-transform: uppercase; text-align: center;">HOURS</td></tr>
+                                    </table>
+                                  </td>
+                                  {{#if counterSeparator}}<td style="padding: 0 8px; font-size: 20px; color: {{counterNumberColor}}; vertical-align: middle;">{{counterSeparator}}</td>{{/if}}
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}};">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; text-align: center;">{{counterMinutes}}</td></tr>
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterLabelFontSize}}; color: {{counterLabelColor}}; text-transform: uppercase; text-align: center;">MIN</td></tr>
+                                    </table>
+                                  </td>
+                                  {{#if counterSeparator}}<td style="padding: 0 8px; font-size: 20px; color: {{counterNumberColor}}; vertical-align: middle;">{{counterSeparator}}</td>{{/if}}
+                                  <td align="center" style="background-color: {{counterUnitBgColor}}; padding: {{counterUnitPadding}}; border-radius: {{counterUnitBorderRadius}};">
+                                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterNumberFontSize}}; font-weight: {{counterNumberFontWeight}}; color: {{counterNumberColor}}; text-align: center;">{{counterSeconds}}</td></tr>
+                                      <tr><td style="font-family: 'TT Norms Pro', Arial, sans-serif; font-size: {{counterLabelFontSize}}; color: {{counterLabelColor}}; text-transform: uppercase; text-align: center;">SEC</td></tr>
+                                    </table>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        {{#if showButton}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: {{buttonMarginTop}} auto {{buttonMarginBottom}} auto;">
+                          <tr>
+                            <td align="{{buttonAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                  <td style="border-radius: {{buttonBorderRadius}}; background-color: {{buttonBgColor}};">
+                                    <a href="{{buttonUrl}}" target="_blank" style="display: inline-block; padding: {{buttonPadding}}; font-family: {{buttonFontStack}}; font-size: {{buttonFontSize}}; font-weight: {{buttonFontWeight}}; color: {{buttonTextColor}}; text-decoration: none; border-radius: {{buttonBorderRadius}}; text-transform: {{buttonTextTransform}}; letter-spacing: {{buttonLetterSpacing}};">{{buttonText}}</a>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                        {{#if showSecondaryButton}}
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: {{secondaryButtonMarginTop}} auto 0 auto;">
+                          <tr>
+                            <td align="{{buttonAlign}}">
+                              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                  <td style="border-radius: {{secondaryButtonBorderRadius}}; background-color: {{secondaryButtonBgColor}}; {{#if secondaryButtonBorder}}border: 1px solid {{secondaryButtonBorderColor}};{{/if}}">
+                                    <a href="{{secondaryButtonUrl}}" target="_blank" style="display: inline-block; padding: {{secondaryButtonPadding}}; font-family: {{secondaryButtonFontStack}}; font-size: {{secondaryButtonFontSize}}; font-weight: {{secondaryButtonFontWeight}}; color: {{secondaryButtonTextColor}}; text-decoration: none; border-radius: {{secondaryButtonBorderRadius}};">{{secondaryButtonText}}</a>
+                                  </td>
+                                </tr>
+                              </table>
+                            </td>
+                          </tr>
+                        </table>
+                        {{/if}}
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+            {{#if heroImage}}{{#if showOverlay}}
+                </td>
+              </tr>
+            </table>
+            {{/if}}{{/if}}
+            {{#if heroImage}}
+            <!--[if gte mso 9]>
+            </v:textbox>
+            </v:rect>
+            <![endif]-->
+            {{/if}}
           </td>
         </tr>
       </table>
     </td>
   </tr>
-</table>`
-    },
-    centered: {
-      label: 'Centered',
-      description: 'Centered text with image below',
-      htmlTemplate: `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: {{bgColor}};">
-  <tr>
-    <td style="padding: 60px {{padding}}; text-align: center;">
-      {{#if headline}}<h1 style="color: {{textColor}}; font-size: {{headlineSize}}; margin: 0 0 16px; font-weight: 700; line-height: 1.2;">{{headline}}</h1>{{/if}}
-      {{#if subheadline}}<p style="color: {{textColor}}; font-size: 20px; margin: 0 0 32px; line-height: 1.5; max-width: 560px; margin-left: auto; margin-right: auto;">{{subheadline}}</p>{{/if}}
-      {{buttonHtml}}
-      {{#if imageUrl}}<div style="margin-top: 40px; text-align: {{heroImgAlign}};">{{imageHtml}}</div>{{/if}}
-    </td>
-  </tr>
-</table>`
+</table>`;
+
+const defaultStyleTemplates: Record<string, Record<string, { label: string; description: string; htmlTemplate: string }>> = {
+  hero: {
+    universal: {
+      label: 'Universal Hero',
+      description: 'Flexible hero with tags, title, subtitle, counter, and buttons - supports image or color background',
+      htmlTemplate: universalHeroTemplate
     }
   },
   text: {

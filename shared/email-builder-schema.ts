@@ -67,6 +67,11 @@ export const heroConfigSchema = moduleConfigSchema.extend({
   overlayColor: z.string().optional().default("rgba(0,0,0,0.4)"),
   // Container settings
   containerWidth: z.string().optional().default("600px"),
+  // Padding settings (separate for email compatibility)
+  paddingTop: z.string().optional().default("40px"),
+  paddingRight: z.string().optional().default("20px"),
+  paddingBottom: z.string().optional().default("40px"),
+  paddingLeft: z.string().optional().default("20px"),
   contentAlign: z.enum(["left", "center", "right"]).optional().default("center"),
   contentMaxWidth: z.string().optional().default("540px"),
   // Tags
