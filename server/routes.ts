@@ -33,6 +33,7 @@ import csvExportRouter from "./routes/csv-export";
 import workflowsRouter from "./routes/workflows";
 import emailBuilderRouter from "./routes/email-builder";
 import moduleStylesRouter from "./routes/module-styles";
+import testEmailChunksRouter from "./routes/test-email-chunks";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -1554,6 +1555,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Email Builder routes
   app.use('/api/email-builder', emailBuilderRouter);
   app.use('/api/module-styles', moduleStylesRouter);
+  
+  // Test email chunks (saved test email groups)
+  app.use('/api/test-email-chunks', testEmailChunksRouter);
   
   // Seed default email modules on startup
   emailBuilderService.seedDefaultModules().catch(err => 

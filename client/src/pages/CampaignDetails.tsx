@@ -7,8 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { TestEmailChunkSelector, saveTestEmailChunk } from "@/components/TestEmailChunkSelector";
 import { 
   ArrowLeft,
   Mail,
@@ -210,28 +210,20 @@ export default function CampaignDetails() {
     }
   });
 
-  // Test email state - persisted in localStorage
+  // Test email state
   const [showTestDialog, setShowTestDialog] = useState(false);
-  const [testEmails, setTestEmails] = useState(() => {
-    return localStorage.getItem('campaign_test_emails') || '';
-  });
-
-  // Save test emails to localStorage when they change
-  useEffect(() => {
-    if (testEmails) {
-      localStorage.setItem('campaign_test_emails', testEmails);
-    }
-  }, [testEmails]);
+  const [testEmails, setTestEmails] = useState('');
 
   const testEmailMutation = useMutation({
     mutationFn: async (emails: string[]) => {
       const response = await apiRequest(`/api/campaigns/${campaignId}/test`, "POST", { emails });
-      return response.json();
+      return { ...(await response.json()), sentEmails: emails };
     },
     onSuccess: (response: any) => {
       const results = response.data;
       if (results.failed === 0) {
         toast({ title: `Test email${results.sent > 1 ? 's' : ''} sent successfully`, description: `Sent to ${results.sent} recipient${results.sent > 1 ? 's' : ''}` });
+        saveTestEmailChunk(response.sentEmails);
       } else {
         toast({ 
           title: "Some test emails failed", 
@@ -665,24 +657,17 @@ export default function CampaignDetails() {
           <DialogHeader>
             <DialogTitle>Send Test Email</DialogTitle>
             <DialogDescription>
-              Enter email addresses to send a test version of this campaign. 
-              Separate multiple addresses with commas. Your addresses will be saved for next time.
+              Enter email addresses or select a saved group to send a test version of this campaign.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="test-emails">Email Addresses</Label>
-              <Textarea
-                id="test-emails"
-                placeholder="email1@example.com, email2@example.com"
-                value={testEmails}
-                onChange={(e) => setTestEmails(e.target.value)}
-                rows={3}
-              />
-              <p className="text-xs text-gray-500">
-                Template variables will use fallback values in test emails.
-              </p>
-            </div>
+          <div className="py-4">
+            <TestEmailChunkSelector
+              value={testEmails}
+              onChange={setTestEmails}
+            />
+            <p className="text-xs text-gray-500 mt-2">
+              Template variables will use fallback values in test emails.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowTestDialog(false)}>
