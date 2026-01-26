@@ -1352,6 +1352,8 @@ function WYSIWYGModulePreview({
 
     case "text": {
       const textStyle = config.style || "simple";
+      const fontFamily = config.fontFamily || "TTRegular";
+      const fontFamilyStyle = `'${fontFamily}', 'TT Norms Pro', Arial, sans-serif`;
       
       // Featured style - highlighted background
       if (textStyle === "featured") {
@@ -1362,7 +1364,8 @@ function WYSIWYGModulePreview({
               padding: config.padding || "30px",
               color: config.textColor || "#333",
               borderLeft: `4px solid ${config.accentColor || "#1E3A5F"}`,
-              minHeight: "80px"
+              minHeight: "80px",
+              fontFamily: fontFamilyStyle
             }}
           >
             <EditableHtml
@@ -1384,7 +1387,8 @@ function WYSIWYGModulePreview({
               padding: config.padding || "30px 40px",
               color: config.textColor || "#555",
               minHeight: "80px",
-              textAlign: "center"
+              textAlign: "center",
+              fontFamily: fontFamilyStyle
             }}
           >
             <div style={{ fontSize: "48px", color: "#ddd", lineHeight: 1, marginBottom: "10px" }}>"</div>
@@ -1409,7 +1413,8 @@ function WYSIWYGModulePreview({
               borderRadius: "8px",
               border: "1px solid #ffc107",
               minHeight: "80px",
-              margin: "10px"
+              margin: "10px",
+              fontFamily: fontFamilyStyle
             }}
           >
             <EditableHtml
@@ -1429,7 +1434,8 @@ function WYSIWYGModulePreview({
             backgroundColor: config.backgroundColor || "#ffffff", 
             padding: config.padding || "20px",
             color: config.textColor || "#333",
-            minHeight: "80px"
+            minHeight: "80px",
+            fontFamily: fontFamilyStyle
           }}
         >
           <EditableHtml
@@ -2350,23 +2356,41 @@ function ModuleSettingsPanel({
         )}
 
         {!isReusable && moduleType === "text" && (
-          <div>
-            <Label>Style Variant</Label>
-            <Select
-              value={config.style || "simple"}
-              onValueChange={(v) => updateField("style", v)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="simple">Simple - Plain text block</SelectItem>
-                <SelectItem value="featured">Featured - With background</SelectItem>
-                <SelectItem value="quote">Quote - Styled blockquote</SelectItem>
-                <SelectItem value="callout">Callout - Highlighted notice</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <>
+            <div>
+              <Label>Style Variant</Label>
+              <Select
+                value={config.style || "simple"}
+                onValueChange={(v) => updateField("style", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="simple">Simple - Plain text block</SelectItem>
+                  <SelectItem value="featured">Featured - With background</SelectItem>
+                  <SelectItem value="quote">Quote - Styled blockquote</SelectItem>
+                  <SelectItem value="callout">Callout - Highlighted notice</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Font Family</Label>
+              <Select
+                value={config.fontFamily || "TTRegular"}
+                onValueChange={(v) => updateField("fontFamily", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TTRegular">TT Norms Pro Regular</SelectItem>
+                  <SelectItem value="TTMedium">TT Norms Pro Medium</SelectItem>
+                  <SelectItem value="TTBold">TT Norms Pro Bold</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </>
         )}
 
         {!isReusable && moduleType === "button" && (
