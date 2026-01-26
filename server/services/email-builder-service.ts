@@ -683,6 +683,7 @@ td.b.x > table { width:100%!important } td.x > table > tbody > tr > td { width: 
 .mobile-full-width { width: 100% !important; max-width: 100% !important; }
 .mobile-stack { display: block !important; width: 100% !important; max-width: 100% !important; }
 .mobile-padding { padding-left: 16px !important; padding-right: 16px !important; }
+.mobile-padding-none { padding: 0 !important; }
 .mobile-center { text-align: center !important; }
 .hero-content { padding: 24px 16px !important; }
 .hero-title { font-size: 28px !important; line-height: 1.2 !important; }
@@ -1535,10 +1536,14 @@ ${rowProducts}
     
     const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
     
+    // Determine mobile padding class - if padding is 0 or none, don't add padding on mobile
+    const hasPadding = globalPaddingSize && globalPaddingSize !== '0' && globalPaddingSize !== '0px';
+    const mobilePaddingClass = hasPadding ? 'mobile-padding' : 'mobile-padding-none';
+    
     return `
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${globalPaddingColor};" class="mobile-full-width">
         <tr>
-          <td style="padding: ${globalPaddingSize};" class="mobile-padding">
+          <td style="padding: ${globalPaddingSize};" class="${mobilePaddingClass}">
             <table width="${contentWidth}" cellpadding="0" cellspacing="0" border="0" align="center" style="${backgroundStyle} min-height: 300px;" class="mobile-full-width">
               <tr>
                 <td style="padding: 40px 20px; position: relative; vertical-align: ${verticalAlign};" class="hero-content">
