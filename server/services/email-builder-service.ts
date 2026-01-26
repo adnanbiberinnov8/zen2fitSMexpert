@@ -1524,7 +1524,7 @@ ${rowProducts}
       const secButtonBorder = config.secondaryButtonBorder !== false ? `1px solid ${config.secondaryButtonBorderColor || '#1E3A5F'}` : 'none';
       contentHtml += `
         <div style="margin-top: ${config.secondaryButtonMarginTop || '12px'}; text-align: center;">
-          <a href="${config.secondaryButtonUrl || '#'}" style="display: inline-block; padding: ${config.secondaryButtonPadding || '12px 24px'}; font-family: ${secButtonFontFamily}; font-size: ${config.secondaryButtonFontSize || '14px'}; font-weight: ${config.secondaryButtonFontWeight || '500'}; color: ${secButtonTextColor}; background-color: ${secButtonBgColor}; border-radius: ${config.secondaryButtonBorderRadius || '4px'}; border: ${secButtonBorder}; text-decoration: none;">
+          <a href="${config.secondaryButtonUrl || '#'}" style="display: inline-block; padding: ${config.secondaryButtonPadding || '14px 32px'}; font-family: ${secButtonFontFamily}; font-size: ${config.secondaryButtonFontSize || '14px'}; font-weight: ${config.secondaryButtonFontWeight || '500'}; color: ${secButtonTextColor}; background-color: ${secButtonBgColor}; border-radius: ${config.secondaryButtonBorderRadius || '4px'}; border: ${secButtonBorder}; text-decoration: none;">
             ${config.secondaryButtonText || 'Learn More'}
           </a>
         </div>

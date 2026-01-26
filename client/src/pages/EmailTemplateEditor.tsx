@@ -1362,7 +1362,7 @@ function WYSIWYGModulePreview({
                     tag="span"
                     style={{
                       display: "inline-block",
-                      padding: config.secondaryButtonPadding || "12px 24px",
+                      padding: config.secondaryButtonPadding || "14px 32px",
                       fontFamily: config.secondaryButtonFontFamily || "TTNormsProMedium, Arial, sans-serif",
                       fontSize: config.secondaryButtonFontSize || "14px",
                       fontWeight: config.secondaryButtonFontWeight || "500",
