@@ -165,7 +165,7 @@ const templateVariables: Record<string, string[]> = {
 };
 
 const styleOptions: Record<string, string[]> = {
-  hero: ['minimal', 'classic', 'overlay', 'split', 'centered'],
+  hero: ['universal'],
   text: ['simple', 'featured', 'quote', 'callout'],
   button: ['solid', 'outline', 'pill', 'ghost'],
   image: ['full-width', 'rounded', 'framed', 'shadow'],
