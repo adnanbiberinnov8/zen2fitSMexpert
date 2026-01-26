@@ -1367,32 +1367,63 @@ ${rowProducts}
       `;
     }
     
-    // Counter
+    // Counter with live JavaScript countdown
     if (config.showCounter) {
       const counterBgColor = config.counterUnitBgColor || '#f5f5f5';
       const counterNumberColor = config.counterNumberColor || '#1E3A5F';
       const counterLabelColor = config.counterLabelColor || '#6B7280';
       const counterFontFamily = config.counterFontFamily || 'Arial, sans-serif';
+      const counterId = `countdown_${Date.now()}`;
+      const counterEndDate = config.counterEndDate || '';
       const units = [
-        { value: config.counterDays || '05', label: config.counterLabelDays || 'DAYS' },
-        { value: config.counterHours || '12', label: config.counterLabelHours || 'HOURS' },
-        { value: config.counterMinutes || '30', label: config.counterLabelMin || 'MIN' },
-        { value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
+        { id: 'days', value: config.counterDays || '00', label: config.counterLabelDays || 'DAYS' },
+        { id: 'hours', value: config.counterHours || '00', label: config.counterLabelHours || 'HOURS' },
+        { id: 'minutes', value: config.counterMinutes || '00', label: config.counterLabelMin || 'MIN' },
+        { id: 'seconds', value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
       ];
       
       contentHtml += `
-        <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;">
+        <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;" id="${counterId}">
           <tr>
-            ${units.map((unit, idx) => `
+            ${units.map((unit) => `
               <td style="padding: 0 4px;">
                 <div style="background-color: ${counterBgColor}; padding: ${config.counterUnitPadding || '12px 16px'}; border-radius: ${config.counterUnitBorderRadius || '8px'}; text-align: center;">
-                  <div style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
+                  <div id="${counterId}_${unit.id}" style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
                   <div style="font-family: ${counterFontFamily}; font-size: ${config.counterLabelFontSize || '10px'}; color: ${counterLabelColor}; text-transform: uppercase;">${unit.label}</div>
                 </div>
               </td>
             `).join('')}
           </tr>
         </table>
+        ${counterEndDate ? `
+        <script>
+        (function() {
+          var endDate = new Date("${counterEndDate}").getTime();
+          var counterId = "${counterId}";
+          function updateCountdown() {
+            var now = new Date().getTime();
+            var diff = endDate - now;
+            if (diff <= 0) {
+              document.getElementById(counterId + "_days").textContent = "00";
+              document.getElementById(counterId + "_hours").textContent = "00";
+              document.getElementById(counterId + "_minutes").textContent = "00";
+              document.getElementById(counterId + "_seconds").textContent = "00";
+              return;
+            }
+            var days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            var hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            var minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+            var seconds = Math.floor((diff % (1000 * 60)) / 1000);
+            document.getElementById(counterId + "_days").textContent = String(days).padStart(2, "0");
+            document.getElementById(counterId + "_hours").textContent = String(hours).padStart(2, "0");
+            document.getElementById(counterId + "_minutes").textContent = String(minutes).padStart(2, "0");
+            document.getElementById(counterId + "_seconds").textContent = String(seconds).padStart(2, "0");
+          }
+          updateCountdown();
+          setInterval(updateCountdown, 1000);
+        })();
+        </script>
+        ` : ''}
       `;
     }
     
