@@ -565,14 +565,9 @@ function EditableText({
 }
 
 const FONT_FAMILIES = [
-  { value: "'TT Norms Pro', Arial, sans-serif", label: "TT Norms Pro" },
-  { value: "Arial, sans-serif", label: "Arial" },
-  { value: "Helvetica, Arial, sans-serif", label: "Helvetica" },
-  { value: "Georgia, serif", label: "Georgia" },
-  { value: "'Times New Roman', serif", label: "Times New Roman" },
-  { value: "Verdana, sans-serif", label: "Verdana" },
-  { value: "'Trebuchet MS', sans-serif", label: "Trebuchet MS" },
-  { value: "'Courier New', monospace", label: "Courier New" },
+  { value: "TTNormsProRegular, Arial, sans-serif", label: "TT Norms Pro Regular" },
+  { value: "TTNormsProMedium, Arial, sans-serif", label: "TT Norms Pro Medium" },
+  { value: "TTNormsProBold, Arial, sans-serif", label: "TT Norms Pro Bold" },
 ];
 
 function FontFamilySelect({
@@ -588,7 +583,7 @@ function FontFamilySelect({
     <div>
       {label && <Label className="text-xs">{label}</Label>}
       <Select
-        value={value || "'TT Norms Pro', Arial, sans-serif"}
+        value={value || "TTNormsProRegular, Arial, sans-serif"}
         onValueChange={onChange}
       >
         <SelectTrigger>
@@ -1222,7 +1217,7 @@ function WYSIWYGModulePreview({
                     tag="span"
                     style={{
                       display: "inline-block",
-                      fontFamily: config.tagFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontFamily: config.tagFontFamily || "TTNormsProRegular, Arial, sans-serif",
                       fontSize: config.tagFontSize || "12px",
                       fontWeight: config.tagFontWeight || "600",
                       color: config.tagTextColor || "#ffffff",
@@ -1245,7 +1240,7 @@ function WYSIWYGModulePreview({
                   tag={config.titleTag || "h1"}
                   style={{
                     margin: `0 0 ${config.titleMarginBottom || "16px"} 0`,
-                    fontFamily: config.titleFontStack || "'TT Norms Pro', Arial, sans-serif",
+                    fontFamily: config.titleFontFamily || "TTNormsProBold, Arial, sans-serif",
                     fontSize: config.titleFontSize || "36px",
                     fontWeight: config.titleFontWeight || "700",
                     color: hasImage && config.showOverlay ? "#ffffff" : (config.titleColor || "#1E3A5F"),
@@ -1266,7 +1261,7 @@ function WYSIWYGModulePreview({
                   tag="p"
                   style={{
                     margin: `0 0 ${config.subtitleMarginBottom || "24px"} 0`,
-                    fontFamily: config.subtitleFontStack || "'TT Norms Pro', Arial, sans-serif",
+                    fontFamily: config.subtitleFontFamily || "TTNormsProRegular, Arial, sans-serif",
                     fontSize: config.subtitleFontSize || "16px",
                     fontWeight: config.subtitleFontWeight || "400",
                     color: hasImage && config.showOverlay ? "#ffffff" : (config.subtitleColor || "#4B5563"),
@@ -1294,13 +1289,13 @@ function WYSIWYGModulePreview({
                         textAlign: "center"
                       }}>
                         <div style={{
-                          fontFamily: "'TT Norms Pro', Arial, sans-serif",
+                          fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
                           fontSize: config.counterNumberFontSize || "28px",
                           fontWeight: config.counterNumberFontWeight || "700",
                           color: config.counterNumberColor || "#1E3A5F"
                         }}>{unit.value}</div>
                         <div style={{
-                          fontFamily: "'TT Norms Pro', Arial, sans-serif",
+                          fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
                           fontSize: config.counterLabelFontSize || "10px",
                           color: config.counterLabelColor || "#6B7280",
                           textTransform: "uppercase"
@@ -1324,7 +1319,7 @@ function WYSIWYGModulePreview({
                     style={{
                       display: "inline-block",
                       padding: config.buttonPadding || "14px 32px",
-                      fontFamily: config.buttonFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontFamily: config.buttonFontFamily || "TTNormsProMedium, Arial, sans-serif",
                       fontSize: config.buttonFontSize || "14px",
                       fontWeight: config.buttonFontWeight || "600",
                       color: config.buttonTextColor || "#ffffff",
@@ -1349,7 +1344,7 @@ function WYSIWYGModulePreview({
                     style={{
                       display: "inline-block",
                       padding: config.secondaryButtonPadding || "12px 24px",
-                      fontFamily: config.secondaryButtonFontStack || "'TT Norms Pro', Arial, sans-serif",
+                      fontFamily: config.secondaryButtonFontFamily || "TTNormsProMedium, Arial, sans-serif",
                       fontSize: config.secondaryButtonFontSize || "14px",
                       fontWeight: config.secondaryButtonFontWeight || "500",
                       color: config.secondaryButtonTextColor || "#1E3A5F",
