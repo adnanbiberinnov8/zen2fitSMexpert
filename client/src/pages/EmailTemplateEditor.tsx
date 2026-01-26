@@ -1194,17 +1194,17 @@ function WYSIWYGModulePreview({
       const contentWidth = 600 - (paddingSize * 2);
       
       return (
-        <div 
-          style={{ 
-            backgroundColor: config.globalPaddingColor || "transparent",
-            padding: config.globalPaddingSize || "0px",
-            maxWidth: "600px",
-            margin: "0 auto",
-            position: "relative"
-          }}
-        >
+        <div style={{ width: "100%", position: "relative" }}>
           <ModuleLabel type="hero" />
           <div 
+            style={{ 
+              backgroundColor: config.globalPaddingColor || "transparent",
+              padding: config.globalPaddingSize || "0px",
+              maxWidth: "600px",
+              margin: "0 auto"
+            }}
+          >
+            <div 
             style={{ 
               backgroundColor: config.backgroundColor || "#ffffff",
               padding: "40px 20px",
@@ -1414,7 +1414,9 @@ function WYSIWYGModulePreview({
               />
             </div>
           )}
+          </div>
         </div>
+      </div>
       );
     }
 
@@ -1431,20 +1433,26 @@ function WYSIWYGModulePreview({
       const paddingBottom = config.desktopPaddingBottom || "20px";
       const paddingLeft = config.desktopPaddingLeft || "0px";
       
+      // Outer wrapper for label positioning
+      const outerWrapperStyle: React.CSSProperties = {
+        width: "100%",
+        position: "relative"
+      };
+      
       // Wrapper for 600px max-width
       const wrapperStyle: React.CSSProperties = {
         maxWidth: "600px",
         margin: "0 auto",
-        width: "100%",
-        position: "relative"
+        width: "100%"
       };
       
       // Featured style - highlighted background
       if (textStyle === "featured") {
         return (
-          <div style={wrapperStyle}>
+          <div style={outerWrapperStyle}>
             <ModuleLabel type="text" />
-            <div 
+            <div style={wrapperStyle}>
+              <div 
               style={{ 
                 backgroundColor: bgColor, 
                 paddingTop: paddingTop,
@@ -1459,11 +1467,12 @@ function WYSIWYGModulePreview({
               }}
             >
               <EditableHtml
-                value={config.content || ""}
-                onChange={(v) => updateField("content", v)}
-                style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
-                placeholder="<p>Click to edit featured text...</p>"
-              />
+                  value={config.content || ""}
+                  onChange={(v) => updateField("content", v)}
+                  style={{ lineHeight: config.lineHeight || "1.6", fontSize: textSize }}
+                  placeholder="<p>Click to edit featured text...</p>"
+                />
+              </div>
             </div>
           </div>
         );
@@ -1472,9 +1481,10 @@ function WYSIWYGModulePreview({
       // Quote style - blockquote appearance
       if (textStyle === "quote") {
         return (
-          <div style={wrapperStyle}>
+          <div style={outerWrapperStyle}>
             <ModuleLabel type="text" />
-            <div 
+            <div style={wrapperStyle}>
+              <div 
               style={{ 
                 backgroundColor: bgColor, 
                 paddingTop: paddingTop,
