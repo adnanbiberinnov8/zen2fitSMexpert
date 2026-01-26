@@ -5,7 +5,7 @@ export const moduleTypes = [
   "hero",
   "text",
   "two-column",
-  "product-grid",
+  "products",
   "footer",
   "spacer",
   "button",
@@ -19,7 +19,7 @@ export type ModuleType = typeof moduleTypes[number];
 export const reusableModuleTypes: ModuleType[] = ["header", "footer"];
 
 // Editable modules can be customized directly in the template editor
-export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", "product-grid", "spacer", "button", "image"];
+export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", "products", "spacer", "button", "image"];
 
 export const isReusableModuleType = (type: ModuleType): boolean => reusableModuleTypes.includes(type);
 
@@ -186,7 +186,7 @@ export const twoColumnConfigSchema = moduleConfigSchema.extend({
   gap: z.string().optional(),
 });
 
-export const productGridStyles = ["grid", "carousel", "list", "cards"] as const;
+export const productGridStyles = ["compact", "spaced"] as const;
 export type ProductGridStyle = typeof productGridStyles[number];
 
 export const productGridFieldsSchema = z.object({
@@ -220,8 +220,8 @@ export const pimProductSchema = z.object({
 export type PIMProduct = z.infer<typeof pimProductSchema>;
 
 export const productGridConfigSchema = moduleConfigSchema.extend({
-  style: z.enum(productGridStyles).optional().default("grid"),
-  columns: z.number().min(1).max(4).optional(),
+  style: z.enum(productGridStyles).optional().default("compact"),
+  productGap: z.number().min(0).max(50).optional().default(10),
   showPrice: z.boolean().optional(),
   showDescription: z.boolean().optional(),
   productIds: z.array(z.string()).optional(),

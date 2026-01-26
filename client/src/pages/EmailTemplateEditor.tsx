@@ -95,7 +95,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
   hero: Layout,
   text: Type,
   "two-column": Columns,
-  "product-grid": Grid3X3,
+  "products": Grid3X3,
   header: Layout,
   footer: Square,
   spacer: Square,
@@ -107,7 +107,7 @@ const moduleTypeLabels: Record<ModuleType, string> = {
   hero: "Hero Banner",
   text: "Text Block",
   "two-column": "Two Column",
-  "product-grid": "Product Grid",
+  "products": "Products",
   header: "Header",
   footer: "Footer",
   spacer: "Spacer",
@@ -920,39 +920,31 @@ function ProductGridSettings({
       <div>
         <Label>Style</Label>
         <Select
-          value={config.style || "grid"}
+          value={config.style || "compact"}
           onValueChange={(v) => updateField("style", v)}
         >
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {productGridStyles.map((style) => (
-              <SelectItem key={style} value={style}>
-                {style.charAt(0).toUpperCase() + style.slice(1)}
-              </SelectItem>
-            ))}
+            <SelectItem value="compact">Compact (No Spacing)</SelectItem>
+            <SelectItem value="spaced">Spaced (With Gap)</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      <div>
-        <Label>Columns</Label>
-        <Select
-          value={String(config.columns || 2)}
-          onValueChange={(v) => updateField("columns", parseInt(v))}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="1">1 Column</SelectItem>
-            <SelectItem value="2">2 Columns</SelectItem>
-            <SelectItem value="3">3 Columns</SelectItem>
-            <SelectItem value="4">4 Columns</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {config.style === "spaced" && (
+        <div>
+          <Label>Gap Between Products (px)</Label>
+          <Input
+            type="number"
+            min={0}
+            max={50}
+            value={config.productGap !== undefined ? config.productGap : 10}
+            onChange={(e) => updateField("productGap", parseInt(e.target.value) || 0)}
+          />
+        </div>
+      )}
 
       <div>
         <Label>Country (for pricing)</Label>
@@ -1102,7 +1094,7 @@ const ModuleLabel = ({ type }: { type: string }) => {
     hero: "Hero",
     text: "Text",
     "two-column": "Two Column",
-    "product-grid": "Product Grid",
+    "products": "Products",
     button: "Button",
     spacer: "Spacer",
     image: "Image",
@@ -1585,9 +1577,11 @@ function WYSIWYGModulePreview({
         </div>
       );
 
-    case "product-grid":
+    case "products": {
       const pimProductsData: PIMProduct[] = config.pimProducts || [];
-      const cols = config.columns || 2;
+      const productStyle = config.style || "compact";
+      const productGap = productStyle === "spaced" ? (config.productGap || 10) : 0;
+      const cols = Math.min(pimProductsData.length || 1, 4);
       const fields = config.fieldVisibility || {
         showName: true,
         showPrice: true,
@@ -1597,8 +1591,7 @@ function WYSIWYGModulePreview({
         showColor: false,
         showStock: false,
       };
-      const gridStyle = config.style || "grid";
-      
+            
       const renderPIMProduct = (product: PIMProduct, index: number) => {
         const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
         const uniqueKey = product.variantSku || product.sku || `pim-${index}`;
@@ -1612,8 +1605,8 @@ function WYSIWYGModulePreview({
                   style={{ 
                     maxWidth: "100%", 
                     height: "auto", 
-                    borderRadius: gridStyle === "cards" ? "8px" : "4px",
-                    boxShadow: gridStyle === "cards" ? "0 2px 8px rgba(0,0,0,0.1)" : "none"
+                    borderRadius: "4px",
+                    boxShadow: "none"
                   }} 
                 />
               ) : (
@@ -1672,7 +1665,7 @@ function WYSIWYGModulePreview({
                   color: "#fff", 
                   padding: "8px 16px", 
                   border: "none", 
-                  borderRadius: gridStyle === "cards" ? "20px" : "4px",
+                  borderRadius: "4px",
                   textDecoration: "none",
                   fontSize: "13px",
                   marginTop: "5px"
@@ -1688,7 +1681,7 @@ function WYSIWYGModulePreview({
       
       return (
         <div style={{ backgroundColor: config.backgroundColor || "#ffffff", padding: "20px", position: "relative" }}>
-          <ModuleLabel type="product-grid" />
+          <ModuleLabel type="products" />
           {config.sectionTitle && (
             <h2 style={{ 
               fontFamily: "'TT Norms Pro', Arial, sans-serif",
@@ -1703,10 +1696,9 @@ function WYSIWYGModulePreview({
             </h2>
           )}
           <div style={{ 
-            display: gridStyle === "list" ? "flex" : "grid", 
-            flexDirection: gridStyle === "list" ? "column" : undefined,
-            gridTemplateColumns: gridStyle !== "list" ? `repeat(${cols}, 1fr)` : undefined, 
-            gap: "20px" 
+            display: "grid",
+            gridTemplateColumns: `repeat(${cols}, 1fr)`, 
+            gap: `${productGap}px`
           }}>
             {pimProductsData.length > 0 ? (
               pimProductsData.map((product, index) => renderPIMProduct(product, index))
@@ -1725,6 +1717,7 @@ function WYSIWYGModulePreview({
           </div>
         </div>
       );
+    }
 
     case "header":
       return (
@@ -3197,7 +3190,7 @@ function ModuleSettingsPanel({
           </div>
         )}
 
-        {!isReusable && moduleType === "product-grid" && (
+        {!isReusable && moduleType === "products" && (
           <ProductGridSettings config={config} updateField={updateField} />
         )}
 
@@ -4442,7 +4435,7 @@ export default function EmailTemplateEditor() {
               });
 
               // Also ensure all module types are available
-              const allTypes: ModuleType[] = ["header", "hero", "text", "two-column", "product-grid", "image", "button", "spacer", "footer"];
+              const allTypes: ModuleType[] = ["header", "hero", "text", "two-column", "products", "image", "button", "spacer", "footer"];
               
               return allTypes.map((type) => {
                 const module = modulesByType.get(type);
@@ -4475,7 +4468,7 @@ export default function EmailTemplateEditor() {
                         <Icon className="h-6 w-6 text-[#1E3A5F]" />
                       </div>
                       <p className="font-medium text-sm">{moduleTypeLabels[type]}</p>
-                      <p className="text-xs text-gray-500">{type === "two-column" ? "Layout" : type === "product-grid" ? "Products" : ""}</p>
+                      <p className="text-xs text-gray-500">{type === "two-column" ? "Layout" : type === "products" ? "Products" : ""}</p>
                     </CardContent>
                   </Card>
                 );

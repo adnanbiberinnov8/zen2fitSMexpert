@@ -419,7 +419,7 @@ class EmailBuilderService {
           </table>
         `;
 
-      case "product-grid":
+      case "products":
         return this.renderProductGridModule(config, bgColor, textColor, padding);
 
       case "footer":
@@ -824,8 +824,8 @@ ${bodyHtml}
         isDefault: true,
       },
       {
-        name: "Product Grid 3-Column",
-        type: "product-grid",
+        name: "Products Default",
+        type: "products",
         description: "Display products in a 3-column grid with gray background",
         config: {
           backgroundColor: "#e8e9ed",
@@ -1138,9 +1138,10 @@ ${bodyHtml}
   }
 
   renderProductGridModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string): string {
-    const columns = config.columns || 3;
     const gridBgColor = config.backgroundColor || '#e8e9ed';
     const pimProducts = config.pimProducts || [];
+    const style = config.style || 'compact';
+    const productGap = style === 'spaced' ? (config.productGap || 10) : 0;
     const fields = config.fields || {
       showName: true,
       showPrice: true,
@@ -1161,6 +1162,9 @@ ${bodyHtml}
       ).filter(Boolean);
     }
     
+    // Auto-calculate columns based on number of products (max 4)
+    const columns = Math.min(products.length || 1, 4);
+    
     if (products.length === 0) {
       return `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
@@ -1179,9 +1183,11 @@ ${bodyHtml}
       `.trim();
     }
 
-    // Calculate column widths for 3-column layout (33.1667% each with small gap)
-    const colWidth = columns === 3 ? 199 : Math.floor(600 / columns);
-    const colPercent = columns === 3 ? '33.1667%' : `${Math.floor(100 / columns)}%`;
+    // Calculate column widths based on number of products and gap
+    const totalGap = productGap * (columns - 1);
+    const availableWidth = 600 - totalGap;
+    const colWidth = Math.floor(availableWidth / columns);
+    const colPercent = `${(colWidth / 600) * 100}%`;
     
     let productHtml = '';
     
