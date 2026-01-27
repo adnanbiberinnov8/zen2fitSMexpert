@@ -1,21 +1,20 @@
-import { Client } from "@replit/object-storage";
+import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage.js";
 import { nanoid } from "nanoid";
 import { LibraryImageModel, ImageFolderModel, ImageUsageModel } from "../models/ImageLibrary.js";
 import type { LibraryImage, ImageFolder, ImageUsage, InsertLibraryImage, InsertImageFolder, InsertImageUsage, ImageUsageEntityType } from "../../shared/email-builder-schema.js";
 import { allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
 
-let objectStorageClient: Client | null = null;
-
-function getClient(): Client {
-  if (!objectStorageClient) {
-    objectStorageClient = new Client();
+function getBucketName(): string {
+  const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+  if (!bucketId) {
+    throw new Error("DEFAULT_OBJECT_STORAGE_BUCKET_ID not set. Create a bucket in 'Object Storage' tool.");
   }
-  return objectStorageClient;
+  return bucketId;
 }
 
 function getPublicUrl(objectKey: string): string {
-  const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-  return `https://objectstorage.replit.com/${bucketId}/${objectKey}`;
+  const bucketId = getBucketName();
+  return `https://storage.googleapis.com/${bucketId}/${objectKey}`;
 }
 
 function generateStoragePath(originalFileName: string): { objectKey: string; fileName: string } {
@@ -51,9 +50,14 @@ export const imageLibraryService = {
     }
 
     const { objectKey, fileName } = generateStoragePath(originalFileName);
-    const bucket = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID!;
+    const bucketName = getBucketName();
 
-    await getClient().uploadFromBytes(objectKey, buffer);
+    const bucket = objectStorageClient.bucket(bucketName);
+    const file = bucket.file(objectKey);
+    await file.save(buffer, {
+      contentType: mimeType,
+      public: true,
+    });
 
     const cdnUrl = getPublicUrl(objectKey);
 
@@ -67,7 +71,7 @@ export const imageLibraryService = {
       altText: options?.altText || "",
       folderId: options?.folderId || null,
       storageProvider: "replit-object-storage",
-      bucket,
+      bucket: bucketName,
       objectKey,
       cdnUrl
     };
@@ -226,7 +230,10 @@ export const imageLibraryService = {
     if (!doc) return false;
 
     try {
-      await getClient().delete(doc.objectKey);
+      const bucketName = getBucketName();
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(doc.objectKey);
+      await file.delete();
     } catch (error) {
       console.error("Failed to delete from object storage:", error);
     }
