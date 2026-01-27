@@ -57,3 +57,23 @@ Preferred communication style: Simple, everyday language.
 ### Third-Party Integrations
 - **SendGrid**: Email delivery service.
 - **ActiveCampaign**: Marketing automation platform for segment export.
+
+### Image Library Configuration
+The Image Library supports two storage modes:
+
+**1. Replit Object Storage (Default)**
+- Uses Replit's built-in object storage with API proxy for serving images
+- Images served via `/api/image-library/serve/{objectKey}` endpoint
+- Requires `DEFAULT_OBJECT_STORAGE_BUCKET_ID` env var (auto-configured)
+
+**2. External S3/CDN (Production Recommended)**
+For production email sending, configure external S3-compatible storage with a public CDN:
+- `S3_ENDPOINT` (optional) - Custom S3 endpoint for non-AWS storage (e.g., Cloudflare R2, MinIO)
+- `S3_ACCESS_KEY` - S3 access key ID
+- `S3_SECRET_KEY` - S3 secret access key
+- `S3_BUCKET` - S3 bucket name
+- `S3_REGION` (optional) - AWS region, defaults to "auto"
+- `CDN_BASE_URL` - Public CDN base URL (e.g., https://cdn.example.com)
+- `PUBLIC_PREFIX` (optional) - Object key prefix, defaults to "public"
+
+When external S3 is configured, uploaded images get direct CDN URLs (https://cdn.example.com/public/email-builder/...) instead of API proxy URLs, ensuring reliable image delivery in emails.

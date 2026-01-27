@@ -17,7 +17,9 @@ import {
   Info,
   X,
   Check,
-  Loader2
+  Loader2,
+  AlertTriangle,
+  CheckCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +53,10 @@ export default function ImageLibrary() {
   const [editAltText, setEditAltText] = useState("");
   const [uploading, setUploading] = useState(false);
   const [folderPath, setFolderPath] = useState<ImageFolder[]>([]);
+
+  const { data: storageConfig } = useQuery<{ provider: string; hasPublicCdn: boolean; warning: string | null }>({
+    queryKey: ["/api/image-library/storage-config"]
+  });
 
   const { data: foldersData = [], isLoading: foldersLoading } = useQuery<ImageFolder[]>({
     queryKey: ["/api/image-library/folders"]
@@ -211,6 +217,19 @@ export default function ImageLibrary() {
                 <h1 className="text-2xl font-bold text-[#1E3A5F]">Image Library</h1>
                 <p className="text-gray-500 text-sm">Manage images for email templates</p>
               </div>
+              {storageConfig && (
+                <div className={`ml-4 px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 ${
+                  storageConfig.hasPublicCdn 
+                    ? "bg-green-50 text-green-700 border border-green-200" 
+                    : "bg-amber-50 text-amber-700 border border-amber-200"
+                }`}>
+                  {storageConfig.hasPublicCdn ? (
+                    <><CheckCircle className="h-3.5 w-3.5" /> External CDN configured</>
+                  ) : (
+                    <><AlertTriangle className="h-3.5 w-3.5" /> Using API proxy (configure S3/CDN for production)</>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Button 

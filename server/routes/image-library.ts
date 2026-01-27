@@ -4,6 +4,7 @@ import { imageLibraryService } from "../services/image-library-service.js";
 import { insertImageFolderSchema, allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
 import sizeOf from "image-size";
 import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage.js";
+import { isExternalS3Configured } from "../services/external-s3-storage.js";
 
 const router = Router();
 
@@ -241,6 +242,54 @@ router.get("/serve/:objectKey(*)", async (req: Request, res: Response) => {
     if (!res.headersSent) {
       res.status(500).json({ error: error.message });
     }
+  }
+});
+
+router.get("/storage-config", (_req: Request, res: Response) => {
+  res.json({
+    provider: isExternalS3Configured() ? "external-s3" : "replit-object-storage",
+    hasPublicCdn: isExternalS3Configured(),
+    warning: isExternalS3Configured() 
+      ? null 
+      : "Using Replit object storage with API proxy. Configure S3_ACCESS_KEY, S3_SECRET_KEY, S3_BUCKET, and CDN_BASE_URL for direct public CDN URLs."
+  });
+});
+
+router.post("/validate-urls", async (req: Request, res: Response) => {
+  try {
+    const { urls } = req.body as { urls: string[] };
+    
+    if (!Array.isArray(urls)) {
+      return res.status(400).json({ error: "urls must be an array" });
+    }
+
+    const issues: { url: string; issue: string }[] = [];
+    
+    for (const url of urls) {
+      if (!url) continue;
+      
+      if (url.includes("/api/image-library/serve") || url.includes("/api/")) {
+        if (!isExternalS3Configured()) {
+          issues.push({ 
+            url, 
+            issue: "API proxy URL detected. This will work but may have reliability issues in emails. Configure external S3/CDN for production use." 
+          });
+        } else {
+          issues.push({ 
+            url, 
+            issue: "API proxy URL should not be used when external S3/CDN is configured. Re-upload or re-select the image." 
+          });
+        }
+      }
+    }
+
+    res.json({ 
+      valid: issues.length === 0,
+      issues,
+      hasExternalCdn: isExternalS3Configured()
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
   }
 });
 

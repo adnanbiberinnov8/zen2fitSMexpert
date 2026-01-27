@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { LibraryImageModel, ImageFolderModel, ImageUsageModel } from "../models/ImageLibrary.js";
 import type { LibraryImage, ImageFolder, ImageUsage, InsertLibraryImage, InsertImageFolder, InsertImageUsage, ImageUsageEntityType } from "../../shared/email-builder-schema.js";
 import { allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
+import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage.js";
 
 function getBucketName(): string {
   const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
@@ -25,7 +26,7 @@ function getBaseUrl(): string {
   return '';
 }
 
-function getPublicUrl(objectKey: string): string {
+function getFallbackUrl(objectKey: string): string {
   const baseUrl = getBaseUrl();
   return `${baseUrl}/api/image-library/serve/${encodeURIComponent(objectKey)}`;
 }
@@ -63,15 +64,27 @@ export const imageLibraryService = {
     }
 
     const { objectKey, fileName } = generateStoragePath(originalFileName);
-    const bucketName = getBucketName();
-
-    const bucket = objectStorageClient.bucket(bucketName);
-    const file = bucket.file(objectKey);
-    await file.save(buffer, {
-      contentType: mimeType,
-    });
-
-    const cdnUrl = getPublicUrl(objectKey);
+    
+    let cdnUrl: string;
+    let storageProvider: string;
+    let bucket: string;
+    
+    if (isExternalS3Configured()) {
+      const result = await uploadToExternalS3(buffer, objectKey, mimeType);
+      cdnUrl = result.cdnUrl;
+      storageProvider = "external-s3";
+      bucket = process.env.S3_BUCKET || "";
+    } else {
+      const bucketName = getBucketName();
+      const bucketClient = objectStorageClient.bucket(bucketName);
+      const file = bucketClient.file(objectKey);
+      await file.save(buffer, {
+        contentType: mimeType,
+      });
+      cdnUrl = getFallbackUrl(objectKey);
+      storageProvider = "replit-object-storage";
+      bucket = bucketName;
+    }
 
     const imageData: InsertLibraryImage & { id?: string } = {
       fileName,
@@ -82,8 +95,8 @@ export const imageLibraryService = {
       height: options?.height,
       altText: options?.altText || "",
       folderId: options?.folderId || null,
-      storageProvider: "replit-object-storage",
-      bucket: bucketName,
+      storageProvider,
+      bucket,
       objectKey,
       cdnUrl
     };
