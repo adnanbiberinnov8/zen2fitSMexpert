@@ -11,10 +11,13 @@ export interface ExternalS3Config {
 }
 
 function getExternalS3Config(): ExternalS3Config | null {
-  const accessKeyId = process.env.S3_ACCESS_KEY;
-  const secretAccessKey = process.env.S3_SECRET_KEY;
-  const bucket = process.env.S3_BUCKET;
-  const cdnBaseUrl = process.env.CDN_BASE_URL;
+  // Support both Railway env vars (AWS_*) and standard S3_* vars
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY;
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.S3_SECRET_KEY;
+  const bucket = process.env.AWS_S3_BUCKET_NAME || process.env.S3_BUCKET;
+  const endpoint = process.env.AWS_ENDPOINT_URL || process.env.S3_ENDPOINT;
+  // CDN URL defaults to endpoint URL for S3-compatible storage like Cloudflare R2
+  const cdnBaseUrl = process.env.CDN_BASE_URL || endpoint;
 
   if (!accessKeyId || !secretAccessKey || !bucket || !cdnBaseUrl) {
     return null;
@@ -29,7 +32,7 @@ function getExternalS3Config(): ExternalS3Config | null {
   }
 
   return {
-    endpoint: process.env.S3_ENDPOINT,
+    endpoint,
     region: process.env.S3_REGION || "auto",
     accessKeyId,
     secretAccessKey,

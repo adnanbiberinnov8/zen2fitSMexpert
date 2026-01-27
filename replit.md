@@ -77,3 +77,10 @@ For production email sending, configure external S3-compatible storage with a pu
 - `PUBLIC_PREFIX` (optional) - Object key prefix, defaults to "public"
 
 When external S3 is configured, uploaded images get direct CDN URLs (https://cdn.example.com/public/email-builder/...) instead of API proxy URLs, ensuring reliable image delivery in emails.
+
+**Railway Environment Variable Mapping:**
+The system also supports Railway-style AWS environment variables:
+- `AWS_ACCESS_KEY_ID` → maps to S3_ACCESS_KEY
+- `AWS_SECRET_ACCESS_KEY` → maps to S3_SECRET_KEY
+- `AWS_S3_BUCKET_NAME` → maps to S3_BUCKET
+- `AWS_ENDPOINT_URL` → maps to both S3_ENDPOINT and CDN_BASE_URL (if CDN_BASE_URL not set)
