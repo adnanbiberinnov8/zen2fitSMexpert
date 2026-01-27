@@ -1,0 +1,108 @@
+Yes — that approach is directionally exactly right, and it fixes the core issue: emails can only render images reachable from the public internet, so internal API paths will always break.
+
+A few important tweaks/landmines to make it production-proof:
+
+What you got right
+
+Separate Image Library metadata (MongoDB) from binary storage (object storage/CDN).
+
+Folder model (separate collection) + nested support is clean.
+
+Image Picker modal reused across widgets/editors is the right UX.
+
+Public CDN URL stored and used in templates is the key fix.
+
+What I’d adjust / add
+1) Don’t upload directly into a “public folder” blindly
+
+“Public by default” is fine if your product is meant to publish images publicly, but you still want control:
+
+Use a storage prefix like: public/email-builder/{accountId}/{yyyy}/{mm}/{uuid}.{ext}
+
+Enforce file type allowlist (png/jpg/webp/gif; svg only if you sanitize or disallow in emails)
+
+Enforce max size and optionally resize/optimize (webp variants)
+
+If you ever need “private images”, you can support signed URLs later, but for email rendering, public is typical.
+
+2) Store storage key + cdnUrl, not only cdnUrl
+
+CDN URLs can change (domain change, CDN provider swap, cache-busting).
+Store:
+
+storageProvider (s3/minio/etc)
+
+bucket
+
+objectKey
+
+cdnUrl (derived but stored for convenience)
+This makes deletion, migration, and cache invalidation sane.
+
+3) Usage tracking: pick an approach now
+
+There are two common patterns:
+
+A) Denormalized counters (simple, fast)
+
+usageCount on image document
+
+usedInTemplates: [templateId] (be careful: can grow large)
+
+B) Separate usage collection (more scalable)
+image_usage:
+
+imageId, entityType (template|block|module), entityId, createdAt
+This is cleaner for “show me everywhere this image is used”.
+
+I’d lean B if templates/modules can be many.
+
+4) Deletion rules must be explicit
+
+Define behavior:
+
+If image is used → block deletion (preferred) OR “soft delete” and keep serving URL
+
+Folders deletion: either move images to root or block if not empty
+Emails already sent might reference old URLs, so hard deleting can break historical emails.
+
+Practical rule:
+
+Use soft delete for images; background cleanup only when not referenced + older than X days.
+
+5) Email HTML safety
+
+When inserting into templates:
+
+Always store/use alt
+
+Prefer setting width/height when known (some clients layout better)
+
+Normalize URLs to https only (avoid mixed content)
+
+If you allow SVG: many email clients don’t support it well; it’s often not worth it.
+
+6) Upload endpoint: avoid proxying large files through your API if possible
+
+If your infra allows it, best-practice is:
+
+Backend returns pre-signed upload URL (client uploads directly to object storage)
+
+Backend “confirms” upload and writes metadata
+This reduces load and speeds uploads.
+
+If you keep server-side upload, still OK — just ensure streaming and limits.
+
+7) CDN caching & versioning
+
+If users replace an image but want existing templates to update:
+
+Either create a new image record (immutable assets) — simplest
+
+Or support versioning and add cache-busting query strings or new object keys
+
+I strongly recommend immutable uploads:
+
+“Replace” = upload new file → new image ID/URL
+
+Optionally offer “replace but keep URL” later (more complex).

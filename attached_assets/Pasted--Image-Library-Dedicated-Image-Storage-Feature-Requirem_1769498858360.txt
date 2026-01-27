@@ -1,0 +1,124 @@
+📁 Image Library & Dedicated Image Storage – Feature Requirements
+Goal
+
+Implement a dedicated image storage system for the project that acts as a central image library, similar to the Media Library in SendGrid.
+All uploaded images must be stored in one place and reusable across the entire platform.
+
+Core Requirements
+1. Central Image Library
+
+Create a global Image Library where all uploaded images are stored.
+
+The library must persist images even if the widget or page where they were uploaded is deleted.
+
+Images should be reusable in multiple widgets, pages, or components without re-uploading.
+
+2. Folder Structure
+
+The image library must support folders:
+
+Create folder
+
+Rename folder
+
+Delete folder (with confirmation)
+
+Move images between folders
+
+Support nested folders (optional but preferred).
+
+Images not assigned to a folder should go into a default folder (e.g. Root or Uncategorized).
+
+3. Image Upload
+
+Allow uploading images:
+
+Directly from the Image Library
+
+From any widget that requires an image
+
+When uploading from a widget, the image must be automatically added to the Image Library.
+
+Support common formats: JPG, PNG, WEBP, SVG (optional).
+
+Optional: file size and dimension validation.
+
+4. Image Selection in Widgets
+
+When a widget requires an image, show an “Image Picker” modal with two options:
+
+Choose from Image Library
+
+Upload New Image
+
+Selecting an existing image should only store a reference (ID / URL), not duplicate the file.
+
+Widgets must not store raw image files themselves.
+
+5. Image Metadata
+
+Each image should store:
+
+Unique ID
+
+File name
+
+URL / storage path
+
+Folder ID
+
+File size
+
+Dimensions (width × height)
+
+Upload date
+
+Uploaded by (optional)
+
+Alt text (editable)
+
+6. Image Management
+
+Preview images (thumbnail + full view)
+
+Rename image
+
+Update alt text
+
+Delete image (with warning if used in widgets)
+
+Optional: show where the image is used (widgets/pages)
+
+7. Backend / Storage Notes
+
+Images must be stored in a dedicated storage layer (e.g. S3, Blob Storage, or local storage abstraction).
+
+Database should store metadata only, not image binaries.
+
+Widgets should reference images by ID or URL.
+
+Deleting an image should:
+
+Either be blocked if used
+
+Or mark it as deleted and break references gracefully (define behavior)
+
+8. UX Expectations
+
+Fast search by name
+
+Folder navigation sidebar
+
+Grid view with thumbnails
+
+Lazy loading for large libraries
+
+Clean, SendGrid-like media experience
+
+Non-Goals (Explicit)
+
+Widgets should not manage image uploads independently
+
+No image duplication per widget
+
+No hard-coded widget image paths
