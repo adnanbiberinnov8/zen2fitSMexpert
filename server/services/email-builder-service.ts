@@ -823,6 +823,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "Simple Text Block",
@@ -837,6 +838,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "Two Column Layout",
@@ -851,6 +853,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "Products Default",
@@ -873,6 +876,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "TOM TAILOR Footer",
@@ -913,6 +917,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "CTA Button",
@@ -929,6 +934,7 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "Full Width Image",
@@ -943,31 +949,51 @@ ${bodyHtml}
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
       {
         name: "Countdown Timer",
         type: "countdown",
-        description: "Animated GIF countdown timer for sale endings and events",
+        description: "Animated GIF countdown timer using NECIG service",
         config: {
           targetTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-          timezone: "Europe/Ljubljana",
+          tz: "Europe/Ljubljana",
           width: 500,
-          height: 80,
-          bgColor: "#ffffff",
-          numberColor: "#000000",
-          labelColor: "#666666",
-          fontFamily: "Arial",
-          labelDays: "days",
-          labelHours: "hours",
-          labelMinutes: "min",
-          labelSeconds: "sec",
-          showLabels: true,
+          height: 100,
+          bg: "1E3A5F",
+          color: "ffffff",
+          labelColor: "cccccc",
+          separatorColor: "ffffff",
+          fontSize: 48,
+          font: "BebasNeue",
+          fontWeight: "normal",
+          labelFontSize: 12,
+          labelStyle: "below",
+          labelCase: "uppercase",
+          labels: "Days,Hrs,Mins,Secs",
+          labelGap: 5,
+          separator: ":",
+          spacing: 10,
+          paddingX: 10,
+          paddingY: 10,
+          align: "center",
+          verticalAlign: "middle",
+          showDays: true,
+          showHours: true,
+          showMinutes: true,
+          showSeconds: true,
+          padNumbers: true,
+          minDigits: 2,
+          frames: 30,
+          frameDelay: 1000,
+          expiredText: "00:00:00:00",
+          expiredLabel: "EXPIRED",
           backgroundColor: "#ffffff",
-          alignment: "center",
           padding: "20px",
         },
         htmlTemplate: "",
         isDefault: true,
+        isReusable: false,
       },
     ];
 
@@ -1426,122 +1452,50 @@ ${allProducts}
       `;
     }
     
-    // Counter with Sendtric countdown (works in all email clients)
-    if (config.showCounter) {
-      const counterEndDate = config.counterEndDate || '';
-      const sendtricTimerUrl = config.sendtricTimerUrl || '';
+    // Counter using NECIG animated GIF countdown (works in all email clients)
+    if (config.showCounter && config.counterEndDate) {
+      const counterWidth = config.counterWidth || 400;
+      const counterHeight = config.counterHeight || 80;
       
-      if (counterEndDate) {
-        const endDate = new Date(counterEndDate);
-        const unixTimestamp = Math.floor(endDate.getTime() / 1000);
-        const counterId = `cd_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        
-        // Colors
-        const numberColor = config.counterNumberColor || '#1E3A5F';
-        const labelColor = config.counterLabelColor || '#6B7280';
-        const boxBgColor = config.counterUnitBgColor || '#f5f5f5';
-        
-        // Labels
-        const dayLabel = config.counterLabelDays || 'DAYS';
-        const hourLabel = config.counterLabelHours || 'HOURS';
-        const minLabel = config.counterLabelMin || 'MIN';
-        const secLabel = config.counterLabelSec || 'SEC';
-        
-        // Build image URL for email clients (fallback)
-        const imgUrl = `/api/countdown?to=${unixTimestamp}&fg=${numberColor.replace('#', '')}&lc=${labelColor.replace('#', '')}&boxBg=${boxBgColor.replace('#', '')}&day=${encodeURIComponent(dayLabel)}&hour=${encodeURIComponent(hourLabel)}&min=${encodeURIComponent(minLabel)}&sec=${encodeURIComponent(secLabel)}`;
-        
-        // Live HTML countdown (works in browsers, preview, "view in browser" links)
-        contentHtml += `
-          <div id="${counterId}" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
-            <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;" class="countdown-table">
-              <tr>
-                <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
-                    <div id="${counterId}_days" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${dayLabel}</div>
-                  </div>
-                </td>
-                <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
-                    <div id="${counterId}_hours" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${hourLabel}</div>
-                  </div>
-                </td>
-                <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
-                    <div id="${counterId}_min" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${minLabel}</div>
-                  </div>
-                </td>
-                <td style="padding: 0 4px;">
-                  <div style="background-color: ${boxBgColor}; padding: 12px 16px; border-radius: 8px; text-align: center; min-width: 50px;" class="countdown-box">
-                    <div id="${counterId}_sec" style="font-family: Arial, sans-serif; font-size: 28px; font-weight: 700; color: ${numberColor};" class="countdown-number">00</div>
-                    <div style="font-family: Arial, sans-serif; font-size: 10px; color: ${labelColor}; text-transform: uppercase;" class="countdown-label">${secLabel}</div>
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </div>
-          <script>
-          (function() {
-            var endTime = ${unixTimestamp} * 1000;
-            var id = "${counterId}";
-            function update() {
-              var now = Date.now();
-              var diff = Math.max(0, endTime - now);
-              var d = Math.floor(diff / 86400000);
-              var h = Math.floor((diff % 86400000) / 3600000);
-              var m = Math.floor((diff % 3600000) / 60000);
-              var s = Math.floor((diff % 60000) / 1000);
-              var de = document.getElementById(id + "_days");
-              var he = document.getElementById(id + "_hours");
-              var me = document.getElementById(id + "_min");
-              var se = document.getElementById(id + "_sec");
-              if (de) de.textContent = String(d).padStart(2, "0");
-              if (he) he.textContent = String(h).padStart(2, "0");
-              if (me) me.textContent = String(m).padStart(2, "0");
-              if (se) se.textContent = String(s).padStart(2, "0");
-            }
-            update();
-            setInterval(update, 1000);
-          })();
-          </script>
-          <!--[if !mso]><!-->
-          <noscript>
-            <div style="margin: 0 auto; text-align: center;">
-              <img src="${imgUrl}" alt="Countdown Timer" style="max-width: 100%; height: auto;" />
-            </div>
-          </noscript>
-          <!--<![endif]-->
-        `;
-      } else {
-        // Fallback: static counter when no end date is set
-        const counterBgColor = config.counterUnitBgColor || '#f5f5f5';
-        const counterNumberColor = config.counterNumberColor || '#1E3A5F';
-        const counterLabelColor = config.counterLabelColor || '#6B7280';
-        const counterFontFamily = config.counterFontFamily || 'Arial, sans-serif';
-        const units = [
-          { value: config.counterDays || '00', label: config.counterLabelDays || 'DAYS' },
-          { value: config.counterHours || '00', label: config.counterLabelHours || 'HOURS' },
-          { value: config.counterMinutes || '00', label: config.counterLabelMin || 'MIN' },
-          { value: config.counterSeconds || '00', label: config.counterLabelSec || 'SEC' }
-        ];
-        
-        contentHtml += `
-          <table cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto;">
-            <tr>
-              ${units.map((unit) => `
-                <td style="padding: 0 4px;">
-                  <div style="background-color: ${counterBgColor}; padding: ${config.counterUnitPadding || '12px 16px'}; border-radius: ${config.counterUnitBorderRadius || '8px'}; text-align: center;">
-                    <div style="font-family: ${counterFontFamily}; font-size: ${config.counterNumberFontSize || '28px'}; font-weight: ${config.counterNumberFontWeight || '700'}; color: ${counterNumberColor};">${unit.value}</div>
-                    <div style="font-family: ${counterFontFamily}; font-size: ${config.counterLabelFontSize || '10px'}; color: ${counterLabelColor}; text-transform: uppercase;">${unit.label}</div>
-                  </div>
-                </td>
-              `).join('')}
-            </tr>
-          </table>
-        `;
-      }
+      // Generate NECIG countdown URL with all parameters
+      const necigUrl = generateCountdownUrl({
+        time: config.counterEndDate,
+        width: counterWidth,
+        height: counterHeight,
+        bg: (config.counterBgColor || "transparent").replace("#", ""),
+        color: (config.counterNumberColor || "1E3A5F").replace("#", ""),
+        labelColor: (config.counterLabelColor || "6B7280").replace("#", ""),
+        fontSize: config.counterFontSize || 36,
+        font: config.counterFont || "BebasNeue",
+        fontWeight: config.counterFontWeight || "normal",
+        labelStyle: config.counterLabelStyle || "below",
+        labelCase: config.counterLabelCase || "uppercase",
+        labelDays: config.counterLabelDays || "DAYS",
+        labelHours: config.counterLabelHours || "HOURS",
+        labelMinutes: config.counterLabelMin || "MIN",
+        labelSeconds: config.counterLabelSec || "SEC",
+        tz: config.counterTimezone || "Europe/Ljubljana",
+        separator: config.counterSeparator || ":",
+        spacing: config.counterSpacing || 0,
+        align: "center",
+        verticalAlign: "middle",
+        showDays: config.counterShowDays !== false,
+        showHours: config.counterShowHours !== false,
+        showMinutes: config.counterShowMinutes !== false,
+        showSeconds: config.counterShowSeconds !== false,
+        padNumbers: true,
+        minDigits: 2,
+        frames: 30,
+        frameDelay: 1000,
+        expiredText: config.counterExpiredText || "00:00:00:00",
+        expiredLabel: config.counterExpiredLabel || "EXPIRED",
+      });
+      
+      contentHtml += `
+        <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
+          <img src="${necigUrl}" alt="Countdown Timer" width="${counterWidth}" height="${counterHeight}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" />
+        </div>
+      `;
     }
     
     // Primary Button
@@ -1926,10 +1880,10 @@ ${allProducts}
       time: targetTime,
       width: config.width || 600,
       height: config.height || 120,
-      bg: (config.bgColor || "1E3A5F").replace("#", ""),
-      color: (config.textColor || "ffffff").replace("#", ""),
-      labelColor: config.labelColor?.replace("#", ""),
-      separatorColor: config.separatorColor?.replace("#", ""),
+      bg: (config.bg || config.bgColor || "000000").replace("#", ""),
+      color: (config.color || config.textColor || "ffffff").replace("#", ""),
+      labelColor: (config.labelColor || "").replace("#", "") || undefined,
+      separatorColor: (config.separatorColor || "").replace("#", "") || undefined,
       fontSize: config.fontSize || 48,
       font: config.font || "BebasNeue",
       fontWeight: config.fontWeight || "normal",
@@ -1942,7 +1896,7 @@ ${allProducts}
       labelHours: config.labelHours,
       labelMinutes: config.labelMinutes,
       labelSeconds: config.labelSeconds,
-      tz: config.timezone || "Europe/Ljubljana",
+      tz: config.tz || config.timezone || "Europe/Ljubljana",
       separator: config.separator || ":",
       separatorFont: config.separatorFont,
       spacing: config.spacing || 0,
@@ -1959,7 +1913,7 @@ ${allProducts}
       minDigits: config.minDigits || 2,
       frames: config.frames || 30,
       frameDelay: config.frameDelay || 1000,
-      shadowColor: config.shadowColor?.replace("#", ""),
+      shadowColor: (config.shadowColor || "").replace("#", "") || undefined,
       shadowBlur: config.shadowBlur || 0,
       shadowOffsetX: config.shadowOffsetX || 0,
       shadowOffsetY: config.shadowOffsetY || 0,

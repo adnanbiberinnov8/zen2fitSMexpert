@@ -1,0 +1,188 @@
+NECIG - Node Email Countdown Image Generator
+A lightweight Node.js microservice that generates animated GIF countdown timers on-demand, specifically designed for use in emails.
+
+Features
+Generate animated GIF countdown timers via REST API
+Fully customizable: colors, fonts, sizes, spacing, and more
+Individual label customization for each time unit
+Timezone support for accurate countdowns across regions
+Show/hide specific time units (days, hours, minutes, seconds)
+Text shadow effects
+Custom expired state messages
+Email-client compatible GIF format
+Ready for deployment on Heroku and Railway.app
+Prerequisites
+Node.js >= 16.0.0
+Installation
+npm install
+Usage
+Start the server
+npm start
+The server runs on http://localhost:3000 by default (configurable via PORT environment variable).
+
+Development mode
+npm run dev
+API Endpoints
+Generate Countdown GIF
+GET /countdown
+Required Parameter
+Parameter	Description	Example
+time	Target date/time (ISO format)	2025-12-25T00:00:00
+Dimensions
+Parameter	Default	Description
+width	600	Image width in pixels
+height	120	Image height in pixels
+Colors
+Parameter	Default	Description
+bg	000000	Background color (hex without #)
+color	ffffff	Number/text color (hex without #)
+labelColor	(same as color)	Label color (hex without #)
+separatorColor	(same as color)	Separator/colon color (hex without #)
+Typography - Numbers
+Parameter	Default	Description
+fontSize	48	Number font size in pixels
+font	BebasNeue	Font name (must exist in fonts folder)
+fontWeight	normal	Font weight: normal, bold
+Typography - Labels
+Parameter	Default	Description
+labelFontSize	(auto)	Label font size (defaults to fontSize × 0.28)
+labelFont	(same as font)	Label font name
+labelStyle	below	Label position: below, above, none
+labelCase	uppercase	Label case: uppercase, lowercase, capitalize, none
+labels	Days,Hrs,Mins,Secs	Comma-separated labels for all units
+labelDays		Custom label for days (overrides labels)
+labelHours		Custom label for hours (overrides labels)
+labelMinutes		Custom label for minutes (overrides labels)
+labelSeconds		Custom label for seconds (overrides labels)
+labelGap	5	Gap between numbers and labels in pixels
+Separator
+Parameter	Default	Description
+separator	:	Character between time units
+separatorFont	(same as font)	Font for separator
+Layout
+Parameter	Default	Description
+spacing	0	Spacing between time units in pixels
+paddingX	0	Horizontal padding in pixels
+paddingY	0	Vertical padding in pixels
+align	center	Horizontal alignment: left, center, right
+verticalAlign	middle	Vertical alignment: top, middle, bottom
+Units Visibility
+Parameter	Default	Description
+showDays	true	Show days unit
+showHours	true	Show hours unit
+showMinutes	true	Show minutes unit
+showSeconds	true	Show seconds unit
+Number Formatting
+Parameter	Default	Description
+padNumbers	true	Pad numbers with leading zeros
+minDigits	2	Minimum digits per unit
+Animation
+Parameter	Default	Description
+frames	30	Number of animation frames
+frameDelay	1000	Delay between frames in milliseconds
+Effects
+Parameter	Default	Description
+shadowColor		Text shadow color (hex without #)
+shadowBlur	0	Shadow blur radius
+shadowOffsetX	0	Shadow horizontal offset
+shadowOffsetY	0	Shadow vertical offset
+Expired State
+Parameter	Default	Description
+expiredText	00:00:00:00	Text displayed when countdown expires
+expiredLabel	EXPIRED	Label displayed when expired (empty to hide)
+Timezone
+Parameter	Default	Description
+tz	(local)	Timezone in IANA format
+Supported Timezones - Central Europe (CET/CEST)
+Country	Timezone
+Slovenia	Europe/Ljubljana
+Croatia	Europe/Zagreb
+Bosnia & Herzegovina	Europe/Sarajevo
+Serbia	Europe/Belgrade
+Montenegro	Europe/Podgorica
+North Macedonia	Europe/Skopje
+Albania	Europe/Tirane
+Hungary	Europe/Budapest
+Austria	Europe/Vienna
+Slovakia	Europe/Bratislava
+Czech Republic	Europe/Prague
+Poland	Europe/Warsaw
+Supported Timezones - Eastern Europe (EET/EEST)
+Country	Timezone
+Romania	Europe/Bucharest
+Bulgaria	Europe/Sofia
+Moldova	Europe/Chisinau
+Ukraine	Europe/Kyiv
+Greece	Europe/Athens
+Other Common Timezones
+Region	Timezone
+UTC	UTC
+London	Europe/London
+Paris	Europe/Paris
+Berlin	Europe/Berlin
+Moscow	Europe/Moscow
+New York	America/New_York
+Los Angeles	America/Los_Angeles
+Tokyo	Asia/Tokyo
+Shanghai	Asia/Shanghai
+Sydney	Australia/Sydney
+Examples
+Basic countdown
+GET /countdown?time=2025-12-25T00:00:00
+Custom colors
+GET /countdown?time=2025-12-25T00:00:00&bg=1a1a2e&color=00d4ff&labelColor=888888
+With spacing between units
+GET /countdown?time=2025-12-25T00:00:00&spacing=20
+Custom font
+GET /countdown?time=2025-12-25T00:00:00&font=TTNormsPro-Bold&fontSize=60
+Individual labels (multi-language)
+GET /countdown?time=2025-12-25T00:00:00&labelDays=Tage&labelHours=Std&labelMinutes=Min&labelSeconds=Sek
+Labels above numbers
+GET /countdown?time=2025-12-25T00:00:00&labelStyle=above
+No labels
+GET /countdown?time=2025-12-25T00:00:00&labelStyle=none
+Only hours, minutes, seconds
+GET /countdown?time=2025-12-25T00:00:00&showDays=false
+With timezone
+GET /countdown?time=2025-12-25T00:00:00&tz=Europe/Belgrade
+With shadow effect
+GET /countdown?time=2025-12-25T00:00:00&shadowColor=000000&shadowBlur=4&shadowOffsetY=2
+Full customization example
+GET /countdown?time=2025-12-25T00:00:00&width=700&height=150&bg=2d1b4e&color=f8b500&labelColor=cccccc&font=TTNormsPro-Bold&fontSize=56&spacing=25&labelDays=Days&labelHours=Hours&labelMinutes=Minutes&labelSeconds=Seconds&tz=Europe/Ljubljana
+Usage in Email
+Embed the countdown in your email HTML:
+
+<img src="https://your-server.com/countdown?time=2025-12-25T00:00:00" alt="Countdown Timer" />
+Adding Custom Fonts
+Place .ttf font files in the fonts/ directory
+Reference them by filename (without extension) using the font parameter
+Note: Only TTF and OTF formats are supported. Convert WOFF/WOFF2 files to TTF using online converters.
+
+Available Fonts
+Font	Parameter
+Bebas Neue	font=BebasNeue
+TT Norms Pro Bold	font=TTNormsPro-Bold
+TT Norms Pro Medium	font=TTNormsPro-Medium
+TT Norms Pro Regular	font=TTNormsPro-Regular
+Other Endpoints
+Health Check
+GET /health
+Returns JSON with status and timestamp for monitoring.
+
+API Documentation
+GET /
+Returns JSON with all available parameters and examples.
+
+Project Structure
+NECIG/
+├── server.js           # Express server and API endpoints
+├── src/
+│   └── generateGif.js  # Core GIF generation logic
+├── fonts/
+│   ├── BebasNeue.ttf
+│   ├── TTNormsPro-Bold.ttf
+│   ├── TTNormsPro-Medium.ttf
+│   └── TTNormsPro-Regular.ttf
+├── package.json
+├── Procfile            # Heroku deployment
+└── railway.json        # Railway.app deployment
