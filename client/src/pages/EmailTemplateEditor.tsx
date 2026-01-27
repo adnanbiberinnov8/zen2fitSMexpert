@@ -1306,46 +1306,68 @@ function WYSIWYGModulePreview({
                 />
               )}
               
-              {/* Counter */}
+              {/* Counter - NECIG Animated GIF */}
               {config.showCounter && (
-                <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center", gap: "8px" }}>
-                  {[
-                    { value: config.counterDays || "05", label: config.counterLabelDays || "DAYS", labelKey: "counterLabelDays" },
-                    { value: config.counterHours || "12", label: config.counterLabelHours || "HOURS", labelKey: "counterLabelHours" },
-                    { value: config.counterMinutes || "30", label: config.counterLabelMin || "MIN", labelKey: "counterLabelMin" },
-                    { value: config.counterSeconds || "00", label: config.counterLabelSec || "SEC", labelKey: "counterLabelSec" }
-                  ].map((unit, idx) => (
-                    <div key={idx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <div style={{
-                        backgroundColor: config.counterUnitBgColor || "#f5f5f5",
-                        padding: config.counterUnitPadding || "12px 16px",
-                        borderRadius: config.counterUnitBorderRadius || "8px",
-                        textAlign: "center"
-                      }}>
-                        <div style={{
-                          fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
-                          fontSize: config.counterNumberFontSize || "28px",
-                          fontWeight: config.counterNumberFontWeight || "700",
-                          color: config.counterNumberColor || "#1E3A5F"
-                        }}>{unit.value}</div>
-                        <EditableText
-                          value={unit.label}
-                          onChange={(v) => updateField(unit.labelKey, v)}
-                          tag="div"
-                          style={{
-                            fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
-                            fontSize: config.counterLabelFontSize || "10px",
-                            color: config.counterLabelColor || "#6B7280",
-                            textTransform: "uppercase"
+                <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center" }}>
+                  {config.counterEndDate ? (
+                    (() => {
+                      const necigBaseUrl = "https://necig-production.up.railway.app";
+                      const params = new URLSearchParams();
+                      params.set("time", config.counterEndDate);
+                      params.set("tz", config.counterTimezone || "Europe/Ljubljana");
+                      params.set("width", String(config.counterWidth || 400));
+                      params.set("height", String(config.counterHeight || 80));
+                      if (config.counterBgColor && config.counterBgColor !== "transparent") {
+                        params.set("bg", config.counterBgColor.replace("#", ""));
+                      }
+                      params.set("color", (config.counterNumberColor || "1E3A5F").replace("#", ""));
+                      params.set("labelColor", (config.counterLabelColor || "6B7280").replace("#", ""));
+                      if (config.counterSeparatorColor) {
+                        params.set("separatorColor", config.counterSeparatorColor.replace("#", ""));
+                      }
+                      params.set("font", config.counterFont || "BebasNeue");
+                      params.set("fontSize", String(config.counterFontSize || 36));
+                      if (config.counterFontWeight) params.set("fontWeight", config.counterFontWeight);
+                      if (config.counterLabelStyle) params.set("labelStyle", config.counterLabelStyle);
+                      if (config.counterLabelCase) params.set("labelCase", config.counterLabelCase);
+                      const labels = [
+                        config.counterLabelDays || "DAYS",
+                        config.counterLabelHours || "HOURS", 
+                        config.counterLabelMin || "MIN",
+                        config.counterLabelSec || "SEC"
+                      ].join(",");
+                      params.set("labels", labels);
+                      if (config.counterSeparator) params.set("separator", config.counterSeparator);
+                      if (config.counterSpacing) params.set("spacing", String(config.counterSpacing));
+                      if (config.counterShowDays === false) params.set("showDays", "false");
+                      if (config.counterShowHours === false) params.set("showHours", "false");
+                      if (config.counterShowMinutes === false) params.set("showMinutes", "false");
+                      if (config.counterShowSeconds === false) params.set("showSeconds", "false");
+                      const necigUrl = `${necigBaseUrl}/countdown.gif?${params.toString()}`;
+                      return (
+                        <img 
+                          src={necigUrl} 
+                          alt="Countdown Timer"
+                          style={{ 
+                            maxWidth: "100%", 
+                            height: "auto",
+                            display: "block"
                           }}
-                          placeholder="Label"
                         />
-                      </div>
-                      {idx < 3 && config.counterSeparator && (
-                        <span style={{ fontSize: "20px", color: config.counterNumberColor || "#1E3A5F" }}>{config.counterSeparator}</span>
-                      )}
+                      );
+                    })()
+                  ) : (
+                    <div style={{ 
+                      padding: "16px 24px", 
+                      backgroundColor: "#f5f5f5", 
+                      borderRadius: "8px",
+                      textAlign: "center",
+                      color: "#6B7280",
+                      fontSize: "14px"
+                    }}>
+                      Set countdown end date in Counter Settings
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
               
