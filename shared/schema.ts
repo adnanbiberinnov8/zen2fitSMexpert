@@ -205,7 +205,7 @@ export type InsertFinancial = z.infer<typeof insertFinancialSchema>;
 // Segment schema and types
 export const segmentRuleSchema = z.object({
   field: z.string(),
-  operator: z.enum(["=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "not_contains", "between"]),
+  operator: z.enum(["=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "not_contains", "starts_with", "between"]),
   value: z.union([
     z.string(), 
     z.number(), 
@@ -227,11 +227,13 @@ export const segmentSchema = z.object({
   refreshInterval: z.enum(['5min', '1hour', 'daily']).default('daily'),
   lastCalculated: z.date().optional(),
   indexName: z.string().optional().nullable(),
+  dailyActiveCampaignExport: z.boolean().default(false),
+  lastActiveCampaignExport: z.date().optional(),
   createdAt: z.date().optional(),
   updatedAt: z.date().optional(),
 });
 
-export const insertSegmentSchema = segmentSchema.omit({ _id: true, createdAt: true, updatedAt: true, userIds: true, userCount: true, lastCalculated: true, indexName: true });
+export const insertSegmentSchema = segmentSchema.omit({ _id: true, createdAt: true, updatedAt: true, userIds: true, userCount: true, lastCalculated: true, indexName: true, lastActiveCampaignExport: true });
 
 export type Segment = z.infer<typeof segmentSchema>;
 export type InsertSegment = z.infer<typeof insertSegmentSchema>;

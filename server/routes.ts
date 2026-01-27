@@ -31,11 +31,18 @@ import optoutsRouter from "./routes/optouts";
 import pixelRouter from "./routes/pixel";
 import csvExportRouter from "./routes/csv-export";
 import workflowsRouter from "./routes/workflows";
+import emailBuilderRouter from "./routes/email-builder";
+import moduleStylesRouter from "./routes/module-styles";
+import testEmailChunksRouter from "./routes/test-email-chunks";
+import imageLibraryRouter from "./routes/image-library";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
+import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
+import { generateCountdownImage } from "./services/countdown-timer-service";
 import path from "path";
 import fs from "fs";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 
@@ -100,6 +107,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerAuthRoutes(app);
   console.log('✅ Replit Auth setup complete');
   
+  // Setup Object Storage routes
+  registerObjectStorageRoutes(app);
+  console.log('✅ Object Storage routes registered');
+  
   // Middleware to ensure MongoDB is connected before processing API requests
   // This handles cold start scenarios in production
   app.use('/api', async (req, res, next) => {
@@ -117,6 +128,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     }
     next();
+  });
+  
+  // Countdown timer image generator (replaces Sendtric)
+  app.get("/api/countdown", async (req, res) => {
+    try {
+      const { to, bg, fg, lc, boxBg, day, hour, min, sec, showDays } = req.query;
+      
+      if (!to) {
+        return res.status(400).json({ error: 'Missing "to" parameter (Unix timestamp)' });
+      }
+      
+      const endDate = new Date(parseInt(to as string) * 1000);
+      
+      const imageBuffer = generateCountdownImage({
+        endDate,
+        bgColor: bg ? `#${bg}` : undefined,
+        numberColor: fg ? `#${fg}` : undefined,
+        labelColor: lc ? `#${lc}` : undefined,
+        boxBgColor: boxBg ? `#${boxBg}` : undefined,
+        dayLabel: day as string || undefined,
+        hourLabel: hour as string || undefined,
+        minLabel: min as string || undefined,
+        secLabel: sec as string || undefined,
+        showDays: showDays !== '0'
+      });
+      
+      res.set({
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      });
+      
+      res.send(imageBuffer);
+    } catch (error) {
+      console.error('Error generating countdown image:', error);
+      res.status(500).json({ error: 'Failed to generate countdown image' });
+    }
   });
   
   // Dashboard stats endpoint (MongoDB primary)
@@ -1542,6 +1591,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Register workflow routes
   app.use('/api/workflows', workflowsRouter);
+
+  // Email Builder routes
+  app.use('/api/email-builder', emailBuilderRouter);
+  app.use('/api/module-styles', moduleStylesRouter);
+  app.use('/api/image-library', imageLibraryRouter);
+  
+  // Test email chunks (saved test email groups)
+  app.use('/api/test-email-chunks', testEmailChunksRouter);
+  
+  // Seed default email modules on startup
+  emailBuilderService.seedDefaultModules().catch(err => 
+    console.error('Failed to seed default email modules:', err)
+  );
   
   // Serve pixel.js script for e-commerce tracking
   app.get('/pixel.js', (req, res) => {

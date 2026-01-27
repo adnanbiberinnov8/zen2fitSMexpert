@@ -25,8 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Search, ShoppingCart, DollarSign, Users, TrendingUp, ChevronLeft, ChevronRight, Package, ExternalLink } from "lucide-react";
-import { format } from "date-fns";
+import { Search, ShoppingCart, DollarSign, Users, TrendingUp, ChevronLeft, ChevronRight, Package, ExternalLink, Calendar } from "lucide-react";
+import { format, startOfDay, endOfDay } from "date-fns";
 
 interface OrderItem {
   sku: string;
@@ -81,10 +81,11 @@ export default function Orders() {
   const [emailInput, setEmailInput] = useState("");
   const [countryFilter, setCountryFilter] = useState("");
   const [loyaltyOnlyFilter, setLoyaltyOnlyFilter] = useState(false);
+  const [todayOnlyFilter, setTodayOnlyFilter] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery<OrdersResponse>({
-    queryKey: ["/api/pixel/orders", page, emailSearch, countryFilter, loyaltyOnlyFilter],
+    queryKey: ["/api/pixel/orders", page, emailSearch, countryFilter, loyaltyOnlyFilter, todayOnlyFilter],
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -93,6 +94,11 @@ export default function Orders() {
         ...(countryFilter && { country: countryFilter }),
         ...(loyaltyOnlyFilter && { loyaltyOnly: "true" }),
       });
+      if (todayOnlyFilter) {
+        const today = new Date();
+        params.set("startDate", startOfDay(today).toISOString());
+        params.set("endDate", endOfDay(today).toISOString());
+      }
       const res = await fetch(`/api/pixel/orders?${params}`);
       return res.json();
     },
@@ -225,6 +231,15 @@ export default function Orders() {
             >
               <Users className="h-4 w-4 mr-2" />
               Loyalty Only
+            </Button>
+
+            <Button 
+              variant={todayOnlyFilter ? "default" : "outline"}
+              onClick={() => { setTodayOnlyFilter(!todayOnlyFilter); setPage(1); }}
+              data-testid="button-today-only"
+            >
+              <Calendar className="h-4 w-4 mr-2" />
+              Today Only
             </Button>
           </div>
         </CardContent>

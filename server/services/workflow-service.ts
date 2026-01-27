@@ -11,6 +11,8 @@ export interface CreateWorkflowInput {
   name: string;
   description?: string;
   segmentId: string; // Required - workflows trigger on segment entry
+  fromName?: string; // Workflow-level sender name
+  fromEmail?: string; // Workflow-level sender email
   steps: Array<{
     name: string;
     delayAmount: number;
@@ -405,6 +407,8 @@ class WorkflowService {
       name: input.name,
       description: input.description,
       segmentId: input.segmentId,
+      fromName: input.fromName,
+      fromEmail: input.fromEmail,
       steps,
       status: 'draft',
     });
@@ -547,6 +551,10 @@ class WorkflowService {
       }
     }
 
+    // Use step's fromEmail, or fall back to FROM_EMAIL environment variable
+    const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+    const resolvedFromEmail = firstStep.fromEmail || defaultFromEmail;
+    
     const message = new WorkflowMessage({
       _id: nanoid(),
       workflowId,
@@ -557,7 +565,7 @@ class WorkflowService {
       userEmail,
       sendgridTemplateId: firstStep.sendgridTemplateId,
       subject: firstStep.subject,
-      fromEmail: firstStep.fromEmail,
+      fromEmail: resolvedFromEmail,
       fromName: firstStep.fromName,
       asmGroupId: firstStep.asmGroupId,
       personalizations: messagePersonalizations,
@@ -691,12 +699,17 @@ class WorkflowService {
         if (nextLocalizedContent.message) {
           nextPersonalizations.message = substituteVariables(nextLocalizedContent.message, substitutionVars);
         }
-        if (nextLocalizedContent.ctaName) {
-          nextPersonalizations.cta_name = substituteVariables(nextLocalizedContent.ctaName, substitutionVars);
-        }
-        if (nextLocalizedContent.ctaLink) {
-          nextPersonalizations.cta_link = substituteVariables(nextLocalizedContent.ctaLink, substitutionVars);
-        }
+        // Explicitly set CTA fields - use empty string if not defined to prevent inheritance from previous step
+        nextPersonalizations.cta_name = nextLocalizedContent.ctaName 
+          ? substituteVariables(nextLocalizedContent.ctaName, substitutionVars) 
+          : '';
+        nextPersonalizations.cta_link = nextLocalizedContent.ctaLink 
+          ? substituteVariables(nextLocalizedContent.ctaLink, substitutionVars) 
+          : '';
+
+        // Use step's fromEmail, or inherit from previous message, or fall back to FROM_EMAIL
+        const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
+        const resolvedFromEmail = nextStep.fromEmail || message.fromEmail || defaultFromEmail;
 
         const nextMessage = new WorkflowMessage({
           _id: nanoid(),
@@ -708,7 +721,7 @@ class WorkflowService {
           userEmail: message.userEmail,
           sendgridTemplateId: nextStep.sendgridTemplateId,
           subject: nextStep.subject,
-          fromEmail: nextStep.fromEmail,
+          fromEmail: resolvedFromEmail,
           fromName: nextStep.fromName,
           asmGroupId: nextStep.asmGroupId,
           personalizations: nextPersonalizations,
@@ -900,26 +913,21 @@ class WorkflowService {
     await ensureMongoConnection();
     const emailLower = userEmail.toLowerCase();
     try {
-      // Use findOneAndUpdate with upsert for better atomic control
-      const result = await WorkflowProcessedEntry.findOneAndUpdate(
-        { workflowId, userEmail: emailLower },
-        { 
-          $setOnInsert: { 
-            _id: nanoid(),
-            workflowId,
-            userEmail: emailLower,
-            userId,
-            processedAt: new Date()
-          } 
-        },
-        { upsert: true, new: true, rawResult: true }
-      );
+      // Try to insert directly - unique index will prevent duplicates atomically
+      // This is the only truly race-safe approach
+      await WorkflowProcessedEntry.create({
+        _id: nanoid(),
+        workflowId,
+        userEmail: emailLower,
+        userId,
+        processedAt: new Date()
+      });
       
-      // If lastErrorObject.updatedExisting is false, it means a new document was inserted
-      return !(result as any).lastErrorObject?.updatedExisting;
+      return true; // Successfully marked as processed
     } catch (error: any) {
-      // Duplicate key error still possible in high concurrency
+      // Duplicate key error (code 11000) - user already processed
       if (error.code === 11000) {
+        console.log(`⚠️ User ${emailLower} already processed for workflow ${workflowId} (duplicate key)`);
         return false;
       }
       throw error;
@@ -1191,12 +1199,12 @@ class WorkflowService {
 
   /**
    * Check segment membership for active runs and handle exits with grace period
-   * Grace period: 10 minutes (protects against temporary segment recalculation issues)
+   * Grace period: 1 hour (protects against temporary segment recalculation issues)
    */
   async processSegmentExits(): Promise<{ checked: number; exited: number; cancelled: number }> {
     await ensureMongoConnection();
     
-    const GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutes
+    const GRACE_PERIOD_MS = 60 * 60 * 1000; // 1 hour
     let checked = 0;
     let exited = 0;
     let cancelled = 0;
@@ -1240,7 +1248,7 @@ class WorkflowService {
                 leftSegmentAt: new Date() 
               });
               exited++;
-              console.log(`⏱️ User ${run.userEmail} left segment, starting 10min grace period`);
+              console.log(`⏱️ User ${run.userEmail} left segment, starting 1h grace period`);
             } else {
               // Check if grace period has expired
               const timeSinceExit = Date.now() - new Date(run.leftSegmentAt).getTime();
@@ -1248,7 +1256,7 @@ class WorkflowService {
                 // Grace period expired - cancel the run
                 await this.cancelRun(run._id);
                 cancelled++;
-                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >10min ago)`);
+                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >1h ago)`);
               }
             }
           }
@@ -1333,6 +1341,67 @@ class WorkflowService {
       };
     } catch (error: any) {
       console.error('❌ Error restarting workflow:', error);
+      throw error;
+    }
+  }
+  /**
+   * Deduplicate workflow runs and messages - keeps the oldest run per user and removes duplicates
+   */
+  async deduplicateWorkflow(workflowId: string): Promise<{ removedRuns: number; removedMessages: number }> {
+    await ensureMongoConnection();
+    
+    try {
+      // Get all runs for this workflow
+      const allRuns = await WorkflowRun.find({ workflowId }).sort({ createdAt: 1 }).lean();
+      
+      // Group by userId
+      const runsByUser: Record<string, typeof allRuns> = {};
+      allRuns.forEach(run => {
+        if (!runsByUser[run.userId]) runsByUser[run.userId] = [];
+        runsByUser[run.userId].push(run);
+      });
+      
+      // Find duplicate run IDs to remove (keep the first/oldest one per user)
+      const runIdsToRemove: string[] = [];
+      for (const [userId, runs] of Object.entries(runsByUser)) {
+        if (runs.length > 1) {
+          // Keep the first (oldest), remove the rest
+          const duplicates = runs.slice(1);
+          runIdsToRemove.push(...duplicates.map(r => r._id));
+          console.log(`🔄 User ${runs[0].userEmail}: keeping run ${runs[0]._id}, removing ${duplicates.length} duplicates`);
+        }
+      }
+      
+      if (runIdsToRemove.length === 0) {
+        console.log(`✅ No duplicates found in workflow ${workflowId}`);
+        return { removedRuns: 0, removedMessages: 0 };
+      }
+      
+      // Delete duplicate runs and their messages
+      const messagesResult = await WorkflowMessage.deleteMany({ workflowRunId: { $in: runIdsToRemove } });
+      const runsResult = await WorkflowRun.deleteMany({ _id: { $in: runIdsToRemove } });
+      
+      // Update workflow stats
+      const activeCount = await WorkflowRun.countDocuments({ workflowId, status: 'active' });
+      const completedCount = await WorkflowRun.countDocuments({ workflowId, status: 'completed' });
+      const totalCount = await WorkflowRun.countDocuments({ workflowId });
+      
+      await Workflow.findByIdAndUpdate(workflowId, {
+        $set: { 
+          'stats.totalRuns': totalCount,
+          'stats.activeRuns': activeCount, 
+          'stats.completedRuns': completedCount 
+        }
+      });
+      
+      console.log(`✅ Deduplication complete: removed ${runsResult.deletedCount} runs and ${messagesResult.deletedCount} messages`);
+      
+      return { 
+        removedRuns: runsResult.deletedCount, 
+        removedMessages: messagesResult.deletedCount 
+      };
+    } catch (error: any) {
+      console.error('❌ Error deduplicating workflow:', error);
       throw error;
     }
   }

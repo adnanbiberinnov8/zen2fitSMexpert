@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "@/components/RichTextEditor";
+import { TestEmailChunkSelector, saveTestEmailChunk } from "@/components/TestEmailChunkSelector";
 
 // Supported languages for workflow localization
 const WORKFLOW_LANGUAGES = [
@@ -88,6 +89,8 @@ interface Workflow {
   name: string;
   description?: string;
   segmentId: string; // Required - workflows are segment-based
+  fromName?: string; // Workflow-level sender name
+  fromEmail?: string; // Workflow-level sender email
   steps: WorkflowStep[];
   status: 'draft' | 'active' | 'paused' | 'archived';
   stats: {
@@ -206,11 +209,15 @@ export default function WorkflowEdit() {
     name: string;
     description: string;
     segmentId: string;
+    fromName: string;
+    fromEmail: string;
     steps: WorkflowStep[];
   }>({
     name: '',
     description: '',
     segmentId: '',
+    fromName: '',
+    fromEmail: '',
     steps: [],
   });
 
@@ -315,6 +322,8 @@ export default function WorkflowEdit() {
         name: workflow.name,
         description: workflow.description || '',
         segmentId: workflow.segmentId || '',
+        fromName: workflow.fromName || '',
+        fromEmail: workflow.fromEmail || '',
         steps: workflow.steps,
       });
     }
@@ -409,12 +418,16 @@ export default function WorkflowEdit() {
     mutationFn: async ({ stepIndex, testEmail, testCountry }: { stepIndex: number; testEmail: string; testCountry: string }) => {
       return apiRequest(`/api/workflows/${id}/steps/${stepIndex}/test`, 'POST', { testEmail, testCountry });
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: any, variables) => {
       const result = data?.data;
       toast({ 
         title: "Test Email Sent", 
         description: result?.message || `Test email sent successfully`
       });
+      const emails = variables.testEmail.split(',').map(e => e.trim()).filter(e => e.length > 0);
+      if (emails.length > 0) {
+        saveTestEmailChunk(emails);
+      }
       setTestEmailDialog({ open: false, stepIndex: -1, email: '', country: 'ro' });
     },
     onError: (error: any) => {
@@ -446,6 +459,8 @@ export default function WorkflowEdit() {
       name: formData.name,
       description: formData.description,
       segmentId: formData.segmentId,
+      fromName: formData.fromName || undefined,
+      fromEmail: formData.fromEmail || undefined,
       steps: formData.steps,
     });
   };
@@ -748,6 +763,42 @@ export default function WorkflowEdit() {
                     Please select a segment to define when this workflow triggers.
                   </p>
                 )}
+              </div>
+
+              <Separator className="my-4" />
+              
+              <div className="space-y-4">
+                <div>
+                  <Label className="text-sm font-medium">Sender Settings</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Configure the sender identity for all emails in this workflow. Leave blank to use defaults.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="fromName">Sender Name</Label>
+                    <Input
+                      id="fromName"
+                      placeholder="e.g. Tom Tailor"
+                      value={formData.fromName}
+                      onChange={(e) => setFormData({ ...formData, fromName: e.target.value })}
+                      data-testid="input-from-name"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="fromEmail">Sender Email</Label>
+                    <Input
+                      id="fromEmail"
+                      placeholder="e.g. no-reply@tom-tailor.store"
+                      value={formData.fromEmail}
+                      onChange={(e) => setFormData({ ...formData, fromEmail: e.target.value })}
+                      data-testid="input-from-email"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Must be a verified sender in SendGrid
+                    </p>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -1263,17 +1314,10 @@ export default function WorkflowEdit() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="test-email">Email Address</Label>
-              <Input
-                id="test-email"
-                type="email"
-                placeholder="test@example.com"
-                value={testEmailDialog.email}
-                onChange={(e) => setTestEmailDialog({ ...testEmailDialog, email: e.target.value })}
-                data-testid="input-test-email"
-              />
-            </div>
+            <TestEmailChunkSelector
+              value={testEmailDialog.email}
+              onChange={(email) => setTestEmailDialog({ ...testEmailDialog, email })}
+            />
             <div className="space-y-2">
               <Label htmlFor="test-language">Language</Label>
               <Select 

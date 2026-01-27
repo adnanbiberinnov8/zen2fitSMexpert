@@ -175,9 +175,14 @@ export async function sendTemplateEmail(params: TemplateEmailParams): Promise<{ 
   }
 
   try {
+    const fromAddress = params.from || { email: getFromEmail() };
+    
+    // Log the from address being used for debugging
+    console.log(`📧 SendGrid: Sending to ${params.to} from ${JSON.stringify(fromAddress)} (FROM_EMAIL env: ${process.env.FROM_EMAIL || 'NOT SET'})`);
+    
     const msg: any = {
       to: params.to,
-      from: params.from || { email: getFromEmail() },
+      from: fromAddress,
       templateId: params.templateId,
       dynamicTemplateData: params.dynamicTemplateData || {},
     };

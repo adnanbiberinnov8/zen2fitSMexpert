@@ -52,6 +52,9 @@ class ScheduledJobsService {
     // Schedule Sitefinity Newsletter users generation (daily at 03:30 UTC)
     this.scheduleSitefinityNewsletterGeneration();
     
+    // Schedule daily ActiveCampaign exports for flagged segments (07:50 UTC after segment recalculation)
+    this.scheduleDailyActiveCampaignExports();
+    
     console.log('✅ Scheduled jobs initialized');
   }
   
@@ -66,6 +69,244 @@ class ScheduledJobsService {
 
     this.jobs.set('sitefinity_newsletter_generation', task);
     console.log('✅ Scheduled Sitefinity Newsletter users generation for 03:30 UTC daily');
+  }
+  
+  /**
+   * Schedule daily ActiveCampaign exports for flagged segments
+   * Runs at 06:00 UTC after segment recalculation (04:00) and history snapshot (05:00)
+   */
+  private scheduleDailyActiveCampaignExports() {
+    const task = cron.schedule('0 6 * * *', async () => {
+      console.log('📤 Starting daily ActiveCampaign exports for flagged segments...');
+      await this.runDailyActiveCampaignExports();
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('daily_activecampaign_export', task);
+    console.log('✅ Scheduled daily ActiveCampaign exports for 06:00 UTC');
+  }
+  
+  /**
+   * Run daily ActiveCampaign exports for all segments with dailyActiveCampaignExport flag
+   */
+  private async runDailyActiveCampaignExports() {
+    try {
+      const { Segment } = await import('../models/Segment.js');
+      const { ExportJob } = await import('../models/ExportJob.js');
+      const { activeCampaignService } = await import('./activecampaign-service.js');
+      const { enhancedUserAggregationService } = await import('./enhanced-user-aggregation-service.js');
+      const { validateAndFormatPhone } = await import('./phone-validator.js');
+      
+      // Find all active segments with daily export flag enabled
+      const segments = await Segment.find({
+        isActive: true,
+        dailyActiveCampaignExport: true
+      });
+      
+      if (segments.length === 0) {
+        console.log('📤 No segments flagged for daily ActiveCampaign export');
+        return;
+      }
+      
+      console.log(`📤 Found ${segments.length} segments flagged for daily ActiveCampaign export`);
+      
+      for (const segment of segments) {
+        try {
+          const segmentId = (segment as any)._id.toString();
+          
+          // Check for recent export jobs to prevent duplicates (within last 5 minutes)
+          const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+          const recentJob = await ExportJob.findOne({
+            segmentId: segmentId,
+            createdAt: { $gte: fiveMinutesAgo },
+            status: { $in: ['pending', 'processing'] }
+          });
+          
+          if (recentJob) {
+            console.log(`📤 Skipping export for segment: ${segment.name} - already has a recent job in progress`);
+            continue;
+          }
+          
+          // Note: Don't pre-check for users here - processActiveCampaignExport will recalculate
+          // and has a fallback to pre-calculated userIds, then skips if truly empty
+          console.log(`📤 Starting export for segment: ${segment.name} (${segmentId})`);
+          
+          // Create export job
+          const job = new ExportJob({
+            segmentId: segmentId,
+            segmentName: segment.name,
+            status: 'pending',
+            totalContacts: 0,
+            processedContacts: 0,
+            successfulContacts: 0,
+            failedContacts: 0,
+            progress: 0,
+            logs: [{
+              timestamp: new Date(),
+              level: 'info',
+              message: 'Daily scheduled export job created, fetching segment contacts...'
+            }],
+            failedContactDetails: []
+          });
+          
+          await job.save();
+          
+          // Process export in the background (timestamp updated after completion)
+          this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          
+        } catch (error: any) {
+          console.error(`❌ Error starting export for segment ${segment.name}:`, error.message);
+        }
+      }
+      
+    } catch (error: any) {
+      console.error('❌ Error running daily ActiveCampaign exports:', error.message);
+    }
+  }
+  
+  /**
+   * Process ActiveCampaign export for a segment (background task)
+   */
+  private async processActiveCampaignExport(
+    segment: any,
+    job: any,
+    activeCampaignService: any,
+    enhancedUserAggregationService: any,
+    validateAndFormatPhone: any
+  ) {
+    try {
+      const { Segment } = await import('../models/Segment.js');
+      
+      // First, recalculate the segment to get fresh user IDs
+      console.log(`📤 Recalculating segment ${segment.name} before export...`);
+      console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
+      console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+      
+      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
+      const freshUserIds = segmentResult.userIds;
+      
+      console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
+      
+      // If recalculation returns no users, fallback to pre-calculated userIds from segment
+      let userIdsToExport = freshUserIds;
+      if (!freshUserIds || freshUserIds.length === 0) {
+        console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
+        if (segment.userIds && segment.userIds.length > 0) {
+          console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
+          userIdsToExport = segment.userIds;
+        }
+      }
+      
+      // Guard against empty segments - skip export if no users
+      if (!userIdsToExport || userIdsToExport.length === 0) {
+        console.log(`📤 Segment ${segment.name} has no users, skipping export`);
+        job.status = 'completed';
+        job.totalContacts = 0;
+        job.logs.push({
+          timestamp: new Date(),
+          level: 'info',
+          message: 'Segment has no users to export'
+        });
+        await job.save();
+        return;
+      }
+      
+      // Get contacts using fresh user IDs from segment calculation
+      const limitToUse = Math.min(userIdsToExport.length, 100000);
+      
+      const users = await enhancedUserAggregationService.getAggregatedUsers(
+        0, limitToUse, '', { userIds: userIdsToExport }, 'createdAt', 'desc'
+      );
+      
+      // Update job with total contacts
+      job.totalContacts = users.users.length;
+      job.status = 'processing';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'info',
+        message: `Found ${users.users.length} contacts to export`
+      });
+      await job.save();
+      
+      // Process contacts in batches
+      const BATCH_SIZE = 50;
+      const contacts = users.users;
+      
+      for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+        const batch = contacts.slice(i, i + BATCH_SIZE);
+        
+        for (const user of batch) {
+          try {
+            const profile = (user as any).profile || {};
+            const contact = (user as any).contact || {};
+            const metadata = (user as any).metadata || {};
+            const customFields = metadata.customFields || {};
+            const rawSFData = (user as any).rawSFData || {};
+            const sitefinityProfile = rawSFData.sitefinityProfile || {};
+            const profileData = sitefinityProfile.profileData || {};
+            
+            const userCountry = customFields.country || sitefinityProfile.country || profile.country || profileData.country;
+            const contactPhone = contact.phone;
+            const userPhone = user.phone;
+            const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
+            const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
+            const validatedPhone = phoneValidation?.valid ? phoneValidation.formatted : '';
+            
+            const contactData = {
+              email: user.email,
+              firstName: profile.firstName || user.firstName || '',
+              lastName: profile.lastName || user.lastName || '',
+              phone: validatedPhone
+            };
+            
+            await activeCampaignService.createOrUpdateContact(contactData);
+            job.successfulContacts++;
+            
+          } catch (error: any) {
+            job.failedContacts++;
+            job.failedContactDetails.push({
+              email: user.email || 'unknown',
+              error: error.message
+            });
+          }
+          
+          job.processedContacts++;
+        }
+        
+        // Update progress
+        job.progress = Math.round((job.processedContacts / job.totalContacts) * 100);
+        await job.save();
+        
+        // Rate limiting delay
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      // Mark job as complete
+      job.status = 'completed';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'info',
+        message: `Export completed: ${job.successfulContacts} successful, ${job.failedContacts} failed`
+      });
+      await job.save();
+      
+      // Update last export timestamp only after successful completion
+      await Segment.updateOne(
+        { _id: (segment as any)._id },
+        { lastActiveCampaignExport: new Date() }
+      );
+      
+      console.log(`✅ Completed daily export for segment ${segment.name}: ${job.successfulContacts}/${job.totalContacts} contacts`);
+      
+    } catch (error: any) {
+      job.status = 'failed';
+      job.logs.push({
+        timestamp: new Date(),
+        level: 'error',
+        message: `Export failed: ${error.message}`
+      });
+      await job.save();
+      console.error(`❌ Daily export failed for segment ${segment.name}:`, error.message);
+    }
   }
   
   /**
@@ -324,6 +565,7 @@ class ScheduledJobsService {
     try {
       const { workflowService } = await import('./workflow-service.js');
       const { sendTemplateEmail } = await import('./sendgrid.js');
+      const { Workflow } = await import('../models/Workflow.js');
       
       const pendingMessages = await workflowService.getPendingMessages(50);
       
@@ -331,46 +573,71 @@ class ScheduledJobsService {
         return;
       }
       
-      console.log(`📧 Processing ${pendingMessages.length} workflow messages...`);
+      console.log(`📧 [Scheduler] Processing ${pendingMessages.length} workflow messages...`);
+      
+      // Default sender settings (fallback if workflow doesn't have custom settings)
+      const DEFAULT_FROM_EMAIL = 'no-reply@tom-tailor.store';
+      const DEFAULT_FROM_NAME = 'Tom Tailor';
+      
+      // Cache workflow settings to avoid repeated DB queries
+      const workflowCache: Record<string, { fromEmail?: string; fromName?: string }> = {};
       
       let sentCount = 0;
+      let failedCount = 0;
       for (const message of pendingMessages) {
         try {
           // First, atomically claim the message to prevent race conditions
           const claimed = await workflowService.claimMessage(message._id);
           if (!claimed) {
-            // Already claimed by another process, skip
+            console.log(`⏭️ [Scheduler] Message ${message._id} already claimed, skipping`);
             continue;
           }
           
+          // Get workflow settings (cached)
+          if (!workflowCache[message.workflowId]) {
+            const workflow = await Workflow.findById(message.workflowId).lean();
+            workflowCache[message.workflowId] = {
+              fromEmail: workflow?.fromEmail,
+              fromName: workflow?.fromName,
+            };
+          }
+          const workflowSettings = workflowCache[message.workflowId];
+          
+          // Use workflow settings if available, otherwise use defaults
+          const fromEmail = workflowSettings.fromEmail || DEFAULT_FROM_EMAIL;
+          const fromName = workflowSettings.fromName || DEFAULT_FROM_NAME;
+          
+          console.log(`📤 [Scheduler] Sending workflow email: to=${message.userEmail}, from=${fromEmail}, templateId=${message.sendgridTemplateId}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}`);
           
           const result = await sendTemplateEmail({
             to: message.userEmail,
             templateId: message.sendgridTemplateId,
             dynamicTemplateData: message.personalizations || {},
-            from: message.fromEmail ? { 
-              email: message.fromEmail, 
-              name: message.fromName 
-            } : undefined,
+            from: { 
+              email: fromEmail, 
+              name: fromName
+            },
             subject: message.subject,
             asmGroupId: message.asmGroupId,
           });
           
           if (result.success && result.messageId) {
             await workflowService.markMessageSent(message._id, result.messageId);
-            console.log(`✅ Sent workflow message to ${message.userEmail}`);
+            console.log(`✅ [Scheduler] Sent workflow message to ${message.userEmail} (messageId: ${result.messageId})`);
             sentCount++;
           } else {
             await workflowService.markMessageFailed(message._id, result.error || 'Unknown error');
-            console.error(`❌ Failed to send workflow message to ${message.userEmail}: ${result.error}`);
+            console.error(`❌ [Scheduler] FAILED to send workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${result.error}`);
+            failedCount++;
           }
         } catch (error: any) {
           await workflowService.markMessageFailed(message._id, error.message);
-          console.error(`❌ Error sending workflow message to ${message.userEmail}:`, error.message);
+          console.error(`❌ [Scheduler] ERROR sending workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${error.message}`, error.stack);
+          failedCount++;
         }
       }
       
-      console.log(`✅ Processed ${sentCount} workflow messages (${pendingMessages.length} checked)`);
+      console.log(`📊 [Scheduler] Workflow messages processed: ${sentCount} sent, ${failedCount} failed, ${pendingMessages.length} total checked`);
     } catch (error: any) {
       console.error('❌ Error processing workflow messages:', error.message);
     }

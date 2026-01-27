@@ -1,6 +1,7 @@
 import { CampaignModel } from '../models/Campaign.js';
 import { RecipientModel } from '../models/Recipient.js';
 import { CampaignEventModel } from '../models/CampaignEvent.js';
+import { OptOut } from '../models/OptOut.js';
 import { sendGridService } from './sendgrid-service.js';
 import { mongoSegmentationService } from './mongo-segmentation-service.js';
 import { userEmailInteractionService } from './user-email-interaction-service.js';
@@ -136,6 +137,7 @@ export class CampaignService {
       _id: nanoid(),
       name: data.name,
       slug,
+      folder: data.folder || '',
       segment_id: data.segment_id,
       sendgrid_template_id: data.sendgrid_template_id,
       from_email: data.from_email || process.env.SENDER_EMAIL || 'campaigns@yourcompany.com',
@@ -165,6 +167,7 @@ export class CampaignService {
       _id: nanoid(),
       name: `${parent.name} (Copy)`,
       slug,
+      folder: parent.folder || '',
       segment_id: overrides.segment_id || parent.segment_id,
       sendgrid_template_id: overrides.sendgrid_template_id || parent.sendgrid_template_id,
       from_email: parent.from_email,
@@ -177,6 +180,14 @@ export class CampaignService {
       status: 'draft',
       parent_campaign_id: parent._id,
       stats: {},
+      // Reset send-time metrics so cloned campaign gets fresh counts
+      total_emails: 0,
+      sent_count: 0,
+      failed_count: 0,
+      last_processed_offset: 0,
+      last_processed_email: null,
+      started_at: null,
+      completed_at: null,
     });
 
     return await cloned.save();
@@ -277,6 +288,12 @@ export class CampaignService {
     }
 
     console.log(`✅ Materialized ${recipients.length} recipients (${loyaltyRecipients} loyalty, ${newsletterRecipients} newsletter, ${optOutCount} opt-outs filtered)`);
+
+    // Save opt-out count to campaign record
+    await CampaignModel.updateOne(
+      { _id: campaignId },
+      { $set: { opt_out_count: optOutCount } }
+    );
 
     // Return count and sample
     const sample = recipients.slice(0, 50).map(r => ({
@@ -508,19 +525,26 @@ export class CampaignService {
     const campaignsWithCounts = await Promise.all(
       campaigns.map(async (campaign) => {
         let recipientCount = 0;
-        try {
-          const { Segment } = await import('../models/Segment');
-          const segment = await Segment.findById(campaign.segment_id);
-          if (segment) {
-            // Use the segment's pre-calculated user count
-            recipientCount = segment.userCount || 0;
+        
+        // For completed/sending/paused campaigns, use the frozen total_emails count
+        // This preserves the send-time recipient count even if segment size changes later
+        const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+        if (hasBeenSent && campaign.total_emails > 0) {
+          recipientCount = campaign.total_emails;
+        } else {
+          // For draft/scheduled campaigns, show current segment size
+          try {
+            const { Segment } = await import('../models/Segment');
+            const segment = await Segment.findById(campaign.segment_id);
+            if (segment) {
+              recipientCount = segment.userCount || 0;
+            }
+          } catch (error) {
+            console.error('Error getting segment for campaign:', campaign._id, error);
+            recipientCount = await RecipientModel.countDocuments({ 
+              campaign_id: campaign._id 
+            });
           }
-        } catch (error) {
-          console.error('Error getting segment for campaign:', campaign._id, error);
-          // Fallback to materialized recipients count
-          recipientCount = await RecipientModel.countDocuments({ 
-            campaign_id: campaign._id 
-          });
         }
         return { ...campaign, recipient_count: recipientCount };
       })
@@ -535,25 +559,27 @@ export class CampaignService {
       return null;
     }
 
-    // Get recipient count from the segment's stored userCount
+    // Get recipient count - use frozen total_emails for sent campaigns
     let recipientCount = 0;
-    try {
-      const { Segment } = await import('../models/Segment');
-      console.log('🔍 Looking for segment with ID:', campaign.segment_id);
-      const segment = await Segment.findById(campaign.segment_id);
-      if (segment) {
-        console.log('✅ Found segment with userCount:', segment.userCount);
-        // Use the segment's pre-calculated user count
-        recipientCount = segment.userCount || 0;
-      } else {
-        console.log('❌ Segment not found for ID:', campaign.segment_id);
+    const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+    
+    if (hasBeenSent && campaign.total_emails > 0) {
+      // For sent campaigns, use the frozen total_emails count
+      recipientCount = campaign.total_emails;
+    } else {
+      // For draft/scheduled campaigns, show current segment size
+      try {
+        const { Segment } = await import('../models/Segment');
+        const segment = await Segment.findById(campaign.segment_id);
+        if (segment) {
+          recipientCount = segment.userCount || 0;
+        }
+      } catch (error) {
+        console.error('Error getting segment for campaign:', error);
+        recipientCount = await RecipientModel.countDocuments({ 
+          campaign_id: campaignId 
+        });
       }
-    } catch (error) {
-      console.error('Error getting segment for campaign:', error);
-      // Fallback to materialized recipients count
-      recipientCount = await RecipientModel.countDocuments({ 
-        campaign_id: campaignId 
-      });
     }
 
     // Add recipient count to the campaign object
@@ -577,19 +603,25 @@ export class CampaignService {
         return null;
       }
 
-      // Add recipient count like in getCampaign
+      // Add recipient count - use frozen total_emails for sent campaigns
       let recipientCount = 0;
-      try {
-        const { Segment } = await import('../models/Segment');
-        const segment = await Segment.findById(campaign.segment_id);
-        if (segment) {
-          recipientCount = segment.userCount || 0;
+      const hasBeenSent = ['sending', 'paused', 'completed', 'failed'].includes(campaign.status);
+      
+      if (hasBeenSent && campaign.total_emails > 0) {
+        recipientCount = campaign.total_emails;
+      } else {
+        try {
+          const { Segment } = await import('../models/Segment');
+          const segment = await Segment.findById(campaign.segment_id);
+          if (segment) {
+            recipientCount = segment.userCount || 0;
+          }
+        } catch (error) {
+          console.error('Error getting segment for updated campaign:', error);
+          recipientCount = await RecipientModel.countDocuments({ 
+            campaign_id: campaignId 
+          });
         }
-      } catch (error) {
-        console.error('Error getting segment for updated campaign:', error);
-        recipientCount = await RecipientModel.countDocuments({ 
-          campaign_id: campaignId 
-        });
       }
 
       (campaign as any).recipient_count = recipientCount;
@@ -634,6 +666,50 @@ export class CampaignService {
       unique_ctr: stats.delivered > 0 ? stats.unique_clicks / stats.delivered : 0,
       bounce_rate: stats.processed > 0 ? stats.bounces / stats.processed : 0,
     };
+  }
+
+  async getUnsubscribedAfterCount(campaignId: string): Promise<number> {
+    const campaign = await CampaignModel.findById(campaignId);
+    if (!campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    // Only count for campaigns that have been sent
+    if (!campaign.started_at) {
+      return 0;
+    }
+
+    // Use aggregation pipeline with $lookup for efficient counting
+    // This avoids loading all recipients into memory and uses indexes on both collections
+    const result = await RecipientModel.aggregate([
+      // Match recipients for this campaign
+      { $match: { campaign_id: campaignId } },
+      // Normalize email for matching
+      { $addFields: { emailLower: { $toLower: '$email' } } },
+      // Lookup matching opt-outs
+      { 
+        $lookup: {
+          from: 'optouts',
+          let: { recipientEmail: '$emailLower' },
+          pipeline: [
+            { 
+              $match: {
+                $expr: { $eq: ['$email', '$$recipientEmail'] },
+                optedOutAt: { $gte: campaign.started_at }
+              }
+            },
+            { $limit: 1 }
+          ],
+          as: 'optOut'
+        }
+      },
+      // Filter to only those with a matching opt-out
+      { $match: { 'optOut.0': { $exists: true } } },
+      // Count the results
+      { $count: 'count' }
+    ]);
+
+    return result[0]?.count || 0;
   }
 
   async processWebhookEvent(events: any[]): Promise<void> {
@@ -847,6 +923,9 @@ export class CampaignService {
         break;
       case 'deferred':
         updateQuery['$inc'] = { 'stats.deferred': 1 };
+        break;
+      case 'dropped':
+        updateQuery['$inc'] = { 'stats.dropped': 1 };
         break;
       default:
         return;

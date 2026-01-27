@@ -1,0 +1,153 @@
+You are working in my Replit project (full-stack). Implement a production-ready Image Library for my Email Builder so that emails use PUBLIC CDN URLs (not internal /api paths).
+
+CONTEXT / CURRENT BUG
+- Right now templates save image URLs like:
+  /api/image-library/serve/public%2Femail-builder%2F2026%2F01%2Ffile.png
+  and rendered HTML contains:
+  background-image: url(https://<replit-host>/api/image-library/serve/public%2Femail-builder%2F...)
+- This will NOT work reliably in real emails. We must store + reference real public object storage/CDN URLs.
+
+GOAL
+Create a SendGrid-like Image Library:
+- All uploaded images are stored in Object Storage under:
+  public/email-builder/{yyyy}/{mm}/{uuid}.{ext}
+- The app stores image metadata in MongoDB and returns a PUBLIC HTTPS CDN URL for use inside email HTML.
+- Template editor uses an Image Picker modal to select from the library or upload new.
+- Templates must save imageId + cdnUrl snapshot (and alt/width/height). Email HTML must never contain /api/... image URLs.
+
+TECH REQUIREMENTS
+1) Storage & URLs
+- Upload images to object storage (S3-compatible is OK) and make them publicly accessible via HTTPS.
+- Generate and store both:
+  - objectKey (e.g. public/email-builder/2026/01/uuid.png)
+  - cdnUrl (e.g. https://cdn.my-domain.com/public/email-builder/2026/01/uuid.png)
+- IMPORTANT: cdnUrl must be a DIRECT static file URL (no /api proxy).
+- Normalize to https only.
+
+2) File validation
+- Allowlist: image/png, image/jpeg, image/webp, image/gif
+- Max size: 5MB
+- No SVG.
+
+3) MongoDB collections
+A) image_library
+Fields:
+- _id
+- filename (display name)
+- originalFilename
+- mimeType
+- fileSize
+- width
+- height
+- altText
+- folderId (nullable)
+- objectKey
+- cdnUrl
+- isDeleted (boolean)
+- deletedAt (date nullable)
+- createdAt
+- createdBy (optional)
+Indexes: folderId + createdAt, isDeleted, (optional) filename/text search
+
+B) image_folders
+Fields:
+- _id
+- name
+- parentId (nullable)
+- createdAt
+- createdBy (optional)
+- isDeleted (optional)
+Support nested folders.
+
+C) image_usage
+Fields:
+- _id
+- imageId
+- entityType: "template" | "module" | "block"
+- entityId
+- fieldPath (optional)
+- createdAt
+Indexes: imageId, entityType+entityId
+
+4) Backend API
+Implement endpoints (names can differ but behavior must match):
+
+Folders:
+- GET /api/image-folders (return tree or flat list)
+- POST /api/image-folders (create folder)
+- PATCH /api/image-folders/:id (rename/move)
+- DELETE /api/image-folders/:id (define behavior if not empty; either block or move images to root)
+
+Images:
+- POST /api/images/upload (multipart form-data)
+  - validate type/size
+  - upload to object storage using key: public/email-builder/{yyyy}/{mm}/{uuid}.{ext}
+  - extract width/height server-side
+  - create image_library record
+  - return JSON: { imageId, cdnUrl, width, height, altText, folderId, ... }
+- GET /api/images?folderId=&q=&page=&pageSize= (exclude isDeleted by default)
+- PATCH /api/images/:id (update altText, filename, move folder)
+- DELETE /api/images/:id (soft delete: set isDeleted=true, deletedAt=now; do NOT delete object)
+- GET /api/images/:id/usage (list image_usage rows)
+
+Usage sync:
+- When a template/module is saved, parse its content JSON/HTML and extract referenced imageIds.
+- Upsert image_usage entries for that entity and remove old ones not used anymore.
+
+5) Frontend UI
+A) Image Library page: /email-builder/images
+- Folder sidebar
+- Grid view with thumbnails
+- Search (filename + alt)
+- Multi-file upload (drag & drop)
+- Preview
+- Rename, delete (soft), move to folder
+- Show usage count (from image_usage)
+
+B) Image Picker modal (reusable)
+- Tabs: "Library" + "Upload"
+- Supports folder filtering + search
+- On select returns: { imageId, cdnUrl, altText, width, height }
+- Integrate into existing InlineImageEditor so clicking an image opens picker.
+- When selected, the editor must write the cdnUrl into the actual rendered email HTML and store imageId + metadata in template state.
+
+6) CRITICAL GUARDRAILS
+- Exported/saved email HTML MUST NOT contain:
+  "/api/image-library/serve" or any "/api/" image URLs.
+- Add a validation step before saving/publishing a template:
+  - If any image src/background-image url contains "/api/" → block save with an error OR auto-rewrite using the imageId -> cdnUrl mapping.
+- Existing /api/image-library/serve endpoint can remain only for internal previews/admin; do not use it in final email output.
+
+7) Migration (optional but recommended)
+- Provide a script or admin action to scan existing templates:
+  - Find /api/image-library/serve/{encodedObjectKey} URLs
+  - Decode objectKey
+  - Look up/create image_library record
+  - Replace URLs in template content with image.cdnUrl and store imageId references.
+
+DELIVERABLES
+- Implement backend + DB models + storage adapter.
+- Implement frontend Image Library page + Image Picker modal.
+- Update template editor to use Image Picker and persist cdnUrl + imageId.
+- Add the guard so templates cannot be saved with /api image URLs.
+- Provide a short README explaining:
+  - required env vars (S3 endpoint/bucket/CDN base URL)
+  - how uploads work
+  - how template output stays email-safe
+
+ENV VARS (use these or suggest equivalents)
+- MONGODB_URI
+- S3_ENDPOINT
+- S3_ACCESS_KEY
+- S3_SECRET_KEY
+- S3_BUCKET
+- S3_REGION (optional)
+- CDN_BASE_URL (e.g. https://cdn.my-domain.com)
+- PUBLIC_PREFIX = "public"
+
+IMPORTANT
+- Use DIRECT public URLs for email images, not API proxy routes.
+- Use HTTPS.
+- Do not break already-sent emails: soft delete only.
+
+Now implement this cleanly in the existing codebase and update the Image Picker + template saving accordingly.

@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { TestEmailChunkSelector, saveTestEmailChunk } from "@/components/TestEmailChunkSelector";
 import { 
   ArrowLeft,
   Mail,
@@ -45,6 +49,7 @@ interface Campaign {
     spam: number;
     blocks: number;
     deferred: number;
+    dropped: number;
   };
   total_emails: number;
   sent_count: number;
@@ -135,6 +140,17 @@ export default function CampaignDetails() {
 
   // Poll job status when campaign is actively sending
   const campaignStatus = (campaign as any)?.data?.status;
+
+  // Fetch unsubscribed after count (only for completed/sent campaigns)
+  const { data: unsubscribedAfter } = useQuery({
+    queryKey: ['/api/campaigns', campaignId, 'unsubscribed-after'],
+    queryFn: async () => {
+      const response = await fetch(`/api/campaigns/${campaignId}/unsubscribed-after`);
+      if (!response.ok) throw new Error('Failed to fetch unsubscribed after count');
+      return response.json();
+    },
+    enabled: isValidId && ['completed', 'sending', 'paused', 'failed'].includes(campaignStatus),
+  });
   const { data: jobStatus } = useQuery({
     queryKey: [`/api/campaigns/${campaignId}/job-status`],
     enabled: isValidId && (campaignStatus === 'sending' || campaignStatus === 'queued'),
@@ -194,7 +210,47 @@ export default function CampaignDetails() {
     }
   });
 
+  // Test email state
+  const [showTestDialog, setShowTestDialog] = useState(false);
+  const [testEmails, setTestEmails] = useState('');
 
+  const testEmailMutation = useMutation({
+    mutationFn: async (emails: string[]) => {
+      const response = await apiRequest(`/api/campaigns/${campaignId}/test`, "POST", { emails });
+      return { ...(await response.json()), sentEmails: emails };
+    },
+    onSuccess: (response: any) => {
+      const results = response.data;
+      if (results.failed === 0) {
+        toast({ title: `Test email${results.sent > 1 ? 's' : ''} sent successfully`, description: `Sent to ${results.sent} recipient${results.sent > 1 ? 's' : ''}` });
+        saveTestEmailChunk(response.sentEmails);
+      } else {
+        toast({ 
+          title: "Some test emails failed", 
+          description: `Sent: ${results.sent}, Failed: ${results.failed}`,
+          variant: "destructive" 
+        });
+      }
+      setShowTestDialog(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to send test emails", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const handleSendTestEmail = () => {
+    const emails = testEmails
+      .split(',')
+      .map(e => e.trim())
+      .filter(e => e.length > 0);
+    
+    if (emails.length === 0) {
+      toast({ title: "Please enter at least one email address", variant: "destructive" });
+      return;
+    }
+    
+    testEmailMutation.mutate(emails);
+  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -292,6 +348,15 @@ export default function CampaignDetails() {
           )}
         </div>
         <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            onClick={() => setShowTestDialog(true)}
+            data-testid="button-test"
+            className="text-blue-500 border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+          >
+            <Send className="h-4 w-4 mr-2" />
+            Test
+          </Button>
           {(campaignData.status === "draft" || campaignData.status === "paused" || campaignData.status === "failed") && (
             <Button
               onClick={() => startMutation.mutate()}
@@ -377,44 +442,107 @@ export default function CampaignDetails() {
       )}
 
       {/* Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-indigo-600">{(campaignData as any).recipient_count || 0}</div>
-            <p className="text-xs text-gray-600 uppercase">Total Recipients</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-blue-600">{campaignData.stats.processed}</div>
-            <p className="text-xs text-gray-600 uppercase">Processed</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-green-600">{campaignData.stats.delivered}</div>
-            <p className="text-xs text-gray-600 uppercase">Delivered</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-purple-600">{campaignData.stats.opens}</div>
-            <p className="text-xs text-gray-600 uppercase">Opens</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-orange-600">{campaignData.stats.clicks}</div>
-            <p className="text-xs text-gray-600 uppercase">Clicks</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-2xl font-bold text-red-600">{campaignData.stats.bounces}</div>
-            <p className="text-xs text-gray-600 uppercase">Bounces</p>
-          </CardContent>
-        </Card>
-      </div>
+      <TooltipProvider>
+        <div className="grid grid-cols-2 md:grid-cols-7 gap-4 mb-8">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-indigo-600">{(campaignData as any).recipient_count || 0}</div>
+                  <p className="text-xs text-gray-600 uppercase">Total Recipients</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>The number of users in the segment when this campaign was sent. This count is frozen at send time and won't change if users leave the segment later.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-blue-600">{campaignData.stats.processed}</div>
+                  <p className="text-xs text-gray-600 uppercase">Processed</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails successfully accepted by SendGrid's servers and queued for delivery. A small difference from Total Recipients may indicate duplicate emails or validation errors.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-green-600">{campaignData.stats.delivered}</div>
+                  <p className="text-xs text-gray-600 uppercase">Delivered</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails successfully delivered to the recipient's mailbox. The recipient's email server accepted the message.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-purple-600">{campaignData.stats.opens}</div>
+                  <p className="text-xs text-gray-600 uppercase">Opens</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Total number of times emails were opened. This includes multiple opens by the same recipient. Check unique opens in the metrics below for distinct users.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-orange-600">{campaignData.stats.clicks}</div>
+                  <p className="text-xs text-gray-600 uppercase">Clicks</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Total number of link clicks in the email. Includes multiple clicks by the same recipient. Check unique clicks in the metrics below for distinct users.</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-red-600">{campaignData.stats.bounces}</div>
+                  <p className="text-xs text-gray-600 uppercase">Bounces</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Emails that couldn't be delivered. This includes hard bounces (invalid email addresses) and soft bounces (temporary issues like full mailboxes).</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Card className="cursor-help hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="text-2xl font-bold text-orange-600">{(unsubscribedAfter as any)?.data?.count ?? '-'}</div>
+                  <p className="text-xs text-gray-600 uppercase">Unsubscribed After</p>
+                </CardContent>
+              </Card>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs">
+              <p>Recipients from this campaign who opted out of future emails after the campaign was sent. Tracks the impact of this campaign on unsubscribes.</p>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      </TooltipProvider>
 
       {/* Metrics */}
       {metricsData && (
@@ -522,10 +650,39 @@ export default function CampaignDetails() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Test Email Dialog */}
+      <Dialog open={showTestDialog} onOpenChange={setShowTestDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send Test Email</DialogTitle>
+            <DialogDescription>
+              Enter email addresses or select a saved group to send a test version of this campaign.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <TestEmailChunkSelector
+              value={testEmails}
+              onChange={setTestEmails}
+            />
+            <p className="text-xs text-gray-500 mt-2">
+              Template variables will use fallback values in test emails.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTestDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSendTestEmail}
+              disabled={testEmailMutation.isPending}
+            >
+              <Send className="h-4 w-4 mr-2" />
+              {testEmailMutation.isPending ? "Sending..." : "Send Test"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
-}
-
-function Label({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={className}>{children}</div>;
 }

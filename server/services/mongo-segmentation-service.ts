@@ -82,11 +82,18 @@ export class MongoSegmentationService {
         }
       }
       
-      // Filter out source, excludeOptouts, and cart-related rules from conditions (handled separately)
+      // Filter out source, excludeOptouts, cart-related, and opt-out rules from conditions (handled separately)
       // NOTE: lifetimeValue now uses activity.totalSpentEur stored on user documents
       const cartFields = ['hasAbandonedCart', 'abandonedCartValue', 'abandonedCartAgeHours'];
-      const nonSpecialRules = rules.filter(r => r.field !== 'source' && r.field !== 'excludeOptouts' && !cartFields.includes(r.field));
+      const optOutFields = ['optOutSource', 'optedOutAt', 'isOptedOut'];
+      const nonSpecialRules = rules.filter(r => 
+        r.field !== 'source' && 
+        r.field !== 'excludeOptouts' && 
+        !cartFields.includes(r.field) &&
+        !optOutFields.includes(r.field)
+      );
       const cartRules = rules.filter(r => cartFields.includes(r.field));
+      const optOutRules = rules.filter(r => optOutFields.includes(r.field));
       
       // Build match conditions - now using single collection approach
       // Since all users are in all_users_v2, we just need one set of conditions
@@ -141,6 +148,51 @@ export class MongoSegmentationService {
       // (e.g., "hasAbandonedCart = true OR lifetimeValue > 100"), create separate
       // segments and merge results externally.
       
+      // Handle opt-out related rules by querying the optouts collection
+      let optOutEmailFilter: any = null;
+      if (optOutRules.length > 0) {
+        console.log(`📧 Processing ${optOutRules.length} opt-out related rules`);
+        
+        // Build opt-out conditions from the rules
+        const optOutConditions: any[] = [];
+        let invertOptOutMatch = false; // For "isOptedOut = false"
+        
+        for (const rule of optOutRules) {
+          const condition = this.buildSingleCondition(rule, 'loyalty');
+          if (condition && condition.__optOutCondition) {
+            if (condition.__optOutCondition.type === 'isOptedOut' && !condition.__optOutCondition.isOptedOut) {
+              invertOptOutMatch = true;
+            } else {
+              optOutConditions.push(condition.__optOutCondition);
+            }
+          }
+        }
+        
+        // Get emails with matching opt-out conditions
+        if (optOutConditions.length > 0 || invertOptOutMatch) {
+          const optOutEmails = await this.getOptOutMatchingEmails(
+            optOutConditions.length > 0 ? optOutConditions : [{ type: 'isOptedOut', isOptedOut: true }]
+          );
+          
+          if (invertOptOutMatch) {
+            // For "isOptedOut = false", we need to EXCLUDE these emails
+            if (optOutEmails.size > 0) {
+              optOutEmailFilter = { emailLower: { $nin: Array.from(optOutEmails) } };
+            }
+          } else {
+            // For positive opt-out matches, include only these emails
+            if (optOutEmails.size > 0) {
+              optOutEmailFilter = { emailLower: { $in: Array.from(optOutEmails) } };
+            } else {
+              // No matching opt-outs found, close client and return empty result
+              console.log('📧 No users found with matching opt-out conditions');
+              await client.close();
+              return { userIds: [], userCount: 0, loyaltyCount: 0, newsletterCount: 0 };
+            }
+          }
+        }
+      }
+      
       // Combine base conditions with userType filter and cart filter
       let finalConditions: any = baseConditions;
       
@@ -154,6 +206,9 @@ export class MongoSegmentationService {
       }
       if (cartEmailFilter) {
         conditionsToMerge.push(cartEmailFilter);
+      }
+      if (optOutEmailFilter) {
+        conditionsToMerge.push(optOutEmailFilter);
       }
       
       // Combine all conditions
@@ -579,6 +634,17 @@ export class MongoSegmentationService {
           
         case "abandonedCartAgeHours":
           return this.buildAbandonedCartAgeCondition(operator, value);
+          
+        // Opt-out fields - these use special handling with opt-out collection lookup
+        case "optOutSource":
+          return { __optOutCondition: { type: 'optOutSource', operator, value } };
+          
+        case "optedOutAt":
+          return { __optOutCondition: { type: 'optedOutAt', operator, value } };
+          
+        case "isOptedOut":
+          const isOptedOut = value === 'true' || value === '1' || value === 1 || (typeof value === 'boolean' && value === true);
+          return { __optOutCondition: { type: 'isOptedOut', isOptedOut } };
           
         default:
           console.warn(`Unknown field: ${field}`);
@@ -1342,6 +1408,116 @@ export class MongoSegmentationService {
   }
 
   /**
+   * Get emails from opt-out collection that match the given conditions
+   */
+  async getOptOutMatchingEmails(conditions: any[]): Promise<Set<string>> {
+    const emails = new Set<string>();
+    
+    if (conditions.length === 0) {
+      return emails;
+    }
+    
+    try {
+      // Build opt-out query from conditions
+      let optOutQuery: any = {};
+      
+      for (const condition of conditions) {
+        if (condition.type === 'isOptedOut') {
+          // isOptedOut just means the user exists in the opt-out collection
+          // No additional query conditions needed
+        } else if (condition.type === 'optOutSource') {
+          const { operator, value } = condition;
+          
+          switch (operator) {
+            case 'equals':
+            case '=':
+              optOutQuery.source = value;
+              break;
+            case 'not_equals':
+            case '!=':
+              optOutQuery.source = { $ne: value };
+              break;
+            case 'contains':
+              optOutQuery.source = { $regex: value, $options: 'i' };
+              break;
+            case 'not_contains':
+              optOutQuery.source = { $not: { $regex: value, $options: 'i' } };
+              break;
+            case 'starts_with':
+              optOutQuery.source = { $regex: `^${this.escapeRegex(value)}`, $options: 'i' };
+              break;
+            case 'is_empty':
+              optOutQuery.$or = [{ source: { $exists: false } }, { source: '' }, { source: null }];
+              break;
+            case 'is_not_empty':
+              optOutQuery.source = { $exists: true, $ne: '', $ne: null };
+              break;
+          }
+        } else if (condition.type === 'optedOutAt') {
+          const { operator, value } = condition;
+          const dateValue = this.resolveDateVariable(value);
+          
+          switch (operator) {
+            case 'equals':
+            case '=':
+              // Match the entire day
+              const startOfDay = new Date(dateValue);
+              startOfDay.setHours(0, 0, 0, 0);
+              const endOfDay = new Date(dateValue);
+              endOfDay.setHours(23, 59, 59, 999);
+              optOutQuery.optedOutAt = { $gte: startOfDay, $lte: endOfDay };
+              break;
+            case 'after':
+            case '>':
+            case 'greater_than':
+              optOutQuery.optedOutAt = { $gt: new Date(dateValue) };
+              break;
+            case 'before':
+            case '<':
+            case 'less_than':
+              optOutQuery.optedOutAt = { $lt: new Date(dateValue) };
+              break;
+            case 'on_or_after':
+            case '>=':
+            case 'greater_than_or_equal':
+              optOutQuery.optedOutAt = { $gte: new Date(dateValue) };
+              break;
+            case 'on_or_before':
+            case '<=':
+            case 'less_than_or_equal':
+              optOutQuery.optedOutAt = { $lte: new Date(dateValue) };
+              break;
+          }
+        }
+      }
+      
+      console.log(`📧 Querying opt-outs with:`, JSON.stringify(optOutQuery));
+      
+      const optOuts = await OptOut.find(optOutQuery, { email: 1 }).lean();
+      
+      for (const optOut of optOuts) {
+        if (optOut.email) {
+          emails.add(optOut.email.toLowerCase());
+        }
+      }
+      
+      console.log(`📧 Found ${emails.size} users with matching opt-out conditions`);
+      
+    } catch (error) {
+      console.error('Error querying opt-outs:', error);
+    }
+    
+    return emails;
+  }
+
+  /**
+   * Escape special regex characters in a string
+   */
+  private escapeRegex(str: string): string {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /**
    * Resolve date variable to actual date
    * Handles: TODAY, TOMORROW, YESTERDAY, IN_7_DAYS, IN_30_DAYS, DAYS_AGO_7, DAYS_AGO_30
    * Also handles direct date strings like "1990-05-15" or Date objects
@@ -1966,6 +2142,25 @@ export class MongoSegmentationService {
         label: "Abandoned Cart Age (Hours)",
         type: "number",
         operators: ["equals", "not_equals", "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal"]
+      },
+      // Opt-out fields
+      {
+        id: "optOutSource",
+        label: "Opt-Out Source",
+        type: "string",
+        operators: ["equals", "not_equals", "contains", "not_contains", "starts_with", "is_empty", "is_not_empty"]
+      },
+      {
+        id: "optedOutAt",
+        label: "Opted Out At",
+        type: "date",
+        operators: ["equals", "after", "before", "on_or_after", "on_or_before"]
+      },
+      {
+        id: "isOptedOut",
+        label: "Is Opted Out",
+        type: "boolean",
+        operators: ["equals", "not_equals"]
       }
     ];
   }

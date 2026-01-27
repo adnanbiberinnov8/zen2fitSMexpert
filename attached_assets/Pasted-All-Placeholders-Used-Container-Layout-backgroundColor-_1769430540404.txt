@@ -1,0 +1,94 @@
+All Placeholders Used:
+Container & Layout
+
+{{backgroundColor}}
+{{paddingTop}}, {{paddingRight}}, {{paddingBottom}}, {{paddingLeft}}
+{{containerWidth}}
+{{contentAlign}}
+{{contentMaxWidth}}
+
+Background Image
+
+{{heroImage}}
+{{imageHeight}}
+{{imagePosition}}
+{{backgroundSize}}
+{{showOverlay}}
+{{overlayColor}}
+
+Tags
+
+{{showTags}}
+{{tagText}}
+{{tagsAlign}}
+{{tagsMarginBottom}}
+{{tagFontStack}}
+{{tagFontSize}}, {{tagFontWeight}}, {{tagTextColor}}
+{{tagTextTransform}}, {{tagLetterSpacing}}
+{{tagBgColor}}
+{{tagPaddingTop}}, {{tagPaddingRight}}, {{tagPaddingBottom}}, {{tagPaddingLeft}}
+{{tagBorderRadius}}, {{tagMarginRight}}
+{{tagBorder}}, {{tagBorderWidth}}, {{tagBorderStyle}}, {{tagBorderColor}}
+
+Title
+
+{{showTitle}}
+{{titleText}}
+{{titleTag}}
+{{titleFontStack}}
+{{titleFontSize}}, {{titleFontWeight}}, {{titleColor}}
+{{titleLineHeight}}, {{titleTextAlign}}
+{{titleTextTransform}}, {{titleLetterSpacing}}, {{titleFontStyle}}
+{{titleTextShadow}}
+{{titleMarginTop}}, {{titleMarginBottom}}
+{{titlePaddingTop}}, {{titlePaddingRight}}, {{titlePaddingBottom}}, {{titlePaddingLeft}}
+
+Subtitle
+
+{{showSubtitle}}
+{{subtitleText}}
+{{subtitleFontStack}}
+{{subtitleFontSize}}, {{subtitleFontWeight}}, {{subtitleColor}}
+{{subtitleLineHeight}}, {{subtitleTextAlign}}
+{{subtitleTextTransform}}, {{subtitleLetterSpacing}}, {{subtitleFontStyle}}
+{{subtitleTextShadow}}
+{{subtitleMarginTop}}, {{subtitleMarginBottom}}
+{{subtitlePaddingTop}}, {{subtitlePaddingRight}}, {{subtitlePaddingBottom}}, {{subtitlePaddingLeft}}
+
+Counter
+
+{{showCounter}}
+{{counterAlign}}, {{counterMarginBottom}}
+{{counterUnitBgColor}}, {{counterUnitPadding}}, {{counterUnitBorderRadius}}
+{{counterUnitBorder}}, {{counterUnitBorderWidth}}, {{counterUnitBorderStyle}}, {{counterUnitBorderColor}}
+{{counterNumberFontStack}}, {{counterNumberFontSize}}, {{counterNumberFontWeight}}, {{counterNumberColor}}, {{counterNumberLineHeight}}
+{{counterLabelFontStack}}, {{counterLabelFontSize}}, {{counterLabelFontWeight}}, {{counterLabelColor}}, {{counterLabelTextTransform}}, {{counterLabelLetterSpacing}}, {{counterLabelMarginTop}}
+{{counterSeparator}}, {{counterSeparatorColor}}, {{counterSeparatorFontSize}}
+{{counterDays}}, {{counterHours}}, {{counterMinutes}}, {{counterSeconds}}
+
+Primary Button
+
+{{showButton}}
+{{buttonText}}, {{buttonUrl}}
+{{buttonAlign}}
+{{buttonFontStack}}, {{buttonFontSize}}, {{buttonFontWeight}}, {{buttonTextColor}}
+{{buttonLineHeight}}, {{buttonTextTransform}}, {{buttonLetterSpacing}}
+{{buttonBgColor}}
+{{buttonPaddingTop}}, {{buttonPaddingRight}}, {{buttonPaddingBottom}}, {{buttonPaddingLeft}}
+{{buttonBorderRadius}}
+{{buttonBorder}}, {{buttonBorderWidth}}, {{buttonBorderStyle}}, {{buttonBorderColor}}
+{{buttonShadow}}
+{{buttonMarginTop}}, {{buttonMarginBottom}}
+{{buttonIcon}}, {{buttonIconPosition}}
+
+Secondary Button
+
+{{showSecondaryButton}}
+{{secondaryButtonText}}, {{secondaryButtonUrl}}
+{{secondaryButtonFontStack}}, {{secondaryButtonFontSize}}, {{secondaryButtonFontWeight}}, {{secondaryButtonTextColor}}
+{{secondaryButtonTextTransform}}, {{secondaryButtonLetterSpacing}}
+{{secondaryButtonBgColor}}
+{{secondaryButtonPaddingTop}}, {{secondaryButtonPaddingRight}}, {{secondaryButtonPaddingBottom}}, {{secondaryButtonPaddingLeft}}
+{{secondaryButtonBorderRadius}}
+{{secondaryButtonBorder}}, {{secondaryButtonBorderWidth}}, {{secondaryButtonBorderStyle}}, {{secondaryButtonBorderColor}}
+{{secondaryButtonMarginTop}}

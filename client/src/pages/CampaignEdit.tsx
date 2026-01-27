@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { useForm } from "react-hook-form";
@@ -46,6 +46,7 @@ const variableMappingSchema = z.object({
 
 const campaignEditSchema = z.object({
   name: z.string().min(1, "Campaign name is required"),
+  folder: z.string().optional(),
   segment_id: z.string().min(1, "Please select a segment"),
   sendgrid_template_id: z.string().min(1, "Please select a template"),
   from_email: z.string().email("Invalid email address").min(1, "Sender email is required"),
@@ -152,6 +153,7 @@ export default function CampaignEdit() {
     resolver: zodResolver(campaignEditSchema),
     defaultValues: {
       name: "",
+      folder: "",
       segment_id: "",
       sendgrid_template_id: "",
       from_email: "",
@@ -186,6 +188,27 @@ export default function CampaignEdit() {
     enabled: true,
   });
 
+  const { data: allCampaigns } = useQuery({
+    queryKey: ["/api/campaigns"],
+    queryFn: async () => {
+      const res = await fetch("/api/campaigns?limit=1000");
+      if (!res.ok) throw new Error("Failed to fetch campaigns");
+      return res.json();
+    },
+    enabled: true,
+  });
+
+  const existingFolders = useMemo(() => {
+    const campaigns = (allCampaigns as any)?.data || [];
+    const folders = new Set<string>();
+    campaigns.forEach((c: any) => {
+      if (c.folder && c.folder.trim()) {
+        folders.add(c.folder);
+      }
+    });
+    return Array.from(folders).sort();
+  }, [allCampaigns]);
+
   const { data: templateVariables, isLoading: variablesLoading } = useQuery({
     queryKey: ["/api/sendgrid/templates", selectedTemplateId, "variables"],
     queryFn: async () => {
@@ -214,6 +237,7 @@ export default function CampaignEdit() {
       
       form.reset({
         name: campaignData.name,
+        folder: (campaignData as any).folder || "",
         segment_id: campaignData.segment_id,
         sendgrid_template_id: campaignData.sendgrid_template_id,
         from_email: campaignData.from_email,
@@ -226,12 +250,22 @@ export default function CampaignEdit() {
       });
       
       if (campaignData.template_config?.variableMappings) {
-        setVariableMappings(campaignData.template_config.variableMappings.map(m => ({
-          variable: m.variable,
-          fieldPaths: m.fieldPaths || [],
-          fallback: m.fallback || "",
-          separator: m.separator || " ",
-        })));
+        // Group mappings by variable (backend stores individual fieldPath, UI uses fieldPaths array)
+        const groupedMappings: Record<string, VariableMapping> = {};
+        for (const m of campaignData.template_config.variableMappings as any[]) {
+          if (!groupedMappings[m.variable]) {
+            groupedMappings[m.variable] = {
+              variable: m.variable,
+              fieldPaths: [],
+              fallback: m.fallback || "",
+              separator: m.separator || " ",
+            };
+          }
+          if (m.fieldPath) {
+            groupedMappings[m.variable].fieldPaths.push(m.fieldPath);
+          }
+        }
+        setVariableMappings(Object.values(groupedMappings));
       }
       
       setInitialLoadDone(true);
@@ -303,9 +337,16 @@ export default function CampaignEdit() {
       processedData.send_at = undefined;
     }
     
-    const mappingsWithValues = variableMappings.filter(m => m.fieldPaths && m.fieldPaths.length > 0);
+    // Transform fieldPaths (array) to individual mappings with fieldPath (string) for backend
+    const mappingsWithValues = variableMappings
+      .filter(m => m.fieldPaths && m.fieldPaths.length > 0)
+      .flatMap(m => m.fieldPaths.map(path => ({
+        variable: m.variable,
+        fieldPath: path,
+        fallback: m.fallback || null,
+      })));
     if (mappingsWithValues.length > 0) {
-      processedData.template_config = {
+      (processedData as any).template_config = {
         variableMappings: mappingsWithValues,
       };
     }
@@ -433,6 +474,47 @@ export default function CampaignEdit() {
                         data-testid="input-campaign-name"
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="folder"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Folder (Optional)</FormLabel>
+                    <div className="flex gap-2">
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={(value) => field.onChange(value === "_none" ? "" : value)}
+                      >
+                        <FormControl>
+                          <SelectTrigger data-testid="select-folder">
+                            <SelectValue placeholder="Select a folder" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="_none">No folder</SelectItem>
+                          {existingFolders.map((folder) => (
+                            <SelectItem key={folder} value={folder}>
+                              {folder}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Input 
+                        placeholder="Or type new folder name" 
+                        value={field.value || ""}
+                        onChange={(e) => field.onChange(e.target.value)}
+                        className="flex-1"
+                        data-testid="input-folder"
+                      />
+                    </div>
+                    <FormDescription>
+                      Select an existing folder or type a new name
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -890,7 +972,6 @@ export default function CampaignEdit() {
                           <Input
                             type="date"
                             {...field}
-                            min={new Date().toISOString().split('T')[0]}
                             data-testid="input-schedule-date"
                           />
                         </FormControl>

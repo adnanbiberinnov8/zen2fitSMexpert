@@ -50,6 +50,7 @@ export const CampaignSchema = z.object({
   _id: z.string(),
   name: z.string(),
   slug: z.string(),
+  folder: z.string().optional(),
   segment_id: z.string(),
   sendgrid_template_id: z.string(),
   from_email: z.string(),
@@ -65,15 +66,16 @@ export const CampaignSchema = z.object({
     variableMappings: z.array(z.object({
       variable: z.string(),
       fieldPaths: z.array(z.string()).optional(),
-      fieldPath: z.string().optional(),
-      fallback: z.string().optional(),
-      separator: z.string().optional(),
+      fieldPath: z.string().nullable().optional(),
+      fallback: z.string().nullable().optional(),
+      separator: z.string().nullable().optional(),
     })).optional(),
     defaultData: z.record(z.string()).optional(),
   }).nullable().optional(),
   stats: CampaignStatsSchema,
   // Job tracking fields
   total_emails: z.number().default(0),
+  opt_out_count: z.number().default(0),
   sent_count: z.number().default(0),
   failed_count: z.number().default(0),
   last_processed_offset: z.number().default(0),
@@ -88,9 +90,9 @@ export const CampaignSchema = z.object({
 export const VariableMappingSchema = z.object({
   variable: z.string(),
   fieldPaths: z.array(z.string()).optional(), // New: multiple fields to combine
-  fieldPath: z.string().optional(), // Legacy: single field (for backwards compat)
-  fallback: z.string().optional(),
-  separator: z.string().optional(), // Character to join multiple fields (default: space)
+  fieldPath: z.string().nullable().optional(), // Legacy: single field (for backwards compat)
+  fallback: z.string().nullable().optional(),
+  separator: z.string().nullable().optional(), // Character to join multiple fields (default: space)
 });
 
 // Template Config Schema
@@ -102,6 +104,7 @@ export const TemplateConfigSchema = z.object({
 // Campaign Create Schema
 export const CampaignCreateSchema = z.object({
   name: z.string().min(1),
+  folder: z.string().optional(),
   segment_id: z.string(),
   sendgrid_template_id: z.string(),
   from_email: z.string().email().optional(),

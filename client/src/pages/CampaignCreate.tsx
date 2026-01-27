@@ -46,6 +46,7 @@ const variableMappingSchema = z.object({
 
 const campaignCreateSchema = z.object({
   name: z.string().min(1, "Campaign name is required"),
+  folder: z.string().optional(),
   segment_id: z.string().min(1, "Please select a segment"),
   sendgrid_template_id: z.string().min(1, "Please select a template"),
   from_email: z.string().email("Invalid email address").min(1, "Sender email is required"),
@@ -122,6 +123,7 @@ export default function CampaignCreate() {
     resolver: zodResolver(campaignCreateSchema),
     defaultValues: {
       name: "",
+      folder: "",
       segment_id: "",
       sendgrid_template_id: "",
       from_email: "",
@@ -230,9 +232,16 @@ export default function CampaignCreate() {
     }
     
     // Add template config with variable mappings
-    const mappingsWithValues = variableMappings.filter(m => m.fieldPaths && m.fieldPaths.length > 0);
+    // Transform fieldPaths (array) to individual mappings with fieldPath (string) for backend
+    const mappingsWithValues = variableMappings
+      .filter(m => m.fieldPaths && m.fieldPaths.length > 0)
+      .flatMap(m => m.fieldPaths.map(path => ({
+        variable: m.variable,
+        fieldPath: path,
+        fallback: m.fallback || null,
+      })));
     if (mappingsWithValues.length > 0) {
-      processedData.template_config = {
+      (processedData as any).template_config = {
         variableMappings: mappingsWithValues,
       };
     }
@@ -311,6 +320,27 @@ export default function CampaignCreate() {
                           data-testid="input-campaign-name"
                         />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="folder"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Folder (Optional)</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="e.g., Black Friday, Newsletters, Promotions" 
+                          {...field} 
+                          data-testid="input-folder"
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Group campaigns by folder for better organization
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

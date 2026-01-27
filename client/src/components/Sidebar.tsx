@@ -12,7 +12,9 @@ import {
   ShoppingCart,
   Menu,
   GitBranch,
-  BarChart3
+  BarChart3,
+  Palette,
+  Image
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -29,11 +31,13 @@ const navigation = [
   { name: "Rule Engine", href: "/rules", icon: Settings2 },
   { name: "Segments", href: "/segments", icon: Layers },
   { name: "Campaigns", href: "/campaigns", icon: Mail },
+  { name: "Email Builder", href: "/email-builder", icon: Palette },
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
   { name: "Pixel Carts", href: "/carts", icon: ShoppingCart },
   { name: "Jobs", href: "/jobs", icon: Briefcase },
+  { name: "Images", href: "/email-builder/images", icon: Image },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

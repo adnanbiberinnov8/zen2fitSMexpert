@@ -43,6 +43,8 @@ const CreateWorkflowSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
   segmentId: z.string().min(1, 'Segment is required'), // Required - workflows trigger on segment entry
+  fromName: z.string().optional(), // Workflow-level sender name
+  fromEmail: z.string().email().optional().or(z.literal('')), // Workflow-level sender email
   steps: z.array(WorkflowStepSchema).default([]),
 });
 
@@ -340,7 +342,7 @@ router.post('/:id/restart', async (req: Request, res: Response) => {
 });
 
 const TestEmailSchema = z.object({
-  testEmail: z.string().email('Valid email address required'),
+  testEmail: z.string().min(1, 'Email address required'),
   testCountry: z.string().optional(),
 });
 
@@ -362,7 +364,19 @@ router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) =>
       });
     }
     
-    const { testEmail, testCountry } = validationResult.data;
+    const { testEmail: testEmailsRaw, testCountry } = validationResult.data;
+    
+    const testEmails = testEmailsRaw.split(',').map(e => e.trim()).filter(e => e.length > 0);
+    if (testEmails.length === 0) {
+      return res.status(400).json({ success: false, error: 'At least one valid email address is required' });
+    }
+    
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const email of testEmails) {
+      if (!emailRegex.test(email)) {
+        return res.status(400).json({ success: false, error: `Invalid email address: ${email}` });
+      }
+    }
     
     const workflow = await workflowService.getById(id);
     if (!workflow) {
@@ -393,13 +407,13 @@ router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) =>
     const sampleData: Record<string, any> = {
       first_name: 'Test',
       last_name: 'User',
-      email: testEmail,
+      email: testEmails[0],
       country: countryCode,
       currency: currencyByCountry[countryCode] || 'EUR',
       title: title.replace(/\{\{[^}]+\}\}/g, 'Sample'),
       message: message.replace(/\{\{[^}]+\}\}/g, 'Sample'),
-      cta_name: ctaName.replace(/\{\{[^}]+\}\}/g, 'Sample') || 'Click Here',
-      cta_link: ctaLink.replace(/\{\{[^}]+\}\}/g, 'https://example.com') || 'https://example.com',
+      cta_name: ctaName ? ctaName.replace(/\{\{[^}]+\}\}/g, 'Sample') : '',
+      cta_link: ctaLink ? ctaLink.replace(/\{\{[^}]+\}\}/g, 'https://example.com') : '',
       cart_total: '99.99',
       cart_items: 'Sample Product',
       cart_url: 'https://example.com/cart',
@@ -414,32 +428,63 @@ router.post('/:id/steps/:stepIndex/test', async (req: Request, res: Response) =>
       }
     }
     
-    console.log(`📧 Sending test email for workflow "${workflow.name}" step ${stepIdx + 1} to ${testEmail}`);
+    console.log(`📧 Sending test email for workflow "${workflow.name}" step ${stepIdx + 1} to ${testEmails.join(', ')}`);
     
-    const result = await sendTemplateEmail({
-      to: testEmail,
-      templateId: step.sendgridTemplateId,
-      dynamicTemplateData: sampleData,
-      from: step.fromEmail ? { email: step.fromEmail, name: step.fromName } : undefined,
-      subject: step.subject,
-      asmGroupId: step.asmGroupId,
-    });
+    const results = [];
+    const errors = [];
     
-    if (result.success) {
-      console.log(`✅ Test email sent successfully to ${testEmail}`);
+    for (const email of testEmails) {
+      try {
+        const result = await sendTemplateEmail({
+          to: email,
+          templateId: step.sendgridTemplateId,
+          dynamicTemplateData: { ...sampleData, email },
+          from: step.fromEmail ? { email: step.fromEmail, name: step.fromName } : undefined,
+          subject: step.subject,
+          asmGroupId: step.asmGroupId,
+        });
+        
+        if (result.success) {
+          results.push({ email, success: true, messageId: result.messageId });
+        } else {
+          errors.push({ email, error: result.error });
+        }
+      } catch (err: any) {
+        errors.push({ email, error: err.message });
+      }
+    }
+    
+    if (results.length > 0) {
+      console.log(`✅ Test email sent successfully to ${results.length} recipient(s)`);
       res.json({ 
         success: true, 
         data: { 
-          messageId: result.messageId,
-          message: `Test email sent to ${testEmail}` 
+          sent: results.length,
+          failed: errors.length,
+          message: `Test email sent to ${results.map(r => r.email).join(', ')}`,
+          errors: errors.length > 0 ? errors : undefined
         } 
       });
     } else {
-      console.error(`❌ Test email failed:`, result.error);
-      res.status(500).json({ success: false, error: result.error || 'Failed to send test email' });
+      console.error(`❌ Test email failed for all recipients:`, errors);
+      res.status(500).json({ success: false, error: errors[0]?.error || 'Failed to send test email' });
     }
   } catch (error: any) {
     console.error('Error sending test email:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/:id/deduplicate', async (req: Request, res: Response) => {
+  try {
+    const result = await workflowService.deduplicateWorkflow(req.params.id);
+    res.json({ 
+      success: true, 
+      data: result,
+      message: `Removed ${result.removedRuns} duplicate runs and ${result.removedMessages} duplicate messages`
+    });
+  } catch (error: any) {
+    console.error('Error deduplicating workflow:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });

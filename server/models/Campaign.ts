@@ -12,6 +12,7 @@ const CampaignStatsSchema = new mongoose.Schema({
   spam: { type: Number, default: 0 },
   blocks: { type: Number, default: 0 },
   deferred: { type: Number, default: 0 },
+  dropped: { type: Number, default: 0 },
 }, { _id: false });
 
 const VariableMappingSchema = new mongoose.Schema({
@@ -29,6 +30,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   _id: { type: String, required: true },
   name: { type: String, required: true },
   slug: { type: String, required: true, unique: true },
+  folder: { type: String, default: '' },
   segment_id: { type: String, required: true },
   sendgrid_template_id: { type: String, required: true },
   from_email: { type: String, required: true },
@@ -48,6 +50,7 @@ const CampaignSchema = new mongoose.Schema<Campaign>({
   stats: { type: CampaignStatsSchema, default: () => ({}) },
   // Job tracking fields
   total_emails: { type: Number, default: 0 },
+  opt_out_count: { type: Number, default: 0 },
   sent_count: { type: Number, default: 0 },
   failed_count: { type: Number, default: 0 },
   last_processed_offset: { type: Number, default: 0 },
@@ -69,6 +72,7 @@ CampaignSchema.index({ segment_id: 1 });
 CampaignSchema.index({ status: 1 });
 CampaignSchema.index({ created_at: -1 });
 CampaignSchema.index({ send_at: 1 });
+CampaignSchema.index({ folder: 1 });
 // Indexes for webhook category lookup optimization
 CampaignSchema.index({ category: 1 });
 CampaignSchema.index({ status: 1, updated_at: -1 });
