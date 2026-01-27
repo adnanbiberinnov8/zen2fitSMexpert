@@ -12,6 +12,31 @@ import {
   LinkUtmConfig
 } from "../../shared/email-builder-schema.js";
 
+function getBaseUrl(): string {
+  if (process.env.APP_URL) {
+    return process.env.APP_URL.replace(/\/$/, '');
+  }
+  if (process.env.REPLIT_DEV_DOMAIN) {
+    return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  }
+  if (process.env.REPL_SLUG && process.env.REPL_OWNER) {
+    return `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+  }
+  return '';
+}
+
+function ensureAbsoluteUrl(url: string | undefined): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  const baseUrl = getBaseUrl();
+  if (url.startsWith('/')) {
+    return `${baseUrl}${url}`;
+  }
+  return `${baseUrl}/${url}`;
+}
+
 class EmailBuilderService {
   async createModule(data: InsertEmailModule): Promise<EmailModule> {
     const module = new EmailModuleModel({
@@ -389,7 +414,7 @@ class EmailBuilderService {
                   <table width="100%" cellpadding="0" cellspacing="0" border="0">
                     <tr>
                       <td style="padding-right: ${gap}; vertical-align: top; color: ${textColor};" class="mobile-padding">
-                        ${config.leftImageUrl ? `<img src="${config.leftImageUrl}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
+                        ${config.leftImageUrl ? `<img src="${ensureAbsoluteUrl(config.leftImageUrl)}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
                         ${config.leftContent || ''}
                       </td>
                     </tr>
@@ -403,7 +428,7 @@ class EmailBuilderService {
                   <table width="100%" cellpadding="0" cellspacing="0" border="0">
                     <tr>
                       <td style="vertical-align: top; color: ${textColor};" class="mobile-padding">
-                        ${config.rightImageUrl ? `<img src="${config.rightImageUrl}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
+                        ${config.rightImageUrl ? `<img src="${ensureAbsoluteUrl(config.rightImageUrl)}" alt="" style="max-width: 100%; height: auto;" class="mobile-full-width" />` : ''}
                         ${config.rightContent || ''}
                       </td>
                     </tr>
@@ -1515,8 +1540,9 @@ ${allProducts}
     }
     
     // Build hero HTML with proper structure
+    const absoluteHeroImage = ensureAbsoluteUrl(config.heroImage);
     const backgroundStyle = hasImage 
-      ? `background-image: url(${config.heroImage}); background-size: ${config.backgroundSize || 'cover'}; background-position: ${config.imagePosition || 'center center'}; background-repeat: no-repeat;`
+      ? `background-image: url(${absoluteHeroImage}); background-size: ${config.backgroundSize || 'cover'}; background-position: ${config.imagePosition || 'center center'}; background-repeat: no-repeat;`
       : `background-color: ${contentBgColor};`;
     
     const overlayHtml = hasImage && config.showOverlay 
@@ -1788,7 +1814,7 @@ ${allProducts}
     const imgPosition = config.imagePosition || 'center';
     const imgAlt = config.imageAlt || config.imageAltText || '';
     const imgLink = config.linkUrl || config.imageLinkUrl || '';
-    const imageUrl = config.imageUrl || 'https://placehold.co/600x400/e5e7eb/9ca3af?text=Image';
+    const imageUrl = ensureAbsoluteUrl(config.imageUrl) || 'https://placehold.co/600x400/e5e7eb/9ca3af?text=Image';
     const paddingTop = config.paddingTop !== undefined ? config.paddingTop : '20';
     const paddingRight = config.paddingRight !== undefined ? config.paddingRight : '20';
     const paddingBottom = config.paddingBottom !== undefined ? config.paddingBottom : '20';
