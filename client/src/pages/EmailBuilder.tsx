@@ -20,7 +20,11 @@ import {
   Layers,
   Globe,
   Languages,
-  Loader2
+  Loader2,
+  Monitor,
+  Smartphone,
+  RefreshCw,
+  Code
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -637,6 +641,10 @@ export default function EmailBuilder() {
   const [createTemplateOpen, setCreateTemplateOpen] = useState(false);
   const [editModule, setEditModule] = useState<EmailModule | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewHtml, setPreviewHtml] = useState<string>("");
+  const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
+  const [showHtmlCode, setShowHtmlCode] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [expandedTypes, setExpandedTypes] = useState<Record<string, boolean>>({});
 
   const { data: modules = [], isLoading: modulesLoading } = useQuery<EmailModule[]>({
@@ -696,8 +704,21 @@ export default function EmailBuilder() {
     setCreateModuleOpen(true);
   };
 
-  const handlePreview = (id: string) => {
+  const handlePreview = async (id: string) => {
     setPreviewUrl(`/api/email-builder/templates/${id}/render`);
+    setPreviewLoading(true);
+    setShowHtmlCode(false);
+    setPreviewMode("desktop");
+    try {
+      const response = await fetch(`/api/email-builder/templates/${id}/render`);
+      const html = await response.text();
+      setPreviewHtml(html);
+    } catch (error) {
+      console.error("Failed to fetch preview:", error);
+      setPreviewHtml("");
+    } finally {
+      setPreviewLoading(false);
+    }
   };
 
   return (
@@ -827,13 +848,80 @@ export default function EmailBuilder() {
       <CreateTemplateDialog open={createTemplateOpen} onOpenChange={setCreateTemplateOpen} />
 
       {previewUrl && (
-        <Dialog open={!!previewUrl} onOpenChange={() => setPreviewUrl(null)}>
-          <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+        <Dialog open={!!previewUrl} onOpenChange={() => { setPreviewUrl(null); setPreviewHtml(""); setShowHtmlCode(false); }}>
+          <DialogContent className="max-w-5xl h-[85vh] flex flex-col">
             <DialogHeader className="flex-shrink-0">
-              <DialogTitle>Email Preview</DialogTitle>
+              <div className="flex items-center justify-between">
+                <div>
+                  <DialogTitle>Email Preview</DialogTitle>
+                  <DialogDescription>Preview how your email will look on different devices</DialogDescription>
+                </div>
+                <div className="flex items-center gap-2 mr-8">
+                  <Button
+                    size="sm"
+                    variant={previewMode === "desktop" && !showHtmlCode ? "default" : "outline"}
+                    onClick={() => { setPreviewMode("desktop"); setShowHtmlCode(false); }}
+                  >
+                    <Monitor className="h-4 w-4 mr-1" /> Desktop
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={previewMode === "mobile" && !showHtmlCode ? "default" : "outline"}
+                    onClick={() => { setPreviewMode("mobile"); setShowHtmlCode(false); }}
+                  >
+                    <Smartphone className="h-4 w-4 mr-1" /> Mobile
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={showHtmlCode ? "default" : "outline"}
+                    onClick={() => setShowHtmlCode(!showHtmlCode)}
+                  >
+                    <Code className="h-4 w-4 mr-1" /> HTML
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handlePreview(previewUrl.split('/')[4])}
+                    disabled={previewLoading}
+                  >
+                    <RefreshCw className={`h-4 w-4 ${previewLoading ? "animate-spin" : ""}`} />
+                  </Button>
+                </div>
+              </div>
             </DialogHeader>
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <iframe src={previewUrl} className="w-full h-full border rounded" title="Email Preview" />
+            <div className="flex-1 flex items-center justify-center bg-gray-100 rounded-lg overflow-hidden p-4 min-h-0">
+              {showHtmlCode ? (
+                <div className="w-full h-full bg-gray-900 rounded-lg overflow-auto">
+                  <pre className="p-4 text-sm text-gray-100 font-mono whitespace-pre-wrap break-all">
+                    {previewHtml || "Loading..."}
+                  </pre>
+                </div>
+              ) : (
+                <div 
+                  className={`bg-white shadow-lg transition-all duration-300 overflow-auto ${
+                    previewMode === "mobile" 
+                      ? "w-[375px] h-full rounded-[32px] border-[8px] border-gray-800" 
+                      : "w-full max-w-[700px] h-full rounded-lg"
+                  }`}
+                >
+                  {previewLoading ? (
+                    <div className="flex items-center justify-center h-full min-h-[500px]">
+                      <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+                    </div>
+                  ) : previewHtml ? (
+                    <iframe
+                      srcDoc={previewHtml}
+                      className="w-full h-full border-0"
+                      title="Email Preview"
+                      style={{ minHeight: "600px", height: "100%" }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full min-h-[500px]">
+                      <div className="text-gray-500">No preview content available</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </DialogContent>
         </Dialog>
