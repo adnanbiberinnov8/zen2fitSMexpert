@@ -1230,7 +1230,9 @@ class WorkflowService {
         
         for (const run of activeRuns) {
           checked++;
-          const isInSegment = segmentUserIds.has(run.userId);
+          // Use email (lowercase) to check segment membership since segments store userIds as emails
+          const userEmailLower = run.userEmail?.toLowerCase() || '';
+          const isInSegment = segmentUserIds.has(userEmailLower);
           
           if (isInSegment) {
             // User is in segment - clear leftSegmentAt if it was set
@@ -1402,6 +1404,39 @@ class WorkflowService {
       };
     } catch (error: any) {
       console.error('❌ Error deduplicating workflow:', error);
+      throw error;
+    }
+  }
+  /**
+   * Reset cancelled messages and runs back to pending/active status for a workflow
+   */
+  async resetCancelledMessages(workflowId: string): Promise<{ resetRuns: number; resetMessages: number }> {
+    await ensureMongoConnection();
+    
+    try {
+      // Reset cancelled runs back to active
+      const runResult = await WorkflowRun.updateMany(
+        { workflowId, status: 'cancelled' },
+        { 
+          $set: { status: 'active' },
+          $unset: { leftSegmentAt: 1 }
+        }
+      );
+      
+      // Reset cancelled messages back to pending
+      const msgResult = await WorkflowMessage.updateMany(
+        { workflowId, status: 'cancelled' },
+        { $set: { status: 'pending' } }
+      );
+      
+      console.log(`✅ Reset ${runResult.modifiedCount} cancelled runs to active and ${msgResult.modifiedCount} cancelled messages to pending`);
+      
+      return { 
+        resetRuns: runResult.modifiedCount, 
+        resetMessages: msgResult.modifiedCount 
+      };
+    } catch (error: any) {
+      console.error('❌ Error resetting cancelled messages:', error);
       throw error;
     }
   }

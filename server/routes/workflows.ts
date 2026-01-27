@@ -489,4 +489,18 @@ router.post('/:id/deduplicate', async (req: Request, res: Response) => {
   }
 });
 
+router.post('/:id/reset-cancelled', async (req: Request, res: Response) => {
+  try {
+    const result = await workflowService.resetCancelledMessages(req.params.id);
+    res.json({ 
+      success: true, 
+      data: result,
+      message: `Reset ${result.resetRuns} cancelled runs to active and ${result.resetMessages} cancelled messages to pending`
+    });
+  } catch (error: any) {
+    console.error('Error resetting cancelled messages:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;
