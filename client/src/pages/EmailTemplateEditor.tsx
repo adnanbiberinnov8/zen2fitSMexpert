@@ -56,7 +56,8 @@ import {
   Lock,
   Unlink,
   Link2,
-  Minus
+  Minus,
+  Clock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -102,6 +103,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
   spacer: Square,
   button: MousePointer,
   image: Image,
+  countdown: Clock,
 };
 
 const moduleTypeLabels: Record<ModuleType, string> = {
@@ -114,6 +116,7 @@ const moduleTypeLabels: Record<ModuleType, string> = {
   spacer: "Spacer",
   button: "Button",
   image: "Image",
+  countdown: "Countdown Timer",
 };
 
 interface ModuleInstance extends EmailTemplateModule {
@@ -721,7 +724,8 @@ function SortableModulePreview({
   isSelected,
   onSelect,
   selectedLanguage,
-  onLanguageUpdate
+  onLanguageUpdate,
+  necigBaseUrl
 }: { 
   instance: ModuleInstance;
   onRemove: () => void;
@@ -730,6 +734,7 @@ function SortableModulePreview({
   onSelect: () => void;
   selectedLanguage: SupportedLanguage;
   onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
+  necigBaseUrl?: string;
 }) {
   const {
     attributes,
@@ -785,6 +790,7 @@ function SortableModulePreview({
         selectedLanguage={selectedLanguage}
         onLanguageUpdate={onLanguageUpdate}
         isLocked={isReusable}
+        necigBaseUrl={necigBaseUrl}
       />
     </div>
   );
@@ -1114,15 +1120,17 @@ function WYSIWYGModulePreview({
   onConfigChange,
   selectedLanguage = "sl",
   onLanguageUpdate,
-  isLocked = false
+  isLocked = false,
+  necigBaseUrl
 }: { 
   instance: ModuleInstance;
   onConfigChange: (config: Record<string, any>) => void;
   selectedLanguage?: SupportedLanguage;
   onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
   isLocked?: boolean;
+  necigBaseUrl?: string;
 }) {
-  const config = { ...instance.module.config, ...instance.config };
+  const config: Record<string, any> = { ...instance.module.config, ...instance.config, _necigBaseUrl: necigBaseUrl };
   const type = instance.module.type;
   
   const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
@@ -2067,6 +2075,71 @@ function WYSIWYGModulePreview({
                 placeholder="Click to add image"
               />
             </div>
+          </div>
+        </div>
+      );
+    }
+
+    case "countdown": {
+      const countdownBgColor = (config.bgColor || "1E3A5F").replace("#", "");
+      const countdownTextColor = (config.textColor || "ffffff").replace("#", "");
+      const targetTime = config.targetTime || "";
+      const width = config.width || 600;
+      const height = config.height || 120;
+      const moduleBgColor = config.backgroundColor || "#ffffff";
+      const padding = config.padding || "20px";
+      
+      const necigBaseUrl = config._necigBaseUrl || "https://necig-production.up.railway.app";
+      const countdownParams = new URLSearchParams();
+      if (targetTime) {
+        countdownParams.set("time", targetTime);
+      } else {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        countdownParams.set("time", tomorrow.toISOString().slice(0, 16));
+      }
+      countdownParams.set("width", String(width));
+      countdownParams.set("height", String(height));
+      countdownParams.set("bg", countdownBgColor);
+      countdownParams.set("color", countdownTextColor);
+      countdownParams.set("fontSize", String(config.fontSize || 48));
+      countdownParams.set("font", config.font || "BebasNeue");
+      countdownParams.set("labelStyle", config.labelStyle || "below");
+      countdownParams.set("labelCase", config.labelCase || "uppercase");
+      countdownParams.set("labels", config.labels || "Days,Hrs,Mins,Secs");
+      countdownParams.set("tz", config.timezone || "Europe/Ljubljana");
+      countdownParams.set("separator", config.separator || ":");
+      countdownParams.set("align", config.align || "center");
+      
+      const countdownUrl = `${necigBaseUrl}/countdown?${countdownParams.toString()}`;
+      
+      return (
+        <div style={{ width: "100%", display: "flex", justifyContent: "center", position: "relative" }}>
+          <ModuleLabel type="countdown" />
+          <div style={{ 
+            maxWidth: "600px", 
+            width: "100%", 
+            margin: "0 auto", 
+            backgroundColor: moduleBgColor,
+            padding,
+            textAlign: "center"
+          }}>
+            {targetTime ? (
+              <img 
+                src={countdownUrl} 
+                alt="Countdown Timer" 
+                style={{ maxWidth: "100%", height: "auto", display: "block", margin: "0 auto" }}
+              />
+            ) : (
+              <div style={{ 
+                padding: "40px", 
+                backgroundColor: `#${countdownBgColor}`, 
+                color: `#${countdownTextColor}`,
+                borderRadius: "4px"
+              }}>
+                <p style={{ margin: 0, fontSize: "14px" }}>Set a target date/time in the settings panel</p>
+              </div>
+            )}
           </div>
         </div>
       );
@@ -3610,7 +3683,213 @@ function ModuleSettingsPanel({
           </>
         )}
 
-
+        {/* Countdown Timer Settings */}
+        {!isReusable && moduleType === "countdown" && (
+          <>
+            <div>
+              <Label>Target Date/Time</Label>
+              <Input
+                type="datetime-local"
+                value={config.targetTime || ""}
+                onChange={(e) => updateField("targetTime", e.target.value)}
+              />
+              <p className="text-xs text-gray-500 mt-1">When should the countdown end?</p>
+            </div>
+            <div>
+              <Label>Timezone</Label>
+              <Select
+                value={config.timezone || "Europe/Ljubljana"}
+                onValueChange={(v) => updateField("timezone", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Europe/Ljubljana">Ljubljana (CET)</SelectItem>
+                  <SelectItem value="Europe/Zagreb">Zagreb (CET)</SelectItem>
+                  <SelectItem value="Europe/Belgrade">Belgrade (CET)</SelectItem>
+                  <SelectItem value="Europe/Bucharest">Bucharest (EET)</SelectItem>
+                  <SelectItem value="Europe/Sofia">Sofia (EET)</SelectItem>
+                  <SelectItem value="Europe/Budapest">Budapest (CET)</SelectItem>
+                  <SelectItem value="Europe/Sarajevo">Sarajevo (CET)</SelectItem>
+                  <SelectItem value="Europe/Skopje">Skopje (CET)</SelectItem>
+                  <SelectItem value="UTC">UTC</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Width (px)</Label>
+                <Input
+                  type="number"
+                  min={200}
+                  max={600}
+                  value={config.width || 600}
+                  onChange={(e) => updateField("width", parseInt(e.target.value) || 600)}
+                />
+              </div>
+              <div>
+                <Label>Height (px)</Label>
+                <Input
+                  type="number"
+                  min={60}
+                  max={200}
+                  value={config.height || 120}
+                  onChange={(e) => updateField("height", parseInt(e.target.value) || 120)}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label>Background Color</Label>
+                <Input
+                  type="color"
+                  value={`#${(config.bgColor || "1E3A5F").replace("#", "")}`}
+                  onChange={(e) => updateField("bgColor", e.target.value.replace("#", ""))}
+                  className="h-10"
+                />
+              </div>
+              <div>
+                <Label>Text Color</Label>
+                <Input
+                  type="color"
+                  value={`#${(config.textColor || "ffffff").replace("#", "")}`}
+                  onChange={(e) => updateField("textColor", e.target.value.replace("#", ""))}
+                  className="h-10"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Font Size</Label>
+              <Input
+                type="number"
+                min={24}
+                max={72}
+                value={config.fontSize || 48}
+                onChange={(e) => updateField("fontSize", parseInt(e.target.value) || 48)}
+              />
+            </div>
+            <div>
+              <Label>Font</Label>
+              <Select
+                value={config.font || "BebasNeue"}
+                onValueChange={(v) => updateField("font", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BebasNeue">Bebas Neue</SelectItem>
+                  <SelectItem value="Arial">Arial</SelectItem>
+                  <SelectItem value="Helvetica">Helvetica</SelectItem>
+                  <SelectItem value="Impact">Impact</SelectItem>
+                  <SelectItem value="Roboto">Roboto</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Labels</Label>
+              <Input
+                value={config.labels || "Days,Hrs,Mins,Secs"}
+                onChange={(e) => updateField("labels", e.target.value)}
+                placeholder="Days,Hrs,Mins,Secs"
+              />
+              <p className="text-xs text-gray-500 mt-1">Comma-separated labels</p>
+            </div>
+            <div>
+              <Label>Label Style</Label>
+              <Select
+                value={config.labelStyle || "below"}
+                onValueChange={(v) => updateField("labelStyle", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="below">Below Numbers</SelectItem>
+                  <SelectItem value="above">Above Numbers</SelectItem>
+                  <SelectItem value="none">Hidden</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Separator</Label>
+              <Input
+                value={config.separator || ":"}
+                onChange={(e) => updateField("separator", e.target.value)}
+                placeholder=":"
+                maxLength={2}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="showDays"
+                  checked={config.showDays !== false}
+                  onChange={(e) => updateField("showDays", e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <Label htmlFor="showDays" className="text-sm">Show Days</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="showHours"
+                  checked={config.showHours !== false}
+                  onChange={(e) => updateField("showHours", e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <Label htmlFor="showHours" className="text-sm">Show Hours</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="showMinutes"
+                  checked={config.showMinutes !== false}
+                  onChange={(e) => updateField("showMinutes", e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <Label htmlFor="showMinutes" className="text-sm">Show Minutes</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="showSeconds"
+                  checked={config.showSeconds !== false}
+                  onChange={(e) => updateField("showSeconds", e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <Label htmlFor="showSeconds" className="text-sm">Show Seconds</Label>
+              </div>
+            </div>
+            <div>
+              <Label>Container Background</Label>
+              <Input
+                type="color"
+                value={config.backgroundColor || "#ffffff"}
+                onChange={(e) => updateField("backgroundColor", e.target.value)}
+                className="h-10"
+              />
+            </div>
+            <div>
+              <Label>Link URL (optional)</Label>
+              <Input
+                value={config.linkUrl || ""}
+                onChange={(e) => updateField("linkUrl", e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+            <div>
+              <Label>Expired Text</Label>
+              <Input
+                value={config.expiredText || "00:00:00:00"}
+                onChange={(e) => updateField("expiredText", e.target.value)}
+                placeholder="00:00:00:00"
+              />
+            </div>
+          </>
+        )}
 
         {/* Global Settings */}
         {!isReusable && moduleType === "hero" && (
@@ -3783,6 +4062,10 @@ export default function EmailTemplateEditor() {
 
   const { data: availableModules = [] } = useQuery<EmailModule[]>({
     queryKey: ["/api/email-builder/modules"]
+  });
+
+  const { data: countdownConfig } = useQuery<{ configured: boolean; baseUrl: string }>({
+    queryKey: ["/api/email-builder/countdown-config"]
   });
 
   useEffect(() => {
@@ -4395,6 +4678,7 @@ export default function EmailTemplateEditor() {
                         onSelect={() => setSelectedModuleId(instance.instanceId)}
                         selectedLanguage={selectedLanguage}
                         onLanguageUpdate={updateModuleLanguageHtml}
+                        necigBaseUrl={countdownConfig?.baseUrl}
                       />
                     ))
                   )}
@@ -4407,6 +4691,7 @@ export default function EmailTemplateEditor() {
                     <WYSIWYGModulePreview 
                       instance={activeInstance} 
                       onConfigChange={() => {}}
+                      necigBaseUrl={countdownConfig?.baseUrl}
                     />
                   </div>
                 ) : null}

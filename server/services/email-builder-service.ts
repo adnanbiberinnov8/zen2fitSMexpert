@@ -11,6 +11,7 @@ import {
   UtmConfig,
   LinkUtmConfig
 } from "../../shared/email-builder-schema.js";
+import { generateCountdownUrl } from "./countdown-service.js";
 
 function getBaseUrl(): string {
   if (process.env.APP_URL) {
@@ -474,6 +475,9 @@ class EmailBuilderService {
       case "image":
         return this.renderImageModule(config, bgColor, padding, alignment, style);
 
+      case "countdown":
+        return this.renderCountdownModule(config, bgColor, padding, alignment);
+
       default:
         return '';
     }
@@ -784,8 +788,8 @@ ${bodyHtml}
       }
     }
     
-    const existingCount = await EmailModuleModel.countDocuments({ isDefault: true });
-    if (existingCount > 0) return;
+    const existingModules = await EmailModuleModel.find({ isDefault: true }).lean();
+    const existingTypes = new Set(existingModules.map(m => m.type));
 
     const defaultModules: InsertEmailModule[] = [
       {
@@ -940,12 +944,44 @@ ${bodyHtml}
         htmlTemplate: "",
         isDefault: true,
       },
+      {
+        name: "Countdown Timer",
+        type: "countdown",
+        description: "Animated GIF countdown timer for sale endings and events",
+        config: {
+          targetTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          timezone: "Europe/Ljubljana",
+          width: 500,
+          height: 80,
+          bgColor: "#ffffff",
+          numberColor: "#000000",
+          labelColor: "#666666",
+          fontFamily: "Arial",
+          labelDays: "days",
+          labelHours: "hours",
+          labelMinutes: "min",
+          labelSeconds: "sec",
+          showLabels: true,
+          backgroundColor: "#ffffff",
+          alignment: "center",
+          padding: "20px",
+        },
+        htmlTemplate: "",
+        isDefault: true,
+      },
     ];
 
+    let seededCount = 0;
     for (const moduleData of defaultModules) {
-      await this.createModule(moduleData);
+      if (!existingTypes.has(moduleData.type)) {
+        await this.createModule(moduleData);
+        seededCount++;
+        console.log(`✅ Seeded missing module type: ${moduleData.type}`);
+      }
     }
-    console.log(`✅ Seeded ${defaultModules.length} default email modules`);
+    if (seededCount > 0) {
+      console.log(`✅ Seeded ${seededCount} new email modules`);
+    }
   }
 
   renderHeaderModule(config: Record<string, any>, bgColor: string): string {
@@ -1867,6 +1903,101 @@ ${allProducts}
         @media only screen and (max-width: 600px) {
           .mobile-image { height: ${mobileHeight}px !important; }
           .${moduleId}-container { padding: ${mobilePaddingTop}px ${mobilePaddingRight}px ${mobilePaddingBottom}px ${mobilePaddingLeft}px !important; }
+        }
+      </style>
+    `;
+  }
+
+  renderCountdownModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string): string {
+    const targetTime = config.targetTime;
+    if (!targetTime) {
+      return `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+          <tr>
+            <td style="padding: ${padding}; text-align: center; color: #666;">
+              <p>Set a target date/time for the countdown</p>
+            </td>
+          </tr>
+        </table>
+      `;
+    }
+
+    const countdownUrl = generateCountdownUrl({
+      time: targetTime,
+      width: config.width || 600,
+      height: config.height || 120,
+      bg: (config.bgColor || "1E3A5F").replace("#", ""),
+      color: (config.textColor || "ffffff").replace("#", ""),
+      labelColor: config.labelColor?.replace("#", ""),
+      separatorColor: config.separatorColor?.replace("#", ""),
+      fontSize: config.fontSize || 48,
+      font: config.font || "BebasNeue",
+      fontWeight: config.fontWeight || "normal",
+      labelFontSize: config.labelFontSize,
+      labelFont: config.labelFont,
+      labelStyle: config.labelStyle || "below",
+      labelCase: config.labelCase || "uppercase",
+      labels: config.labels || "Days,Hrs,Mins,Secs",
+      labelDays: config.labelDays,
+      labelHours: config.labelHours,
+      labelMinutes: config.labelMinutes,
+      labelSeconds: config.labelSeconds,
+      tz: config.timezone || "Europe/Ljubljana",
+      separator: config.separator || ":",
+      separatorFont: config.separatorFont,
+      spacing: config.spacing || 0,
+      paddingX: config.paddingX || 0,
+      paddingY: config.paddingY || 0,
+      align: config.align || "center",
+      verticalAlign: config.verticalAlign || "middle",
+      labelGap: config.labelGap || 5,
+      showDays: config.showDays !== false,
+      showHours: config.showHours !== false,
+      showMinutes: config.showMinutes !== false,
+      showSeconds: config.showSeconds !== false,
+      padNumbers: config.padNumbers !== false,
+      minDigits: config.minDigits || 2,
+      frames: config.frames || 30,
+      frameDelay: config.frameDelay || 1000,
+      shadowColor: config.shadowColor?.replace("#", ""),
+      shadowBlur: config.shadowBlur || 0,
+      shadowOffsetX: config.shadowOffsetX || 0,
+      shadowOffsetY: config.shadowOffsetY || 0,
+      expiredText: config.expiredText || "00:00:00:00",
+      expiredLabel: config.expiredLabel || "EXPIRED",
+    });
+
+    const linkUrl = config.linkUrl;
+    const width = config.width || 600;
+    const height = config.height || 120;
+    const moduleId = `countdown-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+    const imageTag = `<img src="${countdownUrl}" alt="Countdown Timer" width="${width}" height="${height}" style="display: block; width: 100%; max-width: ${width}px; height: auto;" class="${moduleId}-img" />`;
+    const linkedImage = linkUrl ? `<a href="${linkUrl}" style="display: block; text-decoration: none;">${imageTag}</a>` : imageTag;
+
+    return `
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor};">
+        <tr>
+          <td align="${alignment}" style="padding: ${padding};">
+            <!--[if mso]>
+            <table role="presentation" width="${width}" align="${alignment}" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td>
+            <![endif]-->
+            <div style="max-width: ${width}px; margin: 0 auto;">
+              ${linkedImage}
+            </div>
+            <!--[if mso]>
+                </td>
+              </tr>
+            </table>
+            <![endif]-->
+          </td>
+        </tr>
+      </table>
+      <style>
+        @media only screen and (max-width: 600px) {
+          .${moduleId}-img { width: 100% !important; height: auto !important; }
         }
       </style>
     `;
