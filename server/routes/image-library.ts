@@ -3,6 +3,7 @@ import multer from "multer";
 import { imageLibraryService } from "../services/image-library-service.js";
 import { insertImageFolderSchema, allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
 import sizeOf from "image-size";
+import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage.js";
 
 const router = Router();
 
@@ -199,6 +200,47 @@ router.delete("/folders/:id", async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error("Error deleting folder:", error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/serve/:objectKey(*)", async (req: Request, res: Response) => {
+  try {
+    const objectKey = decodeURIComponent(req.params.objectKey);
+    const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+    
+    if (!bucketId) {
+      return res.status(500).json({ error: "Object storage not configured" });
+    }
+
+    const bucket = objectStorageClient.bucket(bucketId);
+    const file = bucket.file(objectKey);
+    
+    const [exists] = await file.exists();
+    if (!exists) {
+      return res.status(404).json({ error: "Image not found" });
+    }
+
+    const [metadata] = await file.getMetadata();
+    
+    res.set({
+      "Content-Type": metadata.contentType || "image/png",
+      "Content-Length": metadata.size?.toString() || "0",
+      "Cache-Control": "public, max-age=31536000",
+    });
+
+    const stream = file.createReadStream();
+    stream.on("error", (err) => {
+      console.error("Stream error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Error streaming image" });
+      }
+    });
+    stream.pipe(res);
+  } catch (error: any) {
+    console.error("Error serving image:", error);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    }
   }
 });
 

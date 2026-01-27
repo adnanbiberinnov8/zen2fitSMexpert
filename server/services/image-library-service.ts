@@ -13,8 +13,7 @@ function getBucketName(): string {
 }
 
 function getPublicUrl(objectKey: string): string {
-  const bucketId = getBucketName();
-  return `https://storage.googleapis.com/${bucketId}/${objectKey}`;
+  return `/api/image-library/serve/${encodeURIComponent(objectKey)}`;
 }
 
 function generateStoragePath(originalFileName: string): { objectKey: string; fileName: string } {
@@ -56,7 +55,6 @@ export const imageLibraryService = {
     const file = bucket.file(objectKey);
     await file.save(buffer, {
       contentType: mimeType,
-      public: true,
     });
 
     const cdnUrl = getPublicUrl(objectKey);
