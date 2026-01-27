@@ -13,7 +13,8 @@ import {
   Menu,
   GitBranch,
   BarChart3,
-  Palette
+  Palette,
+  Image
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,6 +37,7 @@ const navigation = [
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
   { name: "Pixel Carts", href: "/carts", icon: ShoppingCart },
   { name: "Jobs", href: "/jobs", icon: Briefcase },
+  { name: "Images", href: "/email-builder/images", icon: Image },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
