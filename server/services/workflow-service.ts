@@ -489,10 +489,11 @@ class WorkflowService {
       return null;
     }
 
-    // Secondary safety: check for existing active run
+    // Secondary safety: check for existing active run by email (stable identifier)
+    const emailLower = userEmail.toLowerCase();
     const existingRun = await WorkflowRun.findOne({ 
       workflowId, 
-      userId, 
+      userEmail: { $regex: new RegExp(`^${emailLower}$`, 'i') },
       status: 'active' 
     });
     
