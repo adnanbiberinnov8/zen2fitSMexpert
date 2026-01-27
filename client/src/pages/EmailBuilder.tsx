@@ -779,6 +779,11 @@ export default function EmailBuilder() {
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold">Module Library</h2>
             <div className="flex gap-2">
+              <Link href="/email-builder/images">
+                <Button variant="outline">
+                  <Image className="h-4 w-4 mr-2" /> Image Library
+                </Button>
+              </Link>
               <Link href="/email-builder/global-modules">
                 <Button variant="outline">
                   <Globe className="h-4 w-4 mr-2" /> Global Modules

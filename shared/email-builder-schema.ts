@@ -470,3 +470,70 @@ export const dummyProducts = [
     url: "https://example.com/products/sneakers"
   }
 ];
+
+// ============ IMAGE LIBRARY SCHEMAS ============
+
+export const imageFolderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  parentId: z.string().nullable().default(null),
+  createdAt: z.date().or(z.string()),
+  updatedAt: z.date().or(z.string())
+});
+
+export type ImageFolder = z.infer<typeof imageFolderSchema>;
+
+export const insertImageFolderSchema = imageFolderSchema.omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertImageFolder = z.infer<typeof insertImageFolderSchema>;
+
+export const allowedImageTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export const allowedImageExtensions = ["png", "jpg", "jpeg", "webp", "gif"] as const;
+export const maxImageSizeBytes = 5 * 1024 * 1024; // 5MB
+
+export const libraryImageSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  originalFileName: z.string(),
+  mimeType: z.enum(allowedImageTypes),
+  fileSize: z.number(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  altText: z.string().default(""),
+  folderId: z.string().nullable().default(null),
+  storageProvider: z.string().default("replit-object-storage"),
+  bucket: z.string(),
+  objectKey: z.string(),
+  cdnUrl: z.string(),
+  isDeleted: z.boolean().default(false),
+  deletedAt: z.date().or(z.string()).nullable().optional(),
+  createdAt: z.date().or(z.string()),
+  updatedAt: z.date().or(z.string())
+});
+
+export type LibraryImage = z.infer<typeof libraryImageSchema>;
+
+export const insertLibraryImageSchema = libraryImageSchema.omit({ 
+  id: true, 
+  createdAt: true, 
+  updatedAt: true,
+  isDeleted: true,
+  deletedAt: true
+});
+export type InsertLibraryImage = z.infer<typeof insertLibraryImageSchema>;
+
+export const imageUsageEntityTypes = ["template", "module", "global-module"] as const;
+export type ImageUsageEntityType = typeof imageUsageEntityTypes[number];
+
+export const imageUsageSchema = z.object({
+  id: z.string(),
+  imageId: z.string(),
+  entityType: z.enum(imageUsageEntityTypes),
+  entityId: z.string(),
+  fieldPath: z.string().optional(),
+  createdAt: z.date().or(z.string())
+});
+
+export type ImageUsage = z.infer<typeof imageUsageSchema>;
+
+export const insertImageUsageSchema = imageUsageSchema.omit({ id: true, createdAt: true });
+export type InsertImageUsage = z.infer<typeof insertImageUsageSchema>;

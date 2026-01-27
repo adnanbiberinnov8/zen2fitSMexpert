@@ -71,6 +71,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { nanoid } from "nanoid";
+import ImagePicker from "@/components/ImagePicker";
 import { 
   EmailModule, 
   EmailTemplate, 
@@ -151,8 +152,9 @@ function InlineImageEditor({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showImagePicker, setShowImagePicker] = useState(false);
   const [url, setUrl] = useState(imageUrl);
-  const [activeTab, setActiveTab] = useState<string>("url");
+  const [activeTab, setActiveTab] = useState<string>("library");
   const [localWidth, setLocalWidth] = useState(width);
   const [localWidthUnit, setLocalWidthUnit] = useState<"%" | "px">(widthUnit);
   const [localAlignment, setLocalAlignment] = useState<"left" | "center" | "right">(alignment);
@@ -376,83 +378,83 @@ function InlineImageEditor({
 
   if (isEditing) {
     return (
-      <div className="bg-white border-2 border-blue-500 rounded-lg p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-3">
-            <TabsTrigger value="url" className="flex items-center gap-1">
-              <Link className="h-4 w-4" /> URL
-            </TabsTrigger>
-            <TabsTrigger value="upload" className="flex items-center gap-1">
-              <Upload className="h-4 w-4" /> Upload
-            </TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="url" className="mt-0">
-            <div className="flex items-center gap-2">
-              <Input
-                ref={inputRef}
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://example.com/image.jpg"
-                className="flex-1"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSave();
-                  if (e.key === 'Escape') handleCancel();
-                }}
-              />
-              <Button size="icon" variant="default" className="h-8 w-8" onClick={handleSave}>
-                <Check className="h-4 w-4" />
-              </Button>
-              <Button size="icon" variant="outline" className="h-8 w-8" onClick={handleCancel}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </TabsContent>
-          
-          <TabsContent value="upload" className="mt-0">
-            <div className="space-y-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileSelect}
-                className="hidden"
-                disabled={isUploading}
-              />
-              <Button 
-                variant="outline" 
-                className="w-full h-20 border-dashed"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-              >
-                {isUploading ? (
-                  <div className="flex items-center gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    <span>Uploading... {progress}%</span>
-                  </div>
-                ) : (
+      <>
+        <div className="bg-white border-2 border-blue-500 rounded-lg p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="grid w-full grid-cols-2 mb-3">
+              <TabsTrigger value="library" className="flex items-center gap-1">
+                <Image className="h-4 w-4" /> Library
+              </TabsTrigger>
+              <TabsTrigger value="url" className="flex items-center gap-1">
+                <Link className="h-4 w-4" /> URL
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="library" className="mt-0">
+              <div className="space-y-3">
+                <Button 
+                  variant="outline" 
+                  className="w-full h-16 border-dashed"
+                  onClick={() => setShowImagePicker(true)}
+                >
                   <div className="flex flex-col items-center gap-1">
-                    <Upload className="h-6 w-6" />
-                    <span className="text-sm">Click to select image</span>
+                    <Image className="h-5 w-5" />
+                    <span className="text-sm">Choose from Image Library</span>
                   </div>
-                )}
-              </Button>
-              <div className="flex justify-end">
-                <Button size="sm" variant="outline" onClick={handleCancel}>
-                  Cancel
+                </Button>
+                <div className="flex justify-end">
+                  <Button size="sm" variant="outline" onClick={handleCancel}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="url" className="mt-0">
+              <div className="flex items-center gap-2">
+                <Input
+                  ref={inputRef}
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://example.com/image.jpg"
+                  className="flex-1"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSave();
+                    if (e.key === 'Escape') handleCancel();
+                  }}
+                />
+                <Button size="icon" variant="default" className="h-8 w-8" onClick={handleSave}>
+                  <Check className="h-4 w-4" />
+                </Button>
+                <Button size="icon" variant="outline" className="h-8 w-8" onClick={handleCancel}>
+                  <X className="h-4 w-4" />
                 </Button>
               </div>
-            </div>
-          </TabsContent>
-        </Tabs>
+            </TabsContent>
+          </Tabs>
+          
+          {url && activeTab === "url" && (
+            <>
+              <div className="mt-2 text-xs text-gray-500">Preview:</div>
+              <img src={url} alt="Preview" className="mt-1 max-h-24 rounded" onError={(e) => (e.currentTarget.style.display = 'none')} />
+            </>
+          )}
+        </div>
         
-        {url && activeTab === "url" && (
-          <>
-            <div className="mt-2 text-xs text-gray-500">Preview:</div>
-            <img src={url} alt="Preview" className="mt-1 max-h-24 rounded" onError={(e) => (e.currentTarget.style.display = 'none')} />
-          </>
-        )}
-      </div>
+        <ImagePicker
+          open={showImagePicker}
+          onOpenChange={setShowImagePicker}
+          currentImageUrl={imageUrl}
+          onSelect={(image) => {
+            setUrl(image.url);
+            onSave(image.url);
+            setIsEditing(false);
+            if (onSettingsChange && image.alt) {
+              onSettingsChange({ altText: image.alt });
+            }
+          }}
+        />
+      </>
     );
   }
 
