@@ -1343,7 +1343,7 @@ function WYSIWYGModulePreview({
                       if (config.counterShowHours === false) params.set("showHours", "false");
                       if (config.counterShowMinutes === false) params.set("showMinutes", "false");
                       if (config.counterShowSeconds === false) params.set("showSeconds", "false");
-                      const necigUrl = `${necigBaseUrl}/countdown.gif?${params.toString()}`;
+                      const necigUrl = `${necigBaseUrl}/countdown?${params.toString()}`;
                       return (
                         <img 
                           src={necigUrl} 
