@@ -1221,7 +1221,72 @@ class WorkflowService {
         const segment = await Segment.findById(workflow.segmentId).lean();
         if (!segment) continue;
         
-        const segmentUserIds = new Set(segment.userIds || []);
+        const segmentUserIds = segment.userIds || [];
+        
+        // Build a set of emails from segment userIds
+        // Segments can store either emails directly OR database user IDs
+        // We need to handle both cases efficiently using bulk queries
+        const segmentEmails = new Set<string>();
+        const idsToLookup: string[] = [];
+        
+        // First pass: separate emails from database IDs
+        for (const userId of segmentUserIds) {
+          const userIdLower = userId.toLowerCase();
+          if (userIdLower.includes('@')) {
+            segmentEmails.add(userIdLower);
+          } else {
+            idsToLookup.push(userId);
+          }
+        }
+        
+        // Bulk lookup for database IDs if any, using existing mongoose connection
+        if (idsToLookup.length > 0) {
+          // Verify mongoose connection is ready
+          if (mongoose.connection.readyState !== 1) {
+            console.error('❌ Segment exit check: Mongoose not connected, skipping segment', workflow.segmentId);
+            continue;
+          }
+          
+          const CHUNK_SIZE = 1000; // Process in chunks to avoid $in size limits
+          const allFoundIds = new Set<string>();
+          
+          // Process in chunks to handle large segments
+          for (let i = 0; i < idsToLookup.length; i += CHUNK_SIZE) {
+            const chunk = idsToLookup.slice(i, i + CHUNK_SIZE);
+            
+            // Query all_users_v2 for loyalty/newsletter users using users database
+            const usersDB = mongoose.connection.useDb('users', { useCache: true });
+            const loyaltyUsers = await usersDB.collection('all_users_v2')
+              .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
+              .toArray();
+            
+            for (const user of loyaltyUsers) {
+              const email = (user.emailLower || user.email || '').toLowerCase();
+              if (email) {
+                segmentEmails.add(email);
+                allFoundIds.add(String(user._id));
+              }
+            }
+          }
+          
+          // Check unknown_users for remaining IDs
+          const remainingIds = idsToLookup.filter(id => !allFoundIds.has(id));
+          
+          if (remainingIds.length > 0) {
+            for (let i = 0; i < remainingIds.length; i += CHUNK_SIZE) {
+              const chunk = remainingIds.slice(i, i + CHUNK_SIZE);
+              const usersDB = mongoose.connection.useDb('users', { useCache: true });
+              const unknownUsers = await usersDB.collection('unknown_users')
+                .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
+                .toArray();
+              
+              for (const user of unknownUsers) {
+                const email = (user.emailLower || user.email || '').toLowerCase();
+                if (email) segmentEmails.add(email);
+              }
+            }
+          }
+        }
         
         // Get all active runs for this workflow
         const activeRuns = await WorkflowRun.find({ 
@@ -1231,9 +1296,9 @@ class WorkflowService {
         
         for (const run of activeRuns) {
           checked++;
-          // Use email (lowercase) to check segment membership since segments store userIds as emails
+          // Use email (lowercase) to check segment membership
           const userEmailLower = run.userEmail?.toLowerCase() || '';
-          const isInSegment = segmentUserIds.has(userEmailLower);
+          const isInSegment = segmentEmails.has(userEmailLower);
           
           if (isInSegment) {
             // User is in segment - clear leftSegmentAt if it was set
