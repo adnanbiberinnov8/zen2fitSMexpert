@@ -151,8 +151,19 @@ class ScheduledJobsService {
           
           await job.save();
           
-          // Process export in the background (timestamp updated after completion)
-          this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          // Process export with proper error handling
+          try {
+            await this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          } catch (exportError: any) {
+            console.error(`❌ Export processing error for ${segment.name}:`, exportError.message);
+            job.status = 'failed';
+            job.logs.push({
+              timestamp: new Date(),
+              level: 'error',
+              message: `Export processing failed: ${exportError.message}`
+            });
+            await job.save();
+          }
           
         } catch (error: any) {
           console.error(`❌ Error starting export for segment ${segment.name}:`, error.message);
