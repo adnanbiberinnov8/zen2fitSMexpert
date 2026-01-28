@@ -74,7 +74,7 @@ class ScheduledJobsService {
   
   /**
    * Schedule daily ActiveCampaign exports for flagged segments
-   * Runs at 06:00 UTC after segment recalculation (05:20) and history snapshot (05:00)
+   * Runs at 06:00 UTC after segment recalculation (05:20) and history snapshot (05:45)
    */
   private scheduleDailyActiveCampaignExports() {
     const task = cron.schedule('0 6 * * *', async () => {
@@ -337,11 +337,11 @@ class ScheduledJobsService {
   }
   
   /**
-   * Schedule segment history snapshots to run daily at 05:00 UTC
-   * Note: This runs BEFORE segment recalculation (05:20) - may need adjustment
+   * Schedule segment history snapshots to run daily at 05:45 UTC
+   * This runs AFTER segment recalculation (05:20) to capture accurate counts
    */
   private scheduleSegmentHistorySnapshot() {
-    const task = cron.schedule('0 5 * * *', async () => {
+    const task = cron.schedule('45 5 * * *', async () => {
       console.log('📸 Taking daily segment history snapshot...');
       try {
         const result = await segmentHistoryService.recordAllSegmentsSnapshot();
@@ -355,7 +355,7 @@ class ScheduledJobsService {
     }, { timezone: 'UTC' });
 
     this.jobs.set('segment_history_snapshot', task);
-    console.log('✅ Scheduled daily segment history snapshot for 05:00 UTC');
+    console.log('✅ Scheduled daily segment history snapshot for 05:45 UTC');
   }
   
   /**
