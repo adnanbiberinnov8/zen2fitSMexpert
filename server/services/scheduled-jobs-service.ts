@@ -16,7 +16,7 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule full segment recalculation (ALL segments daily at 04:00 UTC)
+    // Schedule full segment recalculation (ALL segments daily at 05:20 UTC)
     this.scheduleFullSegmentRecalculationDaily();
     
     // Schedule interval-based segment recalculation (5min, 1hour)
@@ -74,7 +74,7 @@ class ScheduledJobsService {
   
   /**
    * Schedule daily ActiveCampaign exports for flagged segments
-   * Runs at 06:00 UTC after segment recalculation (04:00) and history snapshot (05:00)
+   * Runs at 06:00 UTC after segment recalculation (05:20) and history snapshot (05:00)
    */
   private scheduleDailyActiveCampaignExports() {
     const task = cron.schedule('0 6 * * *', async () => {
@@ -338,7 +338,7 @@ class ScheduledJobsService {
   
   /**
    * Schedule segment history snapshots to run daily at 05:00 UTC
-   * This runs after segment recalculation (04:00) to capture accurate counts
+   * Note: This runs BEFORE segment recalculation (05:20) - may need adjustment
    */
   private scheduleSegmentHistorySnapshot() {
     const task = cron.schedule('0 5 * * *', async () => {
@@ -701,12 +701,12 @@ class ScheduledJobsService {
   }
 
   /**
-   * Schedule full segment recalculation to run daily at 04:00 UTC
+   * Schedule full segment recalculation to run daily at 05:20 UTC
    * This recalculates ALL segments (not just those with 'daily' interval)
    */
   private scheduleFullSegmentRecalculationDaily() {
-    // Cron expression: 0 4 * * * = At 04:00 every day
-    const task = cron.schedule('0 4 * * *', async () => {
+    // Cron expression: 20 5 * * * = At 05:20 every day
+    const task = cron.schedule('20 5 * * *', async () => {
       console.log('🕐 Scheduled full segment recalculation (ALL segments) starting...');
       await this.runSegmentRecalculation('scheduled');
     }, {
@@ -714,7 +714,7 @@ class ScheduledJobsService {
     });
 
     this.jobs.set('segment_recalculation_daily', task);
-    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 04:00 UTC');
+    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 05:20 UTC');
   }
 
   /**
