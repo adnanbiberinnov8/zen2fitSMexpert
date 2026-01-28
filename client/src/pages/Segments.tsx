@@ -559,7 +559,7 @@ export default function Segments() {
                                 <Calendar className="h-4 w-4 mr-1" />
                                 <span data-testid={`text-last-calculated-${segment._id}`}>
                                   {segment.lastCalculated 
-                                    ? new Date(segment.lastCalculated).toLocaleDateString()
+                                    ? new Date(segment.lastCalculated).toLocaleString()
                                     : 'Never'
                                   }
                                 </span>
