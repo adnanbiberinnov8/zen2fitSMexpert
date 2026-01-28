@@ -34,7 +34,7 @@ class ScheduledJobsService {
     // Schedule segment entry processing (every 5 minutes)
     this.scheduleSegmentEntryProcessing();
     
-    // Schedule segment exit check (every 5 minutes)
+    // Schedule segment exit check (every 10 minutes)
     this.scheduleSegmentExitProcessing();
     
     // Schedule pixel queue processing (every 5 seconds)
@@ -500,16 +500,16 @@ class ScheduledJobsService {
   }
   
   /**
-   * Schedule segment exit check to run every 5 minutes
+   * Schedule segment exit check to run every 10 minutes
    * This checks if users have left segments and handles grace period cancellations
    */
   private scheduleSegmentExitProcessing() {
-    const task = cron.schedule('*/5 * * * *', async () => {
+    const task = cron.schedule('*/10 * * * *', async () => {
       await this.processSegmentExits();
     }, { timezone: 'UTC' });
 
     this.jobs.set('segment_exit_processing', task);
-    console.log('✅ Scheduled segment exit check every 5 minutes');
+    console.log('✅ Scheduled segment exit check every 10 minutes');
   }
   
   /**
