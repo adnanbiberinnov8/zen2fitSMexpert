@@ -26,7 +26,7 @@ class ScheduledJobsService {
     // Schedule nightly user data refresh (dual-collection architecture)
     // 02:00 UTC - Generate newsletter users (every 5 days)
     // 03:00 UTC - Rebuild profile cache
-    // 07:00 UTC - Generate loyalty users
+    // 05:00 UTC - Generate loyalty users
     this.scheduleNightlyDataRefresh();
     
     // Schedule workflow message processing (every minute)
@@ -683,13 +683,13 @@ class ScheduledJobsService {
     this.jobs.set('nightly_cache_rebuild', cacheTask);
     console.log('✅ Scheduled profile cache rebuild for 03:00 UTC daily');
     
-    // 07:00 UTC - Generate loyalty users (7am daily)
-    const loyaltyTask = cron.schedule('0 7 * * *', async () => {
-      console.log('🕐 Scheduled loyalty users generation starting at 07:00 UTC (7am)...');
+    // 05:00 UTC - Generate loyalty users (5am daily)
+    const loyaltyTask = cron.schedule('0 5 * * *', async () => {
+      console.log('🕐 Scheduled loyalty users generation starting at 05:00 UTC (5am)...');
       await this.runGenerateLoyaltyUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_loyalty_users', loyaltyTask);
-    console.log('✅ Scheduled loyalty users generation for 07:00 UTC daily');
+    console.log('✅ Scheduled loyalty users generation for 05:00 UTC daily');
     
     // 02:00 UTC - Generate newsletter users (every 5 days)
     const newsletterTask = cron.schedule('0 2 */5 * *', async () => {
