@@ -1,4 +1,5 @@
 import * as cron from 'node-cron';
+import mongoose from 'mongoose';
 import { SystemJob } from '../models/SystemJob';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { mongoDBIndexService } from './mongodb-index-service';
@@ -176,23 +177,38 @@ class ScheduledJobsService {
     try {
       const { Segment } = await import('../models/Segment.js');
       
-      // First, recalculate the segment to get fresh user IDs
-      console.log(`📤 Recalculating segment ${segment.name} before export...`);
-      console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
-      console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+      let userIdsToExport: string[] = [];
       
-      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
-      const freshUserIds = segmentResult.userIds;
-      
-      console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
-      
-      // If recalculation returns no users, fallback to pre-calculated userIds from segment
-      let userIdsToExport = freshUserIds;
-      if (!freshUserIds || freshUserIds.length === 0) {
-        console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
-        if (segment.userIds && segment.userIds.length > 0) {
-          console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
-          userIdsToExport = segment.userIds;
+      // Special handling for optouts segment - pull directly from optouts collection
+      if (segment.name.toLowerCase() === 'optouts') {
+        console.log(`📤 Processing optouts segment - pulling directly from optouts collection`);
+        const usersDb = mongoose.connection.useDb('users', { useCache: true });
+        const optouts = await usersDb.collection('optouts')
+          .find({}, { projection: { email: 1, emailLower: 1 } })
+          .toArray();
+        userIdsToExport = optouts
+          .map((o: any) => (o.emailLower || o.email || '').toLowerCase())
+          .filter((e: string) => e);
+        console.log(`📤 Found ${userIdsToExport.length} optouts to export`);
+      } else {
+        // Standard segment - recalculate using rules
+        console.log(`📤 Recalculating segment ${segment.name} before export...`);
+        console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
+        console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+        
+        const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
+        const freshUserIds = segmentResult.userIds;
+        
+        console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
+        
+        // If recalculation returns no users, fallback to pre-calculated userIds from segment
+        userIdsToExport = freshUserIds || [];
+        if (!freshUserIds || freshUserIds.length === 0) {
+          console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
+          if (segment.userIds && segment.userIds.length > 0) {
+            console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
+            userIdsToExport = segment.userIds;
+          }
         }
       }
       
