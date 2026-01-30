@@ -205,6 +205,9 @@ export default function WorkflowEdit() {
     country: 'ro' 
   });
   
+  // Activity log search
+  const [activitySearch, setActivitySearch] = useState('');
+  
   const [formData, setFormData] = useState<{
     name: string;
     description: string;
@@ -244,7 +247,13 @@ export default function WorkflowEdit() {
     enabled: !!id,
   });
 
+  const { data: activitySummaryResponse } = useQuery({
+    queryKey: ['/api/workflows', id, 'activity-summary'],
+    enabled: !!id,
+  });
+
   const workflow: Workflow | null = (workflowResponse as any)?.data || null;
+  const activitySummary = (activitySummaryResponse as any)?.data || null;
   const segments: any[] = (segmentsResponse as any)?.data || [];
   const templates: any[] = (templatesResponse as any)?.data || [];
   const runs: WorkflowRun[] = (runsResponse as any)?.data || [];
@@ -1222,9 +1231,29 @@ export default function WorkflowEdit() {
               <CardTitle className="flex items-center gap-2">
                 <Clock className="h-5 w-5" />
                 Activity Log
+                {activitySummary && (
+                  <Badge variant="secondary" className="ml-2">
+                    {activitySummary.processedUsers} processed
+                  </Badge>
+                )}
               </CardTitle>
+              {activitySummary && (
+                <div className="text-xs text-muted-foreground flex gap-3 mt-1">
+                  <span>{activitySummary.activeRuns} active</span>
+                  <span>{activitySummary.completedRuns} completed</span>
+                  <span>{activitySummary.cancelledRuns} cancelled</span>
+                </div>
+              )}
             </CardHeader>
             <CardContent>
+              <div className="mb-3">
+                <Input
+                  placeholder="Search by email..."
+                  value={activitySearch}
+                  onChange={(e) => setActivitySearch(e.target.value)}
+                  className="h-8 text-sm"
+                />
+              </div>
               {activityItems.length === 0 ? (
                 <div className="text-center py-6">
                   <Users className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
@@ -1237,7 +1266,9 @@ export default function WorkflowEdit() {
                 </div>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto">
-                  {activityItems.slice(0, 30).map((item) => (
+                  {activityItems
+                    .filter(item => !activitySearch || item.data.userEmail?.toLowerCase().includes(activitySearch.toLowerCase()))
+                    .slice(0, 50).map((item) => (
                     <div 
                       key={`entry-${item.data._id}`} 
                       className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
