@@ -291,8 +291,8 @@ async function getUserProfileWithFallback(userId: string): Promise<{ email: stri
     profileEmail = user.email;
     firstName = (user as any).firstName || (user as any).first_name || '';
     lastName = (user as any).lastName || (user as any).last_name || '';
-    country = (user as any).country || '';
-    currency = (user as any).currency || '';
+    country = (user as any).country || (user as any).address?.country || '';
+    currency = (user as any).currency || (user as any).address?.currency || '';
   }
   
   // If no user found, fallback to unknown_users collection

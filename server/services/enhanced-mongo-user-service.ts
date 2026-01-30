@@ -314,7 +314,9 @@ export class EnhancedMongoUserService {
       consents: user.consents,
       address: user.address,
       emailEngagement: user.emailEngagement,
-      metadata: user.metadata
+      metadata: user.metadata,
+      country: user.address?.country || user.country || '',
+      currency: user.address?.currency || user.currency || ''
     };
   }
 
