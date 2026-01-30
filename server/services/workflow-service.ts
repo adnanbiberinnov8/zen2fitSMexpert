@@ -845,6 +845,126 @@ class WorkflowService {
     };
   }
 
+  /**
+   * Get detailed activity summary using email-based comparison (not userId)
+   * This provides accurate tracking even when userIds change during regeneration
+   */
+  async getActivitySummary(workflowId: string): Promise<{
+    segmentUsers: number;
+    processedUsers: number;
+    activeRuns: number;
+    cancelledRuns: number;
+    completedRuns: number;
+    inSegmentNotProcessed: Array<{ email: string; userId: string }>;
+    processedButLeftSegment: Array<{ email: string; status: string }>;
+    messageStats: { sent: number; pending: number; failed: number; cancelled: number };
+  }> {
+    await ensureMongoConnection();
+    
+    const workflow = await Workflow.findById(workflowId).lean();
+    if (!workflow) {
+      throw new Error('Workflow not found');
+    }
+    
+    const segment = await Segment.findById(workflow.segmentId).lean();
+    const segmentUserIds = segment?.userIds || [];
+    
+    // Get all processed entries (using email as key)
+    const processedEntries = await WorkflowProcessedEntry.find({ workflowId }).lean();
+    const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
+    
+    // Get all workflow runs
+    const runs = await WorkflowRun.find({ workflowId }).lean();
+    const runsByEmail = new Map<string, IWorkflowRun>();
+    runs.forEach(r => runsByEmail.set(r.userEmail?.toLowerCase(), r));
+    
+    // Build email map for segment users using batch lookup
+    const segmentEmailMap = new Map<string, string>(); // email -> userId
+    const usersDB = mongoose.connection.useDb('users');
+    
+    // Batch load all users by their IDs (much faster than individual lookups)
+    // Cast to any[] to handle string IDs (nanoid format, not ObjectId)
+    const userDocs = await usersDB.collection('all_users_v2').find(
+      { _id: { $in: segmentUserIds as any[] } },
+      { projection: { _id: 1, email: 1 } }
+    ).toArray();
+    
+    for (const doc of userDocs) {
+      if (doc.email) {
+        segmentEmailMap.set(String(doc.email).toLowerCase(), String(doc._id));
+      }
+    }
+    
+    // Fallback: check unknown_users for any IDs not found in all_users_v2
+    const foundUserIds = new Set(userDocs.map(d => String(d._id)));
+    const missingUserIds = segmentUserIds.filter(id => !foundUserIds.has(id));
+    
+    if (missingUserIds.length > 0) {
+      const unknownDocs = await usersDB.collection('unknown_users').find(
+        { _id: { $in: missingUserIds as any[] } },
+        { projection: { _id: 1, email: 1 } }
+      ).toArray();
+      
+      for (const doc of unknownDocs) {
+        if (doc.email) {
+          segmentEmailMap.set(String(doc.email).toLowerCase(), String(doc._id));
+        }
+      }
+    }
+    
+    // Find users in segment whose email has NOT been processed
+    const inSegmentNotProcessed: Array<{ email: string; userId: string }> = [];
+    segmentEmailMap.forEach((userId, email) => {
+      if (!processedEmails.has(email)) {
+        inSegmentNotProcessed.push({ email, userId });
+      }
+    });
+    
+    // Find users who were processed but are no longer in segment
+    const processedButLeftSegment: Array<{ email: string; status: string }> = [];
+    for (const entry of processedEntries) {
+      const emailLower = entry.userEmail?.toLowerCase();
+      if (emailLower && !segmentEmailMap.has(emailLower)) {
+        const run = runsByEmail.get(emailLower);
+        processedButLeftSegment.push({ 
+          email: entry.userEmail, 
+          status: run?.status || 'unknown'
+        });
+      }
+    }
+    
+    // Get message stats
+    const messageStats = await WorkflowMessage.aggregate([
+      { $match: { workflowId } },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+    const msgCounts = messageStats.reduce((acc: any, curr: any) => {
+      acc[curr._id] = curr.count;
+      return acc;
+    }, {});
+    
+    // Count runs by status
+    const activeRuns = runs.filter(r => r.status === 'active').length;
+    const cancelledRuns = runs.filter(r => r.status === 'cancelled').length;
+    const completedRuns = runs.filter(r => r.status === 'completed').length;
+    
+    return {
+      segmentUsers: segmentUserIds.length,
+      processedUsers: processedEmails.size,
+      activeRuns,
+      cancelledRuns,
+      completedRuns,
+      inSegmentNotProcessed,
+      processedButLeftSegment,
+      messageStats: {
+        sent: msgCounts.sent || 0,
+        pending: msgCounts.pending || 0,
+        failed: msgCounts.failed || 0,
+        cancelled: msgCounts.cancelled || 0,
+      }
+    };
+  }
+
   async isUserInSegment(email: string, segmentId: string): Promise<boolean> {
     await ensureMongoConnection();
     

@@ -198,6 +198,17 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
   }
 });
 
+// Get detailed activity summary with email-based segment comparison
+router.get('/:id/activity-summary', async (req: Request, res: Response) => {
+  try {
+    const summary = await workflowService.getActivitySummary(req.params.id);
+    res.json({ success: true, data: summary });
+  } catch (error: any) {
+    console.error('Error fetching workflow activity summary:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 router.get('/runs/:runId', async (req: Request, res: Response) => {
   try {
     const run = await workflowService.getRunById(req.params.runId);
