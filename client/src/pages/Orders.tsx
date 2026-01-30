@@ -24,9 +24,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
-import { Search, ShoppingCart, DollarSign, Users, TrendingUp, ChevronLeft, ChevronRight, Package, ExternalLink, Calendar } from "lucide-react";
-import { format, startOfDay, endOfDay } from "date-fns";
+import { Search, ShoppingCart, DollarSign, Users, TrendingUp, ChevronLeft, ChevronRight, Package, Calendar as CalendarIcon, Radio, X } from "lucide-react";
+import { format, startOfDay, endOfDay, subDays } from "date-fns";
+import { cn } from "@/lib/utils";
 
 interface OrderItem {
   sku: string;
@@ -75,17 +82,76 @@ interface OrdersResponse {
   };
 }
 
+type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'custom' | 'all';
+
 export default function Orders() {
   const [page, setPage] = useState(1);
   const [emailSearch, setEmailSearch] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [countryFilter, setCountryFilter] = useState("");
   const [loyaltyOnlyFilter, setLoyaltyOnlyFilter] = useState(false);
-  const [todayOnlyFilter, setTodayOnlyFilter] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [datePreset, setDatePreset] = useState<DatePreset>('today');
+  const [startDate, setStartDate] = useState<Date | undefined>(startOfDay(new Date()));
+  const [endDate, setEndDate] = useState<Date | undefined>(endOfDay(new Date()));
+  const [isLiveMode, setIsLiveMode] = useState(true);
+  const [fromCalendarOpen, setFromCalendarOpen] = useState(false);
+  const [toCalendarOpen, setToCalendarOpen] = useState(false);
 
-  const { data, isLoading } = useQuery<OrdersResponse>({
-    queryKey: ["/api/pixel/orders", page, emailSearch, countryFilter, loyaltyOnlyFilter, todayOnlyFilter],
+  const applyDatePreset = (preset: DatePreset) => {
+    const now = new Date();
+    setDatePreset(preset);
+    setPage(1);
+    
+    switch (preset) {
+      case 'today':
+        setStartDate(startOfDay(now));
+        setEndDate(endOfDay(now));
+        setIsLiveMode(true);
+        break;
+      case 'yesterday':
+        const yesterday = subDays(now, 1);
+        setStartDate(startOfDay(yesterday));
+        setEndDate(endOfDay(yesterday));
+        setIsLiveMode(false);
+        break;
+      case 'last7days':
+        setStartDate(startOfDay(subDays(now, 6)));
+        setEndDate(endOfDay(now));
+        setIsLiveMode(false);
+        break;
+      case 'last30days':
+        setStartDate(startOfDay(subDays(now, 29)));
+        setEndDate(endOfDay(now));
+        setIsLiveMode(false);
+        break;
+      case 'all':
+        setStartDate(undefined);
+        setEndDate(undefined);
+        setIsLiveMode(false);
+        break;
+      case 'custom':
+        setIsLiveMode(false);
+        break;
+    }
+  };
+
+  const handleCustomDateChange = (type: 'start' | 'end', date: Date | undefined) => {
+    setDatePreset('custom');
+    setIsLiveMode(false);
+    if (type === 'start') {
+      setStartDate(date ? startOfDay(date) : undefined);
+      setFromCalendarOpen(false);
+    } else {
+      setEndDate(date ? endOfDay(date) : undefined);
+      setToCalendarOpen(false);
+    }
+    setPage(1);
+  };
+
+
+  const { data, isLoading, dataUpdatedAt } = useQuery<OrdersResponse>({
+    queryKey: ["/api/pixel/orders", page, emailSearch, countryFilter, loyaltyOnlyFilter, startDate?.toISOString(), endDate?.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -94,14 +160,16 @@ export default function Orders() {
         ...(countryFilter && { country: countryFilter }),
         ...(loyaltyOnlyFilter && { loyaltyOnly: "true" }),
       });
-      if (todayOnlyFilter) {
-        const today = new Date();
-        params.set("startDate", startOfDay(today).toISOString());
-        params.set("endDate", endOfDay(today).toISOString());
+      if (startDate) {
+        params.set("startDate", startDate.toISOString());
+      }
+      if (endDate) {
+        params.set("endDate", endDate.toISOString());
       }
       const res = await fetch(`/api/pixel/orders?${params}`);
       return res.json();
     },
+    refetchInterval: isLiveMode ? 10000 : false,
   });
 
   const handleSearch = () => {
@@ -196,51 +264,164 @@ export default function Orders() {
 
       <Card className="mb-6">
         <CardContent className="pt-6">
-          <div className="flex flex-wrap gap-4">
-            <div className="flex gap-2 flex-1 min-w-[200px]">
-              <Input
-                placeholder="Search by email..."
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                data-testid="input-email-search"
-              />
-              <Button onClick={handleSearch} data-testid="button-search">
-                <Search className="h-4 w-4" />
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-sm font-medium text-gray-700 mr-2">Date Range:</span>
+              <Button
+                variant={datePreset === 'today' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => applyDatePreset('today')}
+                className={cn(datePreset === 'today' && isLiveMode && "bg-green-600 hover:bg-green-700")}
+                data-testid="button-today"
+              >
+                {datePreset === 'today' && isLiveMode && <Radio className="h-3 w-3 mr-1 animate-pulse" />}
+                Today {datePreset === 'today' && isLiveMode && "(Live)"}
+              </Button>
+              <Button
+                variant={datePreset === 'yesterday' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => applyDatePreset('yesterday')}
+                data-testid="button-yesterday"
+              >
+                Yesterday
+              </Button>
+              <Button
+                variant={datePreset === 'last7days' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => applyDatePreset('last7days')}
+                data-testid="button-last7days"
+              >
+                Last 7 Days
+              </Button>
+              <Button
+                variant={datePreset === 'last30days' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => applyDatePreset('last30days')}
+                data-testid="button-last30days"
+              >
+                Last 30 Days
+              </Button>
+              <Button
+                variant={datePreset === 'all' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => applyDatePreset('all')}
+                data-testid="button-all-time"
+              >
+                All Time
+              </Button>
+              
+              <div className="flex items-center gap-2 ml-4">
+                <Popover open={fromCalendarOpen} onOpenChange={setFromCalendarOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={cn(
+                        "w-[130px] justify-start text-left font-normal",
+                        !startDate && "text-muted-foreground"
+                      )}
+                      data-testid="button-from-date"
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {startDate ? format(startDate, "MMM d, yyyy") : "From"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={startDate}
+                      onSelect={(date) => handleCustomDateChange('start', date)}
+                      disabled={(date) => date > new Date()}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+                <span className="text-gray-500">to</span>
+                <Popover open={toCalendarOpen} onOpenChange={setToCalendarOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={cn(
+                        "w-[130px] justify-start text-left font-normal",
+                        !endDate && "text-muted-foreground"
+                      )}
+                      data-testid="button-to-date"
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {endDate ? format(endDate, "MMM d, yyyy") : "To"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={endDate}
+                      onSelect={(date) => handleCustomDateChange('end', date)}
+                      disabled={(date) => date > new Date() || (startDate ? date < startDate : false)}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+                {(startDate || endDate) && datePreset === 'custom' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => applyDatePreset('all')}
+                    className="px-2"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-4">
+              <div className="flex gap-2 flex-1 min-w-[200px]">
+                <Input
+                  placeholder="Search by email..."
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                  data-testid="input-email-search"
+                />
+                <Button onClick={handleSearch} data-testid="button-search">
+                  <Search className="h-4 w-4" />
+                </Button>
+              </div>
+              
+              <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v === "all" ? "" : v); setPage(1); }}>
+                <SelectTrigger className="w-[150px]" data-testid="select-country">
+                  <SelectValue placeholder="Country" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Countries</SelectItem>
+                  <SelectItem value="sr">Serbia (SR)</SelectItem>
+                  <SelectItem value="hr">Croatia (HR)</SelectItem>
+                  <SelectItem value="sl">Slovenia (SL)</SelectItem>
+                  <SelectItem value="bg">Bulgaria (BG)</SelectItem>
+                  <SelectItem value="ro">Romania (RO)</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Button 
+                variant={loyaltyOnlyFilter ? "default" : "outline"}
+                onClick={() => { setLoyaltyOnlyFilter(!loyaltyOnlyFilter); setPage(1); }}
+                data-testid="button-loyalty-only"
+              >
+                <Users className="h-4 w-4 mr-2" />
+                Loyalty Only
               </Button>
             </div>
-            
-            <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v === "all" ? "" : v); setPage(1); }}>
-              <SelectTrigger className="w-[150px]" data-testid="select-country">
-                <SelectValue placeholder="Country" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Countries</SelectItem>
-                <SelectItem value="sr">Serbia (SR)</SelectItem>
-                <SelectItem value="hr">Croatia (HR)</SelectItem>
-                <SelectItem value="sl">Slovenia (SL)</SelectItem>
-                <SelectItem value="bg">Bulgaria (BG)</SelectItem>
-                <SelectItem value="ro">Romania (RO)</SelectItem>
-              </SelectContent>
-            </Select>
 
-            <Button 
-              variant={loyaltyOnlyFilter ? "default" : "outline"}
-              onClick={() => { setLoyaltyOnlyFilter(!loyaltyOnlyFilter); setPage(1); }}
-              data-testid="button-loyalty-only"
-            >
-              <Users className="h-4 w-4 mr-2" />
-              Loyalty Only
-            </Button>
-
-            <Button 
-              variant={todayOnlyFilter ? "default" : "outline"}
-              onClick={() => { setTodayOnlyFilter(!todayOnlyFilter); setPage(1); }}
-              data-testid="button-today-only"
-            >
-              <Calendar className="h-4 w-4 mr-2" />
-              Today Only
-            </Button>
+            {isLiveMode && (
+              <div className="flex items-center gap-2 text-sm text-green-600">
+                <Radio className="h-3 w-3 animate-pulse" />
+                <span>Live mode - auto-refreshing every 10 seconds</span>
+                <span className="text-gray-400 text-xs">
+                  (Last updated: {dataUpdatedAt ? format(new Date(dataUpdatedAt), "HH:mm:ss") : "..."})
+                </span>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

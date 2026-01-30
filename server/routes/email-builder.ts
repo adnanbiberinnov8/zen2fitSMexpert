@@ -5,8 +5,16 @@ import { EmailImageModel } from "../models/EmailImage.js";
 import { nanoid } from "nanoid";
 import { pimService } from "../services/pim-service.js";
 import { translateHtmlTemplate, translateToMultipleLanguages } from "../services/translation-service.js";
+import { getNecigBaseUrl, isNecigConfigured } from "../services/countdown-service.js";
 
 const router = Router();
+
+router.get("/countdown-config", (_req: Request, res: Response) => {
+  res.json({
+    configured: isNecigConfigured(),
+    baseUrl: getNecigBaseUrl(),
+  });
+});
 
 router.get("/modules", async (_req: Request, res: Response) => {
   try {

@@ -235,10 +235,17 @@ const WorkflowRunSchema = new Schema<IWorkflowRun>({
   timestamps: true,
 });
 
-WorkflowRunSchema.index({ workflowId: 1, userId: 1 }, { unique: true });
 WorkflowRunSchema.index({ status: 1 });
 WorkflowRunSchema.index({ workflowId: 1, status: 1 });
 WorkflowRunSchema.index({ createdAt: -1 });
+WorkflowRunSchema.index(
+  { workflowId: 1, userEmail: 1 }, 
+  { 
+    unique: true, 
+    partialFilterExpression: { status: 'active' },
+    collation: { locale: 'en', strength: 2 }
+  }
+);
 
 export const WorkflowRun = mongoose.model<IWorkflowRun>('WorkflowRun', WorkflowRunSchema);
 

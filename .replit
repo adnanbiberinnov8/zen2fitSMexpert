@@ -46,3 +46,4 @@ integrations = ["javascript_sendgrid:1.0.0", "javascript_log_in_with_replit:2.0.
 
 [userenv.shared]
 FROM_EMAIL = "no-reply@tom-tailor.store"
+NECIG_BASE_URL = "https://necig-production.up.railway.app"

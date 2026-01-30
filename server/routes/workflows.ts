@@ -198,6 +198,17 @@ router.get('/:id/stats', async (req: Request, res: Response) => {
   }
 });
 
+// Get detailed activity summary with email-based segment comparison
+router.get('/:id/activity-summary', async (req: Request, res: Response) => {
+  try {
+    const summary = await workflowService.getActivitySummary(req.params.id);
+    res.json({ success: true, data: summary });
+  } catch (error: any) {
+    console.error('Error fetching workflow activity summary:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 router.get('/runs/:runId', async (req: Request, res: Response) => {
   try {
     const run = await workflowService.getRunById(req.params.runId);
@@ -485,6 +496,20 @@ router.post('/:id/deduplicate', async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     console.error('Error deduplicating workflow:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/:id/reset-cancelled', async (req: Request, res: Response) => {
+  try {
+    const result = await workflowService.resetCancelledMessages(req.params.id);
+    res.json({ 
+      success: true, 
+      data: result,
+      message: `Reset ${result.resetRuns} cancelled runs to active and ${result.resetMessages} cancelled messages to pending`
+    });
+  } catch (error: any) {
+    console.error('Error resetting cancelled messages:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });

@@ -1,4 +1,5 @@
 import * as cron from 'node-cron';
+import mongoose from 'mongoose';
 import { SystemJob } from '../models/SystemJob';
 import { mongoSegmentationService } from './mongo-segmentation-service';
 import { mongoDBIndexService } from './mongodb-index-service';
@@ -15,7 +16,7 @@ class ScheduledJobsService {
   init() {
     console.log('🕐 Initializing scheduled jobs...');
     
-    // Schedule full segment recalculation (ALL segments daily at 04:00 UTC)
+    // Schedule full segment recalculation (ALL segments daily at 05:20 UTC)
     this.scheduleFullSegmentRecalculationDaily();
     
     // Schedule interval-based segment recalculation (5min, 1hour)
@@ -25,7 +26,7 @@ class ScheduledJobsService {
     // Schedule nightly user data refresh (dual-collection architecture)
     // 02:00 UTC - Generate newsletter users (every 5 days)
     // 03:00 UTC - Rebuild profile cache
-    // 07:00 UTC - Generate loyalty users
+    // 05:00 UTC - Generate loyalty users
     this.scheduleNightlyDataRefresh();
     
     // Schedule workflow message processing (every minute)
@@ -73,7 +74,7 @@ class ScheduledJobsService {
   
   /**
    * Schedule daily ActiveCampaign exports for flagged segments
-   * Runs at 06:00 UTC after segment recalculation (04:00) and history snapshot (05:00)
+   * Runs at 06:00 UTC after segment recalculation (05:20) and history snapshot (05:45)
    */
   private scheduleDailyActiveCampaignExports() {
     const task = cron.schedule('0 6 * * *', async () => {
@@ -150,8 +151,19 @@ class ScheduledJobsService {
           
           await job.save();
           
-          // Process export in the background (timestamp updated after completion)
-          this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          // Process export with proper error handling
+          try {
+            await this.processActiveCampaignExport(segment, job, activeCampaignService, enhancedUserAggregationService, validateAndFormatPhone);
+          } catch (exportError: any) {
+            console.error(`❌ Export processing error for ${segment.name}:`, exportError.message);
+            job.status = 'failed';
+            job.logs.push({
+              timestamp: new Date(),
+              level: 'error',
+              message: `Export processing failed: ${exportError.message}`
+            });
+            await job.save();
+          }
           
         } catch (error: any) {
           console.error(`❌ Error starting export for segment ${segment.name}:`, error.message);
@@ -176,23 +188,38 @@ class ScheduledJobsService {
     try {
       const { Segment } = await import('../models/Segment.js');
       
-      // First, recalculate the segment to get fresh user IDs
-      console.log(`📤 Recalculating segment ${segment.name} before export...`);
-      console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
-      console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+      let userIdsToExport: string[] = [];
       
-      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
-      const freshUserIds = segmentResult.userIds;
-      
-      console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
-      
-      // If recalculation returns no users, fallback to pre-calculated userIds from segment
-      let userIdsToExport = freshUserIds;
-      if (!freshUserIds || freshUserIds.length === 0) {
-        console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
-        if (segment.userIds && segment.userIds.length > 0) {
-          console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
-          userIdsToExport = segment.userIds;
+      // Special handling for optouts segment - pull directly from optouts collection
+      if (segment.name.toLowerCase() === 'optouts') {
+        console.log(`📤 Processing optouts segment - pulling directly from optouts collection`);
+        const usersDb = mongoose.connection.useDb('users', { useCache: true });
+        const optouts = await usersDb.collection('optouts')
+          .find({}, { projection: { email: 1, emailLower: 1 } })
+          .toArray();
+        userIdsToExport = optouts
+          .map((o: any) => (o.emailLower || o.email || '').toLowerCase())
+          .filter((e: string) => e);
+        console.log(`📤 Found ${userIdsToExport.length} optouts to export`);
+      } else {
+        // Standard segment - recalculate using rules
+        console.log(`📤 Recalculating segment ${segment.name} before export...`);
+        console.log(`📤 Segment rules:`, JSON.stringify(segment.rules || [], null, 2));
+        console.log(`📤 Segment has ${(segment.rules || []).length} rules`);
+        
+        const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
+        const freshUserIds = segmentResult.userIds;
+        
+        console.log(`📤 Recalculation result: ${freshUserIds?.length || 0} users found`);
+        
+        // If recalculation returns no users, fallback to pre-calculated userIds from segment
+        userIdsToExport = freshUserIds || [];
+        if (!freshUserIds || freshUserIds.length === 0) {
+          console.log(`📤 Recalculation returned 0 users, checking pre-calculated userIds...`);
+          if (segment.userIds && segment.userIds.length > 0) {
+            console.log(`📤 Using pre-calculated userIds: ${segment.userIds.length} users`);
+            userIdsToExport = segment.userIds;
+          }
         }
       }
       
@@ -310,11 +337,11 @@ class ScheduledJobsService {
   }
   
   /**
-   * Schedule segment history snapshots to run daily at 05:00 UTC
-   * This runs after segment recalculation (04:00) to capture accurate counts
+   * Schedule segment history snapshots to run daily at 05:45 UTC
+   * This runs AFTER segment recalculation (05:20) to capture accurate counts
    */
   private scheduleSegmentHistorySnapshot() {
-    const task = cron.schedule('0 5 * * *', async () => {
+    const task = cron.schedule('45 5 * * *', async () => {
       console.log('📸 Taking daily segment history snapshot...');
       try {
         const result = await segmentHistoryService.recordAllSegmentsSnapshot();
@@ -328,7 +355,7 @@ class ScheduledJobsService {
     }, { timezone: 'UTC' });
 
     this.jobs.set('segment_history_snapshot', task);
-    console.log('✅ Scheduled daily segment history snapshot for 05:00 UTC');
+    console.log('✅ Scheduled daily segment history snapshot for 05:45 UTC');
   }
   
   /**
@@ -656,13 +683,13 @@ class ScheduledJobsService {
     this.jobs.set('nightly_cache_rebuild', cacheTask);
     console.log('✅ Scheduled profile cache rebuild for 03:00 UTC daily');
     
-    // 07:00 UTC - Generate loyalty users (7am daily)
-    const loyaltyTask = cron.schedule('0 7 * * *', async () => {
-      console.log('🕐 Scheduled loyalty users generation starting at 07:00 UTC (7am)...');
+    // 05:00 UTC - Generate loyalty users (5am daily)
+    const loyaltyTask = cron.schedule('0 5 * * *', async () => {
+      console.log('🕐 Scheduled loyalty users generation starting at 05:00 UTC (5am)...');
       await this.runGenerateLoyaltyUsers('scheduled');
     }, { timezone: 'UTC' });
     this.jobs.set('nightly_loyalty_users', loyaltyTask);
-    console.log('✅ Scheduled loyalty users generation for 07:00 UTC daily');
+    console.log('✅ Scheduled loyalty users generation for 05:00 UTC daily');
     
     // 02:00 UTC - Generate newsletter users (every 5 days)
     const newsletterTask = cron.schedule('0 2 */5 * *', async () => {
@@ -674,12 +701,12 @@ class ScheduledJobsService {
   }
 
   /**
-   * Schedule full segment recalculation to run daily at 04:00 UTC
+   * Schedule full segment recalculation to run daily at 05:20 UTC
    * This recalculates ALL segments (not just those with 'daily' interval)
    */
   private scheduleFullSegmentRecalculationDaily() {
-    // Cron expression: 0 4 * * * = At 04:00 every day
-    const task = cron.schedule('0 4 * * *', async () => {
+    // Cron expression: 20 5 * * * = At 05:20 every day
+    const task = cron.schedule('20 5 * * *', async () => {
       console.log('🕐 Scheduled full segment recalculation (ALL segments) starting...');
       await this.runSegmentRecalculation('scheduled');
     }, {
@@ -687,7 +714,7 @@ class ScheduledJobsService {
     });
 
     this.jobs.set('segment_recalculation_daily', task);
-    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 04:00 UTC');
+    console.log('✅ Scheduled daily segment recalculation (ALL segments) for 05:20 UTC');
   }
 
   /**

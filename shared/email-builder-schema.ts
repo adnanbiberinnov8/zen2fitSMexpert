@@ -9,7 +9,8 @@ export const moduleTypes = [
   "footer",
   "spacer",
   "button",
-  "image"
+  "image",
+  "countdown"
 ] as const;
 
 export type ModuleType = typeof moduleTypes[number];
@@ -19,7 +20,7 @@ export type ModuleType = typeof moduleTypes[number];
 export const reusableModuleTypes: ModuleType[] = ["header", "footer"];
 
 // Editable modules can be customized directly in the template editor
-export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", "products", "spacer", "button", "image"];
+export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", "products", "spacer", "button", "image", "countdown"];
 
 export const isReusableModuleType = (type: ModuleType): boolean => reusableModuleTypes.includes(type);
 
@@ -260,6 +261,52 @@ export const imageConfigSchema = moduleConfigSchema.extend({
   imageUrl: z.string().optional(),
   imageAlt: z.string().optional(),
   width: z.string().optional(),
+  linkUrl: z.string().optional(),
+});
+
+export const countdownConfigSchema = moduleConfigSchema.extend({
+  targetTime: z.string().optional().default(""),
+  width: z.number().optional().default(600),
+  height: z.number().optional().default(120),
+  bgColor: z.string().optional().default("1E3A5F"),
+  textColor: z.string().optional().default("ffffff"),
+  labelColor: z.string().optional(),
+  separatorColor: z.string().optional(),
+  fontSize: z.number().optional().default(48),
+  font: z.string().optional().default("BebasNeue"),
+  fontWeight: z.enum(["normal", "bold"]).optional().default("normal"),
+  labelFontSize: z.number().optional(),
+  labelFont: z.string().optional(),
+  labelStyle: z.enum(["below", "above", "none"]).optional().default("below"),
+  labelCase: z.enum(["uppercase", "lowercase", "capitalize", "none"]).optional().default("uppercase"),
+  labels: z.string().optional().default("Days,Hrs,Mins,Secs"),
+  labelDays: z.string().optional(),
+  labelHours: z.string().optional(),
+  labelMinutes: z.string().optional(),
+  labelSeconds: z.string().optional(),
+  timezone: z.string().optional().default("Europe/Ljubljana"),
+  separator: z.string().optional().default(":"),
+  separatorFont: z.string().optional(),
+  spacing: z.number().optional().default(0),
+  paddingX: z.number().optional().default(0),
+  paddingY: z.number().optional().default(0),
+  align: z.enum(["left", "center", "right"]).optional().default("center"),
+  verticalAlign: z.enum(["top", "middle", "bottom"]).optional().default("middle"),
+  labelGap: z.number().optional().default(5),
+  showDays: z.boolean().optional().default(true),
+  showHours: z.boolean().optional().default(true),
+  showMinutes: z.boolean().optional().default(true),
+  showSeconds: z.boolean().optional().default(true),
+  padNumbers: z.boolean().optional().default(true),
+  minDigits: z.number().optional().default(2),
+  frames: z.number().optional().default(30),
+  frameDelay: z.number().optional().default(1000),
+  shadowColor: z.string().optional(),
+  shadowBlur: z.number().optional().default(0),
+  shadowOffsetX: z.number().optional().default(0),
+  shadowOffsetY: z.number().optional().default(0),
+  expiredText: z.string().optional().default("00:00:00:00"),
+  expiredLabel: z.string().optional().default("EXPIRED"),
   linkUrl: z.string().optional(),
 });
 

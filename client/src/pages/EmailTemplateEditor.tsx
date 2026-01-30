@@ -56,7 +56,8 @@ import {
   Lock,
   Unlink,
   Link2,
-  Minus
+  Minus,
+  Clock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -102,6 +103,7 @@ const moduleTypeIcons: Record<ModuleType, any> = {
   spacer: Square,
   button: MousePointer,
   image: Image,
+  countdown: Clock,
 };
 
 const moduleTypeLabels: Record<ModuleType, string> = {
@@ -114,6 +116,7 @@ const moduleTypeLabels: Record<ModuleType, string> = {
   spacer: "Spacer",
   button: "Button",
   image: "Image",
+  countdown: "Countdown Timer",
 };
 
 interface ModuleInstance extends EmailTemplateModule {
@@ -721,7 +724,8 @@ function SortableModulePreview({
   isSelected,
   onSelect,
   selectedLanguage,
-  onLanguageUpdate
+  onLanguageUpdate,
+  necigBaseUrl
 }: { 
   instance: ModuleInstance;
   onRemove: () => void;
@@ -730,6 +734,7 @@ function SortableModulePreview({
   onSelect: () => void;
   selectedLanguage: SupportedLanguage;
   onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
+  necigBaseUrl?: string;
 }) {
   const {
     attributes,
@@ -785,6 +790,7 @@ function SortableModulePreview({
         selectedLanguage={selectedLanguage}
         onLanguageUpdate={onLanguageUpdate}
         isLocked={isReusable}
+        necigBaseUrl={necigBaseUrl}
       />
     </div>
   );
@@ -1114,15 +1120,17 @@ function WYSIWYGModulePreview({
   onConfigChange,
   selectedLanguage = "sl",
   onLanguageUpdate,
-  isLocked = false
+  isLocked = false,
+  necigBaseUrl
 }: { 
   instance: ModuleInstance;
   onConfigChange: (config: Record<string, any>) => void;
   selectedLanguage?: SupportedLanguage;
   onLanguageUpdate?: (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => void;
   isLocked?: boolean;
+  necigBaseUrl?: string;
 }) {
-  const config = { ...instance.module.config, ...instance.config };
+  const config: Record<string, any> = { ...instance.module.config, ...instance.config, _necigBaseUrl: necigBaseUrl };
   const type = instance.module.type;
   
   const moduleLanguages = (instance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
@@ -1298,46 +1306,68 @@ function WYSIWYGModulePreview({
                 />
               )}
               
-              {/* Counter */}
+              {/* Counter - NECIG Animated GIF */}
               {config.showCounter && (
-                <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center", gap: "8px" }}>
-                  {[
-                    { value: config.counterDays || "05", label: config.counterLabelDays || "DAYS", labelKey: "counterLabelDays" },
-                    { value: config.counterHours || "12", label: config.counterLabelHours || "HOURS", labelKey: "counterLabelHours" },
-                    { value: config.counterMinutes || "30", label: config.counterLabelMin || "MIN", labelKey: "counterLabelMin" },
-                    { value: config.counterSeconds || "00", label: config.counterLabelSec || "SEC", labelKey: "counterLabelSec" }
-                  ].map((unit, idx) => (
-                    <div key={idx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <div style={{
-                        backgroundColor: config.counterUnitBgColor || "#f5f5f5",
-                        padding: config.counterUnitPadding || "12px 16px",
-                        borderRadius: config.counterUnitBorderRadius || "8px",
-                        textAlign: "center"
-                      }}>
-                        <div style={{
-                          fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
-                          fontSize: config.counterNumberFontSize || "28px",
-                          fontWeight: config.counterNumberFontWeight || "700",
-                          color: config.counterNumberColor || "#1E3A5F"
-                        }}>{unit.value}</div>
-                        <EditableText
-                          value={unit.label}
-                          onChange={(v) => updateField(unit.labelKey, v)}
-                          tag="div"
-                          style={{
-                            fontFamily: config.counterFontFamily || "TTNormsProBold, Arial, sans-serif",
-                            fontSize: config.counterLabelFontSize || "10px",
-                            color: config.counterLabelColor || "#6B7280",
-                            textTransform: "uppercase"
+                <div style={{ marginBottom: config.counterMarginBottom || "24px", display: "flex", justifyContent: "center" }}>
+                  {config.counterEndDate ? (
+                    (() => {
+                      const necigBaseUrl = "https://necig-production.up.railway.app";
+                      const params = new URLSearchParams();
+                      params.set("time", config.counterEndDate);
+                      params.set("tz", config.counterTimezone || "Europe/Ljubljana");
+                      params.set("width", String(config.counterWidth || 400));
+                      params.set("height", String(config.counterHeight || 80));
+                      if (config.counterBgColor && config.counterBgColor !== "transparent") {
+                        params.set("bg", config.counterBgColor.replace("#", ""));
+                      }
+                      params.set("color", (config.counterNumberColor || "1E3A5F").replace("#", ""));
+                      params.set("labelColor", (config.counterLabelColor || "6B7280").replace("#", ""));
+                      if (config.counterSeparatorColor) {
+                        params.set("separatorColor", config.counterSeparatorColor.replace("#", ""));
+                      }
+                      params.set("font", config.counterFont || "BebasNeue");
+                      params.set("fontSize", String(config.counterFontSize || 36));
+                      if (config.counterFontWeight) params.set("fontWeight", config.counterFontWeight);
+                      if (config.counterLabelStyle) params.set("labelStyle", config.counterLabelStyle);
+                      if (config.counterLabelCase) params.set("labelCase", config.counterLabelCase);
+                      const labels = [
+                        config.counterLabelDays || "DAYS",
+                        config.counterLabelHours || "HOURS", 
+                        config.counterLabelMin || "MIN",
+                        config.counterLabelSec || "SEC"
+                      ].join(",");
+                      params.set("labels", labels);
+                      if (config.counterSeparator) params.set("separator", config.counterSeparator);
+                      if (config.counterSpacing) params.set("spacing", String(config.counterSpacing));
+                      if (config.counterShowDays === false) params.set("showDays", "false");
+                      if (config.counterShowHours === false) params.set("showHours", "false");
+                      if (config.counterShowMinutes === false) params.set("showMinutes", "false");
+                      if (config.counterShowSeconds === false) params.set("showSeconds", "false");
+                      const necigUrl = `${necigBaseUrl}/countdown?${params.toString()}`;
+                      return (
+                        <img 
+                          src={necigUrl} 
+                          alt="Countdown Timer"
+                          style={{ 
+                            maxWidth: "100%", 
+                            height: "auto",
+                            display: "block"
                           }}
-                          placeholder="Label"
                         />
-                      </div>
-                      {idx < 3 && config.counterSeparator && (
-                        <span style={{ fontSize: "20px", color: config.counterNumberColor || "#1E3A5F" }}>{config.counterSeparator}</span>
-                      )}
+                      );
+                    })()
+                  ) : (
+                    <div style={{ 
+                      padding: "16px 24px", 
+                      backgroundColor: "#f5f5f5", 
+                      borderRadius: "8px",
+                      textAlign: "center",
+                      color: "#6B7280",
+                      fontSize: "14px"
+                    }}>
+                      Set countdown end date in Counter Settings
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
               
@@ -2072,6 +2102,126 @@ function WYSIWYGModulePreview({
       );
     }
 
+    case "countdown": {
+      const targetTime = config.targetTime || "";
+      const width = config.width || 600;
+      const height = config.height || 120;
+      const moduleBgColor = config.backgroundColor || "#ffffff";
+      const padding = config.padding || "20px";
+      
+      const necigBaseUrl = config._necigBaseUrl || "https://necig-production.up.railway.app";
+      const countdownParams = new URLSearchParams();
+      
+      // Required: time
+      if (targetTime) {
+        countdownParams.set("time", targetTime);
+      } else {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        countdownParams.set("time", tomorrow.toISOString().slice(0, 16));
+      }
+      
+      // Dimensions
+      countdownParams.set("width", String(width));
+      countdownParams.set("height", String(height));
+      
+      // Colors (use correct NECIG parameter names)
+      const bgColor = (config.bg || "000000").replace("#", "");
+      const numberColor = (config.color || "ffffff").replace("#", "");
+      countdownParams.set("bg", bgColor);
+      countdownParams.set("color", numberColor);
+      if (config.labelColor) countdownParams.set("labelColor", config.labelColor.replace("#", ""));
+      if (config.separatorColor) countdownParams.set("separatorColor", config.separatorColor.replace("#", ""));
+      
+      // Typography - Numbers
+      countdownParams.set("fontSize", String(config.fontSize || 48));
+      countdownParams.set("font", config.font || "BebasNeue");
+      if (config.fontWeight) countdownParams.set("fontWeight", config.fontWeight);
+      
+      // Typography - Labels
+      countdownParams.set("labelStyle", config.labelStyle || "below");
+      countdownParams.set("labelCase", config.labelCase || "uppercase");
+      if (config.labelFont) countdownParams.set("labelFont", config.labelFont);
+      if (config.labelFontSize) countdownParams.set("labelFontSize", String(config.labelFontSize));
+      if (config.labelGap !== undefined) countdownParams.set("labelGap", String(config.labelGap));
+      if (config.labels) countdownParams.set("labels", config.labels);
+      if (config.labelDays) countdownParams.set("labelDays", config.labelDays);
+      if (config.labelHours) countdownParams.set("labelHours", config.labelHours);
+      if (config.labelMinutes) countdownParams.set("labelMinutes", config.labelMinutes);
+      if (config.labelSeconds) countdownParams.set("labelSeconds", config.labelSeconds);
+      
+      // Separator
+      countdownParams.set("separator", config.separator || ":");
+      if (config.separatorFont) countdownParams.set("separatorFont", config.separatorFont);
+      
+      // Layout
+      if (config.spacing !== undefined) countdownParams.set("spacing", String(config.spacing));
+      if (config.paddingX !== undefined) countdownParams.set("paddingX", String(config.paddingX));
+      if (config.paddingY !== undefined) countdownParams.set("paddingY", String(config.paddingY));
+      countdownParams.set("align", config.align || "center");
+      if (config.verticalAlign) countdownParams.set("verticalAlign", config.verticalAlign);
+      
+      // Units Visibility
+      if (config.showDays !== undefined) countdownParams.set("showDays", String(config.showDays));
+      if (config.showHours !== undefined) countdownParams.set("showHours", String(config.showHours));
+      if (config.showMinutes !== undefined) countdownParams.set("showMinutes", String(config.showMinutes));
+      if (config.showSeconds !== undefined) countdownParams.set("showSeconds", String(config.showSeconds));
+      
+      // Number Formatting
+      if (config.padNumbers !== undefined) countdownParams.set("padNumbers", String(config.padNumbers));
+      if (config.minDigits !== undefined) countdownParams.set("minDigits", String(config.minDigits));
+      
+      // Animation
+      if (config.frames !== undefined) countdownParams.set("frames", String(config.frames));
+      if (config.frameDelay !== undefined) countdownParams.set("frameDelay", String(config.frameDelay));
+      
+      // Shadow Effects
+      if (config.shadowColor) countdownParams.set("shadowColor", config.shadowColor.replace("#", ""));
+      if (config.shadowBlur !== undefined) countdownParams.set("shadowBlur", String(config.shadowBlur));
+      if (config.shadowOffsetX !== undefined) countdownParams.set("shadowOffsetX", String(config.shadowOffsetX));
+      if (config.shadowOffsetY !== undefined) countdownParams.set("shadowOffsetY", String(config.shadowOffsetY));
+      
+      // Expired State
+      if (config.expiredText) countdownParams.set("expiredText", config.expiredText);
+      if (config.expiredLabel) countdownParams.set("expiredLabel", config.expiredLabel);
+      
+      // Timezone
+      countdownParams.set("tz", config.tz || config.timezone || "Europe/Ljubljana");
+      
+      const countdownUrl = `${necigBaseUrl}/countdown?${countdownParams.toString()}`;
+      
+      return (
+        <div style={{ width: "100%", display: "flex", justifyContent: "center", position: "relative" }}>
+          <ModuleLabel type="countdown" />
+          <div style={{ 
+            maxWidth: "600px", 
+            width: "100%", 
+            margin: "0 auto", 
+            backgroundColor: moduleBgColor,
+            padding,
+            textAlign: "center"
+          }}>
+            {targetTime ? (
+              <img 
+                src={countdownUrl} 
+                alt="Countdown Timer" 
+                style={{ maxWidth: "100%", height: "auto", display: "block", margin: "0 auto" }}
+              />
+            ) : (
+              <div style={{ 
+                padding: "40px", 
+                backgroundColor: `#${bgColor}`, 
+                color: `#${numberColor}`,
+                borderRadius: "4px"
+              }}>
+                <p style={{ margin: 0, fontSize: "14px" }}>Set a target date/time in the settings panel</p>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     default:
       return <div style={{ padding: "20px", textAlign: "center", color: "#999" }}>Unknown module type</div>;
   }
@@ -2784,79 +2934,372 @@ function ModuleSettingsPanel({
                 </AccordionItem>
               )}
               
-              {/* Counter Settings */}
+              {/* Counter Settings - Full NECIG Parameters */}
               {config.showCounter && (
                 <AccordionItem value="counter">
-                  <AccordionTrigger className="text-sm font-semibold py-2">Counter Settings</AccordionTrigger>
+                  <AccordionTrigger className="text-sm font-semibold py-2">Counter Settings (NECIG)</AccordionTrigger>
                   <AccordionContent>
-                    <div className="space-y-3">
-                      <div>
-                        <Label className="text-xs">Countdown End Date & Time</Label>
-                        <Input
-                          type="datetime-local"
-                          value={config.counterEndDate || ""}
-                          onChange={(e) => {
-                            const dateValue = e.target.value;
-                            // Calculate countdown values and update all at once
-                            if (dateValue) {
-                              const endDate = new Date(dateValue);
-                              const now = new Date();
-                              const diff = endDate.getTime() - now.getTime();
-                              let days = "00", hours = "00", minutes = "00", seconds = "00";
-                              if (diff > 0) {
-                                days = String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, '0');
-                                hours = String(Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))).padStart(2, '0');
-                                minutes = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
-                                seconds = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
-                              }
-                              // Update all fields in a single call
-                              onUpdate({
-                                ...instance.config,
-                                counterEndDate: dateValue,
-                                counterDays: days,
-                                counterHours: hours,
-                                counterMinutes: minutes,
-                                counterSeconds: seconds
-                              });
-                            }
-                          }}
-                          className="mt-1"
-                        />
-                        <p className="text-xs text-gray-500 mt-1">Countdown will display time remaining until this date</p>
-                      </div>
-                      {config.counterEndDate && (
-                        <div className="p-2 bg-gray-50 rounded text-center text-sm">
-                          <span className="font-medium">{config.counterDays || "00"}</span> days{" "}
-                          <span className="font-medium">{config.counterHours || "00"}</span> hours{" "}
-                          <span className="font-medium">{config.counterMinutes || "00"}</span> min{" "}
-                          <span className="font-medium">{config.counterSeconds || "00"}</span> sec
-                        </div>
-                      )}
-                      
-                      <ColorPickerWithTransparent
-                        label="Counter Background Color"
-                        value={config.counterUnitBgColor}
-                        onChange={(v) => updateField("counterUnitBgColor", v)}
-                        defaultColor="#f5f5f5"
-                      />
-                      <ColorPickerWithTransparent
-                        label="Numbers Color"
-                        value={config.counterNumberColor}
-                        onChange={(v) => updateField("counterNumberColor", v)}
-                        defaultColor="#1E3A5F"
-                      />
-                      <ColorPickerWithTransparent
-                        label="Labels Color"
-                        value={config.counterLabelColor}
-                        onChange={(v) => updateField("counterLabelColor", v)}
-                        defaultColor="#6B7280"
-                      />
-                      <FontFamilySelect
-                        label="Font Family"
-                        value={config.counterFontFamily}
-                        onChange={(v) => updateField("counterFontFamily", v)}
-                      />
-                    </div>
+                    <Accordion type="multiple" defaultValue={["counter-basic"]} className="w-full space-y-2">
+                      {/* Basic Settings */}
+                      <AccordionItem value="counter-basic" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Basic</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div>
+                            <Label className="text-xs">Countdown End Date & Time *</Label>
+                            <Input
+                              type="datetime-local"
+                              value={config.counterEndDate || ""}
+                              onChange={(e) => updateField("counterEndDate", e.target.value)}
+                              className="mt-1"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">When should the countdown end?</p>
+                          </div>
+                          <div>
+                            <Label className="text-xs">Timezone</Label>
+                            <Select
+                              value={config.counterTimezone || "Europe/Ljubljana"}
+                              onValueChange={(v) => updateField("counterTimezone", v)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Europe/Ljubljana">Slovenia (Ljubljana)</SelectItem>
+                                <SelectItem value="Europe/Zagreb">Croatia (Zagreb)</SelectItem>
+                                <SelectItem value="Europe/Sarajevo">Bosnia (Sarajevo)</SelectItem>
+                                <SelectItem value="Europe/Belgrade">Serbia (Belgrade)</SelectItem>
+                                <SelectItem value="Europe/Skopje">Macedonia (Skopje)</SelectItem>
+                                <SelectItem value="Europe/Budapest">Hungary (Budapest)</SelectItem>
+                                <SelectItem value="Europe/Bucharest">Romania (Bucharest)</SelectItem>
+                                <SelectItem value="Europe/Sofia">Bulgaria (Sofia)</SelectItem>
+                                <SelectItem value="Europe/Vienna">Austria (Vienna)</SelectItem>
+                                <SelectItem value="Europe/Berlin">Germany (Berlin)</SelectItem>
+                                <SelectItem value="UTC">UTC</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Dimensions */}
+                      <AccordionItem value="counter-dimensions" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Dimensions</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Width (px)</Label>
+                              <Input
+                                type="number"
+                                min={100}
+                                max={600}
+                                value={config.counterWidth || 400}
+                                onChange={(e) => updateField("counterWidth", parseInt(e.target.value) || 400)}
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Height (px)</Label>
+                              <Input
+                                type="number"
+                                min={40}
+                                max={200}
+                                value={config.counterHeight || 80}
+                                onChange={(e) => updateField("counterHeight", parseInt(e.target.value) || 80)}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <Label className="text-xs">Bottom Margin</Label>
+                            <Input
+                              value={config.counterMarginBottom || "24px"}
+                              onChange={(e) => updateField("counterMarginBottom", e.target.value)}
+                              placeholder="24px"
+                            />
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Colors */}
+                      <AccordionItem value="counter-colors" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Colors</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Background</Label>
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  type="color"
+                                  value={`#${(config.counterBgColor || "transparent").replace("#", "").replace("transparent", "ffffff")}`}
+                                  onChange={(e) => updateField("counterBgColor", e.target.value.replace("#", ""))}
+                                  className="h-8 w-12"
+                                />
+                                <Button 
+                                  variant="outline" 
+                                  size="sm"
+                                  className="text-xs h-8"
+                                  onClick={() => updateField("counterBgColor", "transparent")}
+                                >
+                                  Transparent
+                                </Button>
+                              </div>
+                            </div>
+                            <div>
+                              <Label className="text-xs">Number Color</Label>
+                              <Input
+                                type="color"
+                                value={`#${(config.counterNumberColor || "1E3A5F").replace("#", "")}`}
+                                onChange={(e) => updateField("counterNumberColor", e.target.value.replace("#", ""))}
+                                className="h-8"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Label Color</Label>
+                              <Input
+                                type="color"
+                                value={`#${(config.counterLabelColor || "6B7280").replace("#", "")}`}
+                                onChange={(e) => updateField("counterLabelColor", e.target.value.replace("#", ""))}
+                                className="h-8"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Separator Color</Label>
+                              <Input
+                                type="color"
+                                value={`#${(config.counterSeparatorColor || config.counterNumberColor || "1E3A5F").replace("#", "")}`}
+                                onChange={(e) => updateField("counterSeparatorColor", e.target.value.replace("#", ""))}
+                                className="h-8"
+                              />
+                            </div>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Typography - Numbers */}
+                      <AccordionItem value="counter-typography" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Typography - Numbers</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div>
+                            <Label className="text-xs">Font</Label>
+                            <Select
+                              value={config.counterFont || "BebasNeue"}
+                              onValueChange={(v) => updateField("counterFont", v)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="BebasNeue">Bebas Neue</SelectItem>
+                                <SelectItem value="TTNormsPro-Bold">TT Norms Pro Bold</SelectItem>
+                                <SelectItem value="TTNormsPro-Medium">TT Norms Pro Medium</SelectItem>
+                                <SelectItem value="TTNormsPro-Regular">TT Norms Pro Regular</SelectItem>
+                                <SelectItem value="Arial">Arial</SelectItem>
+                                <SelectItem value="Helvetica">Helvetica</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Font Size (px)</Label>
+                              <Input
+                                type="number"
+                                min={16}
+                                max={100}
+                                value={config.counterFontSize || 36}
+                                onChange={(e) => updateField("counterFontSize", parseInt(e.target.value) || 36)}
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Font Weight</Label>
+                              <Select
+                                value={config.counterFontWeight || "normal"}
+                                onValueChange={(v) => updateField("counterFontWeight", v)}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="normal">Normal</SelectItem>
+                                  <SelectItem value="bold">Bold</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Typography - Labels */}
+                      <AccordionItem value="counter-labels" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Typography - Labels</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Label Style</Label>
+                              <Select
+                                value={config.counterLabelStyle || "below"}
+                                onValueChange={(v) => updateField("counterLabelStyle", v)}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="below">Below Numbers</SelectItem>
+                                  <SelectItem value="above">Above Numbers</SelectItem>
+                                  <SelectItem value="none">Hidden</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div>
+                              <Label className="text-xs">Label Case</Label>
+                              <Select
+                                value={config.counterLabelCase || "uppercase"}
+                                onValueChange={(v) => updateField("counterLabelCase", v)}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="uppercase">UPPERCASE</SelectItem>
+                                  <SelectItem value="lowercase">lowercase</SelectItem>
+                                  <SelectItem value="capitalize">Capitalize</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Days Label</Label>
+                              <Input
+                                value={config.counterLabelDays || "DAYS"}
+                                onChange={(e) => updateField("counterLabelDays", e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Hours Label</Label>
+                              <Input
+                                value={config.counterLabelHours || "HOURS"}
+                                onChange={(e) => updateField("counterLabelHours", e.target.value)}
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Minutes Label</Label>
+                              <Input
+                                value={config.counterLabelMin || "MIN"}
+                                onChange={(e) => updateField("counterLabelMin", e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Seconds Label</Label>
+                              <Input
+                                value={config.counterLabelSec || "SEC"}
+                                onChange={(e) => updateField("counterLabelSec", e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Separator */}
+                      <AccordionItem value="counter-separator" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Separator</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <Label className="text-xs">Separator Character</Label>
+                              <Input
+                                value={config.counterSeparator || ":"}
+                                onChange={(e) => updateField("counterSeparator", e.target.value)}
+                                maxLength={3}
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-xs">Spacing (px)</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={config.counterSpacing || 0}
+                                onChange={(e) => updateField("counterSpacing", parseInt(e.target.value) || 0)}
+                              />
+                            </div>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Units Visibility */}
+                      <AccordionItem value="counter-visibility" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Units Visibility</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                id="counterShowDays"
+                                checked={config.counterShowDays !== false}
+                                onChange={(e) => updateField("counterShowDays", e.target.checked)}
+                                className="h-4 w-4"
+                              />
+                              <Label htmlFor="counterShowDays" className="text-xs">Show Days</Label>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                id="counterShowHours"
+                                checked={config.counterShowHours !== false}
+                                onChange={(e) => updateField("counterShowHours", e.target.checked)}
+                                className="h-4 w-4"
+                              />
+                              <Label htmlFor="counterShowHours" className="text-xs">Show Hours</Label>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                id="counterShowMinutes"
+                                checked={config.counterShowMinutes !== false}
+                                onChange={(e) => updateField("counterShowMinutes", e.target.checked)}
+                                className="h-4 w-4"
+                              />
+                              <Label htmlFor="counterShowMinutes" className="text-xs">Show Minutes</Label>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                id="counterShowSeconds"
+                                checked={config.counterShowSeconds !== false}
+                                onChange={(e) => updateField("counterShowSeconds", e.target.checked)}
+                                className="h-4 w-4"
+                              />
+                              <Label htmlFor="counterShowSeconds" className="text-xs">Show Seconds</Label>
+                            </div>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+
+                      {/* Expired State */}
+                      <AccordionItem value="counter-expired" className="border rounded-lg">
+                        <AccordionTrigger className="px-3 py-2 hover:no-underline text-xs font-semibold">Expired State</AccordionTrigger>
+                        <AccordionContent className="px-3 pb-3 space-y-3">
+                          <div>
+                            <Label className="text-xs">Expired Text</Label>
+                            <Input
+                              value={config.counterExpiredText || "00:00:00:00"}
+                              onChange={(e) => updateField("counterExpiredText", e.target.value)}
+                              placeholder="00:00:00:00"
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs">Expired Label</Label>
+                            <Input
+                              value={config.counterExpiredLabel || "EXPIRED"}
+                              onChange={(e) => updateField("counterExpiredLabel", e.target.value)}
+                              placeholder="EXPIRED"
+                            />
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
                   </AccordionContent>
                 </AccordionItem>
               )}
@@ -3610,7 +4053,658 @@ function ModuleSettingsPanel({
           </>
         )}
 
+        {/* Countdown Timer Settings - NECIG Parameters */}
+        {!isReusable && moduleType === "countdown" && (
+          <Accordion type="multiple" defaultValue={["basic", "dimensions"]} className="w-full space-y-2">
+            {/* Basic Settings */}
+            <AccordionItem value="basic" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Basic Settings</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div>
+                  <Label>Target Date/Time *</Label>
+                  <Input
+                    type="datetime-local"
+                    value={config.targetTime || ""}
+                    onChange={(e) => updateField("targetTime", e.target.value)}
+                  />
+                  <p className="text-xs text-gray-500 mt-1">When should the countdown end?</p>
+                </div>
+                <div>
+                  <Label>Timezone</Label>
+                  <Select
+                    value={config.tz || config.timezone || "Europe/Ljubljana"}
+                    onValueChange={(v) => updateField("tz", v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Europe/Ljubljana">Slovenia (Ljubljana)</SelectItem>
+                      <SelectItem value="Europe/Zagreb">Croatia (Zagreb)</SelectItem>
+                      <SelectItem value="Europe/Sarajevo">Bosnia & Herzegovina (Sarajevo)</SelectItem>
+                      <SelectItem value="Europe/Belgrade">Serbia (Belgrade)</SelectItem>
+                      <SelectItem value="Europe/Podgorica">Montenegro (Podgorica)</SelectItem>
+                      <SelectItem value="Europe/Skopje">North Macedonia (Skopje)</SelectItem>
+                      <SelectItem value="Europe/Tirane">Albania (Tirane)</SelectItem>
+                      <SelectItem value="Europe/Budapest">Hungary (Budapest)</SelectItem>
+                      <SelectItem value="Europe/Bucharest">Romania (Bucharest)</SelectItem>
+                      <SelectItem value="Europe/Sofia">Bulgaria (Sofia)</SelectItem>
+                      <SelectItem value="Europe/Vienna">Austria (Vienna)</SelectItem>
+                      <SelectItem value="Europe/Bratislava">Slovakia (Bratislava)</SelectItem>
+                      <SelectItem value="Europe/Prague">Czech Republic (Prague)</SelectItem>
+                      <SelectItem value="Europe/Warsaw">Poland (Warsaw)</SelectItem>
+                      <SelectItem value="Europe/Berlin">Germany (Berlin)</SelectItem>
+                      <SelectItem value="Europe/Paris">France (Paris)</SelectItem>
+                      <SelectItem value="Europe/London">UK (London)</SelectItem>
+                      <SelectItem value="UTC">UTC</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Container Background</Label>
+                  <Input
+                    type="color"
+                    value={config.backgroundColor || "#ffffff"}
+                    onChange={(e) => updateField("backgroundColor", e.target.value)}
+                    className="h-10"
+                  />
+                </div>
+                <div>
+                  <Label>Link URL (optional)</Label>
+                  <Input
+                    value={config.linkUrl || ""}
+                    onChange={(e) => updateField("linkUrl", e.target.value)}
+                    placeholder="https://..."
+                  />
+                </div>
+              </AccordionContent>
+            </AccordionItem>
 
+            {/* Dimensions */}
+            <AccordionItem value="dimensions" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Dimensions</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Width (px)</Label>
+                    <Input
+                      type="number"
+                      min={100}
+                      max={600}
+                      value={config.width || 600}
+                      onChange={(e) => updateField("width", parseInt(e.target.value) || 600)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Height (px)</Label>
+                    <Input
+                      type="number"
+                      min={40}
+                      max={300}
+                      value={config.height || 120}
+                      onChange={(e) => updateField("height", parseInt(e.target.value) || 120)}
+                    />
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Colors */}
+            <AccordionItem value="colors" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Colors</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Background (bg)</Label>
+                    <Input
+                      type="color"
+                      value={`#${(config.bg || "000000").replace("#", "")}`}
+                      onChange={(e) => updateField("bg", e.target.value.replace("#", ""))}
+                      className="h-10"
+                    />
+                  </div>
+                  <div>
+                    <Label>Number Color</Label>
+                    <Input
+                      type="color"
+                      value={`#${(config.color || "ffffff").replace("#", "")}`}
+                      onChange={(e) => updateField("color", e.target.value.replace("#", ""))}
+                      className="h-10"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Label Color</Label>
+                    <Input
+                      type="color"
+                      value={`#${(config.labelColor || config.color || "ffffff").replace("#", "")}`}
+                      onChange={(e) => updateField("labelColor", e.target.value.replace("#", ""))}
+                      className="h-10"
+                    />
+                  </div>
+                  <div>
+                    <Label>Separator Color</Label>
+                    <Input
+                      type="color"
+                      value={`#${(config.separatorColor || config.color || "ffffff").replace("#", "")}`}
+                      onChange={(e) => updateField("separatorColor", e.target.value.replace("#", ""))}
+                      className="h-10"
+                    />
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Typography - Numbers */}
+            <AccordionItem value="typography-numbers" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Typography - Numbers</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div>
+                  <Label>Font</Label>
+                  <Select
+                    value={config.font || "BebasNeue"}
+                    onValueChange={(v) => updateField("font", v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="BebasNeue">Bebas Neue</SelectItem>
+                      <SelectItem value="TTNormsPro-Bold">TT Norms Pro Bold</SelectItem>
+                      <SelectItem value="TTNormsPro-Medium">TT Norms Pro Medium</SelectItem>
+                      <SelectItem value="TTNormsPro-Regular">TT Norms Pro Regular</SelectItem>
+                      <SelectItem value="Arial">Arial</SelectItem>
+                      <SelectItem value="Helvetica">Helvetica</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Font Size (px)</Label>
+                    <Input
+                      type="number"
+                      min={16}
+                      max={120}
+                      value={config.fontSize || 48}
+                      onChange={(e) => updateField("fontSize", parseInt(e.target.value) || 48)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Font Weight</Label>
+                    <Select
+                      value={config.fontWeight || "normal"}
+                      onValueChange={(v) => updateField("fontWeight", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="normal">Normal</SelectItem>
+                        <SelectItem value="bold">Bold</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Typography - Labels */}
+            <AccordionItem value="typography-labels" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Typography - Labels</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Label Style</Label>
+                    <Select
+                      value={config.labelStyle || "below"}
+                      onValueChange={(v) => updateField("labelStyle", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="below">Below Numbers</SelectItem>
+                        <SelectItem value="above">Above Numbers</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Label Case</Label>
+                    <Select
+                      value={config.labelCase || "uppercase"}
+                      onValueChange={(v) => updateField("labelCase", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="uppercase">UPPERCASE</SelectItem>
+                        <SelectItem value="lowercase">lowercase</SelectItem>
+                        <SelectItem value="capitalize">Capitalize</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div>
+                  <Label>Label Font (optional)</Label>
+                  <Select
+                    value={config.labelFont || ""}
+                    onValueChange={(v) => updateField("labelFont", v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Same as number font" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Same as number font</SelectItem>
+                      <SelectItem value="BebasNeue">Bebas Neue</SelectItem>
+                      <SelectItem value="TTNormsPro-Bold">TT Norms Pro Bold</SelectItem>
+                      <SelectItem value="TTNormsPro-Medium">TT Norms Pro Medium</SelectItem>
+                      <SelectItem value="TTNormsPro-Regular">TT Norms Pro Regular</SelectItem>
+                      <SelectItem value="Arial">Arial</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Label Font Size</Label>
+                    <Input
+                      type="number"
+                      min={8}
+                      max={48}
+                      value={config.labelFontSize || ""}
+                      onChange={(e) => updateField("labelFontSize", e.target.value ? parseInt(e.target.value) : "")}
+                      placeholder="Auto"
+                    />
+                    <p className="text-xs text-gray-400">Leave empty for auto</p>
+                  </div>
+                  <div>
+                    <Label>Label Gap (px)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={config.labelGap || 5}
+                      onChange={(e) => updateField("labelGap", parseInt(e.target.value) || 5)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label>Labels (comma-separated)</Label>
+                  <Input
+                    value={config.labels || "Days,Hrs,Mins,Secs"}
+                    onChange={(e) => updateField("labels", e.target.value)}
+                    placeholder="Days,Hrs,Mins,Secs"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Default labels for all units</p>
+                </div>
+                <div className="border-t pt-3">
+                  <Label className="text-xs font-medium text-gray-500 uppercase">Individual Label Overrides</Label>
+                  <div className="grid grid-cols-2 gap-2 mt-2">
+                    <div>
+                      <Label className="text-xs">Days Label</Label>
+                      <Input
+                        value={config.labelDays || ""}
+                        onChange={(e) => updateField("labelDays", e.target.value)}
+                        placeholder="Days"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Hours Label</Label>
+                      <Input
+                        value={config.labelHours || ""}
+                        onChange={(e) => updateField("labelHours", e.target.value)}
+                        placeholder="Hrs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Minutes Label</Label>
+                      <Input
+                        value={config.labelMinutes || ""}
+                        onChange={(e) => updateField("labelMinutes", e.target.value)}
+                        placeholder="Mins"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Seconds Label</Label>
+                      <Input
+                        value={config.labelSeconds || ""}
+                        onChange={(e) => updateField("labelSeconds", e.target.value)}
+                        placeholder="Secs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Separator */}
+            <AccordionItem value="separator" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Separator</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Separator Character</Label>
+                    <Input
+                      value={config.separator || ":"}
+                      onChange={(e) => updateField("separator", e.target.value)}
+                      placeholder=":"
+                      maxLength={3}
+                    />
+                  </div>
+                  <div>
+                    <Label>Separator Font</Label>
+                    <Select
+                      value={config.separatorFont || ""}
+                      onValueChange={(v) => updateField("separatorFont", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Same as number" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">Same as number font</SelectItem>
+                        <SelectItem value="BebasNeue">Bebas Neue</SelectItem>
+                        <SelectItem value="TTNormsPro-Bold">TT Norms Pro Bold</SelectItem>
+                        <SelectItem value="Arial">Arial</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Layout */}
+            <AccordionItem value="layout" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Layout</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label>Spacing (px)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={config.spacing || 0}
+                      onChange={(e) => updateField("spacing", parseInt(e.target.value) || 0)}
+                    />
+                    <p className="text-xs text-gray-400">Between units</p>
+                  </div>
+                  <div>
+                    <Label>Padding X (px)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={config.paddingX || 0}
+                      onChange={(e) => updateField("paddingX", parseInt(e.target.value) || 0)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Padding Y (px)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={config.paddingY || 0}
+                      onChange={(e) => updateField("paddingY", parseInt(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Horizontal Align</Label>
+                    <Select
+                      value={config.align || "center"}
+                      onValueChange={(v) => updateField("align", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="left">Left</SelectItem>
+                        <SelectItem value="center">Center</SelectItem>
+                        <SelectItem value="right">Right</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Vertical Align</Label>
+                    <Select
+                      value={config.verticalAlign || "middle"}
+                      onValueChange={(v) => updateField("verticalAlign", v)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="top">Top</SelectItem>
+                        <SelectItem value="middle">Middle</SelectItem>
+                        <SelectItem value="bottom">Bottom</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Units Visibility */}
+            <AccordionItem value="visibility" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Units Visibility</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="showDays"
+                      checked={config.showDays !== false}
+                      onChange={(e) => updateField("showDays", e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <Label htmlFor="showDays" className="text-sm">Show Days</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="showHours"
+                      checked={config.showHours !== false}
+                      onChange={(e) => updateField("showHours", e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <Label htmlFor="showHours" className="text-sm">Show Hours</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="showMinutes"
+                      checked={config.showMinutes !== false}
+                      onChange={(e) => updateField("showMinutes", e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <Label htmlFor="showMinutes" className="text-sm">Show Minutes</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="showSeconds"
+                      checked={config.showSeconds !== false}
+                      onChange={(e) => updateField("showSeconds", e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    <Label htmlFor="showSeconds" className="text-sm">Show Seconds</Label>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Number Formatting */}
+            <AccordionItem value="formatting" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Number Formatting</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="padNumbers"
+                    checked={config.padNumbers !== false}
+                    onChange={(e) => updateField("padNumbers", e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="padNumbers" className="text-sm">Pad with Leading Zeros</Label>
+                </div>
+                <div>
+                  <Label>Minimum Digits</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={4}
+                    value={config.minDigits || 2}
+                    onChange={(e) => updateField("minDigits", parseInt(e.target.value) || 2)}
+                  />
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Animation */}
+            <AccordionItem value="animation" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Animation</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Frames</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={config.frames || 30}
+                      onChange={(e) => updateField("frames", parseInt(e.target.value) || 30)}
+                    />
+                    <p className="text-xs text-gray-400">Animation frames</p>
+                  </div>
+                  <div>
+                    <Label>Frame Delay (ms)</Label>
+                    <Input
+                      type="number"
+                      min={100}
+                      max={5000}
+                      step={100}
+                      value={config.frameDelay || 1000}
+                      onChange={(e) => updateField("frameDelay", parseInt(e.target.value) || 1000)}
+                    />
+                    <p className="text-xs text-gray-400">Delay between frames</p>
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Shadow Effects */}
+            <AccordionItem value="shadow" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Shadow Effects</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div>
+                  <Label>Shadow Color</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      type="color"
+                      value={`#${(config.shadowColor || "000000").replace("#", "")}`}
+                      onChange={(e) => updateField("shadowColor", e.target.value.replace("#", ""))}
+                      className="h-10 w-20"
+                    />
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => updateField("shadowColor", "")}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1">Leave empty for no shadow</p>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label>Blur</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={config.shadowBlur || 0}
+                      onChange={(e) => updateField("shadowBlur", parseInt(e.target.value) || 0)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Offset X</Label>
+                    <Input
+                      type="number"
+                      min={-20}
+                      max={20}
+                      value={config.shadowOffsetX || 0}
+                      onChange={(e) => updateField("shadowOffsetX", parseInt(e.target.value) || 0)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Offset Y</Label>
+                    <Input
+                      type="number"
+                      min={-20}
+                      max={20}
+                      value={config.shadowOffsetY || 0}
+                      onChange={(e) => updateField("shadowOffsetY", parseInt(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* Expired State */}
+            <AccordionItem value="expired" className="border rounded-lg">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline">
+                <span className="text-sm font-semibold">Expired State</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3 pb-3 space-y-3">
+                <div>
+                  <Label>Expired Text</Label>
+                  <Input
+                    value={config.expiredText || "00:00:00:00"}
+                    onChange={(e) => updateField("expiredText", e.target.value)}
+                    placeholder="00:00:00:00"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Shown when countdown reaches zero</p>
+                </div>
+                <div>
+                  <Label>Expired Label</Label>
+                  <Input
+                    value={config.expiredLabel || "EXPIRED"}
+                    onChange={(e) => updateField("expiredLabel", e.target.value)}
+                    placeholder="EXPIRED"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Leave empty to hide label</p>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
 
         {/* Global Settings */}
         {!isReusable && moduleType === "hero" && (
@@ -3783,6 +4877,10 @@ export default function EmailTemplateEditor() {
 
   const { data: availableModules = [] } = useQuery<EmailModule[]>({
     queryKey: ["/api/email-builder/modules"]
+  });
+
+  const { data: countdownConfig } = useQuery<{ configured: boolean; baseUrl: string }>({
+    queryKey: ["/api/email-builder/countdown-config"]
   });
 
   useEffect(() => {
@@ -4395,6 +5493,7 @@ export default function EmailTemplateEditor() {
                         onSelect={() => setSelectedModuleId(instance.instanceId)}
                         selectedLanguage={selectedLanguage}
                         onLanguageUpdate={updateModuleLanguageHtml}
+                        necigBaseUrl={countdownConfig?.baseUrl}
                       />
                     ))
                   )}
@@ -4407,6 +5506,7 @@ export default function EmailTemplateEditor() {
                     <WYSIWYGModulePreview 
                       instance={activeInstance} 
                       onConfigChange={() => {}}
+                      necigBaseUrl={countdownConfig?.baseUrl}
                     />
                   </div>
                 ) : null}
