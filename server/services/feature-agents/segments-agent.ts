@@ -128,18 +128,15 @@ The platform manages ~560,000 customer profiles from:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const result = await mongoSegmentationService.previewSegment(params.rules);
+          const result = await mongoSegmentationService.calculateSegment(params.rules);
 
           return {
             success: true,
-            message: `${result.count} users match these rules`,
+            message: `${result.userCount} users match these rules (${result.loyaltyCount} loyalty, ${result.newsletterCount} newsletter)`,
             data: {
-              count: result.count,
-              sampleUsers: result.users.slice(0, 5).map((u: any) => ({
-                email: u.email,
-                name: u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.username,
-                userType: u.userType
-              }))
+              count: result.userCount,
+              loyaltyCount: result.loyaltyCount,
+              newsletterCount: result.newsletterCount
             }
           };
         } catch (error: any) {
@@ -200,12 +197,12 @@ The platform manages ~560,000 customer profiles from:
             operator: params.operator,
             value: params.value
           }];
-          const result = await mongoSegmentationService.previewSegment(rules);
+          const result = await mongoSegmentationService.calculateSegment(rules);
 
           return {
             success: true,
-            message: `${result.count} users have ${params.field} ${params.operator} ${params.value}`,
-            data: { count: result.count }
+            message: `${result.userCount} users have ${params.field} ${params.operator} ${params.value}`,
+            data: { count: result.userCount }
           };
         } catch (error: any) {
           return { success: false, message: error.message };
@@ -236,7 +233,7 @@ The platform manages ~560,000 customer profiles from:
           }
 
           // Preview to get user count
-          const preview = await mongoSegmentationService.previewSegment(params.rules);
+          const preview = await mongoSegmentationService.calculateSegment(params.rules);
 
           // Create the segment
           const segment = await Segment.create({
@@ -245,7 +242,7 @@ The platform manages ~560,000 customer profiles from:
             folder: params.folder || '',
             rules: params.rules,
             refreshInterval: params.refreshInterval || 'daily',
-            userCount: preview.count,
+            userCount: preview.userCount,
             isActive: true,
             lastCalculated: new Date(),
             createdAt: new Date(),
@@ -254,11 +251,11 @@ The platform manages ~560,000 customer profiles from:
 
           return {
             success: true,
-            message: `Created segment "${params.name}" with ${preview.count} users`,
+            message: `Created segment "${params.name}" with ${preview.userCount} users`,
             data: {
               id: segment._id.toString(),
               name: params.name,
-              userCount: preview.count,
+              userCount: preview.userCount,
               rules: params.rules
             },
             actions: [
@@ -303,8 +300,8 @@ The platform manages ~560,000 customer profiles from:
           if (params.rules) {
             updates.rules = params.rules;
             // Recalculate user count with new rules
-            const preview = await mongoSegmentationService.previewSegment(params.rules);
-            updates.userCount = preview.count;
+            const preview = await mongoSegmentationService.calculateSegment(params.rules);
+            updates.userCount = preview.userCount;
             updates.lastCalculated = new Date();
           }
 
@@ -409,22 +406,22 @@ The platform manages ~560,000 customer profiles from:
             return { success: false, message: 'Segment not found' };
           }
 
-          const result = await mongoSegmentationService.previewSegment((segment as any).rules || []);
+          const result = await mongoSegmentationService.calculateSegment((segment as any).rules || []);
 
           await Segment.findByIdAndUpdate(params.segmentId, {
-            userCount: result.count,
+            userCount: result.userCount,
             lastCalculated: new Date(),
             updatedAt: new Date()
           });
 
           return {
             success: true,
-            message: `Recalculated "${(segment as any).name}": ${result.count} users`,
+            message: `Recalculated "${(segment as any).name}": ${result.userCount} users`,
             data: {
               id: params.segmentId,
               name: (segment as any).name,
               previousCount: (segment as any).userCount,
-              newCount: result.count
+              newCount: result.userCount
             }
           };
         } catch (error: any) {
@@ -440,14 +437,12 @@ The platform manages ~560,000 customer profiles from:
   protected async getPreview(skill: AgentSkill, params: any): Promise<any> {
     if (skill.name === 'create_segment' && params.rules) {
       try {
-        const result = await mongoSegmentationService.previewSegment(params.rules);
+        const result = await mongoSegmentationService.calculateSegment(params.rules);
         return {
           ...params,
-          estimatedUserCount: result.count,
-          sampleUsers: result.users.slice(0, 3).map((u: any) => ({
-            email: u.email,
-            name: u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.username
-          }))
+          estimatedUserCount: result.userCount,
+          loyaltyCount: result.loyaltyCount,
+          newsletterCount: result.newsletterCount
         };
       } catch {
         return params;

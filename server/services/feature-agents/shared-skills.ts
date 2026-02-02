@@ -722,18 +722,15 @@ export const previewSegmentRulesSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const result = await mongoSegmentationService.previewSegment(params.rules);
+      const result = await mongoSegmentationService.calculateSegment(params.rules);
 
       return {
         success: true,
-        message: `${result.count} users match these rules`,
+        message: `${result.userCount} users match these rules (${result.loyaltyCount} loyalty, ${result.newsletterCount} newsletter)`,
         data: {
-          count: result.count,
-          sampleUsers: result.users.slice(0, 5).map((u: any) => ({
-            email: u.email,
-            name: u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.username,
-            userType: u.userType
-          }))
+          count: result.userCount,
+          loyaltyCount: result.loyaltyCount,
+          newsletterCount: result.newsletterCount
         }
       };
     } catch (error: any) {
@@ -808,7 +805,7 @@ export const createSegmentSkill: AgentSkill = {
       }
 
       // Preview to get user count
-      const preview = await mongoSegmentationService.previewSegment(params.rules);
+      const preview = await mongoSegmentationService.calculateSegment(params.rules);
 
       // Create the segment
       const segment = await Segment.create({
@@ -817,7 +814,7 @@ export const createSegmentSkill: AgentSkill = {
         folder: params.folder || '',
         rules: params.rules,
         refreshInterval: params.refreshInterval || 'daily',
-        userCount: preview.count,
+        userCount: preview.userCount,
         isActive: true,
         lastCalculated: new Date(),
         createdAt: new Date(),
@@ -826,11 +823,11 @@ export const createSegmentSkill: AgentSkill = {
 
       return {
         success: true,
-        message: `Created segment "${params.name}" with ${preview.count} users${modeLabel}`,
+        message: `Created segment "${params.name}" with ${preview.userCount} users${modeLabel}`,
         data: {
           id: segment._id.toString(),
           name: params.name,
-          userCount: preview.count,
+          userCount: preview.userCount,
           rules: params.rules,
           testMode
         },
