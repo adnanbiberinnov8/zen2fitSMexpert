@@ -54,7 +54,8 @@ export interface IWorkflowStep {
   name: string;
   delayAmount: number;
   delayUnit: DelayUnit;
-  sendgridTemplateId: string;
+  // SendGrid template (optional - can use inline content instead)
+  sendgridTemplateId?: string;
   sendgridTemplateName?: string;
   subject?: string;
   fromEmail?: string;
@@ -65,6 +66,12 @@ export interface IWorkflowStep {
     fieldPath: string;
     fallback?: string;
   }>;
+  // Inline content support (alternative to SendGrid template)
+  useInlineContent?: boolean;
+  emailSubject?: string;
+  emailBody?: string;
+  couponCode?: string;
+  generatedHtml?: string;
   // Default content (fallback when no localized version)
   contentTitle?: string;
   contentMessage?: string;
@@ -140,13 +147,20 @@ const WorkflowStepSchema = new Schema({
   name: { type: String, required: true },
   delayAmount: { type: Number, required: true },
   delayUnit: { type: String, enum: ['hours', 'days', 'weeks'], required: true },
-  sendgridTemplateId: { type: String, required: true },
+  // SendGrid template (optional - can use inline content instead)
+  sendgridTemplateId: { type: String },
   sendgridTemplateName: { type: String },
   subject: { type: String },
   fromEmail: { type: String },
   fromName: { type: String },
   asmGroupId: { type: Number },
   variableMappings: { type: [VariableMappingSchema], default: [] },
+  // Inline content support (alternative to SendGrid template)
+  useInlineContent: { type: Boolean, default: false },
+  emailSubject: { type: String },
+  emailBody: { type: String },
+  couponCode: { type: String },
+  generatedHtml: { type: String },
   // Default content (fallback when no localized version)
   contentTitle: { type: String },
   contentMessage: { type: String },
