@@ -18,7 +18,6 @@ export const listSegmentsSkill: AgentSkill = {
   description: 'List all available segments with their names and user counts. Use this to find segment IDs for targeting.',
   parameters: z.object({
     search: z.string().optional().describe('Optional search term to filter segments by name'),
-    limit: z.number().optional().default(30).describe('Maximum number of segments to return')
     limit: z.coerce.number().optional().default(30).describe('Maximum number of segments to return')
   }),
   type: 'read',
