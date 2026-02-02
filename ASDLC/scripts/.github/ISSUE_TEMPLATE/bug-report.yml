@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a bug (Claude can help fix)
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: What went wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Go to...
+        2. Click on...
+        3. See error
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should have happened?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Logs
+      render: shell
+  - type: checkboxes
+    id: claude-assist
+    attributes:
+      label: AI Assistance
+      options:
+        - label: I'd like @claude to help fix this

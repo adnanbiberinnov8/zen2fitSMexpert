@@ -1,0 +1,67 @@
+# ASDLC - Scheduled Documentation Sync
+# Runs daily to keep documentation in sync with code changes
+
+name: ASDLC Docs Sync
+
+on:
+  schedule:
+    # Run daily at midnight UTC
+    - cron: '0 0 * * *'
+  
+  workflow_dispatch:
+    inputs:
+      lookback_hours:
+        description: 'Hours to look back for changes'
+        required: false
+        default: '24'
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get recent commits
+        id: commits
+        run: |
+          HOURS="${{ inputs.lookback_hours || '24' }}"
+          SINCE=$(date -d "${HOURS} hours ago" --iso-8601=seconds)
+          COMMITS=$(git log --since="${SINCE}" --oneline --no-merges | head -20)
+          echo "commits<<EOF" >> $GITHUB_OUTPUT
+          echo "$COMMITS" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+          echo "has_commits=$([[ -n "$COMMITS" ]] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
+
+      - name: Sync Documentation
+        if: steps.commits.outputs.has_commits == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          model: claude-sonnet-4-20250514
+          prompt: |
+            Review the following recent commits and update documentation accordingly:
+            
+            ${{ steps.commits.outputs.commits }}
+            
+            Tasks:
+            1. Identify code changes that require documentation updates
+            2. Update affected README sections
+            3. Update API documentation if endpoints changed
+            4. Update CHANGELOG.md with new entries
+            5. Update inline code comments if complex logic changed
+            
+            Create a single PR with all documentation updates.
+            Use the doc-generator skill guidelines.
+            
+            Branch name: docs/auto-sync-${{ github.run_number }}
+          claude_args: |
+            --max-turns 30
+            --allowed-tools Bash(git:*) View Edit Write GlobTool GrepTool

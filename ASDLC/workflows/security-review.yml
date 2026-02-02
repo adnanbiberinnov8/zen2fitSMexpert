@@ -1,0 +1,109 @@
+# ASDLC - Security Review
+# OWASP-aligned security analysis for PRs
+
+name: ASDLC Security Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      # Trigger on security-sensitive file changes
+      - '**/*.ts'
+      - '**/*.js'
+      - '**/*.py'
+      - '**/*.sql'
+      - '**/Dockerfile*'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - '**/package*.json'
+      - '**/requirements*.txt'
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  security-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Security Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          model: claude-sonnet-4-20250514
+          prompt: |
+            Perform a security-focused code review on this PR.
+            
+            ## OWASP Top 10 Checklist
+            
+            Check for vulnerabilities in these categories:
+            
+            1. **Injection** (SQL, NoSQL, OS, LDAP)
+               - Parameterized queries used?
+               - Input sanitization present?
+            
+            2. **Broken Authentication**
+               - Secure password handling?
+               - Session management secure?
+            
+            3. **Sensitive Data Exposure**
+               - Data encrypted in transit/rest?
+               - No secrets in code?
+            
+            4. **XML External Entities (XXE)**
+               - XML parsers configured securely?
+            
+            5. **Broken Access Control**
+               - Authorization checks present?
+               - Principle of least privilege?
+            
+            6. **Security Misconfiguration**
+               - Secure defaults?
+               - Error handling doesn't leak info?
+            
+            7. **Cross-Site Scripting (XSS)**
+               - Output encoding?
+               - Content Security Policy?
+            
+            8. **Insecure Deserialization**
+               - Trusted sources only?
+               - Input validation?
+            
+            9. **Using Components with Known Vulnerabilities**
+               - Dependencies up to date?
+               - No vulnerable packages?
+            
+            10. **Insufficient Logging & Monitoring**
+                - Security events logged?
+                - Sensitive data not logged?
+            
+            ## Output Format
+            
+            Provide findings in this format:
+            
+            ### 🔴 Critical (Must Fix)
+            - Finding with file:line reference
+            
+            ### 🟡 Warning (Should Fix)
+            - Finding with file:line reference
+            
+            ### 🟢 Passed Checks
+            - Categories that passed
+            
+            ### Recommendations
+            - Specific remediation steps
+          claude_args: |
+            --max-turns 15
+
+      - name: Check for critical findings
+        id: check-critical
+        run: |
+          # This step can be enhanced to parse Claude's output
+          # and fail the workflow if critical issues are found
+          echo "Security review completed"
