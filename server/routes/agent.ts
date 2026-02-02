@@ -11,8 +11,12 @@ let anthropicClient: Anthropic | null = null;
 function getAnthropicClient(): Anthropic {
   if (!anthropicClient) {
     const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-    // Only use baseURL if explicitly set and not empty
-    const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
+    // Only use baseURL if explicitly set, not empty, and not localhost
+    const rawBaseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
+
+    // Ignore localhost URLs (local proxies that may not be running)
+    const isLocalhost = rawBaseURL && (rawBaseURL.includes('localhost') || rawBaseURL.includes('127.0.0.1'));
+    const baseURL = isLocalhost ? undefined : rawBaseURL;
 
     if (!apiKey) {
       throw new Error('ANTHROPIC_API_KEY environment variable is not set');
@@ -21,13 +25,16 @@ function getAnthropicClient(): Anthropic {
     console.log('Initializing Anthropic client:');
     console.log('  - API Key:', apiKey.substring(0, 15) + '...');
     console.log('  - Base URL:', baseURL || '(default: https://api.anthropic.com)');
+    if (isLocalhost) {
+      console.log('  - Note: Ignoring localhost baseURL:', rawBaseURL);
+    }
 
     const clientConfig: { apiKey: string; baseURL?: string; timeout?: number } = {
       apiKey,
       timeout: 60000, // 60 second timeout
     };
 
-    // Only set baseURL if it's a valid non-empty string
+    // Only set baseURL if it's a valid non-localhost URL
     if (baseURL && baseURL.startsWith('http')) {
       clientConfig.baseURL = baseURL;
     }
@@ -68,14 +75,20 @@ const AgentMessage = mongoose.models.AgentMessage || mongoose.model('AgentMessag
  */
 router.get('/status', async (req: Request, res: Response) => {
   const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-  const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
+  const rawBaseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
+  const isLocalhost = rawBaseURL && (rawBaseURL.includes('localhost') || rawBaseURL.includes('127.0.0.1'));
+
+  // Reset client to pick up any config changes
+  resetAnthropicClient();
 
   res.json({
     success: true,
     data: {
       configured: !!apiKey,
       apiKeyPrefix: apiKey ? apiKey.substring(0, 15) + '...' : null,
-      baseURL: baseURL || 'https://api.anthropic.com (default)',
+      rawBaseURL: rawBaseURL || null,
+      effectiveBaseURL: isLocalhost ? 'https://api.anthropic.com (localhost ignored)' : (rawBaseURL || 'https://api.anthropic.com (default)'),
+      localhostIgnored: isLocalhost,
       envVarsChecked: ['ANTHROPIC_API_KEY', 'AI_INTEGRATIONS_ANTHROPIC_API_KEY'],
     }
   });
