@@ -281,45 +281,45 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
           }
 
           // Step 3: Generate FULL translations with PERSONALIZATION VARIABLES
-          // Variables: {{firstName}}, {{lastName}}, {{email}}, {{lifetimeValue}}, {{totalOrders}}
+          // Variables: {{user.firstName}}, {{user.lastName}}, {{email}}, {{user.lifetimeValue}}, {{user.totalOrders}}
           const translations: Record<string, { title: string; message: string; ctaName: string; ctaLink: string }> = {
             ro: {
-              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim, {{firstName}}! Sunteți un client valoros!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim, {{user.firstName}}! Sunteți un client valoros!' : params.emailSubject,
               message: params.couponCode
-                ? `Dragă {{firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{lifetimeValue}} EUR și {{totalOrders}} comenzi, ați demonstrat o încredere incredibilă în brandul nostru.\n\nCa un mulțumire specială pentru că sunteți o parte atât de importantă a comunității noastre, suntem încântați să vă oferim un cadou exclusiv:\n\n🎉 **Folosiți codul de cupon: ${params.couponCode}** 🎉\n\nAceastă ofertă specială este modul nostru de a vă mulțumi pentru sprijinul și loialitatea dumneavoastră continuă.\n\nVă mulțumim că sunteți extraordinar(ă), {{firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`
-                : `Dragă {{firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{lifetimeValue}} EUR, ați demonstrat o încredere incredibilă în brandul nostru.\n\nSuntem onorați să avem clienți ca dumneavoastră care cred în ceea ce facem.\n\nVă mulțumim că sunteți extraordinar(ă), {{firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`,
+                ? `Dragă {{user.firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{user.lifetimeValue}} EUR și {{user.totalOrders}} comenzi, ați demonstrat o încredere incredibilă în brandul nostru.\n\nCa un mulțumire specială pentru că sunteți o parte atât de importantă a comunității noastre, suntem încântați să vă oferim un cadou exclusiv:\n\n🎉 **Folosiți codul de cupon: ${params.couponCode}** 🎉\n\nAceastă ofertă specială este modul nostru de a vă mulțumi pentru sprijinul și loialitatea dumneavoastră continuă.\n\nVă mulțumim că sunteți extraordinar(ă), {{user.firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`
+                : `Dragă {{user.firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{user.lifetimeValue}} EUR, ați demonstrat o încredere incredibilă în brandul nostru.\n\nSuntem onorați să avem clienți ca dumneavoastră care cred în ceea ce facem.\n\nVă mulțumim că sunteți extraordinar(ă), {{user.firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`,
               ctaName: 'Cumpărați Acum',
               ctaLink: 'https://shop.example.com/ro'
             },
             sr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{firstName}}! Vi ste naš dragoceni kupac!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{user.firstName}}! Vi ste naš dragoceni kupac!' : params.emailSubject,
               message: params.couponCode
-                ? `Dragi/Draga {{firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{lifetimeValue}} EUR i {{totalOrders}} porudžbina, pokazali ste neverovatno poverenje u naš brend.\n\nKao posebnu zahvalnost što ste tako važan deo naše zajednice, uzbuđeni smo da vam ponudimo ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste neverovatni, {{firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`
-                : `Dragi/Draga {{firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{lifetimeValue}} EUR, pokazali ste neverovatno poverenje u naš brend.\n\nPočastvovani smo što imamo kupce poput vas.\n\nHvala vam, {{firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`,
+                ? `Dragi/Draga {{user.firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{user.lifetimeValue}} EUR i {{user.totalOrders}} porudžbina, pokazali ste neverovatno poverenje u naš brend.\n\nKao posebnu zahvalnost što ste tako važan deo naše zajednice, uzbuđeni smo da vam ponudimo ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste neverovatni, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`
+                : `Dragi/Draga {{user.firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{user.lifetimeValue}} EUR, pokazali ste neverovatno poverenje u naš brend.\n\nPočastvovani smo što imamo kupce poput vas.\n\nHvala vam, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`,
               ctaName: 'Kupite Sada',
               ctaLink: 'https://shop.example.com/sr'
             },
             hr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{firstName}}! Vi ste naš vrijedni kupac!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{user.firstName}}! Vi ste naš vrijedni kupac!' : params.emailSubject,
               message: params.couponCode
-                ? `Dragi/Draga {{firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{lifetimeValue}} EUR i {{totalOrders}} narudžbi, pokazali ste nevjerojatno povjerenje u naš brend.\n\nKao posebnu zahvalu što ste tako važan dio naše zajednice, uzbuđeni smo ponuditi vam ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste nevjerojatni, {{firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`
-                : `Dragi/Draga {{firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{lifetimeValue}} EUR, pokazali ste nevjerojatno povjerenje u naš brend.\n\nPočašćeni smo što imamo kupce poput vas.\n\nHvala vam, {{firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`,
+                ? `Dragi/Draga {{user.firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{user.lifetimeValue}} EUR i {{user.totalOrders}} narudžbi, pokazali ste nevjerojatno povjerenje u naš brend.\n\nKao posebnu zahvalu što ste tako važan dio naše zajednice, uzbuđeni smo ponuditi vam ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste nevjerojatni, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`
+                : `Dragi/Draga {{user.firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{user.lifetimeValue}} EUR, pokazali ste nevjerojatno povjerenje u naš brend.\n\nPočašćeni smo što imamo kupce poput vas.\n\nHvala vam, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`,
               ctaName: 'Kupite Sada',
               ctaLink: 'https://shop.example.com/hr'
             },
             sl: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala, {{firstName}}! Ste naša cenjena stranka!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Hvala, {{user.firstName}}! Ste naša cenjena stranka!' : params.emailSubject,
               message: params.couponCode
-                ? `Spoštovani/Spoštovana {{firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{lifetimeValue}} EUR in {{totalOrders}} naročili ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nKot posebno zahvalo, ker ste tako pomemben del naše skupnosti, vam z veseljem ponujamo ekskluzivno darilo:\n\n🎉 **Uporabite kodo kupona: ${params.couponCode}** 🎉\n\nTa posebna ponudba je naš način, da se vam zahvalimo za nadaljnjo podporo in zvestobo.\n\nHvala, da ste neverjetni, {{firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`
-                : `Spoštovani/Spoštovana {{firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{lifetimeValue}} EUR ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nPočaščeni smo, da imamo stranke, kot ste vi.\n\nHvala, {{firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`,
+                ? `Spoštovani/Spoštovana {{user.firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{user.lifetimeValue}} EUR in {{user.totalOrders}} naročili ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nKot posebno zahvalo, ker ste tako pomemben del naše skupnosti, vam z veseljem ponujamo ekskluzivno darilo:\n\n🎉 **Uporabite kodo kupona: ${params.couponCode}** 🎉\n\nTa posebna ponudba je naš način, da se vam zahvalimo za nadaljnjo podporo in zvestobo.\n\nHvala, da ste neverjetni, {{user.firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`
+                : `Spoštovani/Spoštovana {{user.firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{user.lifetimeValue}} EUR ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nPočaščeni smo, da imamo stranke, kot ste vi.\n\nHvala, {{user.firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`,
               ctaName: 'Nakupujte Zdaj',
               ctaLink: 'https://shop.example.com/sl'
             },
             bg: {
-              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, {{firstName}}! Вие сте наш ценен клиент!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, {{user.firstName}}! Вие сте наш ценен клиент!' : params.emailSubject,
               message: params.couponCode
-                ? `Скъпи/Скъпа {{firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{lifetimeValue}} EUR и {{totalOrders}} поръчки, вие показахте невероятно доверие в нашата марка.\n\nКато специална благодарност, че сте толкова важна част от нашата общност, с вълнение ви предлагаме ексклузивен подарък:\n\n🎉 **Използвайте код за отстъпка: ${params.couponCode}** 🎉\n\nТази специална оферта е нашият начин да ви благодарим за продължителната подкрепа и лоялност.\n\nБлагодарим ви, че сте невероятни, {{firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`
-                : `Скъпи/Скъпа {{firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{lifetimeValue}} EUR, вие показахте невероятно доверие в нашата марка.\n\nЗа нас е чест да имаме клиенти като вас.\n\nБлагодарим ви, {{firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`,
+                ? `Скъпи/Скъпа {{user.firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{user.lifetimeValue}} EUR и {{user.totalOrders}} поръчки, вие показахте невероятно доверие в нашата марка.\n\nКато специална благодарност, че сте толкова важна част от нашата общност, с вълнение ви предлагаме ексклузивен подарък:\n\n🎉 **Използвайте код за отстъпка: ${params.couponCode}** 🎉\n\nТази специална оферта е нашият начин да ви благодарим за продължителната подкрепа и лоялност.\n\nБлагодарим ви, че сте невероятни, {{user.firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`
+                : `Скъпи/Скъпа {{user.firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{user.lifetimeValue}} EUR, вие показахте невероятно доверие в нашата марка.\n\nЗа нас е чест да имаме клиенти като вас.\n\nБлагодарим ви, {{user.firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`,
               ctaName: 'Пазарувайте Сега',
               ctaLink: 'https://shop.example.com/bg'
             }
@@ -328,8 +328,8 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
           // Build email HTML with personalization variables and coupon styling
           const buildEmailHtml = (coupon?: string) => {
             let html = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
-            html += `<h2 style="color: #1E3A5F; margin-bottom: 20px;">Dear {{firstName}},</h2>`;
-            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">We truly appreciate your loyalty and support! With a total value of <strong>{{lifetimeValue}} EUR</strong> and <strong>{{totalOrders}} orders</strong>, you've shown incredible trust in our brand.</p>`;
+            html += `<h2 style="color: #1E3A5F; margin-bottom: 20px;">Dear {{user.firstName}},</h2>`;
+            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">We truly appreciate your loyalty and support! With a total value of <strong>{{user.lifetimeValue}} EUR</strong> and <strong>{{user.totalOrders}} orders</strong>, you've shown incredible trust in our brand.</p>`;
             if (coupon) {
               html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">As a special thank you for being such an important part of our community, we're excited to offer you an exclusive gift:</p>`;
               html += `<div style="background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%); border: 2px dashed #1E3A5F; padding: 25px; text-align: center; margin: 25px 0; border-radius: 12px;">`;
@@ -337,7 +337,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
               html += `<p style="margin: 0; font-size: 32px; font-weight: bold; color: #1E3A5F; letter-spacing: 3px;">${coupon}</p>`;
               html += `</div>`;
             }
-            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">Thank you for being amazing, {{firstName}}!</p>`;
+            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">Thank you for being amazing, {{user.firstName}}!</p>`;
             html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">Best regards,<br><strong>Your Customer Success Team</strong></p>`;
             html += `<div style="text-align: center; margin-top: 30px;">`;
             html += `<a href="https://shop.example.com" style="display: inline-block; background: #1E3A5F; color: white; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Shop Now</a>`;
@@ -347,20 +347,21 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
           };
 
           // Variable mappings - map template variables to user profile fields
+          // Format: {{user.fieldName}} for user data, {{cart.fieldName}} for cart data
           const variableMappings = [
-            { variable: 'firstName', fieldPath: 'firstName', fallback: 'Valued Customer' },
-            { variable: 'lastName', fieldPath: 'lastName', fallback: '' },
-            { variable: 'email', fieldPath: 'email', fallback: '' },
-            { variable: 'lifetimeValue', fieldPath: 'lifetimeValue', fallback: '0' },
-            { variable: 'totalOrders', fieldPath: 'totalOrders', fallback: '0' },
-            { variable: 'country', fieldPath: 'country', fallback: '' },
-            { variable: 'currency', fieldPath: 'currency', fallback: 'EUR' }
+            { variable: 'user.firstName', fieldPath: 'firstName', fallback: 'Valued Customer' },
+            { variable: 'user.lastName', fieldPath: 'lastName', fallback: '' },
+            { variable: 'user.email', fieldPath: 'email', fallback: '' },
+            { variable: 'user.country', fieldPath: 'country', fallback: '' },
+            { variable: 'user.currency', fieldPath: 'currency', fallback: 'EUR' },
+            { variable: 'user.lifetimeValue', fieldPath: 'lifetimeValue', fallback: '0' },
+            { variable: 'user.totalOrders', fieldPath: 'totalOrders', fallback: '0' }
           ];
 
           // Default English content with variables
           const defaultContentWithVariables = params.couponCode
-            ? `Dear {{firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{lifetimeValue}} EUR and {{totalOrders}} orders, you've shown incredible trust in our brand.\n\nAs a special thank you for being such an important part of our community, we're excited to offer you an exclusive gift:\n\n🎉 **Use coupon code: ${params.couponCode}** 🎉\n\nThis special offer is our way of saying thank you for your continued support and loyalty.\n\nThank you for being amazing, {{firstName}}!\n\nBest regards,\nYour Customer Success Team`
-            : `Dear {{firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{lifetimeValue}} EUR, you've shown incredible trust in our brand.\n\nWe're honored to have customers like you who believe in what we do.\n\nThank you for being amazing, {{firstName}}!\n\nBest regards,\nYour Customer Success Team`;
+            ? `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you've shown incredible trust in our brand.\n\nAs a special thank you for being such an important part of our community, we're excited to offer you an exclusive gift:\n\n🎉 **Use coupon code: ${params.couponCode}** 🎉\n\nThis special offer is our way of saying thank you for your continued support and loyalty.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`
+            : `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR, you've shown incredible trust in our brand.\n\nWe're honored to have customers like you who believe in what we do.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`;
 
           // Create step with full content, variables, and translations
           const steps = [{
@@ -369,17 +370,17 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             name: 'Thank You Email',
             delayAmount: 0,
             delayUnit: 'days',
-            subject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{firstName}}! ${params.emailSubject}`,
+            subject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}! ${params.emailSubject}`,
             // Variable mappings for personalization
             variableMappings,
             // Inline content
             useInlineContent: true,
-            emailSubject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{firstName}}! 🎁`,
+            emailSubject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}! 🎁`,
             emailBody: defaultContentWithVariables,
             couponCode: params.couponCode,
             generatedHtml: buildEmailHtml(params.couponCode),
             // Default content (English fallback) with variables
-            contentTitle: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{firstName}}!`,
+            contentTitle: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}!`,
             contentMessage: defaultContentWithVariables,
             contentCtaName: 'Shop Now',
             contentCtaLink: 'https://shop.example.com',
@@ -408,12 +409,13 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
               `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
               `🌍 **Languages:** EN, RO, SR, HR, SL, BG (auto-translated)\n\n` +
               `**Personalization Variables:**\n` +
-              `- \`{{firstName}}\` - Customer's first name\n` +
-              `- \`{{lifetimeValue}}\` - Total spend in EUR\n` +
-              `- \`{{totalOrders}}\` - Number of orders\n\n` +
+              `- \`{{user.firstName}}\` - Customer's first name\n` +
+              `- \`{{user.lifetimeValue}}\` - Total spend in EUR\n` +
+              `- \`{{user.totalOrders}}\` - Number of orders\n` +
+              `- \`{{user.country}}\` - Country code (RO, SR, HR, SL, BG)\n\n` +
               `**Email Preview:**\n` +
-              `> Dear {{firstName}},\n` +
-              `> With {{lifetimeValue}} EUR and {{totalOrders}} orders...\n` +
+              `> Dear {{user.firstName}},\n` +
+              `> With {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders...\n` +
               `> ${params.couponCode ? `Use coupon: **${params.couponCode}**` : ''}\n\n` +
               `The workflow will send **personalized, localized** emails based on user data and country.\n` +
               `Would you like me to **activate** it?`,
