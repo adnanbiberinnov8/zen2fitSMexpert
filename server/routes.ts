@@ -35,6 +35,7 @@ import emailBuilderRouter from "./routes/email-builder";
 import moduleStylesRouter from "./routes/module-styles";
 import testEmailChunksRouter from "./routes/test-email-chunks";
 import imageLibraryRouter from "./routes/image-library";
+import agentRouter from "./routes/agent";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -1599,7 +1600,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Test email chunks (saved test email groups)
   app.use('/api/test-email-chunks', testEmailChunksRouter);
-  
+
+  // Agent AI assistant routes
+  app.use('/api/agent', agentRouter);
+
   // Seed default email modules on startup
   emailBuilderService.seedDefaultModules().catch(err => 
     console.error('Failed to seed default email modules:', err)

@@ -123,6 +123,30 @@ Optional integrations:
 - `ACTIVE_CAMPAIGN_API_KEY`, `ACTIVE_CAMPAIGN_API_URL` - CRM export
 - `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CDN_BASE_URL` - External image storage
 
+## Agent System
+
+This project includes 10 specialized AI agents for interactive development in `/agents/`:
+
+### CDP Domain Experts
+| Command | Agent | Purpose |
+|---------|-------|---------|
+| `/segment` | segmentation-expert | Rule logic, AND/OR operators, MongoDB queries |
+| `/campaign` | campaign-expert | Campaign lifecycle, SendGrid, recipients |
+| `/workflow` | workflow-expert | Automation triggers, 60-min grace period |
+| `/email-builder` | email-builder-expert | Template modules, styles, UTM parameters |
+| `/pipeline` | data-pipeline-expert | User generation, Sitefinity sync, enrichment |
+| `/design` | design-expert | Premium Navy theme, shadcn/ui, Tailwind |
+
+### Development Agents
+| Command | Agent | Purpose |
+|---------|-------|---------|
+| `/backend` | backend-agent | Express routes, Mongoose models, services |
+| `/frontend` | frontend-agent | React components, TanStack Query, UI |
+| `/dev` | developer-agent | Full-stack features, debugging, code quality |
+| `/devops` | devops-agent | Deployment, environment config, jobs |
+
+See `agents/README.md` for detailed usage and `AGENT_ORCHESTRATION.md` for workflow patterns.
+
 ## ASDLC Framework
 
 This project includes an AI Software Development Life Cycle framework in `/ASDLC/` with:

@@ -4,6 +4,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { AgentProvider } from "@/contexts/AgentContext";
+import { AgentPanel } from "@/components/agent";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/Dashboard";
 import UserProfiles from "@/pages/UserProfiles";
@@ -48,42 +50,45 @@ function Router() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      <MobileHeader />
-      <Sidebar />
-      <div className="flex-1 overflow-auto pt-14 md:pt-0">
-        <Switch>
-          <Route path="/" component={UserProfiles} />
-          <Route path="/users" component={UserProfiles} />
-          <Route path="/dashboard" component={Dashboard} />
-          <Route path="/rules" component={RuleEngine} />
-          <Route path="/segments" component={Segments} />
-          <Route path="/campaigns" component={Campaigns} />
-          <Route path="/campaigns/new" component={CampaignCreate} />
-          <Route path="/campaigns/:id/edit" component={CampaignEdit} />
-          <Route path="/campaigns/:id" component={CampaignDetails} />
-          <Route path="/workflows" component={Workflows} />
-          <Route path="/workflows/:id/edit" component={WorkflowEdit} />
-          <Route path="/workflows/:id" component={WorkflowEdit} />
-          <Route path="/sendgrid" component={SendGrid} />
-          <Route path="/exports" component={Exports} />
-          <Route path="/export-jobs" component={ExportJobs} />
-          <Route path="/jobs" component={Jobs} />
-          <Route path="/sheets" component={SheetsEnrichment} />
-          <Route path="/optouts" component={OptOuts} />
-          <Route path="/orders" component={Orders} />
-          <Route path="/carts" component={Carts} />
-          <Route path="/customers" component={CustomersDashboard} />
-          <Route path="/email-builder" component={EmailBuilder} />
-          <Route path="/email-builder/images" component={ImageLibrary} />
-          <Route path="/email-builder/global-modules" component={ModuleLibrary} />
-          <Route path="/email-builder/:id" component={EmailTemplateEditor} />
-          <Route path="/email-styles" component={EmailStyles} />
-          <Route path="/settings" component={Settings} />
-          <Route component={NotFound} />
-        </Switch>
+    <AgentProvider>
+      <div className="flex h-screen bg-gray-50">
+        <MobileHeader />
+        <Sidebar />
+        <div className="flex-1 overflow-auto pt-14 md:pt-0">
+          <Switch>
+            <Route path="/" component={UserProfiles} />
+            <Route path="/users" component={UserProfiles} />
+            <Route path="/dashboard" component={Dashboard} />
+            <Route path="/rules" component={RuleEngine} />
+            <Route path="/segments" component={Segments} />
+            <Route path="/campaigns" component={Campaigns} />
+            <Route path="/campaigns/new" component={CampaignCreate} />
+            <Route path="/campaigns/:id/edit" component={CampaignEdit} />
+            <Route path="/campaigns/:id" component={CampaignDetails} />
+            <Route path="/workflows" component={Workflows} />
+            <Route path="/workflows/:id/edit" component={WorkflowEdit} />
+            <Route path="/workflows/:id" component={WorkflowEdit} />
+            <Route path="/sendgrid" component={SendGrid} />
+            <Route path="/exports" component={Exports} />
+            <Route path="/export-jobs" component={ExportJobs} />
+            <Route path="/jobs" component={Jobs} />
+            <Route path="/sheets" component={SheetsEnrichment} />
+            <Route path="/optouts" component={OptOuts} />
+            <Route path="/orders" component={Orders} />
+            <Route path="/carts" component={Carts} />
+            <Route path="/customers" component={CustomersDashboard} />
+            <Route path="/email-builder" component={EmailBuilder} />
+            <Route path="/email-builder/images" component={ImageLibrary} />
+            <Route path="/email-builder/global-modules" component={ModuleLibrary} />
+            <Route path="/email-builder/:id" component={EmailTemplateEditor} />
+            <Route path="/email-styles" component={EmailStyles} />
+            <Route path="/settings" component={Settings} />
+            <Route component={NotFound} />
+          </Switch>
+        </div>
+        <AgentPanel />
       </div>
-    </div>
+    </AgentProvider>
   );
 }
 
