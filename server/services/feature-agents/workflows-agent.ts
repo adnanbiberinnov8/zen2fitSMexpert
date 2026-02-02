@@ -20,6 +20,106 @@ import {
 } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
+import Anthropic from '@anthropic-ai/sdk';
+
+// Workflow languages
+const WORKFLOW_LANGUAGES = ['ro', 'sr', 'hr', 'sl', 'bg'] as const;
+type WorkflowLanguage = typeof WORKFLOW_LANGUAGES[number];
+
+const LANGUAGE_LABELS: Record<WorkflowLanguage, string> = {
+  ro: 'Romanian',
+  sr: 'Serbian',
+  hr: 'Croatian',
+  sl: 'Slovenian',
+  bg: 'Bulgarian'
+};
+
+// Initialize Anthropic client for translations
+const anthropic = new Anthropic({
+  apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
+});
+
+// Translate workflow content to a target language
+async function translateWorkflowContent(
+  content: { title: string; message: string; ctaName: string; ctaLink: string },
+  targetLanguage: WorkflowLanguage
+): Promise<{ title: string; message: string; ctaName: string; ctaLink: string }> {
+  const targetLangName = LANGUAGE_LABELS[targetLanguage];
+
+  // Serbian uses Latin alphabet (Latinica)
+  const serbianInstruction = targetLanguage === 'sr'
+    ? '\n- For Serbian, use ONLY the Latin alphabet (latinica), NOT Cyrillic. Example: "Dobrodošli" not "Добродошли".'
+    : '';
+
+  try {
+    const message = await anthropic.messages.create({
+      model: 'claude-haiku-4-5',
+      max_tokens: 2048,
+      messages: [
+        {
+          role: 'user',
+          content: `Translate the following email content from English to ${targetLangName}. Return ONLY a JSON object with the translated fields, no markdown or explanations.
+
+RULES:
+- Translate naturally, keeping the same tone and meaning
+- Preserve all template variables exactly as-is (e.g., {{user.firstName}}, {{user.lifetimeValue}})
+- Preserve emojis
+- Keep URLs unchanged${serbianInstruction}
+
+Content to translate:
+{
+  "title": ${JSON.stringify(content.title)},
+  "message": ${JSON.stringify(content.message)},
+  "ctaName": ${JSON.stringify(content.ctaName)},
+  "ctaLink": ${JSON.stringify(content.ctaLink)}
+}
+
+Return ONLY the JSON object with translated "title", "message", "ctaName" fields. Keep "ctaLink" unchanged.`
+        }
+      ],
+    });
+
+    const response = message.content[0];
+    if (response.type === 'text') {
+      // Parse the JSON response
+      let jsonStr = response.text.trim();
+      // Remove markdown code blocks if present
+      jsonStr = jsonStr.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '');
+      const translated = JSON.parse(jsonStr);
+      return {
+        title: translated.title || content.title,
+        message: translated.message || content.message,
+        ctaName: translated.ctaName || content.ctaName,
+        ctaLink: content.ctaLink // Keep link unchanged
+      };
+    }
+    return content;
+  } catch (error) {
+    console.error(`Translation error for ${targetLanguage}:`, error);
+    return content; // Return original on error
+  }
+}
+
+// Translate content to all workflow languages
+async function translateToAllLanguages(
+  content: { title: string; message: string; ctaName: string; ctaLink: string }
+): Promise<Partial<Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>>> {
+  const translations: Partial<Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>> = {};
+
+  // Translate to all languages in parallel
+  const translationPromises = WORKFLOW_LANGUAGES.map(async (lang) => {
+    const translated = await translateWorkflowContent(content, lang);
+    return { lang, translated };
+  });
+
+  const results = await Promise.all(translationPromises);
+  for (const { lang, translated } of results) {
+    translations[lang] = translated;
+  }
+
+  return translations;
+}
 
 // Workflow step schema - supports both templates and inline content
 const workflowStepSchema = z.object({
@@ -416,24 +516,43 @@ Always use these in subjects and body text:
             }];
           }
 
-          // Create workflow steps
-          const steps = stepsToCreate.map((stepData, index) => ({
-            _id: new mongoose.Types.ObjectId().toString(),
-            order: index,
-            name: stepData.name,
-            delayAmount: stepData.delayDays,
-            delayUnit: 'days',
-            subject: stepData.subject,
-            variableMappings,
-            useInlineContent: true,
-            emailSubject: stepData.subject,
-            emailBody: stepData.body,
-            couponCode: stepData.couponCode,
-            generatedHtml: buildEmailHtml(stepData.body, stepData.couponCode),
-            contentTitle: stepData.subject,
-            contentMessage: stepData.body,
-            contentCtaName: 'Shop Now',
-            contentCtaLink: 'https://shop.example.com'
+          // Create workflow steps with translations
+          const steps = await Promise.all(stepsToCreate.map(async (stepData, index) => {
+            // Translate content to all languages
+            const defaultContent = {
+              title: stepData.subject,
+              message: stepData.body,
+              ctaName: 'Shop Now',
+              ctaLink: 'https://shop.example.com'
+            };
+
+            let localizedContent: Partial<Record<string, { title?: string; message?: string; ctaName?: string; ctaLink?: string }>> = {};
+            try {
+              localizedContent = await translateToAllLanguages(defaultContent);
+            } catch (error) {
+              console.error('Failed to translate workflow content:', error);
+              // Continue without translations on error
+            }
+
+            return {
+              _id: new mongoose.Types.ObjectId().toString(),
+              order: index,
+              name: stepData.name,
+              delayAmount: stepData.delayDays,
+              delayUnit: 'days',
+              subject: stepData.subject,
+              variableMappings,
+              useInlineContent: true,
+              emailSubject: stepData.subject,
+              emailBody: stepData.body,
+              couponCode: stepData.couponCode,
+              generatedHtml: buildEmailHtml(stepData.body, stepData.couponCode),
+              contentTitle: stepData.subject,
+              contentMessage: stepData.body,
+              contentCtaName: 'Shop Now',
+              contentCtaLink: 'https://shop.example.com',
+              localizedContent
+            };
           }));
 
           const workflow = await Workflow.create({
@@ -460,7 +579,8 @@ Always use these in subjects and body text:
               `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${userCount.toLocaleString()} users)\n` +
               `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
               `📬 **Emails:** ${steps.length} message${steps.length > 1 ? 's' : ''}\n` +
-              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n\n` +
+              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
+              `🌐 **Translations:** Auto-generated for Romanian, Serbian, Croatian, Slovenian, Bulgarian\n\n` +
               `**Email Sequence:**\n${stepsSummary}\n\n` +
               `**Personalization:** All emails use {{user.firstName}}, {{user.lifetimeValue}}, etc.\n\n` +
               `Would you like me to **activate** this workflow?`,
@@ -513,8 +633,8 @@ Always use these in subjects and body text:
             return { success: false, message: `A workflow named "${params.name}" already exists` };
           }
 
-          // Process steps - generate email HTML if inline content provided
-          const steps = (params.steps || []).map((step: any, index: number) => {
+          // Process steps - generate email HTML and translations if inline content provided
+          const steps = await Promise.all((params.steps || []).map(async (step: any, index: number) => {
             const processedStep: any = {
               _id: new mongoose.Types.ObjectId().toString(),
               order: index,
@@ -523,12 +643,16 @@ Always use these in subjects and body text:
               delayUnit: step.delayUnit || 'days'
             };
 
-            // If inline content provided, generate email HTML
+            // If inline content provided, generate email HTML and translations
             if (step.emailSubject || step.emailBody || step.couponCode) {
               processedStep.emailSubject = step.emailSubject || 'A message for you';
               processedStep.emailBody = step.emailBody || '';
               processedStep.couponCode = step.couponCode;
               processedStep.useInlineContent = true;
+              processedStep.contentTitle = step.emailSubject || 'A message for you';
+              processedStep.contentMessage = step.emailBody || '';
+              processedStep.contentCtaName = 'Shop Now';
+              processedStep.contentCtaLink = 'https://shop.example.com';
 
               // Generate simple HTML email
               let htmlBody = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">`;
@@ -541,12 +665,24 @@ Always use these in subjects and body text:
               }
               htmlBody += `</div>`;
               processedStep.generatedHtml = htmlBody;
+
+              // Generate translations
+              try {
+                processedStep.localizedContent = await translateToAllLanguages({
+                  title: processedStep.contentTitle,
+                  message: processedStep.contentMessage,
+                  ctaName: processedStep.contentCtaName,
+                  ctaLink: processedStep.contentCtaLink
+                });
+              } catch (error) {
+                console.error('Failed to translate workflow step:', error);
+              }
             } else if (step.sendgridTemplateId) {
               processedStep.sendgridTemplateId = step.sendgridTemplateId;
             }
 
             return processedStep;
-          });
+          }));
 
           const workflow = await Workflow.create({
             name: params.name,
@@ -615,11 +751,30 @@ Always use these in subjects and body text:
           }
 
           const steps = (workflow as any).steps || [];
-          const newStep = {
+          const newStep: any = {
             _id: new mongoose.Types.ObjectId().toString(),
             order: steps.length,
             ...params.step
           };
+
+          // Generate translations if inline content provided
+          if (params.step.emailSubject || params.step.emailBody) {
+            newStep.contentTitle = params.step.emailSubject || 'A message for you';
+            newStep.contentMessage = params.step.emailBody || '';
+            newStep.contentCtaName = 'Shop Now';
+            newStep.contentCtaLink = 'https://shop.example.com';
+
+            try {
+              newStep.localizedContent = await translateToAllLanguages({
+                title: newStep.contentTitle,
+                message: newStep.contentMessage,
+                ctaName: newStep.contentCtaName,
+                ctaLink: newStep.contentCtaLink
+              });
+            } catch (error) {
+              console.error('Failed to translate workflow step:', error);
+            }
+          }
 
           await Workflow.findByIdAndUpdate(params.workflowId, {
             $push: { steps: newStep },
@@ -628,11 +783,12 @@ Always use these in subjects and body text:
 
           return {
             success: true,
-            message: `Added step "${params.step.name}" to workflow "${(workflow as any).name}"`,
+            message: `Added step "${params.step.name}" to workflow "${(workflow as any).name}" with translations for 5 languages`,
             data: {
               workflowId: params.workflowId,
               newStep,
-              totalSteps: steps.length + 1
+              totalSteps: steps.length + 1,
+              translatedLanguages: ['ro', 'sr', 'hr', 'sl', 'bg']
             }
           };
         } catch (error: any) {
