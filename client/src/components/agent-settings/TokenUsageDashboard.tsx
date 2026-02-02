@@ -15,7 +15,6 @@ import {
   BarChart3,
   Download,
   Calendar,
-  TrendingUp,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -146,7 +145,7 @@ export function TokenUsageDashboard() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Total Requests */}
         <Card>
           <CardContent className="pt-6">
@@ -193,27 +192,6 @@ export function TokenUsageDashboard() {
           </CardContent>
         </Card>
 
-        {/* Total Cost */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total Cost</p>
-                {summaryLoading ? (
-                  <Skeleton className="h-8 w-20 mt-1" />
-                ) : (
-                  <p className="text-2xl font-bold">
-                    {summary?.totalCostFormatted || "$0.00"}
-                  </p>
-                )}
-              </div>
-              <div className="p-3 bg-green-100 dark:bg-green-900 rounded-lg">
-                <TrendingUp className="h-6 w-6 text-green-600 dark:text-green-300" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* CDP Tokens */}
         <Card>
           <CardContent className="pt-6">
@@ -223,12 +201,12 @@ export function TokenUsageDashboard() {
                 {summaryLoading ? (
                   <Skeleton className="h-8 w-16 mt-1" />
                 ) : (
-                  <p className="text-2xl font-bold">
+                  <p className="text-2xl font-bold text-amber-600">
                     {(summary?.totalCdpTokens || 0).toFixed(2)}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground mt-1">
-                  {summary?.cdpTokenExplanation || "$0.10 = 1 token"}
+                  Internal usage metric
                 </p>
               </div>
               <div className="p-3 bg-amber-100 dark:bg-amber-900 rounded-lg">
@@ -268,7 +246,7 @@ export function TokenUsageDashboard() {
                     </div>
                     <div className="flex items-center gap-4 text-muted-foreground">
                       <span>{formatNumber(agent.totalTokens)} tokens</span>
-                      <span>{agent.totalCostFormatted}</span>
+                      <span className="text-amber-600 font-medium">{agent.totalCdpTokens.toFixed(2)} CDP</span>
                       <span>{agent.avgLatencyFormatted}</span>
                     </div>
                   </div>
@@ -307,7 +285,6 @@ export function TokenUsageDashboard() {
                     <th className="text-left py-2 font-medium">Date</th>
                     <th className="text-right py-2 font-medium">Requests</th>
                     <th className="text-right py-2 font-medium">Tokens</th>
-                    <th className="text-right py-2 font-medium">Cost</th>
                     <th className="text-right py-2 font-medium">CDP Tokens</th>
                   </tr>
                 </thead>
@@ -319,10 +296,7 @@ export function TokenUsageDashboard() {
                       <td className="py-2 text-right">
                         {formatNumber(day.totalTokens)}
                       </td>
-                      <td className="py-2 text-right">
-                        {day.totalCostFormatted}
-                      </td>
-                      <td className="py-2 text-right">
+                      <td className="py-2 text-right text-amber-600 font-medium">
                         {day.totalCdpTokens.toFixed(2)}
                       </td>
                     </tr>
@@ -346,7 +320,7 @@ export function TokenUsageDashboard() {
             <CardTitle className="text-lg">Average Metrics</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+            <div className="grid grid-cols-3 gap-4 text-center">
               <div>
                 <p className="text-2xl font-bold">
                   {Math.round(summary.totalTokens / summary.totalRequests)}
@@ -354,17 +328,11 @@ export function TokenUsageDashboard() {
                 <p className="text-sm text-muted-foreground">Tokens/Request</p>
               </div>
               <div>
-                <p className="text-2xl font-bold">
-                  {(summary.totalCostCents / summary.totalRequests / 100).toFixed(4)}
-                </p>
-                <p className="text-sm text-muted-foreground">Cost/Request ($)</p>
-              </div>
-              <div>
                 <p className="text-2xl font-bold">{summary.avgLatencyFormatted}</p>
                 <p className="text-sm text-muted-foreground">Avg Latency</p>
               </div>
               <div>
-                <p className="text-2xl font-bold">
+                <p className="text-2xl font-bold text-amber-600">
                   {(summary.totalCdpTokens / summary.totalRequests).toFixed(3)}
                 </p>
                 <p className="text-sm text-muted-foreground">CDP Tokens/Request</p>

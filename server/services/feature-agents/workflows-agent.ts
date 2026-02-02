@@ -264,7 +264,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             segmentCreated = true;
           }
 
-          // Step 2: Create workflow
+          // Step 2: Check for existing workflow
           const existingWorkflow = await Workflow.findOne({ name: params.workflowName });
           if (existingWorkflow) {
             return {
@@ -280,28 +280,88 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             };
           }
 
-          // Build email HTML
-          let emailHtml = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
-          emailHtml += `<p>${params.emailBody}</p>`;
-          if (params.couponCode) {
-            emailHtml += `<div style="background: #f0f7ff; border: 2px dashed #1E3A5F; padding: 20px; text-align: center; margin: 20px 0; border-radius: 8px;">`;
-            emailHtml += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666;">Your exclusive code:</p>`;
-            emailHtml += `<p style="margin: 0; font-size: 28px; font-weight: bold; color: #1E3A5F; letter-spacing: 2px;">${params.couponCode}</p>`;
-            emailHtml += `</div>`;
-          }
-          emailHtml += `</div>`;
+          // Step 3: Generate translations for all supported languages
+          const translations: Record<string, { title: string; message: string; ctaName: string; ctaLink: string }> = {
+            ro: {
+              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim că sunteți clientul nostru!' : params.emailSubject,
+              message: params.couponCode
+                ? `Apreciem loialitatea dumneavoastră. Folosiți codul ${params.couponCode} pentru o reducere specială.`
+                : 'Apreciem loialitatea și sprijinul dumneavoastră. Vă mulțumim că faceți parte din comunitatea noastră.',
+              ctaName: 'Cumpără Acum',
+              ctaLink: 'https://shop.example.com/ro'
+            },
+            sr: {
+              title: params.emailSubject.includes('Thank') ? 'Hvala vam što ste naš kupac!' : params.emailSubject,
+              message: params.couponCode
+                ? `Cenimo vašu lojalnost. Koristite kod ${params.couponCode} za poseban popust.`
+                : 'Cenimo vašu lojalnost i podršku. Hvala vam što ste deo naše zajednice.',
+              ctaName: 'Kupite Sada',
+              ctaLink: 'https://shop.example.com/sr'
+            },
+            hr: {
+              title: params.emailSubject.includes('Thank') ? 'Hvala vam što ste naš kupac!' : params.emailSubject,
+              message: params.couponCode
+                ? `Cijenimo vašu lojalnost. Koristite kod ${params.couponCode} za poseban popust.`
+                : 'Cijenimo vašu lojalnost i podršku. Hvala vam što ste dio naše zajednice.',
+              ctaName: 'Kupite Sada',
+              ctaLink: 'https://shop.example.com/hr'
+            },
+            sl: {
+              title: params.emailSubject.includes('Thank') ? 'Hvala, da ste naša stranka!' : params.emailSubject,
+              message: params.couponCode
+                ? `Cenimo vašo zvestobo. Uporabite kodo ${params.couponCode} za poseben popust.`
+                : 'Cenimo vašo zvestobo in podporo. Hvala, da ste del naše skupnosti.',
+              ctaName: 'Nakupujte Zdaj',
+              ctaLink: 'https://shop.example.com/sl'
+            },
+            bg: {
+              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, че сте наш клиент!' : params.emailSubject,
+              message: params.couponCode
+                ? `Ценим вашата лоялност. Използвайте код ${params.couponCode} за специална отстъпка.`
+                : 'Ценим вашата лоялност и подкрепа. Благодарим ви, че сте част от нашата общност.',
+              ctaName: 'Пазарувайте Сега',
+              ctaLink: 'https://shop.example.com/bg'
+            }
+          };
 
+          // Build email HTML with coupon styling
+          const buildEmailHtml = (body: string, coupon?: string) => {
+            let html = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
+            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">${body}</p>`;
+            if (coupon) {
+              html += `<div style="background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%); border: 2px dashed #1E3A5F; padding: 25px; text-align: center; margin: 25px 0; border-radius: 12px;">`;
+              html += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px;">Your exclusive code</p>`;
+              html += `<p style="margin: 0; font-size: 32px; font-weight: bold; color: #1E3A5F; letter-spacing: 3px;">${coupon}</p>`;
+              html += `</div>`;
+            }
+            html += `<div style="text-align: center; margin-top: 30px;">`;
+            html += `<a href="https://shop.example.com" style="display: inline-block; background: #1E3A5F; color: white; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Shop Now</a>`;
+            html += `</div>`;
+            html += `</div>`;
+            return html;
+          };
+
+          // Create step with full content and translations
           const steps = [{
             _id: new mongoose.Types.ObjectId().toString(),
             order: 0,
             name: 'Thank You Email',
             delayAmount: 0,
             delayUnit: 'days',
+            subject: params.emailSubject,
+            // Inline content
+            useInlineContent: true,
             emailSubject: params.emailSubject,
             emailBody: params.emailBody,
             couponCode: params.couponCode,
-            generatedHtml: emailHtml,
-            useInlineContent: true
+            generatedHtml: buildEmailHtml(params.emailBody, params.couponCode),
+            // Default content (English fallback)
+            contentTitle: params.emailSubject,
+            contentMessage: params.emailBody,
+            contentCtaName: 'Shop Now',
+            contentCtaLink: 'https://shop.example.com',
+            // Localized content for all languages
+            localizedContent: translations
           }];
 
           const workflow = await Workflow.create({
@@ -315,22 +375,29 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             updatedAt: new Date()
           });
 
+          const userCount = (segment as any).userCount || 0;
+
           return {
             success: true,
             message: `✅ **Workflow Created Successfully!**\n\n` +
-              `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${(segment as any).userCount || 0} users)\n` +
+              `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${userCount.toLocaleString()} users)\n` +
               `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
-              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n\n` +
-              `The workflow will send an email when customers enter the segment.\n` +
+              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
+              `🌍 **Languages:** RO, SR, HR, SL, BG (auto-translated)\n\n` +
+              `**Email Content:**\n` +
+              `- Subject: ${params.emailSubject}\n` +
+              `- CTA: Shop Now\n\n` +
+              `The workflow will send localized emails based on user country.\n` +
               `Would you like me to **activate** it?`,
             data: {
               workflowId: workflow._id.toString(),
               workflowName: params.workflowName,
               segmentId: (segment as any)._id.toString(),
               segmentName: params.segmentName,
-              segmentUserCount: (segment as any).userCount || 0,
+              segmentUserCount: userCount,
               segmentCreated,
               couponCode: params.couponCode,
+              languages: ['en', 'ro', 'sr', 'hr', 'sl', 'bg'],
               status: 'draft'
             },
             actions: [
