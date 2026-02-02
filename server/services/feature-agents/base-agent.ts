@@ -594,6 +594,9 @@ export abstract class BaseFeatureAgent {
     if (zodType instanceof z.ZodOptional) {
       return this.zodTypeToJsonSchema(zodType.unwrap());
     }
+    if (zodType instanceof z.ZodDefault) {
+      return this.zodTypeToJsonSchema(zodType._def.innerType);
+    }
     if (zodType instanceof z.ZodEnum) {
       return {
         type: 'string',
@@ -608,6 +611,13 @@ export abstract class BaseFeatureAgent {
       return {
         anyOf: zodType.options.map((opt: z.ZodTypeAny) => this.zodTypeToJsonSchema(opt))
       };
+    }
+    // Handle z.coerce.number() and similar effects
+    if ('_def' in zodType && zodType._def?.typeName === 'ZodEffects') {
+      const innerSchema = (zodType._def as any).schema;
+      if (innerSchema) {
+        return this.zodTypeToJsonSchema(innerSchema);
+      }
     }
 
     return { type: 'string' };

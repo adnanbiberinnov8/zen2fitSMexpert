@@ -42,10 +42,26 @@ export function FeatureAgent({ feature, context, onActionComplete }: FeatureAgen
   // Chat mutation
   const chatMutation = useMutation({
     mutationFn: async (message: string) => {
-      const conversationHistory = messages.map(m => ({
-        role: m.role,
-        content: m.content
-      }));
+      // Include result data in conversation history for context
+      const conversationHistory = messages.map(m => {
+        let content = m.content;
+        // If there's result data with useful context, append it
+        if (m.result?.data && m.role === 'assistant') {
+          const data = m.result.data;
+          // Include parsedIntent if present (from search_segments_by_intent)
+          if (data.parsedIntent) {
+            content += `\n\n[Context: User intent was parsed as - fields: ${JSON.stringify(data.parsedIntent.fields)}, operator: ${data.parsedIntent.operator}, value: ${data.parsedIntent.value}]`;
+          }
+          // Include suggested rules if present
+          if (data.suggestedRules) {
+            content += `\n[Suggested rules: ${JSON.stringify(data.suggestedRules)}]`;
+          }
+        }
+        return {
+          role: m.role,
+          content
+        };
+      });
 
       const response = await fetch(`/api/feature-agents/${feature}/chat`, {
         method: 'POST',

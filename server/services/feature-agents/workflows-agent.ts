@@ -181,11 +181,31 @@ You should:
 8. Ask for confirmation before creating
 
 ## Key Principles
-1. ALWAYS use search_segments_by_intent FIRST before listing all segments
-2. ALWAYS show segment rules as human-readable summaries (not raw field names)
-3. ALWAYS give A, B, C options - never dump raw data
-4. ALWAYS ask for confirmation before creating anything
-5. NEVER execute write operations without explicit user choice`;
+1. Use search_segments_by_intent FIRST to find matching segments
+2. Show segment rules as human-readable summaries (not raw field names)
+3. When presenting choices, use A, B, C format
+
+## CRITICAL: When to Execute Actions
+When the user says ANY of these, IMMEDIATELY call the appropriate tool:
+- "create it", "yes", "do it", "go ahead", "make it", "build it" → Call create_segment with the parsed intent
+- "A", "B", "C" or option letters → Execute the corresponding option
+- "create a segment for X" → Call create_segment directly
+
+When NO segments match and user confirms they want to create one:
+1. Look for [Context: User intent was parsed as...] in conversation history
+2. Call create_segment with:
+   - name: Generate from criteria (e.g., "VIP Spenders 1000+ EUR")
+   - rules: [{field: "lifetimeValue", operator: "greater_than_or_equal", value: 1000}]
+
+Example - if context shows: fields: ["lifetimeValue"], operator: "greater_than", value: 1000
+Then call create_segment with:
+{
+  "name": "High Spenders 1000+ EUR",
+  "description": "Customers with lifetime value over 1000 EUR",
+  "rules": [{"field": "lifetimeValue", "operator": "greater_than", "value": 1000}]
+}
+
+DO NOT call search_segments_by_intent again when the user has already confirmed!`;
 
   protected skills: AgentSkill[] = [
     // Settings skills - check/change database mode
