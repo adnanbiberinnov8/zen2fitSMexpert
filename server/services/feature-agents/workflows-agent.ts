@@ -7,7 +7,14 @@
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
-import { listSegmentsSkill, listTemplatesSkill, listWorkflowsSkill } from './shared-skills';
+import {
+  listSegmentsSkill,
+  listTemplatesSkill,
+  listWorkflowsSkill,
+  createSegmentSkill,
+  previewSegmentRulesSkill,
+  getSegmentFieldsSkill
+} from './shared-skills';
 import mongoose from 'mongoose';
 
 // Workflow step schema
@@ -25,16 +32,26 @@ export class WorkflowsAgent extends BaseFeatureAgent {
   protected systemPrompt = `You are the Workflows AI Assistant for a Customer Data Platform (CDP).
 
 ## Your Role
-Help users create and manage automated email workflows.
+Help users create and manage automated email workflows. You can also create segments when needed.
 
 ## IMPORTANT: Before Creating a Workflow
 1. **ALWAYS use list_segments first** to find available segments and their IDs
-2. **ALWAYS use list_templates first** to find available email templates and their IDs
-3. Only then proceed to create_workflow with the correct IDs
+2. If no suitable segment exists, you CAN create one using create_segment
+3. **ALWAYS use list_templates first** to find available email templates and their IDs
+4. Only then proceed to create_workflow with the correct IDs
 
 ## Available Tools
-- **list_segments**: List all segments with IDs - USE THIS FIRST when user wants to create a workflow
-- **list_templates**: List all email templates with IDs - USE THIS to find template IDs
+
+### Segment Tools (you can create segments!)
+- **list_segments**: List all segments with IDs - USE THIS FIRST
+- **get_segment_fields**: Get available fields for creating segment rules
+- **preview_segment_rules**: Preview how many users match rules before creating
+- **create_segment**: Create a new segment if none suitable exists
+
+### Template Tools
+- **list_templates**: List all email templates with IDs
+
+### Workflow Tools
 - **list_workflows**: List existing workflows
 - **get_workflow**: Get details of a specific workflow
 - **get_workflow_stats**: Get statistics for a workflow
@@ -67,6 +84,11 @@ You should:
     listSegmentsSkill,
     listTemplatesSkill,
     listWorkflowsSkill,
+
+    // Segment creation skills - allows workflows agent to create segments when needed
+    getSegmentFieldsSkill,
+    previewSegmentRulesSkill,
+    createSegmentSkill,
 
     // READ: Get workflow details
     {

@@ -7,7 +7,15 @@
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
-import { listSegmentsSkill, listTemplatesSkill, listCampaignsSkill, getUserFieldsSkill } from './shared-skills';
+import {
+  listSegmentsSkill,
+  listTemplatesSkill,
+  listCampaignsSkill,
+  getUserFieldsSkill,
+  createSegmentSkill,
+  previewSegmentRulesSkill,
+  getSegmentFieldsSkill
+} from './shared-skills';
 import mongoose from 'mongoose';
 
 export class CampaignsAgent extends BaseFeatureAgent {
@@ -16,21 +24,31 @@ export class CampaignsAgent extends BaseFeatureAgent {
   protected systemPrompt = `You are the Campaigns AI Assistant for a Customer Data Platform (CDP).
 
 ## Your Role
-Help users create and manage email marketing campaigns.
+Help users create and manage email marketing campaigns. You can also create segments when needed.
 
 ## IMPORTANT: Before Creating a Campaign
 1. **ALWAYS use list_segments first** to find available segments and their IDs
-2. **ALWAYS use list_templates first** to find available email templates and their IDs
-3. Only then proceed to create_campaign with the correct IDs
+2. If no suitable segment exists, you CAN create one using create_segment
+3. **ALWAYS use list_templates first** to find available email templates and their IDs
+4. Only then proceed to create_campaign with the correct IDs
 
 ## Available Tools
-- **list_segments**: List all segments with IDs - USE THIS FIRST when user wants to create a campaign
-- **list_templates**: List all email templates with IDs - USE THIS to find template IDs
+
+### Segment Tools (you can create segments!)
+- **list_segments**: List all segments with IDs - USE THIS FIRST
+- **get_segment_fields**: Get available fields for creating segment rules
+- **preview_segment_rules**: Preview how many users match rules before creating
+- **create_segment**: Create a new segment if none suitable exists
+
+### Template & User Field Tools
+- **list_templates**: List all email templates with IDs
+- **get_user_fields**: Get fields available for template variable mapping
+
+### Campaign Tools
 - **list_campaigns**: List existing campaigns
 - **get_campaign**: Get details of a specific campaign
 - **get_campaign_stats**: Get delivery and engagement statistics
 - **get_job_status**: Check sending progress
-- **get_user_fields**: Get fields available for template variable mapping
 - **create_campaign**: Create a new campaign (requires segment ID and template ID)
 - **clone_campaign**: Clone an existing campaign
 - **start_campaign**: Start sending a campaign
@@ -67,6 +85,11 @@ You should:
     listTemplatesSkill,
     listCampaignsSkill,
     getUserFieldsSkill,
+
+    // Segment creation skills - allows campaigns agent to create segments when needed
+    getSegmentFieldsSkill,
+    previewSegmentRulesSkill,
+    createSegmentSkill,
 
     // READ: Get campaign details
     {
