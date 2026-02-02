@@ -5,10 +5,27 @@ import { buildSystemPrompt, getQuickActions, normalizePageKey } from '../service
 
 const router = Router();
 
-// Initialize Anthropic client
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
-});
+// Lazy initialization of Anthropic client
+let anthropicClient: Anthropic | null = null;
+
+function getAnthropicClient(): Anthropic {
+  if (!anthropicClient) {
+    const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
+    const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
+
+    if (!apiKey) {
+      throw new Error('ANTHROPIC_API_KEY environment variable is not set');
+    }
+
+    console.log('Initializing Anthropic client with key:', apiKey.substring(0, 10) + '...');
+
+    anthropicClient = new Anthropic({
+      apiKey,
+      ...(baseURL && { baseURL }),
+    });
+  }
+  return anthropicClient;
+}
 
 // MongoDB schema for agent conversations
 const agentConversationSchema = new mongoose.Schema({
@@ -182,7 +199,7 @@ router.post('/chat', async (req: Request, res: Response) => {
     res.setHeader('X-Conversation-Id', convoId.toString());
 
     // Stream response from Anthropic
-    const stream = anthropic.messages.stream({
+    const stream = getAnthropicClient().messages.stream({
       model: 'claude-sonnet-4-20250514',
       max_tokens: 2048,
       system: systemPrompt,
@@ -217,14 +234,26 @@ router.post('/chat', async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('Error in chat:', error);
 
+    // Determine error type and message
+    let errorMessage = error.message || 'Failed to process message';
+    let statusCode = 500;
+
+    if (error.status === 401 || errorMessage.includes('authentication') || errorMessage.includes('invalid')) {
+      errorMessage = 'Invalid API key. Please check your ANTHROPIC_API_KEY environment variable.';
+      statusCode = 401;
+    } else if (error.status === 429) {
+      errorMessage = 'Rate limit exceeded. Please try again later.';
+      statusCode = 429;
+    }
+
     // Check if headers already sent (SSE streaming started)
     if (res.headersSent) {
-      res.write(`data: ${JSON.stringify({ error: error.message || 'Failed to process message' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ error: errorMessage })}\n\n`);
       res.end();
     } else {
-      res.status(500).json({
+      res.status(statusCode).json({
         success: false,
-        error: error.message || 'Failed to process message'
+        error: errorMessage
       });
     }
   }
@@ -255,7 +284,7 @@ router.post('/chat/simple', async (req: Request, res: Response) => {
     const systemPrompt = buildSystemPrompt(pageKey, additionalContext);
 
     // Get response from Anthropic
-    const response = await anthropic.messages.create({
+    const response = await getAnthropicClient().messages.create({
       model: 'claude-sonnet-4-20250514',
       max_tokens: 2048,
       system: systemPrompt,
