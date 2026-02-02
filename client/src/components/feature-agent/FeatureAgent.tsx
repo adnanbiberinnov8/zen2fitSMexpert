@@ -22,14 +22,16 @@ import type { FeatureAgentProps, AgentMessage, AgentResponse as AgentResponseTyp
 const PLACEHOLDERS: Record<string, string> = {
   segments: 'Create a segment for users who spent over 500 EUR...',
   workflows: 'Create a welcome workflow with 3 emails spaced 3 days apart...',
-  campaigns: 'Create a campaign for the VIP segment using the Holiday template...'
+  campaigns: 'Create a campaign for the VIP segment using the Holiday template...',
+  'email-builder': 'Create a promotional email template for our summer sale with hero banner and product grid...'
 };
 
 // Feature descriptions
 const FEATURE_DESCRIPTIONS: Record<string, string> = {
   segments: 'I can help you create, preview, and manage user segments.',
   workflows: 'I can help you build automated email workflows.',
-  campaigns: 'I can help you create and manage email campaigns.'
+  campaigns: 'I can help you create and manage email campaigns.',
+  'email-builder': 'I can help you create newsletter templates with hero banners, text, products, and more.'
 };
 
 export function FeatureAgent({ feature, context, onActionComplete }: FeatureAgentProps) {

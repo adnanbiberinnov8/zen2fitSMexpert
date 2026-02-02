@@ -42,7 +42,7 @@ export interface AgentMessage {
   pendingAction?: PendingAction;
 }
 
-export type FeatureType = 'segments' | 'workflows' | 'campaigns';
+export type FeatureType = 'segments' | 'workflows' | 'campaigns' | 'email-builder';
 
 export interface FeatureAgentProps {
   feature: FeatureType;
