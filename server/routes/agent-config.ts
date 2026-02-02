@@ -22,9 +22,36 @@ import { featureAgents } from '../services/feature-agents';
 
 const router = Router();
 
-// Initialize default configurations on server start
-initializeAgentConfigurations().catch(err => {
-  console.error('[AgentConfig] Failed to initialize configurations:', err);
+// Initialize default configurations after a short delay to ensure MongoDB is connected
+setTimeout(async () => {
+  try {
+    await initializeAgentConfigurations();
+    console.log('[AgentConfig] Default configurations initialized');
+  } catch (err) {
+    console.error('[AgentConfig] Failed to initialize configurations:', err);
+  }
+}, 2000);
+
+/**
+ * Initialize/reset agent configurations
+ * POST /api/agent-config/initialize
+ */
+router.post('/initialize', async (req: Request, res: Response) => {
+  try {
+    await initializeAgentConfigurations();
+    const configs = await getAllAgentConfigs();
+    res.json({
+      success: true,
+      message: `Initialized ${configs.length} agent configurations`,
+      data: configs.map(c => transformConfigForFrontend(c))
+    });
+  } catch (error: any) {
+    console.error('[AgentConfig] Error initializing configs:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to initialize configurations'
+    });
+  }
 });
 
 // Validation schema for updating agent config
