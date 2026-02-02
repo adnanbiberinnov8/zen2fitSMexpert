@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -511,6 +511,128 @@ function PixelIntegrationSection() {
   );
 }
 
+interface AgentSettings {
+  databaseMode: 'production' | 'test';
+  testCollections: {
+    segments: string;
+    workflows: string;
+    campaigns: string;
+    templates: string;
+  };
+  updatedAt: string;
+}
+
+function AgentSettingsSection() {
+  const { toast } = useToast();
+
+  const { data: settingsData, isLoading } = useQuery<{ success: boolean; data: AgentSettings }>({
+    queryKey: ['/api/agent-settings'],
+  });
+
+  const toggleModeMutation = useMutation({
+    mutationFn: async (mode: 'production' | 'test') => {
+      const res = await apiRequest('/api/agent-settings/database-mode', 'PUT', { mode });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/agent-settings'] });
+      toast({
+        title: `Switched to ${data.data.databaseMode} mode`,
+        description: data.data.databaseMode === 'test'
+          ? 'AI agents will now use test collections (test_segments, test_workflows, etc.)'
+          : 'AI agents will now use production collections',
+      });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to switch mode", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const currentMode = settingsData?.data?.databaseMode || 'production';
+  const isTestMode = currentMode === 'test';
+
+  const handleToggle = (checked: boolean) => {
+    toggleModeMutation.mutate(checked ? 'test' : 'production');
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <Bot className="h-5 w-5 mr-2" />
+          AI Agent Settings
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h4 className="font-medium text-blue-800 mb-2">Database Mode</h4>
+          <p className="text-sm text-blue-700">
+            Switch between production and test mode for AI agents. In test mode, agents use separate
+            collections (test_segments, test_workflows, etc.) to avoid affecting production data.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <FlaskConical className={`h-5 w-5 ${isTestMode ? 'text-amber-500' : 'text-gray-400'}`} />
+            <div>
+              <Label>Test Mode</Label>
+              <p className="text-sm text-gray-600">
+                {isTestMode
+                  ? 'Agents are using test collections'
+                  : 'Agents are using production collections'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Badge variant={isTestMode ? 'secondary' : 'default'}>
+              {isTestMode ? 'TEST' : 'PRODUCTION'}
+            </Badge>
+            <Switch
+              checked={isTestMode}
+              onCheckedChange={handleToggle}
+              disabled={isLoading || toggleModeMutation.isPending}
+            />
+          </div>
+        </div>
+
+        {isTestMode && (
+          <>
+            <Separator />
+            <div>
+              <Label className="text-sm font-medium mb-2 block">Test Collections</Label>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="bg-gray-50 p-2 rounded">
+                  <span className="text-gray-500">Segments:</span>{' '}
+                  <code className="text-amber-600">{settingsData?.data?.testCollections?.segments || 'test_segments'}</code>
+                </div>
+                <div className="bg-gray-50 p-2 rounded">
+                  <span className="text-gray-500">Workflows:</span>{' '}
+                  <code className="text-amber-600">{settingsData?.data?.testCollections?.workflows || 'test_workflows'}</code>
+                </div>
+                <div className="bg-gray-50 p-2 rounded">
+                  <span className="text-gray-500">Campaigns:</span>{' '}
+                  <code className="text-amber-600">{settingsData?.data?.testCollections?.campaigns || 'test_campaigns'}</code>
+                </div>
+                <div className="bg-gray-50 p-2 rounded">
+                  <span className="text-gray-500">Templates:</span>{' '}
+                  <code className="text-amber-600">{settingsData?.data?.testCollections?.templates || 'test_templates'}</code>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {settingsData?.data?.updatedAt && (
+          <p className="text-xs text-gray-500">
+            Last updated: {new Date(settingsData.data.updatedAt).toLocaleString()}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -569,6 +691,9 @@ export default function Settings() {
       <main className="p-6 max-w-4xl">
         {/* User Management */}
         <UserManagementSection />
+
+        {/* AI Agent Settings */}
+        <AgentSettingsSection />
 
         {/* Database Configuration */}
         <Card className="material-shadow-1 mb-6">

@@ -9,6 +9,300 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import type { AgentSkill, AgentActionResult } from './base-agent';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
+import { getCollectionName, isTestMode, getAgentSettings } from '../../models/AgentSettings';
+
+// ============================================================================
+// Dynamic Collection Access
+// ============================================================================
+
+/**
+ * Get Mongoose model for a collection, supporting test/production mode switching
+ */
+async function getModel(baseName: 'segments' | 'workflows' | 'campaigns' | 'templates'): Promise<mongoose.Model<any>> {
+  const collectionName = await getCollectionName(baseName);
+  const modelName = `Agent_${collectionName}`; // Unique model name to avoid conflicts
+
+  // Check if model already exists
+  if (mongoose.models[modelName]) {
+    return mongoose.models[modelName];
+  }
+
+  // Create a flexible schema for the collection
+  return mongoose.model(modelName, new mongoose.Schema({}, { strict: false }), collectionName);
+}
+
+// ============================================================================
+// Intent Mapping Constants
+// ============================================================================
+
+/**
+ * Maps natural language intent keywords to database field names
+ */
+export const INTENT_TO_FIELD_MAP: Record<string, string[]> = {
+  // Spending/Value related
+  'spending': ['lifetimeValue', 'spent30Days', 'spent90Days'],
+  'spent': ['lifetimeValue', 'spent30Days', 'spent90Days'],
+  'value': ['lifetimeValue', 'averageOrderValue'],
+  'lifetime': ['lifetimeValue'],
+  'lifetime value': ['lifetimeValue'],
+  'total spent': ['lifetimeValue'],
+  'revenue': ['lifetimeValue'],
+
+  // Order/Purchase related
+  'orders': ['totalPurchases', 'orders30Days'],
+  'purchased': ['totalPurchases', 'hasPurchased'],
+  'purchases': ['totalPurchases'],
+  'bought': ['totalPurchases', 'hasPurchased'],
+  'transactions': ['totalPurchases'],
+
+  // Demographics
+  'country': ['country'],
+  'location': ['country', 'city'],
+  'city': ['city'],
+  'language': ['language'],
+  'currency': ['currency'],
+
+  // Consent/Subscription
+  'consent': ['consent_email', 'consent_sms'],
+  'email consent': ['consent_email'],
+  'sms consent': ['consent_sms'],
+  'subscribed': ['consent_email', 'consent_sms'],
+  'newsletter': ['consent_email'],
+
+  // Cart/Engagement
+  'abandoned cart': ['hasAbandonedCart', 'abandonedCartValue'],
+  'cart': ['hasAbandonedCart', 'abandonedCartValue'],
+  'abandoned': ['hasAbandonedCart'],
+
+  // Recency
+  'last purchase': ['lastOrderDaysAgo'],
+  'recent': ['lastOrderDaysAgo', 'spent30Days'],
+  'inactive': ['lastOrderDaysAgo'],
+  'active': ['lastOrderDaysAgo', 'orders30Days'],
+
+  // User type
+  'loyalty': ['userType'],
+  'newsletter subscriber': ['userType'],
+  'user type': ['userType'],
+};
+
+/**
+ * Maps natural language operators to database operators
+ */
+export const INTENT_TO_OPERATOR_MAP: Record<string, string> = {
+  // Greater than or equal
+  'reaches': 'greater_than_or_equal',
+  'at least': 'greater_than_or_equal',
+  'minimum': 'greater_than_or_equal',
+  'or more': 'greater_than_or_equal',
+  '>=': 'greater_than_or_equal',
+
+  // Greater than
+  'more than': 'greater_than',
+  'over': 'greater_than',
+  'above': 'greater_than',
+  'exceeds': 'greater_than',
+  '>': 'greater_than',
+
+  // Less than
+  'less than': 'less_than',
+  'under': 'less_than',
+  'below': 'less_than',
+  '<': 'less_than',
+
+  // Less than or equal
+  'at most': 'less_than_or_equal',
+  'maximum': 'less_than_or_equal',
+  'or less': 'less_than_or_equal',
+  '<=': 'less_than_or_equal',
+
+  // Equals
+  'is': 'equals',
+  'equals': 'equals',
+  '=': 'equals',
+  'exactly': 'equals',
+
+  // Not equals
+  'is not': 'not_equals',
+  'not': 'not_equals',
+  '!=': 'not_equals',
+
+  // Contains
+  'contains': 'contains',
+  'includes': 'contains',
+  'has': 'contains',
+};
+
+/**
+ * Human-readable labels for database fields
+ */
+export const FIELD_LABELS: Record<string, string> = {
+  'lifetimeValue': 'Lifetime Value',
+  'spent30Days': 'Spent (30 days)',
+  'spent90Days': 'Spent (90 days)',
+  'totalPurchases': 'Total Purchases',
+  'orders30Days': 'Orders (30 days)',
+  'hasPurchased': 'Has Purchased',
+  'averageOrderValue': 'Average Order Value',
+  'country': 'Country',
+  'city': 'City',
+  'language': 'Language',
+  'currency': 'Currency',
+  'consent_email': 'Email Consent',
+  'consent_sms': 'SMS Consent',
+  'hasAbandonedCart': 'Has Abandoned Cart',
+  'abandonedCartValue': 'Abandoned Cart Value',
+  'lastOrderDaysAgo': 'Days Since Last Order',
+  'userType': 'User Type',
+  'email': 'Email',
+  'firstName': 'First Name',
+  'lastName': 'Last Name',
+};
+
+/**
+ * Human-readable labels for operators
+ */
+export const OPERATOR_LABELS: Record<string, string> = {
+  'equals': 'is',
+  'not_equals': 'is not',
+  'contains': 'contains',
+  'not_contains': 'does not contain',
+  'greater_than': 'is greater than',
+  'less_than': 'is less than',
+  'greater_than_or_equal': 'is at least',
+  'less_than_or_equal': 'is at most',
+  'between': 'is between',
+  'is_empty': 'is empty',
+  'is_not_empty': 'is not empty',
+  'in': 'is one of',
+  'not_in': 'is not one of',
+  'before': 'is before',
+  'after': 'is after',
+  'within_last': 'within last',
+};
+
+// ============================================================================
+// Utility Functions
+// ============================================================================
+
+/**
+ * Get human-readable label for a field
+ */
+export function getFieldLabel(field: string): string {
+  return FIELD_LABELS[field] || field.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
+}
+
+/**
+ * Get human-readable label for an operator
+ */
+export function getOperatorLabel(operator: string): string {
+  return OPERATOR_LABELS[operator] || operator.replace(/_/g, ' ');
+}
+
+/**
+ * Generate a human-readable summary of segment rules
+ */
+export function generateRuleSummary(rules: any[]): string {
+  if (!rules || rules.length === 0) return 'No rules defined';
+
+  return rules.map((rule, index) => {
+    const fieldLabel = getFieldLabel(rule.field);
+    const operatorLabel = getOperatorLabel(rule.operator);
+    let valueStr = rule.value;
+
+    // Format value for display
+    if (typeof valueStr === 'object' && valueStr !== null) {
+      if ('from' in valueStr && 'to' in valueStr) {
+        valueStr = `${valueStr.from} and ${valueStr.to}`;
+      } else if (Array.isArray(valueStr)) {
+        valueStr = valueStr.join(', ');
+      }
+    }
+
+    const ruleText = `${fieldLabel} ${operatorLabel} ${valueStr}`;
+
+    // Add logical operator if not the last rule
+    if (index < rules.length - 1 && rule.logicalOperator) {
+      return `${ruleText} ${rule.logicalOperator}`;
+    }
+    return ruleText;
+  }).join(' ');
+}
+
+/**
+ * Parse user intent to extract field, operator, and value
+ */
+export function parseIntent(intent: string): { fields: string[], operator: string | null, value: string | number | null } {
+  const intentLower = intent.toLowerCase();
+
+  // Find matching fields
+  let matchedFields: string[] = [];
+  for (const [keyword, fields] of Object.entries(INTENT_TO_FIELD_MAP)) {
+    if (intentLower.includes(keyword)) {
+      matchedFields = [...new Set([...matchedFields, ...fields])];
+    }
+  }
+
+  // Find matching operator
+  let matchedOperator: string | null = null;
+  for (const [keyword, operator] of Object.entries(INTENT_TO_OPERATOR_MAP)) {
+    if (intentLower.includes(keyword)) {
+      matchedOperator = operator;
+      break;
+    }
+  }
+
+  // Extract numeric value
+  const numMatch = intent.match(/(\d+(?:[.,]\d+)?)/);
+  let value: string | number | null = null;
+  if (numMatch) {
+    value = parseFloat(numMatch[1].replace(',', '.'));
+  }
+
+  return { fields: matchedFields, operator: matchedOperator, value };
+}
+
+/**
+ * Score how well a segment matches the user intent
+ */
+export function scoreSegmentMatch(segment: any, parsedIntent: { fields: string[], operator: string | null, value: string | number | null }): number {
+  if (!segment.rules || segment.rules.length === 0) return 0;
+
+  let score = 0;
+  const { fields, operator, value } = parsedIntent;
+
+  for (const rule of segment.rules) {
+    // Field match
+    if (fields.includes(rule.field)) {
+      score += 30;
+
+      // Operator match
+      if (operator && rule.operator === operator) {
+        score += 20;
+      }
+
+      // Value match (exact or close)
+      if (value !== null && rule.value !== undefined) {
+        const ruleValue = typeof rule.value === 'number' ? rule.value : parseFloat(rule.value);
+        if (!isNaN(ruleValue)) {
+          if (ruleValue === value) {
+            score += 50; // Exact match
+          } else {
+            // Close match (within 20%)
+            const diff = Math.abs(ruleValue - value) / Math.max(ruleValue, value as number);
+            if (diff <= 0.2) {
+              score += 30;
+            } else if (diff <= 0.5) {
+              score += 10;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return score;
+}
 
 // Segment rule schema for creating segments
 const segmentRuleSchema = z.object({
@@ -43,7 +337,8 @@ export const listSegmentsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+      const Segment = await getModel('segments');
+      const testMode = await isTestMode();
       let query: any = { isActive: { $ne: false } };
 
       if (params.search) {
@@ -64,18 +359,160 @@ export const listSegmentsSkill: AgentSkill = {
         rulesCount: s.rules?.length || 0
       }));
 
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
       if (formatted.length === 0) {
         return {
           success: true,
-          message: 'No segments found. ASK THE USER if they would like you to create a segment for them. Do not create one automatically.',
-          data: []
+          message: `No segments found${modeLabel}. ASK THE USER if they would like you to create a segment for them. Do not create one automatically.`,
+          data: [],
+          metadata: { testMode }
         };
       }
 
       return {
         success: true,
-        message: `Found ${formatted.length} segment(s). Use the 'id' field when creating workflows or campaigns.`,
-        data: formatted
+        message: `Found ${formatted.length} segment(s)${modeLabel}. Use the 'id' field when creating workflows or campaigns.`,
+        data: formatted,
+        metadata: { testMode }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Search segments by user intent
+ * Intelligently matches user intent to existing segments based on rules
+ * Used by: workflows, campaigns, segments agents
+ */
+export const searchSegmentsByIntentSkill: AgentSkill = {
+  name: 'search_segments_by_intent',
+  description: 'Search for existing segments matching user intent. Returns segments with matching rules ranked by relevance. Use this FIRST before listing all segments when user describes what they want to target.',
+  parameters: z.object({
+    intent: z.string().describe('Natural language description of target users, e.g., "users who spent 1000 EUR" or "customers from Germany"'),
+    targetField: z.string().optional().describe('Specific field to match, e.g., "lifetimeValue"'),
+    targetOperator: z.string().optional().describe('Specific operator, e.g., "greater_than_or_equal"'),
+    targetValue: z.union([z.string(), z.coerce.number()]).optional().describe('Specific value to match, e.g., 1000')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const Segment = await getModel('segments');
+      const testMode = await isTestMode();
+
+      // Get all active segments with their rules
+      const segments = await Segment.find({ isActive: { $ne: false } })
+        .sort({ userCount: -1 })
+        .lean();
+
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
+      if (segments.length === 0) {
+        return {
+          success: true,
+          message: `No segments found${modeLabel}. You can create one using create_segment.`,
+          data: {
+            matches: [],
+            parsedIntent: parseIntent(params.intent),
+            suggestion: 'Create a new segment with the rules matching user intent',
+            testMode
+          }
+        };
+      }
+
+      // Parse the user intent
+      const parsedIntent = parseIntent(params.intent);
+
+      // Override with explicit parameters if provided
+      if (params.targetField) {
+        parsedIntent.fields = [params.targetField];
+      }
+      if (params.targetOperator) {
+        parsedIntent.operator = params.targetOperator;
+      }
+      if (params.targetValue !== undefined) {
+        parsedIntent.value = typeof params.targetValue === 'string'
+          ? (isNaN(parseFloat(params.targetValue)) ? params.targetValue : parseFloat(params.targetValue))
+          : params.targetValue;
+      }
+
+      // Score each segment
+      const scoredSegments = segments.map((seg: any) => ({
+        id: seg._id.toString(),
+        name: seg.name,
+        description: seg.description || '',
+        userCount: seg.userCount || 0,
+        rules: seg.rules || [],
+        ruleSummary: generateRuleSummary(seg.rules || []),
+        score: scoreSegmentMatch(seg, parsedIntent),
+        folder: seg.folder || ''
+      }));
+
+      // Sort by score descending
+      scoredSegments.sort((a, b) => b.score - a.score);
+
+      // Categorize matches
+      const exactMatches = scoredSegments.filter(s => s.score >= 80);
+      const closeMatches = scoredSegments.filter(s => s.score >= 30 && s.score < 80);
+      const otherSegments = scoredSegments.filter(s => s.score < 30).slice(0, 5);
+
+      // Build response
+      let message = '';
+      if (exactMatches.length > 0) {
+        message = `Found ${exactMatches.length} segment(s) that closely match "${params.intent}"${modeLabel}.`;
+      } else if (closeMatches.length > 0) {
+        message = `Found ${closeMatches.length} segment(s) that partially match "${params.intent}"${modeLabel}.`;
+      } else {
+        message = `No segments match "${params.intent}"${modeLabel}. Consider creating a new segment.`;
+      }
+
+      // Build suggested rules if no exact match
+      let suggestedRules: any[] = [];
+      if (exactMatches.length === 0 && parsedIntent.fields.length > 0) {
+        suggestedRules = [{
+          field: parsedIntent.fields[0],
+          operator: parsedIntent.operator || 'greater_than_or_equal',
+          value: parsedIntent.value || 0
+        }];
+      }
+
+      return {
+        success: true,
+        message,
+        data: {
+          testMode,
+          parsedIntent: {
+            fields: parsedIntent.fields,
+            operator: parsedIntent.operator,
+            value: parsedIntent.value,
+            fieldLabels: parsedIntent.fields.map(f => getFieldLabel(f)),
+            operatorLabel: parsedIntent.operator ? getOperatorLabel(parsedIntent.operator) : null
+          },
+          exactMatches: exactMatches.map(s => ({
+            id: s.id,
+            name: s.name,
+            userCount: s.userCount,
+            ruleSummary: s.ruleSummary,
+            matchScore: s.score
+          })),
+          closeMatches: closeMatches.map(s => ({
+            id: s.id,
+            name: s.name,
+            userCount: s.userCount,
+            ruleSummary: s.ruleSummary,
+            matchScore: s.score
+          })),
+          otherSegments: otherSegments.map(s => ({
+            id: s.id,
+            name: s.name,
+            userCount: s.userCount,
+            ruleSummary: s.ruleSummary
+          })),
+          suggestedRules,
+          suggestedRuleSummary: suggestedRules.length > 0 ? generateRuleSummary(suggestedRules) : null
+        }
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -147,7 +584,11 @@ export const listWorkflowsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
+      const Workflow = await getModel('workflows');
+      const Segment = await getModel('segments');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
       const query: any = {};
       if (params.status && params.status !== 'all') {
         query.status = params.status;
@@ -159,7 +600,6 @@ export const listWorkflowsSkill: AgentSkill = {
         .lean();
 
       // Get segment names
-      const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
       const segmentIds = workflows.map((w: any) => w.segmentId).filter(Boolean);
       const segments = await Segment.find({ _id: { $in: segmentIds } }).lean();
       const segmentMap = new Map(segments.map((s: any) => [s._id.toString(), s.name]));
@@ -177,8 +617,9 @@ export const listWorkflowsSkill: AgentSkill = {
 
       return {
         success: true,
-        message: `Found ${formatted.length} workflow(s)`,
-        data: formatted
+        message: `Found ${formatted.length} workflow(s)${modeLabel}`,
+        data: formatted,
+        metadata: { testMode }
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -200,7 +641,10 @@ export const listCampaignsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
+      const Campaign = await getModel('campaigns');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
       const query: any = {};
       if (params.status && params.status !== 'all') {
         query.status = params.status;
@@ -223,8 +667,9 @@ export const listCampaignsSkill: AgentSkill = {
 
       return {
         success: true,
-        message: `Found ${formatted.length} campaign(s)`,
-        data: formatted
+        message: `Found ${formatted.length} campaign(s)${modeLabel}`,
+        data: formatted,
+        metadata: { testMode }
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -352,12 +797,14 @@ export const createSegmentSkill: AgentSkill = {
   type: 'write',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+      const Segment = await getModel('segments');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
 
       // Check for duplicate name
       const existing = await Segment.findOne({ name: params.name });
       if (existing) {
-        return { success: false, message: `A segment named "${params.name}" already exists` };
+        return { success: false, message: `A segment named "${params.name}" already exists${modeLabel}` };
       }
 
       // Preview to get user count
@@ -379,16 +826,82 @@ export const createSegmentSkill: AgentSkill = {
 
       return {
         success: true,
-        message: `Created segment "${params.name}" with ${preview.count} users`,
+        message: `Created segment "${params.name}" with ${preview.count} users${modeLabel}`,
         data: {
           id: segment._id.toString(),
           name: params.name,
           userCount: preview.count,
-          rules: params.rules
+          rules: params.rules,
+          testMode
         },
         actions: [
           { label: 'View Segment', type: 'view', url: `/segments` }
-        ]
+        ],
+        metadata: { testMode }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Get agent settings
+ * Used by: all agents
+ */
+export const getAgentSettingsSkill: AgentSkill = {
+  name: 'get_agent_settings',
+  description: 'Get current agent settings including database mode (production or test)',
+  parameters: z.object({}),
+  type: 'read',
+  execute: async (): Promise<AgentActionResult> => {
+    try {
+      const settings = await getAgentSettings();
+      return {
+        success: true,
+        message: `Agent is in ${settings.databaseMode.toUpperCase()} mode`,
+        data: {
+          databaseMode: settings.databaseMode,
+          testCollections: settings.testCollections,
+          updatedAt: settings.updatedAt
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Set agent database mode
+ * Used by: all agents
+ */
+export const setAgentDatabaseModeSkill: AgentSkill = {
+  name: 'set_agent_database_mode',
+  description: 'Switch between production and test database mode. In test mode, agents use test_ prefixed collections. REQUIRES CONFIRMATION.',
+  parameters: z.object({
+    mode: z.enum(['production', 'test']).describe('Database mode: "production" for real data, "test" for test collections')
+  }),
+  type: 'write',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const { AgentSettings } = await import('../../models/AgentSettings');
+      const settings = await AgentSettings.findOneAndUpdate(
+        { key: 'default' },
+        {
+          databaseMode: params.mode,
+          updatedAt: new Date()
+        },
+        { upsert: true, new: true }
+      );
+
+      return {
+        success: true,
+        message: `Switched to ${params.mode.toUpperCase()} mode. ${params.mode === 'test' ? 'Agents will now use test collections (test_segments, test_workflows, etc.).' : 'Agents will now use production collections.'}`,
+        data: {
+          databaseMode: settings.databaseMode,
+          testCollections: settings.testCollections
+        }
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -401,11 +914,14 @@ export const createSegmentSkill: AgentSkill = {
  */
 export const sharedSkills = {
   listSegments: listSegmentsSkill,
+  searchSegmentsByIntent: searchSegmentsByIntentSkill,
   listTemplates: listTemplatesSkill,
   listWorkflows: listWorkflowsSkill,
   listCampaigns: listCampaignsSkill,
   getUserFields: getUserFieldsSkill,
   previewSegmentRules: previewSegmentRulesSkill,
   getSegmentFields: getSegmentFieldsSkill,
-  createSegment: createSegmentSkill
+  createSegment: createSegmentSkill,
+  getAgentSettings: getAgentSettingsSkill,
+  setAgentDatabaseMode: setAgentDatabaseModeSkill
 };

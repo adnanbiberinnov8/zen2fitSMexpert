@@ -36,6 +36,7 @@ import moduleStylesRouter from "./routes/module-styles";
 import testEmailChunksRouter from "./routes/test-email-chunks";
 import imageLibraryRouter from "./routes/image-library";
 import featureAgentsRouter from "./routes/feature-agents";
+import agentSettingsRouter from "./routes/agent-settings";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -1603,6 +1604,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Feature-specific AI agent routes
   app.use('/api/feature-agents', featureAgentsRouter);
+  app.use('/api/agent-settings', agentSettingsRouter);
 
   // Seed default email modules on startup
   emailBuilderService.seedDefaultModules().catch(err => 
