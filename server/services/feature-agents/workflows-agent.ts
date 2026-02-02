@@ -280,45 +280,45 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             };
           }
 
-          // Step 3: Generate translations for all supported languages
+          // Step 3: Generate FULL translations for all supported languages (matching English quality)
           const translations: Record<string, { title: string; message: string; ctaName: string; ctaLink: string }> = {
             ro: {
-              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim că sunteți clientul nostru!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim că sunteți clientul nostru valoros!' : params.emailSubject,
               message: params.couponCode
-                ? `Apreciem loialitatea dumneavoastră. Folosiți codul ${params.couponCode} pentru o reducere specială.`
-                : 'Apreciem loialitatea și sprijinul dumneavoastră. Vă mulțumim că faceți parte din comunitatea noastră.',
-              ctaName: 'Cumpără Acum',
+                ? `Dragă Client Valoros,\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Ca unul dintre cei mai valoroși clienți ai noștri care a investit peste 1000 EUR cu noi, ați demonstrat o încredere incredibilă în brandul nostru.\n\nCa un mulțumire specială pentru că sunteți o parte atât de importantă a comunității noastre, suntem încântați să vă oferim un cadou exclusiv:\n\n🎉 **Folosiți codul de cupon: ${params.couponCode}** 🎉\n\nAceastă ofertă specială este modul nostru de a vă mulțumi pentru sprijinul și loialitatea dumneavoastră continuă. Suntem onorați să avem clienți ca dumneavoastră care cred în ceea ce facem.\n\nVă mulțumim că sunteți extraordinari!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`
+                : `Dragă Client Valoros,\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Ca unul dintre cei mai valoroși clienți ai noștri, ați demonstrat o încredere incredibilă în brandul nostru.\n\nSuntem onorați să avem clienți ca dumneavoastră care cred în ceea ce facem.\n\nVă mulțumim că sunteți extraordinari!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`,
+              ctaName: 'Cumpărați Acum',
               ctaLink: 'https://shop.example.com/ro'
             },
             sr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam što ste naš kupac!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Хвала вам што сте наш драгоцени купац!' : params.emailSubject,
               message: params.couponCode
-                ? `Cenimo vašu lojalnost. Koristite kod ${params.couponCode} za poseban popust.`
-                : 'Cenimo vašu lojalnost i podršku. Hvala vam što ste deo naše zajednice.',
-              ctaName: 'Kupite Sada',
+                ? `Драги Драгоцени Купче,\n\nИскрено ценимо вашу лојалност и подршку! Као један од наших највреднијих купаца који је уложио преко 1000 ЕУР код нас, показали сте невероватно поверење у наш бренд.\n\nКао посебну захвалност што сте тако важан део наше заједнице, узбуђени смо да вам понудимо ексклузивни поклон:\n\n🎉 **Користите купон код: ${params.couponCode}** 🎉\n\nОва посебна понуда је наш начин да вам захвалимо на континуираној подршци и лојалности. Почаствовани смо што имамо купце попут вас који верују у оно што радимо.\n\nХвала вам што сте невероватни!\n\nСрдачан поздрав,\nТим за Успех Купаца`
+                : `Драги Драгоцени Купче,\n\nИскрено ценимо вашу лојалност и подршку! Као један од наших највреднијих купаца, показали сте невероватно поверење у наш бренд.\n\nПочаствовани смо што имамо купце попут вас који верују у оно што радимо.\n\nХвала вам што сте невероватни!\n\nСрдачан поздрав,\nТим за Успех Купаца`,
+              ctaName: 'Купите Сада',
               ctaLink: 'https://shop.example.com/sr'
             },
             hr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam što ste naš kupac!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Hvala vam što ste naš vrijedni kupac!' : params.emailSubject,
               message: params.couponCode
-                ? `Cijenimo vašu lojalnost. Koristite kod ${params.couponCode} za poseban popust.`
-                : 'Cijenimo vašu lojalnost i podršku. Hvala vam što ste dio naše zajednice.',
+                ? `Dragi Vrijedni Kupče,\n\nIskreno cijenimo vašu lojalnost i podršku! Kao jedan od naših najvrjednijih kupaca koji je uložio preko 1000 EUR kod nas, pokazali ste nevjerojatno povjerenje u naš brend.\n\nKao posebnu zahvalu što ste tako važan dio naše zajednice, uzbuđeni smo ponuditi vam ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti. Počašćeni smo što imamo kupce poput vas koji vjeruju u ono što radimo.\n\nHvala vam što ste nevjerojatni!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`
+                : `Dragi Vrijedni Kupče,\n\nIskreno cijenimo vašu lojalnost i podršku! Kao jedan od naših najvrjednijih kupaca, pokazali ste nevjerojatno povjerenje u naš brend.\n\nPočašćeni smo što imamo kupce poput vas koji vjeruju u ono što radimo.\n\nHvala vam što ste nevjerojatni!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`,
               ctaName: 'Kupite Sada',
               ctaLink: 'https://shop.example.com/hr'
             },
             sl: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala, da ste naša stranka!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Hvala, da ste naša cenjena stranka!' : params.emailSubject,
               message: params.couponCode
-                ? `Cenimo vašo zvestobo. Uporabite kodo ${params.couponCode} za poseben popust.`
-                : 'Cenimo vašo zvestobo in podporo. Hvala, da ste del naše skupnosti.',
+                ? `Draga Cenjena Stranka,\n\nResnično cenimo vašo zvestobo in podporo! Kot ena od naših najbolj cenjenih strank, ki je pri nas vložila več kot 1000 EUR, ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nKot posebno zahvalo, ker ste tako pomemben del naše skupnosti, vam z veseljem ponujamo ekskluzivno darilo:\n\n🎉 **Uporabite kodo kupona: ${params.couponCode}** 🎉\n\nTa posebna ponudba je naš način, da se vam zahvalimo za nadaljnjo podporo in zvestobo. Počaščeni smo, da imamo stranke, kot ste vi, ki verjamejo v to, kar počnemo.\n\nHvala, da ste neverjetni!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`
+                : `Draga Cenjena Stranka,\n\nResnično cenimo vašo zvestobo in podporo! Kot ena od naših najbolj cenjenih strank ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nPočaščeni smo, da imamo stranke, kot ste vi, ki verjamejo v to, kar počnemo.\n\nHvala, da ste neverjetni!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`,
               ctaName: 'Nakupujte Zdaj',
               ctaLink: 'https://shop.example.com/sl'
             },
             bg: {
-              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, че сте наш клиент!' : params.emailSubject,
+              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, че сте наш ценен клиент!' : params.emailSubject,
               message: params.couponCode
-                ? `Ценим вашата лоялност. Използвайте код ${params.couponCode} за специална отстъпка.`
-                : 'Ценим вашата лоялност и подкрепа. Благодарим ви, че сте част от нашата общност.',
+                ? `Скъпи Ценен Клиенте,\n\nИскрено ценим вашата лоялност и подкрепа! Като един от най-ценните ни клиенти, инвестирали над 1000 EUR при нас, вие показахте невероятно доверие в нашата марка.\n\nКато специална благодарност, че сте толкова важна част от нашата общност, с вълнение ви предлагаме ексклузивен подарък:\n\n🎉 **Използвайте код за отстъпка: ${params.couponCode}** 🎉\n\nТази специална оферта е нашият начин да ви благодарим за продължителната подкрепа и лоялност. За нас е чест да имаме клиенти като вас, които вярват в това, което правим.\n\nБлагодарим ви, че сте невероятни!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`
+                : `Скъпи Ценен Клиенте,\n\nИскрено ценим вашата лоялност и подкрепа! Като един от най-ценните ни клиенти, вие показахте невероятно доверие в нашата марка.\n\nЗа нас е чест да имаме клиенти като вас, които вярват в това, което правим.\n\nБлагодарим ви, че сте невероятни!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`,
               ctaName: 'Пазарувайте Сега',
               ctaLink: 'https://shop.example.com/bg'
             }
