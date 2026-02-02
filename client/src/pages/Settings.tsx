@@ -662,6 +662,8 @@ interface ModelInfo {
 }
 
 function AgentOrchestrationSection() {
+  const { toast } = useToast();
+
   const { data: configsData, isLoading: configsLoading } = useQuery<{
     success: boolean;
     data: AgentConfig[];
@@ -674,6 +676,27 @@ function AgentOrchestrationSection() {
     data: ModelInfo[];
   }>({
     queryKey: ["/api/agent-config/models"],
+  });
+
+  const initializeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("/api/agent-config/initialize", "POST", {});
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-config"] });
+      toast({
+        title: "Agents initialized",
+        description: `Created ${data.data?.length || 0} agent configurations.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Initialization failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
   });
 
   const configs = configsData?.data || [];
@@ -723,9 +746,27 @@ function AgentOrchestrationSection() {
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
               </div>
             ) : configs.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">
-                No agent configurations found. They will be created automatically on first use.
-              </p>
+              <div className="text-center py-8">
+                <p className="text-muted-foreground mb-4">
+                  No agent configurations found in the database.
+                </p>
+                <Button
+                  onClick={() => initializeMutation.mutate()}
+                  disabled={initializeMutation.isPending}
+                >
+                  {initializeMutation.isPending ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Initializing...
+                    </>
+                  ) : (
+                    <>
+                      <Bot className="h-4 w-4 mr-2" />
+                      Initialize Agents
+                    </>
+                  )}
+                </Button>
+              </div>
             ) : (
               <div className="space-y-4">
                 {configs.map((config) => (
