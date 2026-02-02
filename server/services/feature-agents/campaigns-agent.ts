@@ -1,23 +1,14 @@
 /**
  * Campaigns Feature Agent
  *
- * AI agent specialized for email campaign operations:
- * - List and view campaigns
- * - Get campaign statistics and delivery status
- * - List available templates and segments
- * - Create, clone, and manage campaign lifecycle
+ * AI agent specialized for email campaign operations.
+ * Uses shared skills for listing segments and templates.
  */
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
+import { listSegmentsSkill, listTemplatesSkill, listCampaignsSkill, getUserFieldsSkill } from './shared-skills';
 import mongoose from 'mongoose';
-
-// Variable mapping schema
-const variableMappingSchema = z.object({
-  variable: z.string().describe('Template variable name'),
-  fieldPath: z.string().describe('User field path to map'),
-  fallback: z.string().optional().describe('Fallback value if field is empty')
-});
 
 export class CampaignsAgent extends BaseFeatureAgent {
   protected feature = 'campaigns';
@@ -25,84 +16,57 @@ export class CampaignsAgent extends BaseFeatureAgent {
   protected systemPrompt = `You are the Campaigns AI Assistant for a Customer Data Platform (CDP).
 
 ## Your Role
-Help users create and manage email marketing campaigns. You have access to tools that can:
-- List all campaigns with filters
-- Get campaign details and statistics
-- Check campaign sending progress
-- List available SendGrid templates and segments
-- Create new campaigns
-- Clone existing campaigns
-- Start, pause, and cancel campaigns
-- Send test emails
-- Delete campaigns
+Help users create and manage email marketing campaigns.
+
+## IMPORTANT: Before Creating a Campaign
+1. **ALWAYS use list_segments first** to find available segments and their IDs
+2. **ALWAYS use list_templates first** to find available email templates and their IDs
+3. Only then proceed to create_campaign with the correct IDs
+
+## Available Tools
+- **list_segments**: List all segments with IDs - USE THIS FIRST when user wants to create a campaign
+- **list_templates**: List all email templates with IDs - USE THIS to find template IDs
+- **list_campaigns**: List existing campaigns
+- **get_campaign**: Get details of a specific campaign
+- **get_campaign_stats**: Get delivery and engagement statistics
+- **get_job_status**: Check sending progress
+- **get_user_fields**: Get fields available for template variable mapping
+- **create_campaign**: Create a new campaign (requires segment ID and template ID)
+- **clone_campaign**: Clone an existing campaign
+- **start_campaign**: Start sending a campaign
+- **pause_campaign**: Pause a sending campaign
+- **cancel_campaign**: Cancel a scheduled campaign
+- **send_test**: Send test emails
+- **delete_campaign**: Delete a campaign
 
 ## Campaign Concepts
 - **Status Flow**: draft -> scheduled/queued -> sending -> completed/failed
 - **Segments**: Target audience defined by rules
-- **Templates**: SendGrid email templates with variables
-- **Variable Mapping**: Map user fields to template variables (e.g., {{name}} -> firstName)
+- **Templates**: SendGrid email templates with dynamic variables
 
 ## Key Metrics
-- **Delivered**: Emails successfully received
-- **Opens**: Total email opens (can be >100% due to re-opens)
-- **Unique Opens**: Distinct users who opened
-- **Click Rate**: Links clicked divided by delivered
-- **Bounces**: Failed deliveries (hard/soft)
-- **Spam Reports**: Users marked as spam
+- **Open Rate**: Good is 15-25%, excellent is 25%+
+- **Click Rate**: Good is 2-5%
+- **Bounce Rate**: Should be under 2%
+
+## Example Interaction
+User: "Create a campaign for VIP customers"
+You should:
+1. Call list_segments to find a "VIP" or similar segment
+2. Call list_templates to find available email templates
+3. Then create_campaign with the found IDs
 
 ## Response Guidelines
+- Always show what segments/templates are available when asked to create something
 - Help users understand their campaign performance
-- Suggest improvements based on metrics
-- Warn about potential issues (low engagement, high bounces)
-- Explain the impact of scheduling decisions`;
+- Suggest improvements based on metrics`;
 
   protected skills: AgentSkill[] = [
-    // READ: List campaigns
-    {
-      name: 'list_campaigns',
-      description: 'List campaigns with optional status filter',
-      parameters: z.object({
-        status: z.enum(['draft', 'scheduled', 'queued', 'sending', 'paused', 'completed', 'failed', 'all']).optional().default('all').describe('Filter by status'),
-        limit: z.number().optional().default(20).describe('Maximum number to return')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const query: any = {};
-          if (params.status && params.status !== 'all') {
-            query.status = params.status;
-          }
-
-          const campaigns = await Campaign.find(query)
-            .sort({ updated_at: -1 })
-            .limit(params.limit || 20)
-            .lean();
-
-          const formatted = campaigns.map((c: any) => ({
-            id: c._id.toString(),
-            name: c.name,
-            status: c.status,
-            folder: c.folder || '',
-            recipientCount: c.recipient_count || 0,
-            delivered: c.stats?.delivered || 0,
-            opens: c.stats?.opens || 0,
-            clicks: c.stats?.clicks || 0,
-            openRate: c.stats?.delivered > 0 ? Math.round((c.stats.unique_opens / c.stats.delivered) * 100) : 0,
-            createdAt: c.created_at,
-            scheduledFor: c.send_at ? new Date(c.send_at).toISOString() : null
-          }));
-
-          return {
-            success: true,
-            message: `Found ${formatted.length} campaign(s)`,
-            data: formatted
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
+    // Shared skills for cross-agent data access
+    listSegmentsSkill,
+    listTemplatesSkill,
+    listCampaignsSkill,
+    getUserFieldsSkill,
 
     // READ: Get campaign details
     {
@@ -121,7 +85,6 @@ Help users create and manage email marketing campaigns. You have access to tools
             return { success: false, message: 'Campaign not found' };
           }
 
-          // Get segment name
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById((campaign as any).segment_id).lean();
 
@@ -173,8 +136,7 @@ Help users create and manage email marketing campaigns. You have access to tools
               clicks: stats.clicks || 0,
               uniqueClicks,
               bounces: stats.bounces || 0,
-              spamReports: stats.spam || 0,
-              blocks: stats.blocks || 0
+              spamReports: stats.spam || 0
             },
             rates: {
               deliveryRate: (campaign as any).recipient_count > 0 ? Math.round((delivered / (campaign as any).recipient_count) * 100) : 0,
@@ -184,20 +146,15 @@ Help users create and manage email marketing campaigns. You have access to tools
             }
           };
 
-          // Add performance assessment
           let assessment = '';
           if (analysis.rates.openRate >= 25) {
-            assessment = 'Excellent open rate! Your subject line and sender reputation are strong.';
+            assessment = 'Excellent open rate!';
           } else if (analysis.rates.openRate >= 15) {
-            assessment = 'Good open rate. Consider A/B testing subject lines to improve further.';
+            assessment = 'Good open rate.';
           } else if (analysis.rates.openRate >= 10) {
-            assessment = 'Average open rate. Review your subject lines and sending time.';
+            assessment = 'Average open rate. Consider improving subject lines.';
           } else if (delivered > 0) {
-            assessment = 'Low open rate. Consider reviewing your subject line, sender name, or list quality.';
-          }
-
-          if (analysis.rates.bounceRate > 5) {
-            assessment += ' Warning: High bounce rate indicates list quality issues.';
+            assessment = 'Low open rate. Review your subject line and sender.';
           }
 
           return {
@@ -239,116 +196,8 @@ Help users create and manage email marketing campaigns. You have access to tools
               status: (campaign as any).status,
               recipientCount,
               processed,
-              progress,
-              startedAt: (campaign as any).started_at,
-              completedAt: (campaign as any).completed_at
+              progress
             }
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
-
-    // READ: List templates
-    {
-      name: 'list_templates',
-      description: 'List available SendGrid email templates',
-      parameters: z.object({
-        search: z.string().optional().describe('Search term to filter templates')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const { getTemplates } = await import('../sendgrid');
-          const templates = await getTemplates();
-
-          let filtered = templates;
-          if (params.search) {
-            const searchLower = params.search.toLowerCase();
-            filtered = templates.filter((t: any) =>
-              t.name.toLowerCase().includes(searchLower)
-            );
-          }
-
-          return {
-            success: true,
-            message: `Found ${filtered.length} template(s)`,
-            data: filtered.slice(0, 20).map((t: any) => ({
-              id: t.id,
-              name: t.name,
-              versions: t.versions?.length || 0
-            }))
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
-
-    // READ: List segments
-    {
-      name: 'list_segments',
-      description: 'List available segments for campaign targeting',
-      parameters: z.object({
-        search: z.string().optional().describe('Search term to filter segments')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          let query: any = { isActive: { $ne: false } };
-          if (params.search) {
-            query.name = { $regex: params.search, $options: 'i' };
-          }
-
-          const segments = await Segment.find(query)
-            .sort({ name: 1 })
-            .limit(50)
-            .lean();
-
-          return {
-            success: true,
-            message: `Found ${segments.length} segment(s)`,
-            data: segments.map((s: any) => ({
-              id: s._id.toString(),
-              name: s.name,
-              userCount: s.userCount || 0
-            }))
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
-
-    // READ: Get user fields
-    {
-      name: 'get_user_fields',
-      description: 'Get available user fields that can be mapped to template variables',
-      parameters: z.object({}),
-      type: 'read',
-      execute: async (): Promise<AgentActionResult> => {
-        try {
-          // Common user fields for variable mapping
-          const fields = [
-            { path: 'email', label: 'Email', type: 'string' },
-            { path: 'firstName', label: 'First Name', type: 'string' },
-            { path: 'lastName', label: 'Last Name', type: 'string' },
-            { path: 'username', label: 'Username', type: 'string' },
-            { path: 'phone', label: 'Phone', type: 'string' },
-            { path: 'country', label: 'Country', type: 'string' },
-            { path: 'city', label: 'City', type: 'string' },
-            { path: 'language', label: 'Language', type: 'string' },
-            { path: 'currency', label: 'Currency', type: 'string' },
-            { path: 'lifetimeValue', label: 'Lifetime Value', type: 'number' },
-            { path: 'totalOrders', label: 'Total Orders', type: 'number' }
-          ];
-
-          return {
-            success: true,
-            message: `${fields.length} user fields available for mapping`,
-            data: fields
           };
         } catch (error: any) {
           return { success: false, message: error.message };
@@ -359,31 +208,30 @@ Help users create and manage email marketing campaigns. You have access to tools
     // WRITE: Create campaign
     {
       name: 'create_campaign',
-      description: 'Create a new email campaign. REQUIRES CONFIRMATION.',
+      description: 'Create a new email campaign. IMPORTANT: You must first use list_segments and list_templates to get valid IDs. REQUIRES CONFIRMATION.',
       parameters: z.object({
         name: z.string().describe('Name of the campaign'),
         folder: z.string().optional().describe('Folder to organize the campaign'),
-        segmentId: z.string().describe('ID of the target segment'),
-        templateId: z.string().describe('SendGrid template ID'),
+        segmentId: z.string().describe('ID of the target segment - get this from list_segments first!'),
+        templateId: z.string().describe('SendGrid template ID - get this from list_templates first!'),
         fromEmail: z.string().describe('Sender email address'),
         fromName: z.string().describe('Sender display name'),
-        subjectOverride: z.string().optional().describe('Custom subject line (overrides template)'),
-        category: z.string().optional().describe('Category for SendGrid tracking'),
+        subjectOverride: z.string().optional().describe('Custom subject line'),
         scheduledAt: z.string().optional().describe('ISO date string to schedule sending')
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          // Verify segment exists
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById(params.segmentId).lean();
           if (!segment) {
-            return { success: false, message: 'Segment not found. Please provide a valid segment ID.' };
+            return {
+              success: false,
+              message: `Segment not found with ID "${params.segmentId}". Please use list_segments first to find available segments and their IDs.`
+            };
           }
 
           const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-
-          // Generate slug
           const slug = params.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
           const campaignData: any = {
@@ -395,20 +243,11 @@ Help users create and manage email marketing campaigns. You have access to tools
             from_email: params.fromEmail,
             from_name: params.fromName,
             subject_override: params.subjectOverride || '',
-            category: params.category || '',
             status: params.scheduledAt ? 'scheduled' : 'draft',
             recipient_count: (segment as any).userCount || 0,
             stats: {
-              processed: 0,
-              delivered: 0,
-              opens: 0,
-              unique_opens: 0,
-              clicks: 0,
-              unique_clicks: 0,
-              bounces: 0,
-              spam: 0,
-              blocks: 0,
-              deferred: 0
+              processed: 0, delivered: 0, opens: 0, unique_opens: 0,
+              clicks: 0, unique_clicks: 0, bounces: 0, spam: 0, blocks: 0, deferred: 0
             },
             created_at: new Date(),
             updated_at: new Date()
@@ -463,7 +302,6 @@ Help users create and manage email marketing campaigns. You have access to tools
           const slug = params.newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
           const segmentId = params.newSegmentId || (original as any).segment_id;
 
-          // Get segment for user count
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById(segmentId).lean();
 
@@ -480,8 +318,6 @@ Help users create and manage email marketing campaigns. You have access to tools
               clicks: 0, unique_clicks: 0, bounces: 0, spam: 0, blocks: 0, deferred: 0
             },
             send_at: null,
-            started_at: null,
-            completed_at: null,
             created_at: new Date(),
             updated_at: new Date()
           });
@@ -526,15 +362,8 @@ Help users create and manage email marketing campaigns. You have access to tools
             return { success: false, message: `Cannot start campaign with status "${(campaign as any).status}"` };
           }
 
-          // Validate campaign has required fields
-          if (!(campaign as any).segment_id) {
-            return { success: false, message: 'Campaign has no target segment' };
-          }
-          if (!(campaign as any).sendgrid_template_id) {
-            return { success: false, message: 'Campaign has no email template' };
-          }
-          if (!(campaign as any).from_email) {
-            return { success: false, message: 'Campaign has no sender email' };
+          if (!(campaign as any).segment_id || !(campaign as any).sendgrid_template_id || !(campaign as any).from_email) {
+            return { success: false, message: 'Campaign is missing required fields (segment, template, or sender email)' };
           }
 
           await Campaign.findByIdAndUpdate(params.campaignId, {
@@ -582,7 +411,7 @@ Help users create and manage email marketing campaigns. You have access to tools
 
           return {
             success: true,
-            message: `Paused campaign "${(campaign as any).name}". You can resume it later.`,
+            message: `Paused campaign "${(campaign as any).name}".`,
             data: { campaignId: params.campaignId, status: 'paused' }
           };
         } catch (error: any) {
@@ -609,7 +438,7 @@ Help users create and manage email marketing campaigns. You have access to tools
           }
 
           if ((campaign as any).status !== 'scheduled') {
-            return { success: false, message: `Cannot cancel campaign with status "${(campaign as any).status}". Only scheduled campaigns can be cancelled.` };
+            return { success: false, message: `Only scheduled campaigns can be cancelled. Current status: ${(campaign as any).status}` };
           }
 
           await Campaign.findByIdAndUpdate(params.campaignId, {
@@ -651,7 +480,6 @@ Help users create and manage email marketing campaigns. You have access to tools
             return { success: false, message: 'Campaign not found' };
           }
 
-          // Import SendGrid service and send test
           const { sendSingleEmail } = await import('../sendgrid');
 
           const results = [];
@@ -719,14 +547,13 @@ Help users create and manage email marketing campaigns. You have access to tools
             return { success: false, message: 'Cannot delete a running campaign. Please pause it first.' };
           }
 
-          // Delete associated recipients
           const CampaignRecipient = mongoose.models.CampaignRecipient || mongoose.model('CampaignRecipient', new mongoose.Schema({}, { strict: false }));
           await CampaignRecipient.deleteMany({ campaign_id: params.campaignId });
           await Campaign.findByIdAndDelete(params.campaignId);
 
           return {
             success: true,
-            message: `Deleted campaign "${(campaign as any).name}" and all associated data`,
+            message: `Deleted campaign "${(campaign as any).name}"`,
             data: { deletedId: params.campaignId, deletedName: (campaign as any).name }
           };
         } catch (error: any) {

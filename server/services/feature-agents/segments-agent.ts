@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
+import { listSegmentsSkill } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 
@@ -75,54 +76,8 @@ The platform manages ~560,000 customer profiles from:
 - For complex segments, break down the logic step by step`;
 
   protected skills: AgentSkill[] = [
-    // READ: List segments
-    {
-      name: 'list_segments',
-      description: 'List all segments with their names, user counts, and basic info. Use this to see what segments exist.',
-      parameters: z.object({
-        search: z.string().optional().describe('Optional search term to filter segments by name'),
-        folder: z.string().optional().describe('Optional folder name to filter segments'),
-        limit: z.number().optional().default(20).describe('Maximum number of segments to return')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          let query: any = {};
-
-          if (params.search) {
-            query.name = { $regex: params.search, $options: 'i' };
-          }
-          if (params.folder) {
-            query.folder = params.folder;
-          }
-
-          const segments = await Segment.find(query)
-            .sort({ updatedAt: -1 })
-            .limit(params.limit || 20)
-            .lean();
-
-          const formatted = segments.map((s: any) => ({
-            id: s._id.toString(),
-            name: s.name,
-            description: s.description,
-            folder: s.folder || 'No folder',
-            userCount: s.userCount || 0,
-            rulesCount: s.rules?.length || 0,
-            refreshInterval: s.refreshInterval || 'daily',
-            lastCalculated: s.lastCalculated
-          }));
-
-          return {
-            success: true,
-            message: `Found ${formatted.length} segment(s)`,
-            data: formatted
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
+    // Shared skill for listing segments
+    listSegmentsSkill,
 
     // READ: Get segment details
     {

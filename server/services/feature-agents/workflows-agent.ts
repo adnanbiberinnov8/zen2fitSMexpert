@@ -1,15 +1,13 @@
 /**
  * Workflows Feature Agent
  *
- * AI agent specialized for workflow automation operations:
- * - List and view workflows
- * - Get workflow statistics and runs
- * - List available templates and segments
- * - Create, update, and manage workflow lifecycle
+ * AI agent specialized for workflow automation operations.
+ * Uses shared skills for listing segments and templates.
  */
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
+import { listSegmentsSkill, listTemplatesSkill, listWorkflowsSkill } from './shared-skills';
 import mongoose from 'mongoose';
 
 // Workflow step schema
@@ -27,14 +25,24 @@ export class WorkflowsAgent extends BaseFeatureAgent {
   protected systemPrompt = `You are the Workflows AI Assistant for a Customer Data Platform (CDP).
 
 ## Your Role
-Help users create and manage automated email workflows. You have access to tools that can:
-- List all workflows
-- Get workflow details and statistics
-- View workflow runs and message delivery status
-- List available SendGrid templates and segments
-- Create new workflows with email steps
-- Update workflow configuration
-- Activate, pause, and delete workflows
+Help users create and manage automated email workflows.
+
+## IMPORTANT: Before Creating a Workflow
+1. **ALWAYS use list_segments first** to find available segments and their IDs
+2. **ALWAYS use list_templates first** to find available email templates and their IDs
+3. Only then proceed to create_workflow with the correct IDs
+
+## Available Tools
+- **list_segments**: List all segments with IDs - USE THIS FIRST when user wants to create a workflow
+- **list_templates**: List all email templates with IDs - USE THIS to find template IDs
+- **list_workflows**: List existing workflows
+- **get_workflow**: Get details of a specific workflow
+- **get_workflow_stats**: Get statistics for a workflow
+- **create_workflow**: Create a new workflow (requires segment ID)
+- **add_step**: Add an email step to a workflow
+- **activate_workflow**: Start a workflow
+- **pause_workflow**: Pause a workflow
+- **delete_workflow**: Delete a workflow
 
 ## Workflow Concepts
 - **Trigger**: Workflows are triggered when users ENTER a segment
@@ -42,75 +50,23 @@ Help users create and manage automated email workflows. You have access to tools
 - **Grace Period**: 60-minute deduplication to prevent re-triggering
 - **Status**: draft, active, paused, archived
 
-## Example Workflow
-"Welcome Series" workflow:
-1. User enters "New Subscribers" segment
-2. Step 1: Send "Welcome" email immediately (0 days)
-3. Step 2: Send "Getting Started" email after 3 days
-4. Step 3: Send "Tips & Tricks" email after 7 days
-
-## Best Practices
-- Start with a clear segment trigger
-- Space emails appropriately (not too frequent)
-- Test with a small segment first
-- Monitor delivery and engagement rates
+## Example Interaction
+User: "Create a welcome workflow for new subscribers"
+You should:
+1. Call list_segments to find a "new subscribers" or similar segment
+2. Call list_templates to find welcome email templates
+3. Then create_workflow with the found segment ID
 
 ## Response Guidelines
+- Always show what segments/templates are available when asked to create something
 - Be practical and help users build effective workflows
-- Suggest appropriate delays based on common patterns
-- Explain the workflow execution flow clearly
-- Warn about potential issues (e.g., large segments, missing templates)`;
+- Suggest appropriate delays based on common patterns`;
 
   protected skills: AgentSkill[] = [
-    // READ: List workflows
-    {
-      name: 'list_workflows',
-      description: 'List all workflows with their status, triggers, and basic stats',
-      parameters: z.object({
-        status: z.enum(['draft', 'active', 'paused', 'archived', 'all']).optional().default('all').describe('Filter by status'),
-        limit: z.number().optional().default(20).describe('Maximum number to return')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const query: any = {};
-          if (params.status && params.status !== 'all') {
-            query.status = params.status;
-          }
-
-          const workflows = await Workflow.find(query)
-            .sort({ updatedAt: -1 })
-            .limit(params.limit || 20)
-            .lean();
-
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segmentIds = workflows.map((w: any) => w.segmentId).filter(Boolean);
-          const segments = await Segment.find({ _id: { $in: segmentIds } }).lean();
-          const segmentMap = new Map(segments.map((s: any) => [s._id.toString(), s.name]));
-
-          const formatted = workflows.map((w: any) => ({
-            id: w._id.toString(),
-            name: w.name,
-            description: w.description,
-            status: w.status,
-            segmentName: segmentMap.get(w.segmentId) || 'Unknown',
-            stepsCount: w.steps?.length || 0,
-            totalRuns: w.stats?.totalRuns || 0,
-            activeRuns: w.stats?.activeRuns || 0,
-            messagesSent: w.stats?.totalMessagesSent || 0
-          }));
-
-          return {
-            success: true,
-            message: `Found ${formatted.length} workflow(s)`,
-            data: formatted
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
+    // Shared skills for cross-agent data access
+    listSegmentsSkill,
+    listTemplatesSkill,
+    listWorkflowsSkill,
 
     // READ: Get workflow details
     {
@@ -129,7 +85,6 @@ Help users create and manage automated email workflows. You have access to tools
             return { success: false, message: 'Workflow not found' };
           }
 
-          // Get segment name
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById((workflow as any).segmentId).lean();
 
@@ -214,89 +169,14 @@ Help users create and manage automated email workflows. You have access to tools
       }
     },
 
-    // READ: List templates
-    {
-      name: 'list_templates',
-      description: 'List available SendGrid email templates',
-      parameters: z.object({
-        search: z.string().optional().describe('Search term to filter templates')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          // Import SendGrid service
-          const { getTemplates } = await import('../sendgrid');
-          const templates = await getTemplates();
-
-          let filtered = templates;
-          if (params.search) {
-            const searchLower = params.search.toLowerCase();
-            filtered = templates.filter((t: any) =>
-              t.name.toLowerCase().includes(searchLower)
-            );
-          }
-
-          return {
-            success: true,
-            message: `Found ${filtered.length} template(s)`,
-            data: filtered.slice(0, 20).map((t: any) => ({
-              id: t.id,
-              name: t.name,
-              versions: t.versions?.length || 0,
-              updatedAt: t.updated_at
-            }))
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
-
-    // READ: List segments (for workflow targeting)
-    {
-      name: 'list_segments',
-      description: 'List available segments that can be used as workflow triggers',
-      parameters: z.object({
-        search: z.string().optional().describe('Search term to filter segments')
-      }),
-      type: 'read',
-      execute: async (params): Promise<AgentActionResult> => {
-        try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          let query: any = { isActive: { $ne: false } };
-          if (params.search) {
-            query.name = { $regex: params.search, $options: 'i' };
-          }
-
-          const segments = await Segment.find(query)
-            .sort({ name: 1 })
-            .limit(50)
-            .lean();
-
-          return {
-            success: true,
-            message: `Found ${segments.length} segment(s)`,
-            data: segments.map((s: any) => ({
-              id: s._id.toString(),
-              name: s.name,
-              userCount: s.userCount || 0,
-              description: s.description
-            }))
-          };
-        } catch (error: any) {
-          return { success: false, message: error.message };
-        }
-      }
-    },
-
     // WRITE: Create workflow
     {
       name: 'create_workflow',
-      description: 'Create a new workflow automation. REQUIRES CONFIRMATION.',
+      description: 'Create a new workflow automation. IMPORTANT: You must first use list_segments to get a valid segment ID. REQUIRES CONFIRMATION.',
       parameters: z.object({
         name: z.string().describe('Name of the workflow'),
         description: z.string().optional().describe('Description of what this workflow does'),
-        segmentId: z.string().describe('ID of the segment that triggers this workflow'),
+        segmentId: z.string().describe('ID of the segment that triggers this workflow - get this from list_segments first!'),
         steps: z.array(workflowStepSchema).optional().describe('Initial steps (can be added later)')
       }),
       type: 'write',
@@ -306,7 +186,10 @@ Help users create and manage automated email workflows. You have access to tools
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById(params.segmentId).lean();
           if (!segment) {
-            return { success: false, message: 'Segment not found. Please provide a valid segment ID.' };
+            return {
+              success: false,
+              message: `Segment not found with ID "${params.segmentId}". Please use list_segments first to find available segments and their IDs.`
+            };
           }
 
           const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
@@ -342,11 +225,12 @@ Help users create and manage automated email workflows. You have access to tools
 
           return {
             success: true,
-            message: `Created workflow "${params.name}" (draft) targeting "${(segment as any).name}" segment`,
+            message: `Created workflow "${params.name}" (draft) targeting "${(segment as any).name}" segment (${(segment as any).userCount || 0} users)`,
             data: {
               id: workflow._id.toString(),
               name: params.name,
               segmentName: (segment as any).name,
+              segmentUserCount: (segment as any).userCount || 0,
               stepsCount: steps.length,
               status: 'draft'
             },
@@ -364,7 +248,7 @@ Help users create and manage automated email workflows. You have access to tools
     // WRITE: Add step to workflow
     {
       name: 'add_step',
-      description: 'Add a new email step to an existing workflow. REQUIRES CONFIRMATION.',
+      description: 'Add a new email step to an existing workflow. Use list_templates first to get template IDs. REQUIRES CONFIRMATION.',
       parameters: z.object({
         workflowId: z.string().describe('ID of the workflow'),
         step: workflowStepSchema.describe('The step to add')
@@ -427,7 +311,6 @@ Help users create and manage automated email workflows. You have access to tools
             return { success: false, message: 'Workflow not found' };
           }
 
-          // Validate workflow has steps with templates
           const steps = (workflow as any).steps || [];
           if (steps.length === 0) {
             return { success: false, message: 'Cannot activate: workflow has no steps. Add at least one step first.' };
@@ -520,7 +403,6 @@ Help users create and manage automated email workflows. You have access to tools
             return { success: false, message: 'Cannot delete an active workflow. Please pause it first.' };
           }
 
-          // Delete associated runs and messages
           const WorkflowRun = mongoose.models.WorkflowRun || mongoose.model('WorkflowRun', new mongoose.Schema({}, { strict: false }));
           const WorkflowMessage = mongoose.models.WorkflowMessage || mongoose.model('WorkflowMessage', new mongoose.Schema({}, { strict: false }));
 

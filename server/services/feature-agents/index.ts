@@ -5,6 +5,7 @@
  */
 
 export * from './base-agent';
+export * from './shared-skills';
 export { segmentsAgent, SegmentsAgent } from './segments-agent';
 export { workflowsAgent, WorkflowsAgent } from './workflows-agent';
 export { campaignsAgent, CampaignsAgent } from './campaigns-agent';
