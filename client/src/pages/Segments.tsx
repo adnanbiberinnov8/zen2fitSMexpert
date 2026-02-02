@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X, Folder, FolderOpen, ChevronDown, ChevronRight, ArrowUp } from "lucide-react";
 import { Link } from "wouter";
+import { FeatureAgent } from "@/components/feature-agent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -346,6 +347,13 @@ export default function Segments() {
           <h1 className="text-3xl font-bold mb-2 text-[#000000]">Segments</h1>
           <p className="text-[#707070cc]">View and manage customer segments with advanced targeting</p>
         </div>
+
+        {/* AI Assistant */}
+        <FeatureAgent
+          feature="segments"
+          context={{ segmentCount: segments.length }}
+          onActionComplete={() => queryClient.invalidateQueries({ queryKey: ["/api/segments"] })}
+        />
 
         {/* Search and Filters */}
         <div className="modern-card border border-gray-200 p-4 mb-6">

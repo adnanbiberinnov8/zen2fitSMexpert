@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import { FeatureAgent } from "@/components/feature-agent";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -276,9 +277,9 @@ export default function CampaignCreate() {
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="flex items-center gap-4 mb-6">
-        <Button 
-          variant="ghost" 
-          size="sm" 
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setLocation("/campaigns")}
           data-testid="button-back"
         >
@@ -289,6 +290,18 @@ export default function CampaignCreate() {
           <p className="text-gray-600">Set up a new email campaign</p>
         </div>
       </div>
+
+      {/* AI Assistant */}
+      <FeatureAgent
+        feature="campaigns"
+        context={{
+          selectedSegmentId: form.watch("segment_id"),
+          selectedTemplateId: form.watch("sendgrid_template_id"),
+          availableSegments: segmentOptions.length,
+          availableTemplates: templateOptions.length
+        }}
+        onActionComplete={() => setLocation("/campaigns")}
+      />
 
 
 

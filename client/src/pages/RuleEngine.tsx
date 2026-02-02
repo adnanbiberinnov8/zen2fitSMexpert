@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { Settings2, Save, Eye, Plus, FolderPlus, Folder, Clock } from "lucide-react";
 import { useLocation } from "wouter";
+import { FeatureAgent } from "@/components/feature-agent";
 import Header from "@/components/Header";
 import RuleBuilder from "@/components/RuleBuilder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -210,12 +211,24 @@ export default function RuleEngine() {
             {isEditMode ? 'Edit Segment' : 'Rule Engine'}
           </h1>
           <p className="text-[#707070cc]">
-            {isEditMode 
+            {isEditMode
               ? `Editing segment: ${segmentName || 'Untitled Segment'}`
               : 'Create and manage segment rules with advanced conditions'
             }
           </p>
         </div>
+
+        {/* AI Assistant */}
+        <FeatureAgent
+          feature="segments"
+          context={{
+            isEditMode,
+            currentRules: rules,
+            segmentName,
+            previewCount: previewData?.count
+          }}
+          onActionComplete={() => queryClient.invalidateQueries({ queryKey: ["/api/segments"] })}
+        />
         
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Rule Builder */}
