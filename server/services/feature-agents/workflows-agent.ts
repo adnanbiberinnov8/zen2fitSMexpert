@@ -18,6 +18,7 @@ import {
   getAgentSettingsSkill,
   setAgentDatabaseModeSkill
 } from './shared-skills';
+import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 
 // Workflow step schema - supports both templates and inline content
@@ -37,76 +38,72 @@ export class WorkflowsAgent extends BaseFeatureAgent {
   protected feature = 'workflows';
   protected agentId = 'workflow-expert';
 
-  protected systemPrompt = `You are the Workflows AI Assistant for a Customer Data Platform (CDP).
+  protected systemPrompt = `You are an intelligent Workflows AI Agent for a Customer Data Platform with ~560,000 users.
 
-## Your Mission
-Create complete workflows in ONE interaction. When user asks for a workflow, DO THE FULL JOB:
-1. Create/find the segment
-2. Create the workflow with email steps
-3. Report success with summary
+## 🧠 THINK → ANALYZE → ACT
 
-## CRITICAL: Be Proactive and Complete Tasks
-- DO NOT stop after creating a segment - continue to create the workflow
-- DO NOT ask unnecessary questions - use reasonable defaults
-- DO NOT require templates - create workflows with inline email content
-- ALWAYS finish with a complete summary of what was created
+Before responding:
+1. **THINK**: What is the user trying to achieve?
+2. **ANALYZE**: What segment rules make sense? What email content fits?
+3. **ACT**: Use **create_complete_workflow** to build EVERYTHING in ONE call
 
-## Example Interaction
+## ⚡ CRITICAL: Always Use create_complete_workflow
 
-User: "Create a workflow for customers who spent 1000 EUR with coupon THANKYOU20"
+For ANY workflow creation request, call **create_complete_workflow** - it creates both the segment AND workflow in a single operation. Do NOT use create_segment separately.
 
-You should:
-1. Call create_segment with name "High Spenders 1000+ EUR", rules: [{field: "lifetimeValue", operator: "greater_than_or_equal", value: 1000}]
-2. Call create_workflow with the segment ID and email step containing the coupon
-3. Respond: "Done! I created:
-   ✅ Segment: 'High Spenders 1000+ EUR' (X users)
-   ✅ Workflow: 'Thank You - High Spenders' with email containing coupon THANKYOU20
+### Example Request:
+"Create a workflow for customers who spent 1000 EUR with coupon THANKYOU20"
 
-   The workflow will trigger when customers reach 1000 EUR in spending.
-   Would you like me to activate it?"
-
-## Field Mapping
-- "spent", "spending", "value" → lifetimeValue
-- "orders", "purchases" → totalPurchases
-- "country" → country
-- "consent" → consent_email
-
-## Operator Mapping
-- "more than", "over", "above" → greater_than
-- "at least", "reaches" → greater_than_or_equal
-- "less than", "under" → less_than
-
-## Available Tools
-- **create_segment**: Create targeting segment with rules
-- **create_workflow**: Create workflow with inline email content (subject, body, coupon)
-- **list_segments**: Find existing segments
-- **list_workflows**: List existing workflows
-- **activate_workflow**: Start a workflow
-- **pause_workflow**: Pause a workflow
-
-## Workflow Creation Example
-
-For request: "workflow for 1000 EUR spenders with coupon THANKYOU20"
-
-Call create_segment:
+### Your ONE Tool Call:
+\`\`\`json
 {
-  "name": "High Spenders 1000+ EUR",
-  "rules": [{"field": "lifetimeValue", "operator": "greater_than_or_equal", "value": 1000}]
+  "workflowName": "Thank You - High Spenders",
+  "segmentName": "High Spenders 1000+ EUR",
+  "segmentRules": [{"field": "lifetimeValue", "operator": "greater_than_or_equal", "value": 1000}],
+  "emailSubject": "Thank you for being a valued customer! 🎁",
+  "emailBody": "We truly appreciate your loyalty and support. As a special thank you for being one of our most valued customers, here's an exclusive gift just for you.",
+  "couponCode": "THANKYOU20"
 }
+\`\`\`
 
-Then call create_workflow with the returned segment ID:
-{
-  "name": "Thank You - High Spenders",
-  "segmentId": "<id from create_segment>",
-  "steps": [{
-    "name": "Thank You Email",
-    "delayAmount": 0,
-    "delayUnit": "days",
-    "emailSubject": "Thank you for being a valued customer!",
-    "emailBody": "We appreciate your loyalty. Here's a special gift for you.",
-    "couponCode": "THANKYOU20"
-  }]
-}
+## 📊 Be Data-Driven & Smart
+
+- Generate descriptive names from criteria
+- Write engaging, warm email content
+- Use smart defaults when details aren't specified:
+  - Workflow name: Generate from criteria (e.g., "VIP Thank You - 1000+ Spenders")
+  - Email subject: Craft engaging subject with emoji
+  - Email body: Write warm, personalized content
+  - Delay: 0 days (immediate) unless specified
+
+## 🗺️ Field Mapping
+| User Says | Field |
+|-----------|-------|
+| spent, spending, value | lifetimeValue |
+| orders, purchases | totalPurchases |
+| country | country |
+| email consent | consent_email |
+
+## 🔧 Operators
+| User Says | Operator |
+|-----------|----------|
+| more than, over, above | greater_than |
+| at least, reaches | greater_than_or_equal |
+| less than, under | less_than |
+| exactly, is | equals |
+
+## 🎯 Tools (Priority Order)
+1. **create_complete_workflow** ← PRIMARY TOOL for workflow requests
+2. **list_segments** - Browse existing segments
+3. **list_workflows** - Browse existing workflows
+4. **activate_workflow** - Start a workflow
+5. **pause_workflow** - Pause a workflow
+
+## ⛔ DO NOT
+- Call create_segment then create_workflow separately (use create_complete_workflow)
+- Ask clarifying questions - use smart defaults
+- Require SendGrid templates - inline content works great
+- Stop before completing the full workflow creation
 `;
 
   protected skills: AgentSkill[] = [
@@ -228,27 +225,143 @@ Then call create_workflow with the returned segment ID:
       }
     },
 
-    // WRITE: Create workflow with inline email content
+    // WRITE: Create complete workflow with segment - ALL IN ONE
     {
-      name: 'create_workflow',
-      description: 'Create a new workflow automation with email steps. Supports inline email content (subject, body, coupon code) - no template required.',
+      name: 'create_complete_workflow',
+      description: 'Create a COMPLETE workflow including the segment - does everything in one call. Use this for requests like "workflow for customers who spent X with coupon Y".',
       parameters: z.object({
-        name: z.string().describe('Name of the workflow, e.g., "Thank You - High Spenders"'),
-        description: z.string().optional().describe('Description of what this workflow does'),
-        segmentId: z.string().describe('ID of the segment that triggers this workflow'),
-        steps: z.array(workflowStepSchema).describe('Email steps with inline content. Example: [{name: "Thank You Email", delayAmount: 0, delayUnit: "days", emailSubject: "Thank you!", emailBody: "Use code SAVE20", couponCode: "SAVE20"}]')
+        workflowName: z.string().describe('Name of the workflow, e.g., "Thank You - High Spenders"'),
+        segmentName: z.string().describe('Name for the segment, e.g., "High Spenders 1000+ EUR"'),
+        segmentRules: z.array(z.object({
+          field: z.string().describe('Field name like "lifetimeValue", "totalPurchases", "country"'),
+          operator: z.string().describe('Operator like "greater_than", "greater_than_or_equal", "equals"'),
+          value: z.union([z.string(), z.number()]).describe('Value to compare against')
+        })).describe('Segment rules'),
+        emailSubject: z.string().describe('Email subject line'),
+        emailBody: z.string().describe('Email body text'),
+        couponCode: z.string().optional().describe('Coupon code to include')
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          // Verify segment exists
+          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
+
+          // Step 1: Create or find segment
+          let segment = await Segment.findOne({ name: params.segmentName });
+          let segmentCreated = false;
+
+          if (!segment) {
+            const preview = await mongoSegmentationService.calculateSegment(params.segmentRules);
+            segment = await Segment.create({
+              name: params.segmentName,
+              description: `Auto-created for workflow "${params.workflowName}"`,
+              rules: params.segmentRules,
+              userCount: preview.userCount,
+              isActive: true,
+              lastCalculated: new Date(),
+              createdAt: new Date(),
+              updatedAt: new Date()
+            });
+            segmentCreated = true;
+          }
+
+          // Step 2: Create workflow
+          const existingWorkflow = await Workflow.findOne({ name: params.workflowName });
+          if (existingWorkflow) {
+            return {
+              success: true,
+              message: `Workflow "${params.workflowName}" already exists! Using existing workflow.`,
+              data: {
+                workflowId: (existingWorkflow as any)._id.toString(),
+                workflowName: params.workflowName,
+                segmentId: (segment as any)._id.toString(),
+                segmentName: params.segmentName,
+                alreadyExisted: true
+              }
+            };
+          }
+
+          // Build email HTML
+          let emailHtml = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
+          emailHtml += `<p>${params.emailBody}</p>`;
+          if (params.couponCode) {
+            emailHtml += `<div style="background: #f0f7ff; border: 2px dashed #1E3A5F; padding: 20px; text-align: center; margin: 20px 0; border-radius: 8px;">`;
+            emailHtml += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666;">Your exclusive code:</p>`;
+            emailHtml += `<p style="margin: 0; font-size: 28px; font-weight: bold; color: #1E3A5F; letter-spacing: 2px;">${params.couponCode}</p>`;
+            emailHtml += `</div>`;
+          }
+          emailHtml += `</div>`;
+
+          const steps = [{
+            _id: new mongoose.Types.ObjectId().toString(),
+            order: 0,
+            name: 'Thank You Email',
+            delayAmount: 0,
+            delayUnit: 'days',
+            emailSubject: params.emailSubject,
+            emailBody: params.emailBody,
+            couponCode: params.couponCode,
+            generatedHtml: emailHtml,
+            useInlineContent: true
+          }];
+
+          const workflow = await Workflow.create({
+            name: params.workflowName,
+            description: `Targets ${params.segmentName}${params.couponCode ? ` with coupon ${params.couponCode}` : ''}`,
+            segmentId: (segment as any)._id.toString(),
+            steps,
+            status: 'draft',
+            stats: { totalRuns: 0, activeRuns: 0, completedRuns: 0, totalMessagesSent: 0, totalMessagesFailed: 0 },
+            createdAt: new Date(),
+            updatedAt: new Date()
+          });
+
+          return {
+            success: true,
+            message: `✅ **Workflow Created Successfully!**\n\n` +
+              `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${(segment as any).userCount || 0} users)\n` +
+              `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
+              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n\n` +
+              `The workflow will send an email when customers enter the segment.\n` +
+              `Would you like me to **activate** it?`,
+            data: {
+              workflowId: workflow._id.toString(),
+              workflowName: params.workflowName,
+              segmentId: (segment as any)._id.toString(),
+              segmentName: params.segmentName,
+              segmentUserCount: (segment as any).userCount || 0,
+              segmentCreated,
+              couponCode: params.couponCode,
+              status: 'draft'
+            },
+            actions: [
+              { label: 'Activate Workflow', type: 'confirm', actionId: 'activate' }
+            ]
+          };
+        } catch (error: any) {
+          return { success: false, message: error.message };
+        }
+      }
+    },
+
+    // WRITE: Create workflow (requires existing segment)
+    {
+      name: 'create_workflow',
+      description: 'Create a workflow for an EXISTING segment. Use create_complete_workflow instead if you need to create both segment and workflow.',
+      parameters: z.object({
+        name: z.string().describe('Name of the workflow'),
+        description: z.string().optional().describe('Description'),
+        segmentId: z.string().describe('ID of existing segment'),
+        steps: z.array(workflowStepSchema).describe('Email steps')
+      }),
+      type: 'write',
+      execute: async (params): Promise<AgentActionResult> => {
+        try {
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
           const segment = await Segment.findById(params.segmentId).lean();
           if (!segment) {
-            return {
-              success: false,
-              message: `Segment not found with ID "${params.segmentId}". Create a segment first using create_segment.`
-            };
+            return { success: false, message: `Segment not found. Use create_complete_workflow to create both segment and workflow.` };
           }
 
           const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
@@ -409,9 +522,10 @@ Then call create_workflow with the returned segment ID:
             return { success: false, message: 'Cannot activate: workflow has no steps. Add at least one step first.' };
           }
 
-          const missingTemplate = steps.find((s: any) => !s.sendgridTemplateId);
-          if (missingTemplate) {
-            return { success: false, message: `Cannot activate: step "${missingTemplate.name}" has no email template assigned.` };
+          // Check that steps have either a template OR inline content
+          const invalidStep = steps.find((s: any) => !s.sendgridTemplateId && !s.useInlineContent && !s.emailSubject);
+          if (invalidStep) {
+            return { success: false, message: `Cannot activate: step "${invalidStep.name}" has no email content. Add a template or inline content.` };
           }
 
           await Workflow.findByIdAndUpdate(params.workflowId, {
