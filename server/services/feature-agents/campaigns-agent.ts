@@ -44,7 +44,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
 {
   "campaignName": "Women's Campaign 2026",
   "segmentName": "Women Customers",
-  "segmentRules": [{"field": "gender", "operator": "equals", "value": "female"}],
+  "segmentRules": [{"field": "gender", "operator": "=", "value": "female"}],
   "fromEmail": "marketing@company.com",
   "fromName": "Your Brand",
   "subject": "Something special just for you! 💫"
@@ -55,29 +55,27 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
 
 - Generate descriptive names from the request
 - Infer segment criteria from natural language
-- Use smart defaults when details aren't specified:
-  - Campaign name: Generate from criteria (e.g., "VIP Campaign March 2026")
-  - Segment name: Generate from criteria (e.g., "VIP Customers 500+ EUR")
-  - From email: Use "marketing@company.com" as default
-  - From name: Use "Marketing Team" as default
+- Use smart defaults when details aren't specified
 
-## 🗺️ Field Mapping
-| User Says | Field |
-|-----------|-------|
-| women, female, ladies | gender = "female" |
-| men, male | gender = "male" |
-| spent, spending, value | lifetimeValue |
-| orders, purchases | totalPurchases |
-| country | country |
-| VIP, high value | lifetimeValue >= 500 |
+## 🗺️ Field Mapping (MUST use exact operators)
+| User Says | Rule |
+|-----------|------|
+| women, female | {"field": "gender", "operator": "=", "value": "female"} |
+| men, male | {"field": "gender", "operator": "=", "value": "male"} |
+| spent over X | {"field": "lifetimeValue", "operator": ">", "value": X} |
+| spent at least X | {"field": "lifetimeValue", "operator": ">=", "value": X} |
+| VIP, high value | {"field": "lifetimeValue", "operator": ">=", "value": 500} |
+| country X | {"field": "country", "operator": "=", "value": "X"} |
 
-## 🔧 Operators
+## 🔧 Operators (MUST use these exact symbols)
 | User Says | Operator |
 |-----------|----------|
-| more than, over, above | greater_than |
-| at least, minimum | greater_than_or_equal |
-| less than, under | less_than |
-| exactly, is | equals |
+| equals, is | = |
+| not equals | != |
+| more than, over | > |
+| at least, minimum | >= |
+| less than, under | < |
+| contains, includes | contains |
 
 ## 🎯 Tools (Priority Order)
 1. **create_complete_campaign** ← PRIMARY TOOL for campaign requests
@@ -119,7 +117,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
         segmentName: z.string().describe('Name for the segment, e.g., "Women Customers"'),
         segmentRules: z.array(z.object({
           field: z.string().describe('Field name like "gender", "lifetimeValue", "country"'),
-          operator: z.string().describe('Operator like "equals", "greater_than", "contains"'),
+          operator: z.enum(['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'between']).describe('Operator: = (equals), >= (at least), > (more than), < (less than), contains, in'),
           value: z.union([z.string(), z.number(), z.boolean()]).describe('Value to compare against')
         })).describe('Segment rules to define the target audience'),
         fromEmail: z.string().optional().default('marketing@company.com').describe('Sender email address'),

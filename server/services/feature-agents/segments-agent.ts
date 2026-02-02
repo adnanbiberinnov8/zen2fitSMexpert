@@ -15,15 +15,13 @@ import { listSegmentsSkill } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 
-// Segment rule schema (simplified for agent use)
+// Segment rule schema - uses MongoDB Segment model operators
 const segmentRuleSchema = z.object({
   field: z.string().describe('The field to filter on (e.g., "lifetimeValue", "country", "email_consent")'),
   operator: z.enum([
-    'equals', 'not_equals', 'contains', 'not_contains',
-    'greater_than', 'less_than', 'greater_than_or_equal', 'less_than_or_equal',
-    'between', 'is_empty', 'is_not_empty', 'in', 'not_in',
-    'before', 'after', 'within_last'
-  ]).describe('The comparison operator'),
+    '=', '!=', '>', '>=', '<', '<=',
+    'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'between'
+  ]).describe('Operator: = (equals), != (not equals), > (greater), >= (greater or equal), < (less), <= (less or equal), in, not_in, contains, not_contains, starts_with, between'),
   value: z.union([
     z.string(),
     z.number(),
@@ -72,23 +70,27 @@ When user describes ANY audience, IMMEDIATELY create the segment:
 - Use smart defaults - don't ask unnecessary questions
 
 ## 🗺️ Field Mapping
-| User Says | Field | Example |
-|-----------|-------|---------|
-| spent, spending, value | lifetimeValue | >= 500 |
-| orders, purchases | totalOrders | >= 3 |
-| women, female | gender | equals "female" |
-| men, male | gender | equals "male" |
-| country | country | equals "Romania" |
-| VIP, valuable | lifetimeValue | >= 500 |
-| email consent | consent_email | equals true |
+| User Says | Field | Example Rule |
+|-----------|-------|--------------|
+| spent, spending, value | lifetimeValue | {"field": "lifetimeValue", "operator": ">=", "value": 500} |
+| orders, purchases | totalOrders | {"field": "totalOrders", "operator": ">=", "value": 3} |
+| women, female | gender | {"field": "gender", "operator": "=", "value": "female"} |
+| men, male | gender | {"field": "gender", "operator": "=", "value": "male"} |
+| country | country | {"field": "country", "operator": "=", "value": "Romania"} |
+| VIP, valuable | lifetimeValue | {"field": "lifetimeValue", "operator": ">=", "value": 500} |
+| email consent | consent_email | {"field": "consent_email", "operator": "=", "value": true} |
 
-## 🔧 Operators
+## 🔧 Operators (MUST use these exact symbols)
 | User Says | Operator |
 |-----------|----------|
-| more than, over, above | greater_than |
-| at least, minimum | greater_than_or_equal |
-| less than, under | less_than |
-| exactly, is | equals |
+| equals, is, exactly | = |
+| not equals, isn't | != |
+| more than, over, above | > |
+| at least, minimum, reaches | >= |
+| less than, under, below | < |
+| at most, maximum | <= |
+| one of, any of | in |
+| includes, has | contains |
 
 ## 🎯 Tools (Priority Order)
 1. **create_segment** ← PRIMARY TOOL - just create it!

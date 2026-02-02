@@ -305,15 +305,13 @@ export function scoreSegmentMatch(segment: any, parsedIntent: { fields: string[]
   return score;
 }
 
-// Segment rule schema for creating segments
+// Segment rule schema for creating segments - uses MongoDB Segment model operators
 const segmentRuleSchema = z.object({
   field: z.string().describe('The field to filter on (e.g., "lifetimeValue", "country", "email_consent")'),
   operator: z.enum([
-    'equals', 'not_equals', 'contains', 'not_contains',
-    'greater_than', 'less_than', 'greater_than_or_equal', 'less_than_or_equal',
-    'between', 'is_empty', 'is_not_empty', 'in', 'not_in',
-    'before', 'after', 'within_last'
-  ]).describe('The comparison operator'),
+    '=', '!=', '>', '>=', '<', '<=',
+    'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'between'
+  ]).describe('Operator: = (equals), != (not equals), > (greater than), >= (at least), < (less than), <= (at most), in, not_in, contains, not_contains, starts_with, between'),
   value: z.union([
     z.string(),
     z.coerce.number(),

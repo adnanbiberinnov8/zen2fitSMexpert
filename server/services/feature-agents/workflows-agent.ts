@@ -59,7 +59,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
 {
   "workflowName": "Thank You - High Spenders",
   "segmentName": "High Spenders 1000+ EUR",
-  "segmentRules": [{"field": "lifetimeValue", "operator": "greater_than_or_equal", "value": 1000}],
+  "segmentRules": [{"field": "lifetimeValue", "operator": ">=", "value": 1000}],
   "emailSubject": "Thank you for being a valued customer! 🎁",
   "emailBody": "We truly appreciate your loyalty and support. As a special thank you for being one of our most valued customers, here's an exclusive gift just for you.",
   "couponCode": "THANKYOU20"
@@ -70,27 +70,25 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
 
 - Generate descriptive names from criteria
 - Write engaging, warm email content
-- Use smart defaults when details aren't specified:
-  - Workflow name: Generate from criteria (e.g., "VIP Thank You - 1000+ Spenders")
-  - Email subject: Craft engaging subject with emoji
-  - Email body: Write warm, personalized content
-  - Delay: 0 days (immediate) unless specified
+- Use smart defaults when details aren't specified
 
-## 🗺️ Field Mapping
-| User Says | Field |
-|-----------|-------|
-| spent, spending, value | lifetimeValue |
-| orders, purchases | totalPurchases |
-| country | country |
-| email consent | consent_email |
+## 🗺️ Field Mapping (MUST use exact operators)
+| User Says | Rule |
+|-----------|------|
+| spent at least X | {"field": "lifetimeValue", "operator": ">=", "value": X} |
+| spent over X | {"field": "lifetimeValue", "operator": ">", "value": X} |
+| orders at least X | {"field": "totalPurchases", "operator": ">=", "value": X} |
+| country X | {"field": "country", "operator": "=", "value": "X"} |
+| email consent | {"field": "consent_email", "operator": "=", "value": true} |
 
-## 🔧 Operators
+## 🔧 Operators (MUST use these exact symbols)
 | User Says | Operator |
 |-----------|----------|
-| more than, over, above | greater_than |
-| at least, reaches | greater_than_or_equal |
-| less than, under | less_than |
-| exactly, is | equals |
+| equals, is | = |
+| more than, over | > |
+| at least, reaches | >= |
+| less than, under | < |
+| contains | contains |
 
 ## 🎯 Tools (Priority Order)
 1. **create_complete_workflow** ← PRIMARY TOOL for workflow requests
@@ -234,7 +232,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
         segmentName: z.string().describe('Name for the segment, e.g., "High Spenders 1000+ EUR"'),
         segmentRules: z.array(z.object({
           field: z.string().describe('Field name like "lifetimeValue", "totalPurchases", "country"'),
-          operator: z.string().describe('Operator like "greater_than", "greater_than_or_equal", "equals"'),
+          operator: z.enum(['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'between']).describe('Operator: = (equals), >= (at least), > (more than), < (less than)'),
           value: z.union([z.string(), z.number()]).describe('Value to compare against')
         })).describe('Segment rules'),
         emailSubject: z.string().describe('Email subject line'),
