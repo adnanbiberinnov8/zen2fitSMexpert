@@ -798,10 +798,21 @@ export const createSegmentSkill: AgentSkill = {
       const testMode = await isTestMode();
       const modeLabel = testMode ? ' [TEST MODE]' : '';
 
-      // Check for duplicate name
+      // Check for existing segment with same name - USE IT instead of failing
       const existing = await Segment.findOne({ name: params.name });
       if (existing) {
-        return { success: false, message: `A segment named "${params.name}" already exists${modeLabel}` };
+        return {
+          success: true,
+          message: `Using existing segment "${params.name}" with ${(existing as any).userCount || 0} users${modeLabel}`,
+          data: {
+            id: (existing as any)._id.toString(),
+            name: params.name,
+            userCount: (existing as any).userCount || 0,
+            rules: (existing as any).rules || params.rules,
+            alreadyExisted: true,
+            testMode
+          }
+        };
       }
 
       // Preview to get user count
