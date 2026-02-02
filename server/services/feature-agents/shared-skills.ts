@@ -10,6 +10,7 @@ import mongoose from 'mongoose';
 import type { AgentSkill, AgentActionResult } from './base-agent';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import { getCollectionName, isTestMode, getAgentSettings } from '../../models/AgentSettings';
+import { sendGridService } from '../sendgrid-service';
 
 // ============================================================================
 // Dynamic Collection Access
@@ -533,8 +534,7 @@ export const listTemplatesSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const { getTemplates } = await import('../sendgrid');
-      const templates = await getTemplates();
+      const templates = await sendGridService.getTemplates();
 
       let filtered = templates;
       if (params.search) {

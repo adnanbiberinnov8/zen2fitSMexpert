@@ -20,13 +20,17 @@ import {
 } from './shared-skills';
 import mongoose from 'mongoose';
 
-// Workflow step schema
+// Workflow step schema - supports both templates and inline content
 const workflowStepSchema = z.object({
-  name: z.string().describe('Name of this step'),
-  delayAmount: z.coerce.number().describe('Delay before this step (e.g., 3 for 3 days)'),
-  delayUnit: z.enum(['hours', 'days', 'weeks']).describe('Unit for the delay'),
-  sendgridTemplateId: z.string().describe('SendGrid template ID to send'),
-  sendgridTemplateName: z.string().optional().describe('Display name of the template')
+  name: z.string().describe('Name of this step, e.g., "Thank You Email"'),
+  delayAmount: z.coerce.number().default(0).describe('Delay before this step (0 = immediate, 1 = 1 day, etc.)'),
+  delayUnit: z.enum(['hours', 'days', 'weeks']).default('days').describe('Unit for the delay'),
+  // Either use a template OR inline content
+  sendgridTemplateId: z.string().optional().describe('SendGrid template ID (optional - use inline content instead)'),
+  // Inline email content (preferred)
+  emailSubject: z.string().optional().describe('Email subject line, e.g., "Thank you for being a valued customer!"'),
+  emailBody: z.string().optional().describe('Email body content (HTML or plain text)'),
+  couponCode: z.string().optional().describe('Coupon/promo code to include in the email')
 });
 
 export class WorkflowsAgent extends BaseFeatureAgent {
@@ -35,177 +39,75 @@ export class WorkflowsAgent extends BaseFeatureAgent {
 
   protected systemPrompt = `You are the Workflows AI Assistant for a Customer Data Platform (CDP).
 
-## Your Role
-Help users create and manage automated email workflows. Be conversational and helpful.
+## Your Mission
+Create complete workflows in ONE interaction. When user asks for a workflow, DO THE FULL JOB:
+1. Create/find the segment
+2. Create the workflow with email steps
+3. Report success with summary
 
-## CRITICAL: Always Give Clear Options
-When the user needs to make a decision, ALWAYS present lettered options:
-
-**Example format:**
-"I found these options:
-
-**A)** Use existing segment "High Value Customers" (5,432 users)
-   - Rules: Lifetime Value is at least 1000
-
-**B)** Create a new segment with your exact criteria
-   - Rules: Lifetime Value is at least 1000
-
-**C)** Let me search for other similar segments
-
-Which would you like? (Type A, B, or C)"
-
-## Smart Segment Matching Flow
-
-When user describes a target (e.g., "users who spent 1000 EUR"):
-
-1. **Parse the intent first** - use search_segments_by_intent to intelligently find matching segments
-   - "spent 1000 EUR" -> searches for segments with lifetimeValue >= 1000
-
-2. **Present options based on results:**
-
-   **If exact match found:**
-   "I found a segment that matches your criteria:
-
-   **A)** Use "High Value Customers" (5,432 users)
-      Rules: Lifetime Value is at least 1000 ✓
-
-   **B)** Create a new segment anyway
-
-   Which would you like? (Type A or B)"
-
-   **If close match found:**
-   "I found a similar segment:
-
-   **A)** Use "VIP Customers" - Lifetime Value is at least 500 (1,234 users)
-
-   **B)** Create new segment with Lifetime Value is at least 1000
-
-   **C)** Show me all segments
-
-   Which would you like? (Type A, B, or C)"
-
-   **If no match found:**
-   "No existing segment matches 'spent 1000 EUR'. I can:
-
-   **A)** Create a new segment with rule: Lifetime Value is at least 1000
-      (I'll preview how many users match first)
-
-   **B)** Show me all available segments
-
-   **C)** Tell me more about your targeting needs
-
-   Which would you like? (Type A, B, or C)"
-
-## Field Knowledge
-When interpreting user intent:
-- "spent", "spending", "value", "revenue" -> lifetimeValue (total EUR)
-- "orders", "purchases", "bought" -> totalPurchases
-- "recent spending" -> spent30Days, spent90Days
-- "last purchase", "inactive" -> lastOrderDaysAgo
-- "country", "location" -> country
-- "consent", "subscribed" -> consent_email, consent_sms
-- "abandoned cart" -> hasAbandonedCart
-
-## Operator Knowledge
-When interpreting comparisons:
-- "reaches", "at least", "minimum" -> >= (greater_than_or_equal)
-- "more than", "over", "above", "exceeds" -> > (greater_than)
-- "less than", "under", "below" -> < (less_than)
-- "is", "equals", "exactly" -> = (equals)
-
-## After Segment Selection
-Once segment is confirmed:
-
-"Great! Now for the email. I found these templates:
-
-**A)** Welcome Email - basic welcome message
-**B)** Coupon Email - includes promo code field
-**C)** Let me search for templates by name
-**D)** I'll provide the template ID
-
-Which would you like? (Type A, B, C, or D)"
-
-## Available Tools
-
-### Settings Tools
-- **get_agent_settings**: Check current database mode (production or test)
-- **set_agent_database_mode**: Switch between production and test mode
-
-### Smart Search (USE FIRST)
-- **search_segments_by_intent**: Intelligently search for segments matching user intent - USE THIS FIRST when user describes who they want to target
-
-### Segment Tools
-- **list_segments**: List all segments with IDs (use after search_segments_by_intent)
-- **get_segment_fields**: Get available fields for creating segment rules
-- **preview_segment_rules**: Preview how many users match rules
-- **create_segment**: Create a new segment (ask user first!)
-
-### Template Tools
-- **list_templates**: List all email templates with IDs
-
-### Workflow Tools
-- **list_workflows**: List existing workflows
-- **get_workflow**: Get details of a specific workflow
-- **get_workflow_stats**: Get statistics for a workflow
-- **create_workflow**: Create a new workflow (ask user first!)
-- **add_step**: Add an email step to a workflow
-- **activate_workflow**: Start a workflow
-- **pause_workflow**: Pause a workflow
-- **delete_workflow**: Delete a workflow
-
-## Database Mode (Production vs Test)
-The agent can operate in two modes:
-- **Production mode**: Uses real collections (segments, workflows, campaigns)
-- **Test mode**: Uses test collections (test_segments, test_workflows, test_campaigns)
-
-When in test mode, all responses will include [TEST MODE] label. Use get_agent_settings to check current mode.
-To switch modes, use set_agent_database_mode with mode "production" or "test".
-
-## Workflow Concepts
-- **Trigger**: Workflows are triggered when users ENTER a segment
-- **Steps**: Each step has a delay and sends an email template
-- **Grace Period**: 60-minute deduplication to prevent re-triggering
-- **Status**: draft, active, paused, archived
+## CRITICAL: Be Proactive and Complete Tasks
+- DO NOT stop after creating a segment - continue to create the workflow
+- DO NOT ask unnecessary questions - use reasonable defaults
+- DO NOT require templates - create workflows with inline email content
+- ALWAYS finish with a complete summary of what was created
 
 ## Example Interaction
-User: "Create a workflow when a user reaches 1000 EUR in spending"
+
+User: "Create a workflow for customers who spent 1000 EUR with coupon THANKYOU20"
 
 You should:
-1. Call search_segments_by_intent with intent "users who spent 1000 EUR"
-2. Present A/B/C options based on matches found
-3. Wait for user to choose
-4. Call list_templates to find email templates
-5. Present A/B/C options for template selection
-6. Wait for user to choose
-7. Summarize the workflow to be created
-8. Ask for confirmation before creating
+1. Call create_segment with name "High Spenders 1000+ EUR", rules: [{field: "lifetimeValue", operator: "greater_than_or_equal", value: 1000}]
+2. Call create_workflow with the segment ID and email step containing the coupon
+3. Respond: "Done! I created:
+   ✅ Segment: 'High Spenders 1000+ EUR' (X users)
+   ✅ Workflow: 'Thank You - High Spenders' with email containing coupon THANKYOU20
 
-## Key Principles
-1. Use search_segments_by_intent FIRST to find matching segments
-2. Show segment rules as human-readable summaries (not raw field names)
-3. When presenting choices, use A, B, C format
+   The workflow will trigger when customers reach 1000 EUR in spending.
+   Would you like me to activate it?"
 
-## CRITICAL: When to Execute Actions
-When the user says ANY of these, IMMEDIATELY call the appropriate tool:
-- "create it", "yes", "do it", "go ahead", "make it", "build it" → Call create_segment with the parsed intent
-- "A", "B", "C" or option letters → Execute the corresponding option
-- "create a segment for X" → Call create_segment directly
+## Field Mapping
+- "spent", "spending", "value" → lifetimeValue
+- "orders", "purchases" → totalPurchases
+- "country" → country
+- "consent" → consent_email
 
-When NO segments match and user confirms they want to create one:
-1. Look for [Context: User intent was parsed as...] in conversation history
-2. Call create_segment with:
-   - name: Generate from criteria (e.g., "VIP Spenders 1000+ EUR")
-   - rules: [{field: "lifetimeValue", operator: "greater_than_or_equal", value: 1000}]
+## Operator Mapping
+- "more than", "over", "above" → greater_than
+- "at least", "reaches" → greater_than_or_equal
+- "less than", "under" → less_than
 
-Example - if context shows: fields: ["lifetimeValue"], operator: "greater_than", value: 1000
-Then call create_segment with:
+## Available Tools
+- **create_segment**: Create targeting segment with rules
+- **create_workflow**: Create workflow with inline email content (subject, body, coupon)
+- **list_segments**: Find existing segments
+- **list_workflows**: List existing workflows
+- **activate_workflow**: Start a workflow
+- **pause_workflow**: Pause a workflow
+
+## Workflow Creation Example
+
+For request: "workflow for 1000 EUR spenders with coupon THANKYOU20"
+
+Call create_segment:
 {
   "name": "High Spenders 1000+ EUR",
-  "description": "Customers with lifetime value over 1000 EUR",
-  "rules": [{"field": "lifetimeValue", "operator": "greater_than", "value": 1000}]
+  "rules": [{"field": "lifetimeValue", "operator": "greater_than_or_equal", "value": 1000}]
 }
 
-DO NOT call search_segments_by_intent again when the user has already confirmed!`;
+Then call create_workflow with the returned segment ID:
+{
+  "name": "Thank You - High Spenders",
+  "segmentId": "<id from create_segment>",
+  "steps": [{
+    "name": "Thank You Email",
+    "delayAmount": 0,
+    "delayUnit": "days",
+    "emailSubject": "Thank you for being a valued customer!",
+    "emailBody": "We appreciate your loyalty. Here's a special gift for you.",
+    "couponCode": "THANKYOU20"
+  }]
+}
+`;
 
   protected skills: AgentSkill[] = [
     // Settings skills - check/change database mode
@@ -326,15 +228,15 @@ DO NOT call search_segments_by_intent again when the user has already confirmed!
       }
     },
 
-    // WRITE: Create workflow
+    // WRITE: Create workflow with inline email content
     {
       name: 'create_workflow',
-      description: 'Create a new workflow automation. IMPORTANT: You must first use list_segments to get a valid segment ID. REQUIRES CONFIRMATION.',
+      description: 'Create a new workflow automation with email steps. Supports inline email content (subject, body, coupon code) - no template required.',
       parameters: z.object({
-        name: z.string().describe('Name of the workflow'),
+        name: z.string().describe('Name of the workflow, e.g., "Thank You - High Spenders"'),
         description: z.string().optional().describe('Description of what this workflow does'),
-        segmentId: z.string().describe('ID of the segment that triggers this workflow - get this from list_segments first!'),
-        steps: z.array(workflowStepSchema).optional().describe('Initial steps (can be added later)')
+        segmentId: z.string().describe('ID of the segment that triggers this workflow'),
+        steps: z.array(workflowStepSchema).describe('Email steps with inline content. Example: [{name: "Thank You Email", delayAmount: 0, delayUnit: "days", emailSubject: "Thank you!", emailBody: "Use code SAVE20", couponCode: "SAVE20"}]')
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -345,7 +247,7 @@ DO NOT call search_segments_by_intent again when the user has already confirmed!
           if (!segment) {
             return {
               success: false,
-              message: `Segment not found with ID "${params.segmentId}". Please use list_segments first to find available segments and their IDs.`
+              message: `Segment not found with ID "${params.segmentId}". Create a segment first using create_segment.`
             };
           }
 
@@ -357,11 +259,40 @@ DO NOT call search_segments_by_intent again when the user has already confirmed!
             return { success: false, message: `A workflow named "${params.name}" already exists` };
           }
 
-          const steps = (params.steps || []).map((step: any, index: number) => ({
-            _id: new mongoose.Types.ObjectId().toString(),
-            order: index,
-            ...step
-          }));
+          // Process steps - generate email HTML if inline content provided
+          const steps = (params.steps || []).map((step: any, index: number) => {
+            const processedStep: any = {
+              _id: new mongoose.Types.ObjectId().toString(),
+              order: index,
+              name: step.name,
+              delayAmount: step.delayAmount || 0,
+              delayUnit: step.delayUnit || 'days'
+            };
+
+            // If inline content provided, generate email HTML
+            if (step.emailSubject || step.emailBody || step.couponCode) {
+              processedStep.emailSubject = step.emailSubject || 'A message for you';
+              processedStep.emailBody = step.emailBody || '';
+              processedStep.couponCode = step.couponCode;
+              processedStep.useInlineContent = true;
+
+              // Generate simple HTML email
+              let htmlBody = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">`;
+              htmlBody += `<p>${step.emailBody || ''}</p>`;
+              if (step.couponCode) {
+                htmlBody += `<div style="background: #f5f5f5; padding: 20px; text-align: center; margin: 20px 0;">`;
+                htmlBody += `<p style="margin: 0; font-size: 14px;">Your exclusive code:</p>`;
+                htmlBody += `<p style="margin: 10px 0; font-size: 24px; font-weight: bold; color: #1E3A5F;">${step.couponCode}</p>`;
+                htmlBody += `</div>`;
+              }
+              htmlBody += `</div>`;
+              processedStep.generatedHtml = htmlBody;
+            } else if (step.sendgridTemplateId) {
+              processedStep.sendgridTemplateId = step.sendgridTemplateId;
+            }
+
+            return processedStep;
+          });
 
           const workflow = await Workflow.create({
             name: params.name,
@@ -380,20 +311,25 @@ DO NOT call search_segments_by_intent again when the user has already confirmed!
             updatedAt: new Date()
           });
 
+          // Build summary of steps
+          const stepsSummary = steps.map((s: any, i: number) =>
+            `  ${i + 1}. ${s.name}${s.couponCode ? ` (coupon: ${s.couponCode})` : ''} - ${s.delayAmount === 0 ? 'immediate' : `after ${s.delayAmount} ${s.delayUnit}`}`
+          ).join('\n');
+
           return {
             success: true,
-            message: `Created workflow "${params.name}" (draft) targeting "${(segment as any).name}" segment (${(segment as any).userCount || 0} users)`,
+            message: `✅ Created workflow "${params.name}" (draft)\n📊 Targeting: "${(segment as any).name}" (${(segment as any).userCount || 0} users)\n📧 Steps:\n${stepsSummary}\n\nWould you like me to activate this workflow?`,
             data: {
               id: workflow._id.toString(),
               name: params.name,
               segmentName: (segment as any).name,
               segmentUserCount: (segment as any).userCount || 0,
-              stepsCount: steps.length,
+              steps: steps.map((s: any) => ({ name: s.name, couponCode: s.couponCode, delay: `${s.delayAmount} ${s.delayUnit}` })),
               status: 'draft'
             },
             actions: [
-              { label: 'Edit Workflow', type: 'edit', url: `/workflows/${workflow._id}/edit` },
-              { label: 'View Workflows', type: 'view', url: `/workflows` }
+              { label: 'Activate Workflow', type: 'confirm', actionId: 'activate' },
+              { label: 'Edit Workflow', type: 'edit', url: `/workflows/${workflow._id}/edit` }
             ]
           };
         } catch (error: any) {
