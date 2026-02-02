@@ -11,20 +11,35 @@ let anthropicClient: Anthropic | null = null;
 function getAnthropicClient(): Anthropic {
   if (!anthropicClient) {
     const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-    const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
+    // Only use baseURL if explicitly set and not empty
+    const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
 
     if (!apiKey) {
       throw new Error('ANTHROPIC_API_KEY environment variable is not set');
     }
 
-    console.log('Initializing Anthropic client with key:', apiKey.substring(0, 10) + '...');
+    console.log('Initializing Anthropic client:');
+    console.log('  - API Key:', apiKey.substring(0, 15) + '...');
+    console.log('  - Base URL:', baseURL || '(default: https://api.anthropic.com)');
 
-    anthropicClient = new Anthropic({
+    const clientConfig: { apiKey: string; baseURL?: string; timeout?: number } = {
       apiKey,
-      ...(baseURL && { baseURL }),
-    });
+      timeout: 60000, // 60 second timeout
+    };
+
+    // Only set baseURL if it's a valid non-empty string
+    if (baseURL && baseURL.startsWith('http')) {
+      clientConfig.baseURL = baseURL;
+    }
+
+    anthropicClient = new Anthropic(clientConfig);
   }
   return anthropicClient;
+}
+
+// Reset client (useful if config changes)
+function resetAnthropicClient(): void {
+  anthropicClient = null;
 }
 
 // MongoDB schema for agent conversations
@@ -47,6 +62,24 @@ agentMessageSchema.index({ conversationId: 1, createdAt: 1 });
 
 const AgentConversation = mongoose.models.AgentConversation || mongoose.model('AgentConversation', agentConversationSchema);
 const AgentMessage = mongoose.models.AgentMessage || mongoose.model('AgentMessage', agentMessageSchema);
+
+/**
+ * Get agent configuration status (for debugging)
+ */
+router.get('/status', async (req: Request, res: Response) => {
+  const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
+  const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim();
+
+  res.json({
+    success: true,
+    data: {
+      configured: !!apiKey,
+      apiKeyPrefix: apiKey ? apiKey.substring(0, 15) + '...' : null,
+      baseURL: baseURL || 'https://api.anthropic.com (default)',
+      envVarsChecked: ['ANTHROPIC_API_KEY', 'AI_INTEGRATIONS_ANTHROPIC_API_KEY'],
+    }
+  });
+});
 
 /**
  * Get all conversations
@@ -238,12 +271,24 @@ router.post('/chat', async (req: Request, res: Response) => {
     let errorMessage = error.message || 'Failed to process message';
     let statusCode = 500;
 
-    if (error.status === 401 || errorMessage.includes('authentication') || errorMessage.includes('invalid')) {
+    // Handle specific error types
+    if (error.status === 401 || errorMessage.includes('authentication') || errorMessage.includes('invalid x-api-key')) {
       errorMessage = 'Invalid API key. Please check your ANTHROPIC_API_KEY environment variable.';
       statusCode = 401;
+      // Reset client so it can be reinitialized with new key
+      resetAnthropicClient();
     } else if (error.status === 429) {
       errorMessage = 'Rate limit exceeded. Please try again later.';
       statusCode = 429;
+    } else if (errorMessage.includes('Connection error') || errorMessage.includes('ECONNREFUSED') || errorMessage.includes('ETIMEDOUT') || errorMessage.includes('network')) {
+      errorMessage = 'Unable to connect to AI service. Please check your network connection and try again.';
+      statusCode = 503;
+      // Reset client in case baseURL was wrong
+      resetAnthropicClient();
+    } else if (error.code === 'ENOTFOUND') {
+      errorMessage = 'AI service host not found. Please check your network connection.';
+      statusCode = 503;
+      resetAnthropicClient();
     }
 
     // Check if headers already sent (SSE streaming started)
