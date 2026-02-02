@@ -67,7 +67,7 @@ export const listSegmentsSkill: AgentSkill = {
       if (formatted.length === 0) {
         return {
           success: true,
-          message: 'No segments found. You can create one using the create_segment tool. First use get_segment_fields to see available fields, then preview_segment_rules to test your rules.',
+          message: 'No segments found. ASK THE USER if they would like you to create a segment for them. Do not create one automatically.',
           data: []
         };
       }
