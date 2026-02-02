@@ -15,6 +15,8 @@ import {
   BarChart3,
   Download,
   Calendar,
+  Mail,
+  Send,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,16 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 
+interface EmailStats {
+  totalEmailsSent: number;
+  campaignEmails: number;
+  workflowEmails: number;
+  campaignCount: number;
+  workflowCount: number;
+  emailCdpTokens: number;
+  rate: string;
+}
+
 interface UsageSummary {
   totalRequests: number;
   totalInputTokens: number;
@@ -40,6 +52,10 @@ interface UsageSummary {
   totalCostFormatted: string;
   avgLatencyFormatted: string;
   cdpTokenExplanation: string;
+  // Email stats
+  emailStats?: EmailStats;
+  totalCdpTokensCombined?: number;
+  aiCdpTokens?: number;
 }
 
 interface AgentUsage {
@@ -145,13 +161,13 @@ export function TokenUsageDashboard() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Total Requests */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* AI Requests */}
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total Requests</p>
+                <p className="text-sm text-muted-foreground">AI Requests</p>
                 {summaryLoading ? (
                   <Skeleton className="h-8 w-20 mt-1" />
                 ) : (
@@ -159,6 +175,9 @@ export function TokenUsageDashboard() {
                     {formatNumber(summary?.totalRequests || 0)}
                   </p>
                 )}
+                <p className="text-xs text-muted-foreground mt-1">
+                  {formatNumber(summary?.totalTokens || 0)} tokens
+                </p>
               </div>
               <div className="p-3 bg-blue-100 dark:bg-blue-900 rounded-lg">
                 <Activity className="h-6 w-6 text-blue-600 dark:text-blue-300" />
@@ -167,46 +186,69 @@ export function TokenUsageDashboard() {
           </CardContent>
         </Card>
 
-        {/* Total Tokens */}
+        {/* Emails Sent */}
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total Tokens</p>
+                <p className="text-sm text-muted-foreground">Emails Sent</p>
                 {summaryLoading ? (
                   <Skeleton className="h-8 w-24 mt-1" />
                 ) : (
                   <p className="text-2xl font-bold">
-                    {formatNumber(summary?.totalTokens || 0)}
+                    {formatNumber(summary?.emailStats?.totalEmailsSent || 0)}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground mt-1">
-                  {formatNumber(summary?.totalInputTokens || 0)} in /{" "}
-                  {formatNumber(summary?.totalOutputTokens || 0)} out
+                  {formatNumber(summary?.emailStats?.campaignEmails || 0)} campaigns / {formatNumber(summary?.emailStats?.workflowEmails || 0)} workflows
                 </p>
               </div>
-              <div className="p-3 bg-purple-100 dark:bg-purple-900 rounded-lg">
-                <BarChart3 className="h-6 w-6 text-purple-600 dark:text-purple-300" />
+              <div className="p-3 bg-green-100 dark:bg-green-900 rounded-lg">
+                <Mail className="h-6 w-6 text-green-600 dark:text-green-300" />
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* CDP Tokens */}
+        {/* Email CDP Tokens */}
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">CDP Tokens</p>
+                <p className="text-sm text-muted-foreground">Email Tokens</p>
+                {summaryLoading ? (
+                  <Skeleton className="h-8 w-16 mt-1" />
+                ) : (
+                  <p className="text-2xl font-bold text-purple-600">
+                    {(summary?.emailStats?.emailCdpTokens || 0).toFixed(2)}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground mt-1">
+                  5 CDP per 1,000 emails
+                </p>
+              </div>
+              <div className="p-3 bg-purple-100 dark:bg-purple-900 rounded-lg">
+                <Send className="h-6 w-6 text-purple-600 dark:text-purple-300" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Total CDP Tokens */}
+        <Card className="border-amber-200 bg-amber-50/50 dark:bg-amber-950/20">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total CDP Tokens</p>
                 {summaryLoading ? (
                   <Skeleton className="h-8 w-16 mt-1" />
                 ) : (
                   <p className="text-2xl font-bold text-amber-600">
-                    {(summary?.totalCdpTokens || 0).toFixed(2)}
+                    {(summary?.totalCdpTokensCombined || summary?.totalCdpTokens || 0).toFixed(2)}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground mt-1">
-                  Internal usage metric
+                  {(summary?.aiCdpTokens || summary?.totalCdpTokens || 0).toFixed(2)} AI + {(summary?.emailStats?.emailCdpTokens || 0).toFixed(2)} Email
                 </p>
               </div>
               <div className="p-3 bg-amber-100 dark:bg-amber-900 rounded-lg">
@@ -314,28 +356,36 @@ export function TokenUsageDashboard() {
       </Card>
 
       {/* Average Metrics */}
-      {summary && summary.totalRequests > 0 && (
+      {summary && (summary.totalRequests > 0 || (summary.emailStats?.totalEmailsSent || 0) > 0) && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Average Metrics</CardTitle>
+            <CardTitle className="text-lg">Usage Breakdown</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
               <div>
                 <p className="text-2xl font-bold">
-                  {Math.round(summary.totalTokens / summary.totalRequests)}
+                  {summary.totalRequests > 0 ? Math.round(summary.totalTokens / summary.totalRequests) : 0}
                 </p>
-                <p className="text-sm text-muted-foreground">Tokens/Request</p>
+                <p className="text-sm text-muted-foreground">Tokens/AI Request</p>
               </div>
               <div>
-                <p className="text-2xl font-bold">{summary.avgLatencyFormatted}</p>
-                <p className="text-sm text-muted-foreground">Avg Latency</p>
+                <p className="text-2xl font-bold">{summary.avgLatencyFormatted || '0ms'}</p>
+                <p className="text-sm text-muted-foreground">Avg AI Latency</p>
               </div>
               <div>
-                <p className="text-2xl font-bold text-amber-600">
-                  {(summary.totalCdpTokens / summary.totalRequests).toFixed(3)}
+                <p className="text-2xl font-bold text-blue-600">
+                  {summary.totalRequests > 0 ? (summary.totalCdpTokens / summary.totalRequests).toFixed(3) : '0'}
                 </p>
-                <p className="text-sm text-muted-foreground">CDP Tokens/Request</p>
+                <p className="text-sm text-muted-foreground">CDP/AI Request</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-purple-600">
+                  {(summary.emailStats?.totalEmailsSent || 0) > 0
+                    ? ((summary.emailStats?.emailCdpTokens || 0) / (summary.emailStats?.totalEmailsSent || 1) * 1000).toFixed(2)
+                    : '5.00'}
+                </p>
+                <p className="text-sm text-muted-foreground">CDP/1K Emails</p>
               </div>
             </div>
           </CardContent>

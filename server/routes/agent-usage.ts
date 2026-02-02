@@ -12,8 +12,77 @@
 import { Router, Request, Response } from 'express';
 import { usageTrackingService } from '../services/usage-tracking-service';
 import { CDP_TOKEN_RATE_CENTS, formatCost } from '../config/model-pricing';
+import mongoose from 'mongoose';
 
 const router = Router();
+
+// CDP Tokens per 1000 emails sent
+const CDP_TOKENS_PER_1000_EMAILS = 5;
+
+/**
+ * Get email sending stats from campaigns and workflows
+ */
+async function getEmailStats(startDate: Date, endDate: Date) {
+  try {
+    const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
+    const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
+
+    // Get campaign email stats
+    const campaignStats = await Campaign.aggregate([
+      {
+        $match: {
+          $or: [
+            { started_at: { $gte: startDate, $lte: endDate } },
+            { created_at: { $gte: startDate, $lte: endDate } }
+          ]
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          totalDelivered: { $sum: { $ifNull: ['$stats.delivered', 0] } },
+          totalProcessed: { $sum: { $ifNull: ['$stats.processed', 0] } },
+          campaignCount: { $sum: 1 }
+        }
+      }
+    ]);
+
+    // Get workflow email stats
+    const workflowStats = await Workflow.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalMessagesSent: { $sum: { $ifNull: ['$stats.totalMessagesSent', 0] } },
+          workflowCount: { $sum: 1 }
+        }
+      }
+    ]);
+
+    const campaignEmails = campaignStats[0]?.totalDelivered || campaignStats[0]?.totalProcessed || 0;
+    const workflowEmails = workflowStats[0]?.totalMessagesSent || 0;
+    const totalEmailsSent = campaignEmails + workflowEmails;
+    const emailCdpTokens = (totalEmailsSent / 1000) * CDP_TOKENS_PER_1000_EMAILS;
+
+    return {
+      totalEmailsSent,
+      campaignEmails,
+      workflowEmails,
+      campaignCount: campaignStats[0]?.campaignCount || 0,
+      workflowCount: workflowStats[0]?.workflowCount || 0,
+      emailCdpTokens
+    };
+  } catch (error) {
+    console.error('[AgentUsage] Error fetching email stats:', error);
+    return {
+      totalEmailsSent: 0,
+      campaignEmails: 0,
+      workflowEmails: 0,
+      campaignCount: 0,
+      workflowCount: 0,
+      emailCdpTokens: 0
+    };
+  }
+}
 
 /**
  * Parse date range from query params
@@ -68,7 +137,13 @@ function parseDateRange(query: any): { startDate: Date; endDate: Date } {
 router.get('/summary', async (req: Request, res: Response) => {
   try {
     const { startDate, endDate } = parseDateRange(req.query);
-    const summary = await usageTrackingService.getSummary(startDate, endDate);
+    const [summary, emailStats] = await Promise.all([
+      usageTrackingService.getSummary(startDate, endDate),
+      getEmailStats(startDate, endDate)
+    ]);
+
+    // Combined CDP tokens (AI + emails)
+    const totalCdpTokensCombined = summary.totalCdpTokens + emailStats.emailCdpTokens;
 
     res.json({
       success: true,
@@ -76,11 +151,23 @@ router.get('/summary', async (req: Request, res: Response) => {
         ...summary,
         totalCostFormatted: formatCost(summary.totalCostCents),
         avgLatencyFormatted: `${Math.round(summary.avgLatencyMs)}ms`,
+        // Email stats
+        emailStats: {
+          totalEmailsSent: emailStats.totalEmailsSent,
+          campaignEmails: emailStats.campaignEmails,
+          workflowEmails: emailStats.workflowEmails,
+          campaignCount: emailStats.campaignCount,
+          workflowCount: emailStats.workflowCount,
+          emailCdpTokens: emailStats.emailCdpTokens,
+          rate: `${CDP_TOKENS_PER_1000_EMAILS} CDP tokens per 1,000 emails`
+        },
+        // Combined totals
+        totalCdpTokensCombined,
+        aiCdpTokens: summary.totalCdpTokens,
         period: {
           start: startDate,
           end: endDate
-        },
-        cdpTokenExplanation: `$${(CDP_TOKEN_RATE_CENTS / 100).toFixed(2)} = 1 CDP Token`
+        }
       }
     });
   } catch (error: any) {
