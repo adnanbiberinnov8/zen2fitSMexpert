@@ -371,7 +371,7 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
                           </div>
                           <div className="p-3 bg-blue-50 rounded-lg">
                             <p className="text-xs text-gray-600 mb-1">Is Logged In</p>
-                            <Badge variant={user.rawSFData.sfUser.is_logged_in ? "default" : "secondary"}>
+                            <Badge variant={(user as any).rawSFData.sfUser.is_logged_in ? "default" : "secondary"}>
                               {(user as any).rawSFData.sfUser.is_logged_in ? 'Yes' : 'No'}
                             </Badge>
                           </div>

@@ -36,6 +36,7 @@ const segmentRuleSchema = z.object({
 
 export class SegmentsAgent extends BaseFeatureAgent {
   protected feature = 'segments';
+  protected agentId = 'segment-expert';
 
   protected systemPrompt = `You are the Segments AI Assistant for a Customer Data Platform (CDP).
 

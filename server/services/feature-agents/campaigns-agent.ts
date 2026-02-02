@@ -20,6 +20,7 @@ import mongoose from 'mongoose';
 
 export class CampaignsAgent extends BaseFeatureAgent {
   protected feature = 'campaigns';
+  protected agentId = 'campaign-expert';
 
   protected systemPrompt = `You are the Campaigns AI Assistant for a Customer Data Platform (CDP).
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Cpu, BarChart3, TestTube } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AgentConfigCard, TokenUsageDashboard, AgentTestPanel } from "@/components/agent-settings";
 
 interface AdminUser {
   id: string;
@@ -633,6 +635,124 @@ function AgentSettingsSection() {
   );
 }
 
+interface AgentConfig {
+  _id: string;
+  agentId: string;
+  name: string;
+  description: string;
+  slashCommand: string;
+  category: "orchestrator" | "domain" | "development";
+  enabled: boolean;
+  model: "opus" | "sonnet" | "haiku";
+  temperature: number;
+  maxTokens: number;
+  systemPromptOverride?: string;
+  canDelegateToAgents: string[];
+  skills?: { name: string; type: string; description: string }[];
+}
+
+interface ModelInfo {
+  key: string;
+  displayName: string;
+  pricing: {
+    input: string;
+    output: string;
+  };
+  capabilities: string[];
+}
+
+function AgentOrchestrationSection() {
+  const { data: configsData, isLoading: configsLoading } = useQuery<{
+    success: boolean;
+    data: AgentConfig[];
+  }>({
+    queryKey: ["/api/agent-config"],
+  });
+
+  const { data: modelsData, isLoading: modelsLoading } = useQuery<{
+    success: boolean;
+    data: ModelInfo[];
+  }>({
+    queryKey: ["/api/agent-config/models"],
+  });
+
+  const configs = configsData?.data || [];
+  const models = modelsData?.data || [];
+
+  const handleConfigUpdate = () => {
+    // Refresh is handled by TanStack Query cache invalidation
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <Cpu className="h-5 w-5 mr-2" />
+          AI Agent Orchestration System
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+          <h4 className="font-medium text-blue-800 mb-2">Multi-Agent Coordination</h4>
+          <p className="text-sm text-blue-700">
+            Configure the AI agent orchestration system. The orchestrator routes requests to
+            specialized agents, prevents loops, and tracks token usage. Each agent can be
+            configured with different models and settings.
+          </p>
+        </div>
+
+        <Tabs defaultValue="agents" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="agents" className="flex items-center gap-2">
+              <Bot className="h-4 w-4" />
+              Agents
+            </TabsTrigger>
+            <TabsTrigger value="usage" className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4" />
+              Usage
+            </TabsTrigger>
+            <TabsTrigger value="test" className="flex items-center gap-2">
+              <TestTube className="h-4 w-4" />
+              Test
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="agents" className="space-y-4 mt-4">
+            {configsLoading || modelsLoading ? (
+              <div className="flex justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              </div>
+            ) : configs.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">
+                No agent configurations found. They will be created automatically on first use.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {configs.map((config) => (
+                  <AgentConfigCard
+                    key={config.agentId}
+                    config={config}
+                    models={models}
+                    onUpdate={handleConfigUpdate}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="usage" className="mt-4">
+            <TokenUsageDashboard />
+          </TabsContent>
+
+          <TabsContent value="test" className="mt-4">
+            <AgentTestPanel />
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -694,6 +814,9 @@ export default function Settings() {
 
         {/* AI Agent Settings */}
         <AgentSettingsSection />
+
+        {/* AI Agent Orchestration System */}
+        <AgentOrchestrationSection />
 
         {/* Database Configuration */}
         <Card className="material-shadow-1 mb-6">

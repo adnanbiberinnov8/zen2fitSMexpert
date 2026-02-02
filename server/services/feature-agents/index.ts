@@ -9,17 +9,33 @@ export * from './shared-skills';
 export { segmentsAgent, SegmentsAgent } from './segments-agent';
 export { workflowsAgent, WorkflowsAgent } from './workflows-agent';
 export { campaignsAgent, CampaignsAgent } from './campaigns-agent';
+export { emailBuilderAgent, EmailBuilderAgent } from './email-builder-agent';
+export { dataAnalystAgent, DataAnalystAgent } from './data-analyst-agent';
+export { orchestratorAgent, OrchestratorAgent, OrchestratedResponse } from './orchestrator-agent';
 
 import { segmentsAgent } from './segments-agent';
 import { workflowsAgent } from './workflows-agent';
 import { campaignsAgent } from './campaigns-agent';
+import { emailBuilderAgent } from './email-builder-agent';
+import { dataAnalystAgent } from './data-analyst-agent';
 import type { BaseFeatureAgent } from './base-agent';
 
 // Map of feature name to agent instance
 export const featureAgents: Record<string, BaseFeatureAgent> = {
   segments: segmentsAgent,
   workflows: workflowsAgent,
-  campaigns: campaignsAgent
+  campaigns: campaignsAgent,
+  'email-builder': emailBuilderAgent,
+  'data-analyst': dataAnalystAgent
+};
+
+// Map of agent ID to feature key (for orchestrator)
+export const agentIdToFeature: Record<string, string> = {
+  'segment-expert': 'segments',
+  'workflow-expert': 'workflows',
+  'campaign-expert': 'campaigns',
+  'email-builder-expert': 'email-builder',
+  'data-analyst': 'data-analyst'
 };
 
 /**
@@ -27,4 +43,26 @@ export const featureAgents: Record<string, BaseFeatureAgent> = {
  */
 export function getAgentForFeature(feature: string): BaseFeatureAgent | null {
   return featureAgents[feature] || null;
+}
+
+/**
+ * Get agent by its ID
+ */
+export function getAgentById(agentId: string): BaseFeatureAgent | null {
+  const feature = agentIdToFeature[agentId];
+  if (feature) {
+    return featureAgents[feature] || null;
+  }
+  return null;
+}
+
+/**
+ * Get all available agents
+ */
+export function getAllAgents(): { agentId: string; feature: string; agent: BaseFeatureAgent }[] {
+  return Object.entries(agentIdToFeature).map(([agentId, feature]) => ({
+    agentId,
+    feature,
+    agent: featureAgents[feature]
+  }));
 }

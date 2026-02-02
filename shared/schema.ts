@@ -365,3 +365,202 @@ export const selectUserDBSchema = createSelectSchema(usersTable);
 
 export type UserDB = typeof usersTable.$inferSelect;
 export type InsertUserDB = typeof usersTable.$inferInsert;
+
+// ==========================================
+// AI Agent Orchestration System Schemas
+// ==========================================
+
+// Agent model options
+export const agentModelSchema = z.enum(['opus', 'sonnet', 'haiku']);
+export type AgentModel = z.infer<typeof agentModelSchema>;
+
+// Agent category
+export const agentCategorySchema = z.enum(['orchestrator', 'domain', 'development']);
+export type AgentCategory = z.infer<typeof agentCategorySchema>;
+
+// Agent Configuration schema
+export const agentConfigurationSchema = z.object({
+  _id: z.string().optional(),
+  agentId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  slashCommand: z.string(),
+  category: agentCategorySchema,
+  enabled: z.boolean().default(true),
+  model: agentModelSchema.default('sonnet'),
+  temperature: z.number().min(0).max(1).default(0.7),
+  maxTokens: z.number().min(256).max(8192).default(2048),
+  systemPromptOverride: z.string().optional(),
+  canDelegateToAgents: z.array(z.string()).default([]),
+  createdAt: z.date().optional(),
+  updatedAt: z.date().optional(),
+});
+
+export const updateAgentConfigSchema = agentConfigurationSchema.partial().omit({
+  _id: true,
+  agentId: true,
+  name: true,
+  description: true,
+  slashCommand: true,
+  category: true,
+  createdAt: true
+});
+
+export type AgentConfiguration = z.infer<typeof agentConfigurationSchema>;
+export type UpdateAgentConfig = z.infer<typeof updateAgentConfigSchema>;
+
+// Agent Usage schema
+export const agentUsageSchema = z.object({
+  _id: z.string().optional(),
+  agentId: z.string(),
+  sessionId: z.string(),
+  conversationId: z.string().optional(),
+  model: z.string(),
+  requestTimestamp: z.date(),
+  inputTokens: z.number().default(0),
+  outputTokens: z.number().default(0),
+  totalTokens: z.number().default(0),
+  inputCostCents: z.number().default(0),
+  outputCostCents: z.number().default(0),
+  totalCostCents: z.number().default(0),
+  cdpTokens: z.number().default(0),
+  latencyMs: z.number().default(0),
+  skillsUsed: z.array(z.string()).default([]),
+  errorType: z.string().optional(),
+  createdAt: z.date().optional(),
+});
+
+export type AgentUsage = z.infer<typeof agentUsageSchema>;
+
+// Orchestration state
+export const orchestrationStateSchema = z.enum([
+  'idle',
+  'understanding_intent',
+  'planning',
+  'delegating',
+  'executing_skill',
+  'awaiting_confirmation',
+  'processing_result',
+  'synthesizing_response',
+  'completed',
+  'error_recovery'
+]);
+
+export type OrchestrationState = z.infer<typeof orchestrationStateSchema>;
+
+// State transition
+export const stateTransitionSchema = z.object({
+  fromState: orchestrationStateSchema,
+  toState: orchestrationStateSchema,
+  timestamp: z.date(),
+  agentId: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+export type StateTransition = z.infer<typeof stateTransitionSchema>;
+
+// Conversation message
+export const conversationMessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(['user', 'assistant', 'system']),
+  content: z.string(),
+  agentId: z.string().optional(),
+  skillUsed: z.string().optional(),
+  timestamp: z.date(),
+  tokenCount: z.number().optional(),
+});
+
+export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
+
+// Conversation status
+export const conversationStatusSchema = z.enum(['active', 'completed', 'error', 'timeout']);
+export type ConversationStatus = z.infer<typeof conversationStatusSchema>;
+
+// Pending action
+export const pendingActionSchema = z.object({
+  skillName: z.string(),
+  params: z.record(z.any()),
+  preview: z.any(),
+  agentId: z.string(),
+});
+
+export type PendingAction = z.infer<typeof pendingActionSchema>;
+
+// Agent Conversation schema
+export const agentConversationSchema = z.object({
+  _id: z.string(),
+  sessionId: z.string(),
+  userId: z.string().optional(),
+  feature: z.string(),
+  currentState: orchestrationStateSchema,
+  stateHistory: z.array(stateTransitionSchema),
+  messages: z.array(conversationMessageSchema),
+  primaryAgent: z.string(),
+  involvedAgents: z.array(z.string()),
+  context: z.record(z.any()),
+  pendingAction: pendingActionSchema.optional(),
+  status: conversationStatusSchema,
+  totalTokens: z.number().default(0),
+  totalCdpTokens: z.number().default(0),
+  totalCostCents: z.number().default(0),
+  transitionCount: z.number().default(0),
+  createdAt: z.date().optional(),
+  updatedAt: z.date().optional(),
+});
+
+export type AgentConversation = z.infer<typeof agentConversationSchema>;
+
+// Orchestrated chat request
+export const orchestratedChatRequestSchema = z.object({
+  message: z.string().min(1, 'Message is required'),
+  conversationId: z.string().optional(),
+  feature: z.string().optional().default('general'),
+  context: z.record(z.any()).optional(),
+});
+
+export type OrchestratedChatRequest = z.infer<typeof orchestratedChatRequestSchema>;
+
+// Orchestrated response
+export const orchestratedResponseSchema = z.object({
+  message: z.string(),
+  conversationId: z.string(),
+  state: orchestrationStateSchema,
+  agentUsed: z.string().optional(),
+  skillUsed: z.string().optional(),
+  pendingAction: pendingActionSchema.optional(),
+  usage: z.object({
+    tokens: z.number(),
+    costCents: z.number(),
+    cdpTokens: z.number(),
+    latencyMs: z.number(),
+  }).optional(),
+  involvedAgents: z.array(z.string()),
+});
+
+export type OrchestratedResponse = z.infer<typeof orchestratedResponseSchema>;
+
+// Usage summary
+export const usageSummarySchema = z.object({
+  totalRequests: z.number(),
+  totalInputTokens: z.number(),
+  totalOutputTokens: z.number(),
+  totalTokens: z.number(),
+  totalCostCents: z.number(),
+  totalCdpTokens: z.number(),
+  avgLatencyMs: z.number(),
+});
+
+export type UsageSummary = z.infer<typeof usageSummarySchema>;
+
+// Model pricing info for UI
+export const modelPricingInfoSchema = z.object({
+  key: z.string(),
+  displayName: z.string(),
+  pricing: z.object({
+    input: z.string(),
+    output: z.string(),
+  }),
+  capabilities: z.array(z.string()),
+});
+
+export type ModelPricingInfo = z.infer<typeof modelPricingInfoSchema>;

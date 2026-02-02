@@ -31,6 +31,7 @@ const workflowStepSchema = z.object({
 
 export class WorkflowsAgent extends BaseFeatureAgent {
   protected feature = 'workflows';
+  protected agentId = 'workflow-expert';
 
   protected systemPrompt = `You are the Workflows AI Assistant for a Customer Data Platform (CDP).
 
