@@ -19,6 +19,7 @@ export const listSegmentsSkill: AgentSkill = {
   parameters: z.object({
     search: z.string().optional().describe('Optional search term to filter segments by name'),
     limit: z.number().optional().default(30).describe('Maximum number of segments to return')
+    limit: z.coerce.number().optional().default(30).describe('Maximum number of segments to return')
   }),
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
@@ -122,7 +123,7 @@ export const listWorkflowsSkill: AgentSkill = {
   description: 'List all workflows with their status and statistics',
   parameters: z.object({
     status: z.enum(['draft', 'active', 'paused', 'archived', 'all']).optional().default('all').describe('Filter by status'),
-    limit: z.number().optional().default(20).describe('Maximum number to return')
+    limit: z.coerce.number().optional().default(20).describe('Maximum number to return')
   }),
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
@@ -175,7 +176,7 @@ export const listCampaignsSkill: AgentSkill = {
   description: 'List all campaigns with their status and statistics',
   parameters: z.object({
     status: z.enum(['draft', 'scheduled', 'queued', 'sending', 'paused', 'completed', 'failed', 'all']).optional().default('all').describe('Filter by status'),
-    limit: z.number().optional().default(20).describe('Maximum number to return')
+    limit: z.coerce.number().optional().default(20).describe('Maximum number to return')
   }),
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {

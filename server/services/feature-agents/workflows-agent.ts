@@ -13,7 +13,7 @@ import mongoose from 'mongoose';
 // Workflow step schema
 const workflowStepSchema = z.object({
   name: z.string().describe('Name of this step'),
-  delayAmount: z.number().describe('Delay before this step (e.g., 3 for 3 days)'),
+  delayAmount: z.coerce.number().describe('Delay before this step (e.g., 3 for 3 days)'),
   delayUnit: z.enum(['hours', 'days', 'weeks']).describe('Unit for the delay'),
   sendgridTemplateId: z.string().describe('SendGrid template ID to send'),
   sendgridTemplateName: z.string().optional().describe('Display name of the template')
