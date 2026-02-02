@@ -141,6 +141,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
             segment = await Segment.create({
               name: params.segmentName,
               description: `Auto-created for campaign "${params.campaignName}"`,
+              folder: 'AI',
               rules: params.segmentRules,
               userCount: preview.userCount,
               isActive: true,

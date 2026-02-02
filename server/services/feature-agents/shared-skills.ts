@@ -820,7 +820,7 @@ export const createSegmentSkill: AgentSkill = {
       const segment = await Segment.create({
         name: params.name,
         description: params.description || '',
-        folder: params.folder || '',
+        folder: params.folder || 'AI',
         rules: params.rules,
         refreshInterval: params.refreshInterval || 'daily',
         userCount: preview.userCount,

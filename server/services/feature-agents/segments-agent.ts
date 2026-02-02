@@ -256,7 +256,7 @@ When user describes ANY audience, IMMEDIATELY create the segment:
           const segment = await Segment.create({
             name: params.name,
             description: params.description || '',
-            folder: params.folder || '',
+            folder: params.folder || 'AI',
             rules: params.rules,
             refreshInterval: params.refreshInterval || 'daily',
             userCount: preview.userCount,

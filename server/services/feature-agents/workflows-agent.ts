@@ -254,6 +254,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             segment = await Segment.create({
               name: params.segmentName,
               description: `Auto-created for workflow "${params.workflowName}"`,
+              folder: 'AI',
               rules: params.segmentRules,
               userCount: preview.userCount,
               isActive: true,
