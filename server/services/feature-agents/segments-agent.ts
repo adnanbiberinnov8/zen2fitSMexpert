@@ -190,8 +190,8 @@ The platform manages ~560,000 customer profiles from:
       type: 'read',
       execute: async (): Promise<AgentActionResult> => {
         try {
-          // Import segment fields service
-          const fields = await import('../segment-fields-service').then(m => m.segmentFieldsService.getAvailableFields());
+          // Get available fields from the segmentation service
+          const fields = mongoSegmentationService.getAvailableFields();
 
           // Group by category for better presentation
           const grouped = fields.reduce((acc: any, field: any) => {
