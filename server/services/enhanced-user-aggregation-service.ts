@@ -668,7 +668,9 @@ export class EnhancedUserAggregationService {
       source: 'newsletter',
       userType: 'newsletter',
       originalId: user._id,
-      
+      email: user.email,
+      emailLower: user.email?.toLowerCase().trim(),
+
       // Profile
       profile: {
         firstName: user.firstName,
@@ -712,12 +714,17 @@ export class EnhancedUserAggregationService {
         }
       ],
       
-      // Activity
+      // Activity - include order data if available
       activity: {
         lastSeenAt: user.updatedAt ? new Date(user.updatedAt) : new Date(),
         eventsCount: 0,
-        purchasesCount: 0
+        purchasesCount: user.orderData?.orderCount || 0,
+        lastPurchaseDate: user.orderData?.lastOrderDate || undefined,
+        totalSpentEur: user.orderData?.totalSpentEur || 0
       },
+
+      // Order data for segmentation
+      orderData: user.orderData || undefined,
       
       // Metadata
       metadata: {

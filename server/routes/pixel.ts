@@ -214,21 +214,24 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       });
     }
     
-    // Try to match with loyalty user
+    // Try to match with loyalty or newsletter user
     let loyaltyUserId: string | undefined;
     let loyaltyUserEmail: string | undefined;
     let status: 'matched' | 'unmatched' = 'unmatched';
-    
+    let isNewsletterUser = false;
+
     try {
-      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
-      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
-        loyaltyUserId = loyaltyUser._id;
-        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+      const user = await userRepository.getUserByEmail(emailLower);
+      if (user) {
+        // Match to both loyalty AND newsletter users
+        loyaltyUserId = user._id;
+        loyaltyUserEmail = user.email || user.emailLower;
         status = 'matched';
-        console.log(`✅ Order ${data.orderId} matched to loyalty user ${loyaltyUserId}`);
+        isNewsletterUser = user.userType === 'newsletter';
+        console.log(`✅ Order ${data.orderId} matched to ${user.userType} user ${loyaltyUserId}`);
       }
     } catch (err) {
-      console.log(`ℹ️ No loyalty user found for email: ${emailLower}`);
+      console.log(`ℹ️ No user found for email: ${emailLower}`);
     }
     
     // Create order record
@@ -277,7 +280,18 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
     }
     
     console.log(`📦 Order ${data.orderId} saved (${status}, ${data.totalPrice} ${data.currency})`);
-    
+
+    // Trigger real-time enrichment for newsletter users
+    if (isNewsletterUser && status === 'matched') {
+      try {
+        const { newsletterOrderEnrichmentService } = await import('../services/newsletter-order-enrichment-service.js');
+        await newsletterOrderEnrichmentService.enrichUserByEmail(emailLower);
+        console.log(`📊 Enriched newsletter user ${emailLower} with order data`);
+      } catch (err) {
+        // Silently ignore enrichment errors - will be picked up by scheduled job
+      }
+    }
+
     // Upsert unknown user if unmatched
     if (status === 'unmatched') {
       try {
@@ -635,21 +649,24 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
       });
     }
     
-    // Try to match with loyalty user
+    // Try to match with loyalty or newsletter user
     let loyaltyUserId: string | undefined;
     let loyaltyUserEmail: string | undefined;
     let status: 'matched' | 'unmatched' = 'unmatched';
-    
+    let isNewsletterUser = false;
+
     try {
-      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
-      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
-        loyaltyUserId = loyaltyUser._id;
-        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+      const user = await userRepository.getUserByEmail(emailLower);
+      if (user) {
+        // Match to both loyalty AND newsletter users
+        loyaltyUserId = user._id;
+        loyaltyUserEmail = user.email || user.emailLower;
         status = 'matched';
-        console.log(`✅ Return ${data.orderId} matched to loyalty user ${loyaltyUserId}`);
+        isNewsletterUser = user.userType === 'newsletter';
+        console.log(`✅ Return ${data.orderId} matched to ${user.userType} user ${loyaltyUserId}`);
       }
     } catch (err) {
-      console.log(`ℹ️ No loyalty user found for email: ${emailLower}`);
+      console.log(`ℹ️ No user found for email: ${emailLower}`);
     }
     
     // Create return record with NEGATIVE price
@@ -686,7 +703,18 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
     await returnOrder.save();
     
     console.log(`🔄 Return ${data.orderId} saved (${status}, -${data.totalPrice} ${data.currency}, original: ${data.originalOrderId})`);
-    
+
+    // Trigger real-time enrichment for newsletter users (returns affect lifetime value)
+    if (isNewsletterUser && status === 'matched') {
+      try {
+        const { newsletterOrderEnrichmentService } = await import('../services/newsletter-order-enrichment-service.js');
+        await newsletterOrderEnrichmentService.enrichUserByEmail(emailLower);
+        console.log(`📊 Enriched newsletter user ${emailLower} with return data`);
+      } catch (err) {
+        // Silently ignore enrichment errors - will be picked up by scheduled job
+      }
+    }
+
     // Upsert unknown user if unmatched
     if (status === 'unmatched') {
       try {

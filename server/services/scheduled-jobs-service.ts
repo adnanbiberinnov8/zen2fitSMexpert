@@ -49,7 +49,10 @@ class ScheduledJobsService {
     
     // Schedule segment history snapshots (daily at 05:00 UTC after segment recalculation)
     this.scheduleSegmentHistorySnapshot();
-    
+
+    // Schedule newsletter user order enrichment (daily at 04:00 UTC)
+    this.scheduleNewsletterOrderEnrichment();
+
     // Schedule Sitefinity Newsletter users generation (daily at 03:30 UTC)
     this.scheduleSitefinityNewsletterGeneration();
     
@@ -59,6 +62,122 @@ class ScheduledJobsService {
     console.log('✅ Scheduled jobs initialized');
   }
   
+  /**
+   * Schedule newsletter user order enrichment to run daily at 04:00 UTC
+   * This enriches newsletter users with their order/purchase data for segmentation
+   */
+  private scheduleNewsletterOrderEnrichment() {
+    const task = cron.schedule('0 4 * * *', async () => {
+      console.log('📦 Starting daily newsletter user order enrichment at 04:00 UTC...');
+      await this.runNewsletterOrderEnrichment('scheduled');
+    }, { timezone: 'UTC' });
+
+    this.jobs.set('newsletter_order_enrichment', task);
+    console.log('✅ Scheduled newsletter order enrichment for 04:00 UTC daily');
+  }
+
+  /**
+   * Run newsletter order enrichment job
+   * Can be triggered manually or by scheduler
+   */
+  async runNewsletterOrderEnrichment(triggeredBy: 'scheduled' | 'manual' = 'manual'): Promise<string> {
+    const job = new SystemJob({
+      jobType: 'newsletter_order_enrichment',
+      status: 'pending',
+      triggeredBy,
+      scheduledFor: triggeredBy === 'scheduled' ? new Date() : undefined,
+      progress: 0,
+      logs: []
+    });
+
+    await job.save();
+    const jobId = (job._id as any).toString();
+
+    this.executeNewsletterOrderEnrichment(jobId).catch(error => {
+      console.error('Error in newsletter order enrichment:', error);
+    });
+
+    return jobId;
+  }
+
+  /**
+   * Execute the newsletter order enrichment job
+   */
+  private async executeNewsletterOrderEnrichment(jobId: string) {
+    const startTime = Date.now();
+
+    try {
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'processing',
+        startedAt: new Date(),
+        progress: 5
+      });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: '📦 Starting newsletter user order enrichment...'
+      });
+
+      const { newsletterOrderEnrichmentService } = await import('./newsletter-order-enrichment-service.js');
+
+      await SystemJob.findByIdAndUpdate(jobId, { progress: 10 });
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'info',
+        message: 'Finding newsletter users with new orders...'
+      });
+
+      // Run incremental enrichment (only users with new orders)
+      const stats = await newsletterOrderEnrichmentService.enrichUsersWithNewOrders();
+
+      const executionTimeMs = Date.now() - startTime;
+      const executionTimeSec = Math.round(executionTimeMs / 1000);
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'success',
+        message: `✅ Newsletter order enrichment completed! ${stats.updated} users enriched, ${stats.skipped} skipped, ${stats.errors} errors. (${executionTimeSec}s)`
+      });
+
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        result: {
+          executionTimeMs,
+          processed: stats.processed,
+          updated: stats.updated,
+          skipped: stats.skipped,
+          errors: stats.errors
+        }
+      });
+
+      console.log(`✅ Newsletter order enrichment job ${jobId} completed: ${stats.updated} users enriched`);
+
+    } catch (error: any) {
+      const executionTimeMs = Date.now() - startTime;
+
+      await this.addJobLog(jobId, {
+        timestamp: new Date(),
+        level: 'error',
+        message: `❌ Newsletter order enrichment failed: ${error.message}`,
+        metadata: { error: error.stack }
+      });
+
+      await SystemJob.findByIdAndUpdate(jobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        progress: 0,
+        error: error.message,
+        result: { executionTimeMs }
+      });
+
+      console.error(`❌ Newsletter order enrichment job ${jobId} failed:`, error);
+    }
+  }
+
   /**
    * Schedule Sitefinity Newsletter users generation to run daily at 03:30 UTC
    */

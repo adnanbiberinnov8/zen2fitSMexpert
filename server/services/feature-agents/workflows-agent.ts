@@ -51,26 +51,72 @@ Before responding:
 
 For ANY workflow creation request, call **create_complete_workflow** - it creates both the segment AND workflow in a single operation. Do NOT use create_segment separately.
 
-### Example Request:
-"Create a workflow for customers who spent 1000 EUR with coupon THANKYOU20"
+## 📧 MULTI-STEP WORKFLOWS
 
-### Your ONE Tool Call:
+The **create_complete_workflow** tool supports THREE modes:
+
+### Mode 1: Single Email (default)
+Use \`emailSubject\`, \`emailBody\`, \`couponCode\` for a simple one-email workflow.
+
 \`\`\`json
 {
   "workflowName": "Thank You - High Spenders",
   "segmentName": "High Spenders 1000+ EUR",
   "segmentRules": [{"field": "lifetimeValue", "operator": ">=", "value": 1000}],
-  "emailSubject": "Thank you for being a valued customer! 🎁",
-  "emailBody": "We truly appreciate your loyalty and support. As a special thank you for being one of our most valued customers, here's an exclusive gift just for you.",
+  "emailSubject": "Thank you, {{user.firstName}}! 🎁",
+  "emailBody": "Dear {{user.firstName}}, we appreciate your loyalty...",
   "couponCode": "THANKYOU20"
 }
 \`\`\`
 
+### Mode 2: Auto-Generated Drip Sequences
+Use \`workflowType\` for pre-built sequences:
+- **welcome_series** - 3 emails over 5 days (welcome → getting started → special offer)
+- **nurture_series** - 5 emails over 14 days (intro → value → social proof → case study → CTA)
+- **reengagement** - 3 emails over 7 days (we miss you → what's new → final offer)
+- **thank_you** - 2 emails over 3 days (thank you → VIP access)
+
+\`\`\`json
+{
+  "workflowName": "Welcome Series - New Members",
+  "segmentName": "New Members",
+  "segmentRules": [{"field": "createdAt", "operator": ">=", "value": "2024-01-01"}],
+  "workflowType": "welcome_series",
+  "couponCode": "WELCOME10"
+}
+\`\`\`
+
+### Mode 3: Custom Multi-Step Sequence
+Use \`steps\` array for full control over each email:
+
+\`\`\`json
+{
+  "workflowName": "VIP Rewards Program",
+  "segmentName": "VIP Customers 5000+ EUR",
+  "segmentRules": [{"field": "lifetimeValue", "operator": ">=", "value": 5000}],
+  "steps": [
+    {"name": "VIP Welcome", "delayDays": 0, "subject": "Welcome to VIP, {{user.firstName}}! 👑", "body": "Dear {{user.firstName}}, you've earned VIP status!"},
+    {"name": "Exclusive Preview", "delayDays": 3, "subject": "{{user.firstName}}, sneak peek inside!", "body": "As a VIP, you get first access to our new collection..."},
+    {"name": "VIP Discount", "delayDays": 7, "subject": "Your VIP reward, {{user.firstName}}", "body": "Thank you for being a VIP!", "couponCode": "VIP30"}
+  ]
+}
+\`\`\`
+
+## 🔤 PERSONALIZATION VARIABLES
+Always use these in subjects and body text:
+- \`{{user.firstName}}\` - Customer first name
+- \`{{user.lastName}}\` - Customer last name
+- \`{{user.email}}\` - Email address
+- \`{{user.country}}\` - Country
+- \`{{user.lifetimeValue}}\` - Total spent
+- \`{{user.totalOrders}}\` - Order count
+
 ## 📊 Be Data-Driven & Smart
 
 - Generate descriptive names from criteria
-- Write engaging, warm email content
+- Write engaging, warm email content with personalization
 - Use smart defaults when details aren't specified
+- For drip sequences, ask what type or use nurture_series as default
 
 ## 🗺️ Field Mapping (MUST use exact operators)
 | User Says | Rule |
@@ -91,7 +137,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
 | contains | contains |
 
 ## 🎯 Tools (Priority Order)
-1. **create_complete_workflow** ← PRIMARY TOOL for workflow requests
+1. **create_complete_workflow** ← PRIMARY TOOL - supports single, drip, and custom sequences
 2. **list_segments** - Browse existing segments
 3. **list_workflows** - Browse existing workflows
 4. **activate_workflow** - Start a workflow
@@ -99,7 +145,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
 
 ## ⛔ DO NOT
 - Call create_segment then create_workflow separately (use create_complete_workflow)
-- Ask clarifying questions - use smart defaults
+- Ask clarifying questions for simple requests - use smart defaults
 - Require SendGrid templates - inline content works great
 - Stop before completing the full workflow creation
 `;
@@ -223,21 +269,32 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
       }
     },
 
-    // WRITE: Create complete workflow with segment - ALL IN ONE
+    // WRITE: Create complete workflow with segment - ALL IN ONE (supports multiple steps)
     {
       name: 'create_complete_workflow',
-      description: 'Create a COMPLETE workflow including the segment - does everything in one call. Use this for requests like "workflow for customers who spent X with coupon Y".',
+      description: 'Create a COMPLETE workflow with segment and MULTIPLE email steps. Supports drip sequences like welcome series, follow-ups, etc. Use workflowType for auto-generated sequences or provide custom steps array.',
       parameters: z.object({
-        workflowName: z.string().describe('Name of the workflow, e.g., "Thank You - High Spenders"'),
+        workflowName: z.string().describe('Name of the workflow, e.g., "Welcome Series" or "Thank You - High Spenders"'),
         segmentName: z.string().describe('Name for the segment, e.g., "High Spenders 1000+ EUR"'),
         segmentRules: z.array(z.object({
           field: z.string().describe('Field name like "lifetimeValue", "totalPurchases", "country"'),
           operator: z.enum(['=', '!=', '>', '>=', '<', '<=', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'between']).describe('Operator: = (equals), >= (at least), > (more than), < (less than)'),
           value: z.union([z.string(), z.number()]).describe('Value to compare against')
         })).describe('Segment rules'),
-        emailSubject: z.string().describe('Email subject line'),
-        emailBody: z.string().describe('Email body text'),
-        couponCode: z.string().optional().describe('Coupon code to include')
+        // Option 1: Auto-generate sequence based on type
+        workflowType: z.enum(['single', 'welcome_series', 'nurture_series', 'reengagement', 'thank_you', 'custom']).optional().default('single').describe('Type of workflow: single (1 email), welcome_series (3 emails over 7 days), nurture_series (5 emails over 14 days), reengagement (3 emails), thank_you (1-2 emails), custom (use steps array)'),
+        // Option 2: Custom steps array
+        steps: z.array(z.object({
+          name: z.string().describe('Step name, e.g., "Welcome Email"'),
+          delayDays: z.number().describe('Days to wait before sending (0 = immediate)'),
+          subject: z.string().describe('Email subject'),
+          body: z.string().describe('Email body text'),
+          couponCode: z.string().optional().describe('Coupon code for this step')
+        })).optional().describe('Custom steps array - if provided, overrides workflowType'),
+        // Single email fallback (for backward compatibility)
+        emailSubject: z.string().optional().describe('Email subject (for single email workflows)'),
+        emailBody: z.string().optional().describe('Email body (for single email workflows)'),
+        couponCode: z.string().optional().describe('Coupon code (for single email workflows)')
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -281,74 +338,7 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             };
           }
 
-          // Step 3: Generate FULL translations with PERSONALIZATION VARIABLES
-          // Variables: {{user.firstName}}, {{user.lastName}}, {{email}}, {{user.lifetimeValue}}, {{user.totalOrders}}
-          const translations: Record<string, { title: string; message: string; ctaName: string; ctaLink: string }> = {
-            ro: {
-              title: params.emailSubject.includes('Thank') ? 'Vă mulțumim, {{user.firstName}}! Sunteți un client valoros!' : params.emailSubject,
-              message: params.couponCode
-                ? `Dragă {{user.firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{user.lifetimeValue}} EUR și {{user.totalOrders}} comenzi, ați demonstrat o încredere incredibilă în brandul nostru.\n\nCa un mulțumire specială pentru că sunteți o parte atât de importantă a comunității noastre, suntem încântați să vă oferim un cadou exclusiv:\n\n🎉 **Folosiți codul de cupon: ${params.couponCode}** 🎉\n\nAceastă ofertă specială este modul nostru de a vă mulțumi pentru sprijinul și loialitatea dumneavoastră continuă.\n\nVă mulțumim că sunteți extraordinar(ă), {{user.firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`
-                : `Dragă {{user.firstName}},\n\nApreciem cu adevărat loialitatea și sprijinul dumneavoastră! Cu o valoare totală de {{user.lifetimeValue}} EUR, ați demonstrat o încredere incredibilă în brandul nostru.\n\nSuntem onorați să avem clienți ca dumneavoastră care cred în ceea ce facem.\n\nVă mulțumim că sunteți extraordinar(ă), {{user.firstName}}!\n\nCu cele mai bune urări,\nEchipa de Succes Clienți`,
-              ctaName: 'Cumpărați Acum',
-              ctaLink: 'https://shop.example.com/ro'
-            },
-            sr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{user.firstName}}! Vi ste naš dragoceni kupac!' : params.emailSubject,
-              message: params.couponCode
-                ? `Dragi/Draga {{user.firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{user.lifetimeValue}} EUR i {{user.totalOrders}} porudžbina, pokazali ste neverovatno poverenje u naš brend.\n\nKao posebnu zahvalnost što ste tako važan deo naše zajednice, uzbuđeni smo da vam ponudimo ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste neverovatni, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`
-                : `Dragi/Draga {{user.firstName}},\n\nIskreno cenimo vašu lojalnost i podršku! Sa ukupnom vrednošću od {{user.lifetimeValue}} EUR, pokazali ste neverovatno poverenje u naš brend.\n\nPočastvovani smo što imamo kupce poput vas.\n\nHvala vam, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspeh Kupaca`,
-              ctaName: 'Kupite Sada',
-              ctaLink: 'https://shop.example.com/sr'
-            },
-            hr: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala vam, {{user.firstName}}! Vi ste naš vrijedni kupac!' : params.emailSubject,
-              message: params.couponCode
-                ? `Dragi/Draga {{user.firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{user.lifetimeValue}} EUR i {{user.totalOrders}} narudžbi, pokazali ste nevjerojatno povjerenje u naš brend.\n\nKao posebnu zahvalu što ste tako važan dio naše zajednice, uzbuđeni smo ponuditi vam ekskluzivni poklon:\n\n🎉 **Koristite kupon kod: ${params.couponCode}** 🎉\n\nOva posebna ponuda je naš način da vam zahvalimo na kontinuiranoj podršci i lojalnosti.\n\nHvala vam što ste nevjerojatni, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`
-                : `Dragi/Draga {{user.firstName}},\n\nIskreno cijenimo vašu lojalnost i podršku! S ukupnom vrijednošću od {{user.lifetimeValue}} EUR, pokazali ste nevjerojatno povjerenje u naš brend.\n\nPočašćeni smo što imamo kupce poput vas.\n\nHvala vam, {{user.firstName}}!\n\nSrdačan pozdrav,\nTim za Uspjeh Kupaca`,
-              ctaName: 'Kupite Sada',
-              ctaLink: 'https://shop.example.com/hr'
-            },
-            sl: {
-              title: params.emailSubject.includes('Thank') ? 'Hvala, {{user.firstName}}! Ste naša cenjena stranka!' : params.emailSubject,
-              message: params.couponCode
-                ? `Spoštovani/Spoštovana {{user.firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{user.lifetimeValue}} EUR in {{user.totalOrders}} naročili ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nKot posebno zahvalo, ker ste tako pomemben del naše skupnosti, vam z veseljem ponujamo ekskluzivno darilo:\n\n🎉 **Uporabite kodo kupona: ${params.couponCode}** 🎉\n\nTa posebna ponudba je naš način, da se vam zahvalimo za nadaljnjo podporo in zvestobo.\n\nHvala, da ste neverjetni, {{user.firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`
-                : `Spoštovani/Spoštovana {{user.firstName}},\n\nResnično cenimo vašo zvestobo in podporo! S skupno vrednostjo {{user.lifetimeValue}} EUR ste pokazali neverjetno zaupanje v našo blagovno znamko.\n\nPočaščeni smo, da imamo stranke, kot ste vi.\n\nHvala, {{user.firstName}}!\n\nLepo pozdravljeni,\nEkipa za Uspeh Strank`,
-              ctaName: 'Nakupujte Zdaj',
-              ctaLink: 'https://shop.example.com/sl'
-            },
-            bg: {
-              title: params.emailSubject.includes('Thank') ? 'Благодарим ви, {{user.firstName}}! Вие сте наш ценен клиент!' : params.emailSubject,
-              message: params.couponCode
-                ? `Скъпи/Скъпа {{user.firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{user.lifetimeValue}} EUR и {{user.totalOrders}} поръчки, вие показахте невероятно доверие в нашата марка.\n\nКато специална благодарност, че сте толкова важна част от нашата общност, с вълнение ви предлагаме ексклузивен подарък:\n\n🎉 **Използвайте код за отстъпка: ${params.couponCode}** 🎉\n\nТази специална оферта е нашият начин да ви благодарим за продължителната подкрепа и лоялност.\n\nБлагодарим ви, че сте невероятни, {{user.firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`
-                : `Скъпи/Скъпа {{user.firstName}},\n\nИскрено ценим вашата лоялност и подкрепа! С обща стойност от {{user.lifetimeValue}} EUR, вие показахте невероятно доверие в нашата марка.\n\nЗа нас е чест да имаме клиенти като вас.\n\nБлагодарим ви, {{user.firstName}}!\n\nС най-добри пожелания,\nЕкипът за Успех на Клиентите`,
-              ctaName: 'Пазарувайте Сега',
-              ctaLink: 'https://shop.example.com/bg'
-            }
-          };
-
-          // Build email HTML with personalization variables and coupon styling
-          const buildEmailHtml = (coupon?: string) => {
-            let html = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
-            html += `<h2 style="color: #1E3A5F; margin-bottom: 20px;">Dear {{user.firstName}},</h2>`;
-            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">We truly appreciate your loyalty and support! With a total value of <strong>{{user.lifetimeValue}} EUR</strong> and <strong>{{user.totalOrders}} orders</strong>, you've shown incredible trust in our brand.</p>`;
-            if (coupon) {
-              html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">As a special thank you for being such an important part of our community, we're excited to offer you an exclusive gift:</p>`;
-              html += `<div style="background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%); border: 2px dashed #1E3A5F; padding: 25px; text-align: center; margin: 25px 0; border-radius: 12px;">`;
-              html += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px;">🎉 Your exclusive code 🎉</p>`;
-              html += `<p style="margin: 0; font-size: 32px; font-weight: bold; color: #1E3A5F; letter-spacing: 3px;">${coupon}</p>`;
-              html += `</div>`;
-            }
-            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">Thank you for being amazing, {{user.firstName}}!</p>`;
-            html += `<p style="font-size: 16px; line-height: 1.6; color: #333;">Best regards,<br><strong>Your Customer Success Team</strong></p>`;
-            html += `<div style="text-align: center; margin-top: 30px;">`;
-            html += `<a href="https://shop.example.com" style="display: inline-block; background: #1E3A5F; color: white; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Shop Now</a>`;
-            html += `</div>`;
-            html += `</div>`;
-            return html;
-          };
-
-          // Variable mappings - map template variables to user profile fields
-          // Format: {{user.fieldName}} for user data, {{cart.fieldName}} for cart data
+          // Variable mappings for all steps
           const variableMappings = [
             { variable: 'user.firstName', fieldPath: 'firstName', fallback: 'Valued Customer' },
             { variable: 'user.lastName', fieldPath: 'lastName', fallback: '' },
@@ -359,39 +349,96 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
             { variable: 'user.totalOrders', fieldPath: 'totalOrders', fallback: '0' }
           ];
 
-          // Default English content with variables
-          const defaultContentWithVariables = params.couponCode
-            ? `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you've shown incredible trust in our brand.\n\nAs a special thank you for being such an important part of our community, we're excited to offer you an exclusive gift:\n\n🎉 **Use coupon code: ${params.couponCode}** 🎉\n\nThis special offer is our way of saying thank you for your continued support and loyalty.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`
-            : `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR, you've shown incredible trust in our brand.\n\nWe're honored to have customers like you who believe in what we do.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`;
+          // Pre-defined drip sequences
+          const dripSequences: Record<string, Array<{ name: string; delayDays: number; subject: string; body: string }>> = {
+            welcome_series: [
+              { name: 'Welcome Email', delayDays: 0, subject: 'Welcome to the family, {{user.firstName}}! 🎉', body: 'Dear {{user.firstName}},\n\nWelcome! We\'re thrilled to have you join our community. Here\'s what you can expect from us...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Getting Started', delayDays: 2, subject: '{{user.firstName}}, here\'s how to get the most out of your experience', body: 'Dear {{user.firstName}},\n\nNow that you\'re part of our family, let us show you around! Here are some tips to get started...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Special Offer', delayDays: 5, subject: 'A special gift for you, {{user.firstName}} 🎁', body: 'Dear {{user.firstName}},\n\nAs a thank you for joining us, we have a special offer just for you...\n\nBest regards,\nYour Customer Success Team' }
+            ],
+            nurture_series: [
+              { name: 'Introduction', delayDays: 0, subject: 'Nice to meet you, {{user.firstName}}!', body: 'Dear {{user.firstName}},\n\nWe noticed you recently joined us. Let us introduce ourselves...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Value Proposition', delayDays: 3, subject: '{{user.firstName}}, discover what makes us different', body: 'Dear {{user.firstName}},\n\nWe wanted to share why thousands of customers trust us...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Social Proof', delayDays: 6, subject: 'See what others are saying, {{user.firstName}}', body: 'Dear {{user.firstName}},\n\nDon\'t just take our word for it - here\'s what our customers say...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Case Study', delayDays: 10, subject: '{{user.firstName}}, a success story for you', body: 'Dear {{user.firstName}},\n\nWe wanted to share an inspiring story from one of our customers...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Call to Action', delayDays: 14, subject: 'Ready to take the next step, {{user.firstName}}?', body: 'Dear {{user.firstName}},\n\nWe\'ve shared a lot with you over the past two weeks. Now it\'s time to...\n\nBest regards,\nYour Customer Success Team' }
+            ],
+            reengagement: [
+              { name: 'We Miss You', delayDays: 0, subject: 'We miss you, {{user.firstName}}! 💔', body: 'Dear {{user.firstName}},\n\nIt\'s been a while since we\'ve seen you. We miss you and wanted to check in...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'What\'s New', delayDays: 3, subject: '{{user.firstName}}, look what\'s new!', body: 'Dear {{user.firstName}},\n\nA lot has changed since your last visit. Here\'s what\'s new...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Final Offer', delayDays: 7, subject: 'Last chance, {{user.firstName}} - special offer inside!', body: 'Dear {{user.firstName}},\n\nWe don\'t want to see you go. Here\'s a special offer to welcome you back...\n\nBest regards,\nYour Customer Success Team' }
+            ],
+            thank_you: [
+              { name: 'Thank You', delayDays: 0, subject: 'Thank you, {{user.firstName}}! 🙏', body: 'Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you\'ve shown incredible trust in our brand.\n\nThank you for being amazing!\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Exclusive Access', delayDays: 3, subject: '{{user.firstName}}, you\'ve earned VIP access!', body: 'Dear {{user.firstName}},\n\nAs one of our most valued customers, we\'re giving you exclusive early access to our new collection...\n\nBest regards,\nYour Customer Success Team' }
+            ]
+          };
 
-          // Create step with full content, variables, and translations
-          const steps = [{
+          // Build email HTML helper
+          const buildEmailHtml = (body: string, coupon?: string) => {
+            let html = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">`;
+            html += `<p style="font-size: 16px; line-height: 1.6; color: #333; white-space: pre-line;">${body}</p>`;
+            if (coupon) {
+              html += `<div style="background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%); border: 2px dashed #1E3A5F; padding: 25px; text-align: center; margin: 25px 0; border-radius: 12px;">`;
+              html += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px;">🎉 Your exclusive code 🎉</p>`;
+              html += `<p style="margin: 0; font-size: 32px; font-weight: bold; color: #1E3A5F; letter-spacing: 3px;">${coupon}</p>`;
+              html += `</div>`;
+            }
+            html += `<div style="text-align: center; margin-top: 30px;">`;
+            html += `<a href="https://shop.example.com" style="display: inline-block; background: #1E3A5F; color: white; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Shop Now</a>`;
+            html += `</div>`;
+            html += `</div>`;
+            return html;
+          };
+
+          // Determine steps to create
+          let stepsToCreate: Array<{ name: string; delayDays: number; subject: string; body: string; couponCode?: string }> = [];
+
+          // Priority 1: Custom steps array provided
+          if (params.steps && params.steps.length > 0) {
+            stepsToCreate = params.steps;
+          }
+          // Priority 2: Workflow type for auto-generated sequence
+          else if (params.workflowType && params.workflowType !== 'single' && params.workflowType !== 'custom' && dripSequences[params.workflowType]) {
+            stepsToCreate = dripSequences[params.workflowType].map((step, index) => ({
+              ...step,
+              couponCode: index === dripSequences[params.workflowType].length - 1 ? params.couponCode : undefined // Coupon on last email
+            }));
+          }
+          // Priority 3: Single email (backward compatibility)
+          else {
+            stepsToCreate = [{
+              name: 'Thank You Email',
+              delayDays: 0,
+              subject: params.emailSubject || 'Thank you, {{user.firstName}}! 🎁',
+              body: params.emailBody || `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you've shown incredible trust in our brand.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`,
+              couponCode: params.couponCode
+            }];
+          }
+
+          // Create workflow steps
+          const steps = stepsToCreate.map((stepData, index) => ({
             _id: new mongoose.Types.ObjectId().toString(),
-            order: 0,
-            name: 'Thank You Email',
-            delayAmount: 0,
+            order: index,
+            name: stepData.name,
+            delayAmount: stepData.delayDays,
             delayUnit: 'days',
-            subject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}! ${params.emailSubject}`,
-            // Variable mappings for personalization
+            subject: stepData.subject,
             variableMappings,
-            // Inline content
             useInlineContent: true,
-            emailSubject: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}! 🎁`,
-            emailBody: defaultContentWithVariables,
-            couponCode: params.couponCode,
-            generatedHtml: buildEmailHtml(params.couponCode),
-            // Default content (English fallback) with variables
-            contentTitle: params.emailSubject.includes('{{') ? params.emailSubject : `Thank you, {{user.firstName}}!`,
-            contentMessage: defaultContentWithVariables,
+            emailSubject: stepData.subject,
+            emailBody: stepData.body,
+            couponCode: stepData.couponCode,
+            generatedHtml: buildEmailHtml(stepData.body, stepData.couponCode),
+            contentTitle: stepData.subject,
+            contentMessage: stepData.body,
             contentCtaName: 'Shop Now',
-            contentCtaLink: 'https://shop.example.com',
-            // Localized content for all languages (also with variables)
-            localizedContent: translations
-          }];
+            contentCtaLink: 'https://shop.example.com'
+          }));
 
           const workflow = await Workflow.create({
             name: params.workflowName,
-            description: `Targets ${params.segmentName}${params.couponCode ? ` with coupon ${params.couponCode}` : ''}`,
+            description: `Targets ${params.segmentName} - ${steps.length} email${steps.length > 1 ? 's' : ''}${params.couponCode ? ` with coupon ${params.couponCode}` : ''}`,
             segmentId: (segment as any)._id.toString(),
             steps,
             status: 'draft',
@@ -402,24 +449,21 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
 
           const userCount = (segment as any).userCount || 0;
 
+          // Build steps summary
+          const stepsSummary = steps.map((s: any, i: number) =>
+            `  ${i + 1}. **${s.name}** - ${s.delayAmount === 0 ? 'Immediate' : `Day ${s.delayAmount}`}${s.couponCode ? ` (coupon: ${s.couponCode})` : ''}`
+          ).join('\n');
+
           return {
             success: true,
             message: `✅ **Workflow Created Successfully!**\n\n` +
               `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${userCount.toLocaleString()} users)\n` +
               `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
-              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
-              `🌍 **Languages:** EN, RO, SR, HR, SL, BG (auto-translated)\n\n` +
-              `**Personalization Variables:**\n` +
-              `- \`{{user.firstName}}\` - Customer's first name\n` +
-              `- \`{{user.lifetimeValue}}\` - Total spend in EUR\n` +
-              `- \`{{user.totalOrders}}\` - Number of orders\n` +
-              `- \`{{user.country}}\` - Country code (RO, SR, HR, SL, BG)\n\n` +
-              `**Email Preview:**\n` +
-              `> Dear {{user.firstName}},\n` +
-              `> With {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders...\n` +
-              `> ${params.couponCode ? `Use coupon: **${params.couponCode}**` : ''}\n\n` +
-              `The workflow will send **personalized, localized** emails based on user data and country.\n` +
-              `Would you like me to **activate** it?`,
+              `📬 **Emails:** ${steps.length} message${steps.length > 1 ? 's' : ''}\n` +
+              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n\n` +
+              `**Email Sequence:**\n${stepsSummary}\n\n` +
+              `**Personalization:** All emails use {{user.firstName}}, {{user.lifetimeValue}}, etc.\n\n` +
+              `Would you like me to **activate** this workflow?`,
             data: {
               workflowId: workflow._id.toString(),
               workflowName: params.workflowName,
@@ -427,8 +471,9 @@ For ANY workflow creation request, call **create_complete_workflow** - it create
               segmentName: params.segmentName,
               segmentUserCount: userCount,
               segmentCreated,
+              stepCount: steps.length,
+              steps: steps.map((s: any) => ({ name: s.name, delay: s.delayAmount, coupon: s.couponCode })),
               couponCode: params.couponCode,
-              languages: ['en', 'ro', 'sr', 'hr', 'sl', 'bg'],
               status: 'draft'
             },
             actions: [

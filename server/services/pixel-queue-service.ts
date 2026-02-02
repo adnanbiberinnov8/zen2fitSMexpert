@@ -245,11 +245,11 @@ class PixelQueueService {
     const emailLower = payload.email.toLowerCase().trim();
     const countryNormalized = payload.country.toUpperCase().trim();
 
-    const existingOrder = await Order.findOne({ 
-      orderId: payload.orderId, 
-      source: 'pixel' 
+    const existingOrder = await Order.findOne({
+      orderId: payload.orderId,
+      source: 'pixel'
     });
-    
+
     if (existingOrder) {
       return;
     }
@@ -257,13 +257,16 @@ class PixelQueueService {
     let loyaltyUserId: string | undefined;
     let loyaltyUserEmail: string | undefined;
     let status: 'matched' | 'unmatched' = 'unmatched';
+    let isNewsletterUser = false;
 
     try {
-      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
-      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
-        loyaltyUserId = loyaltyUser._id;
-        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+      const user = await userRepository.getUserByEmail(emailLower);
+      if (user) {
+        // Match to both loyalty AND newsletter users
+        loyaltyUserId = user._id;
+        loyaltyUserEmail = user.email || user.emailLower;
         status = 'matched';
+        isNewsletterUser = user.userType === 'newsletter';
       }
     } catch (err) {
     }
@@ -299,12 +302,22 @@ class PixelQueueService {
     if (payload.orderNumber) {
       await Cart.findOneAndUpdate(
         { orderNumber: payload.orderNumber, status: 'active' },
-        { 
-          status: 'converted', 
+        {
+          status: 'converted',
           convertedOrderId: order._id,
           convertedAt: new Date()
         }
       );
+    }
+
+    // Trigger real-time enrichment for newsletter users
+    if (isNewsletterUser && status === 'matched') {
+      try {
+        const { newsletterOrderEnrichmentService } = await import('./newsletter-order-enrichment-service.js');
+        await newsletterOrderEnrichmentService.enrichUserByEmail(emailLower);
+      } catch (err) {
+        // Silently ignore enrichment errors - will be picked up by scheduled job
+      }
     }
 
     if (status === 'unmatched' && emailLower) {
@@ -316,12 +329,12 @@ class PixelQueueService {
     const emailLower = payload.email.toLowerCase().trim();
     const countryNormalized = payload.country.toUpperCase().trim();
 
-    const existingReturn = await Order.findOne({ 
-      orderId: payload.orderId, 
+    const existingReturn = await Order.findOne({
+      orderId: payload.orderId,
       orderType: 'return',
-      source: 'pixel' 
+      source: 'pixel'
     });
-    
+
     if (existingReturn) {
       return;
     }
@@ -329,13 +342,16 @@ class PixelQueueService {
     let loyaltyUserId: string | undefined;
     let loyaltyUserEmail: string | undefined;
     let status: 'matched' | 'unmatched' = 'unmatched';
+    let isNewsletterUser = false;
 
     try {
-      const loyaltyUser = await userRepository.getUserByEmail(emailLower);
-      if (loyaltyUser && loyaltyUser.userType === 'loyalty') {
-        loyaltyUserId = loyaltyUser._id;
-        loyaltyUserEmail = loyaltyUser.email || loyaltyUser.emailLower;
+      const user = await userRepository.getUserByEmail(emailLower);
+      if (user) {
+        // Match to both loyalty AND newsletter users
+        loyaltyUserId = user._id;
+        loyaltyUserEmail = user.email || user.emailLower;
         status = 'matched';
+        isNewsletterUser = user.userType === 'newsletter';
       }
     } catch (err) {
     }
@@ -371,6 +387,16 @@ class PixelQueueService {
     });
     
     await returnOrder.save();
+
+    // Trigger real-time enrichment for newsletter users (returns affect lifetime value)
+    if (isNewsletterUser && status === 'matched') {
+      try {
+        const { newsletterOrderEnrichmentService } = await import('./newsletter-order-enrichment-service.js');
+        await newsletterOrderEnrichmentService.enrichUserByEmail(emailLower);
+      } catch (err) {
+        // Silently ignore enrichment errors - will be picked up by scheduled job
+      }
+    }
 
     if (status === 'unmatched' && emailLower) {
       await this.upsertUnknownUser(emailLower, payload.email, 'order', countryNormalized, payload.currency?.toUpperCase() || 'EUR', returnOrder._id, Math.abs(payload.totalPrice));
