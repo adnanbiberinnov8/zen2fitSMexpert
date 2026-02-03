@@ -584,7 +584,7 @@ class WorkflowService {
     return run.toObject();
   }
 
-  async getRuns(workflowId: string, limit = 50): Promise<IWorkflowRun[]> {
+  async getRuns(workflowId: string, limit = 1000): Promise<IWorkflowRun[]> {
     await ensureMongoConnection();
     return WorkflowRun.find({ workflowId })
       .sort({ createdAt: -1 })
@@ -604,7 +604,7 @@ class WorkflowService {
       .lean();
   }
 
-  async getWorkflowMessages(workflowId: string, limit = 100): Promise<IWorkflowMessage[]> {
+  async getWorkflowMessages(workflowId: string, limit = 1000): Promise<IWorkflowMessage[]> {
     await ensureMongoConnection();
     return WorkflowMessage.find({ workflowId })
       .sort({ createdAt: -1 })
@@ -898,13 +898,13 @@ class WorkflowService {
     // Fallback: check unknown_users for any IDs not found in all_users_v2
     const foundUserIds = new Set(userDocs.map(d => String(d._id)));
     const missingUserIds = segmentUserIds.filter(id => !foundUserIds.has(id));
-    
+
     if (missingUserIds.length > 0) {
       const unknownDocs = await usersDB.collection('unknown_users').find(
         { _id: { $in: missingUserIds as any[] } },
         { projection: { _id: 1, email: 1 } }
       ).toArray();
-      
+
       for (const doc of unknownDocs) {
         if (doc.email) {
           segmentEmailMap.set(String(doc.email).toLowerCase(), String(doc._id));
@@ -1373,13 +1373,13 @@ class WorkflowService {
           // Process in chunks to handle large segments
           for (let i = 0; i < idsToLookup.length; i += CHUNK_SIZE) {
             const chunk = idsToLookup.slice(i, i + CHUNK_SIZE);
-            
+
             // Query all_users_v2 for loyalty/newsletter users using users database
             const usersDB = mongoose.connection.useDb('users', { useCache: true });
             const loyaltyUsers = await usersDB.collection('all_users_v2')
               .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
               .toArray();
-            
+
             for (const user of loyaltyUsers) {
               const email = (user.emailLower || user.email || '').toLowerCase();
               if (email) {
@@ -1388,10 +1388,10 @@ class WorkflowService {
               }
             }
           }
-          
+
           // Check unknown_users for remaining IDs
           const remainingIds = idsToLookup.filter(id => !allFoundIds.has(id));
-          
+
           if (remainingIds.length > 0) {
             for (let i = 0; i < remainingIds.length; i += CHUNK_SIZE) {
               const chunk = remainingIds.slice(i, i + CHUNK_SIZE);
@@ -1399,7 +1399,7 @@ class WorkflowService {
               const unknownUsers = await usersDB.collection('unknown_users')
                 .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
                 .toArray();
-              
+
               for (const user of unknownUsers) {
                 const email = (user.emailLower || user.email || '').toLowerCase();
                 if (email) segmentEmails.add(email);

@@ -168,7 +168,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
 router.get('/:id/runs', async (req: Request, res: Response) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 50;
+    const limit = parseInt(req.query.limit as string) || 1000;
     const runs = await workflowService.getRuns(req.params.id, limit);
     res.json({ success: true, data: runs });
   } catch (error: any) {
@@ -179,7 +179,7 @@ router.get('/:id/runs', async (req: Request, res: Response) => {
 
 router.get('/:id/messages', async (req: Request, res: Response) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 100;
+    const limit = parseInt(req.query.limit as string) || 1000;
     const messages = await workflowService.getWorkflowMessages(req.params.id, limit);
     res.json({ success: true, data: messages });
   } catch (error: any) {
