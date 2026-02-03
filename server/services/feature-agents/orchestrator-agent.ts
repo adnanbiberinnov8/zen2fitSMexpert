@@ -97,8 +97,9 @@ export class OrchestratorAgent {
    - Example: "Create a campaign", "Send an email to VIP users", "What's the open rate?"
 
 3. **workflow-expert** - Handles automation workflows, triggers, and multi-step email sequences
-   - Keywords: workflow, automation, sequence, drip, trigger, when users enter
+   - Keywords: workflow, automation, sequence, drip, trigger, when users enter, thank you email, welcome series
    - Example: "Create a welcome series", "When a user reaches $1000, send them an email"
+   - IMPORTANT: If user mentions creating an automated email/workflow for customers who meet certain criteria (e.g., "thank you to customers who spent X"), use workflow-expert (NOT segment-expert)
 
 4. **email-builder-expert** - Handles email template creation and styling
    - Keywords: template, design, email builder, modules, layout
@@ -195,6 +196,23 @@ Respond with a JSON object:
 
       // Add user message to conversation
       await addMessage(conversationId, { role: 'user', content: message });
+
+      // Check if there's a pending action and user is confirming
+      if (conversation.pendingAction) {
+        const lowerMessage = message.toLowerCase().trim();
+        const confirmPhrases = ['do it', 'yes', 'confirm', 'ok', 'go ahead', 'proceed', 'create it', 'make it', 'sure', 'yep', 'yeah', 'approved', 'approve'];
+        const cancelPhrases = ['cancel', 'no', 'stop', 'nevermind', 'never mind', 'abort', 'don\'t', 'dont'];
+
+        if (confirmPhrases.some(phrase => lowerMessage.includes(phrase))) {
+          // User is confirming the pending action
+          return this.confirmAction(conversationId, context);
+        }
+
+        if (cancelPhrases.some(phrase => lowerMessage.includes(phrase))) {
+          // User is cancelling the pending action
+          return this.cancelAction(conversationId, context);
+        }
+      }
 
       // Transition to understanding_intent
       loopDetector.recordTransition();
