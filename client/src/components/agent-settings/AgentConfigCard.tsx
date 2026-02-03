@@ -10,7 +10,8 @@
  */
 
 import { useState } from "react";
-import { Bot, Settings, ChevronDown, ChevronUp, Edit2 } from "lucide-react";
+import { Bot, Settings, ChevronDown, ChevronUp, Edit2, Wrench } from "lucide-react";
+import { SkillEditor } from "./SkillEditor";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -73,6 +74,7 @@ export function AgentConfigCard({ config, models, onUpdate }: AgentConfigCardPro
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [isPromptDialogOpen, setIsPromptDialogOpen] = useState(false);
+  const [isSkillEditorOpen, setIsSkillEditorOpen] = useState(false);
   const [localConfig, setLocalConfig] = useState({
     enabled: config.enabled,
     model: config.model,
@@ -341,9 +343,35 @@ export function AgentConfigCard({ config, models, onUpdate }: AgentConfigCardPro
             </div>
 
             {/* Skills Info */}
-            {config.skills && config.skills.length > 0 && (
-              <div className="space-y-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
                 <Label>Available Skills</Label>
+                <Dialog open={isSkillEditorOpen} onOpenChange={setIsSkillEditorOpen}>
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!localConfig.enabled}
+                    >
+                      <Wrench className="h-4 w-4 mr-1" />
+                      Edit Skills
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle>
+                        Skills Editor - {config.name}
+                      </DialogTitle>
+                    </DialogHeader>
+                    <SkillEditor
+                      agentId={config.agentId}
+                      onClose={() => setIsSkillEditorOpen(false)}
+                      embedded={true}
+                    />
+                  </DialogContent>
+                </Dialog>
+              </div>
+              {config.skills && config.skills.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {config.skills.map((skill) => (
                     <Badge
@@ -357,8 +385,11 @@ export function AgentConfigCard({ config, models, onUpdate }: AgentConfigCardPro
                     </Badge>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+              {(!config.skills || config.skills.length === 0) && (
+                <p className="text-xs text-muted-foreground">No hardcoded skills. Click Edit Skills to add custom skills.</p>
+              )}
+            </div>
 
             {/* Delegation */}
             {config.canDelegateToAgents.length > 0 && (

@@ -11,10 +11,12 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import mongoose from 'mongoose';
 import { getAgentConfig, IAgentConfiguration } from '../../models/AgentConfiguration';
 import { getModelId, MODEL_PRICING, DEFAULT_MODEL } from '../../config/model-pricing';
 import { usageTrackingService } from '../usage-tracking-service';
 import { nanoid } from 'nanoid';
+import { AgentSkill as DBAgentSkill, IAgentSkill, getSkillsForAgent } from '../../models/AgentSkill';
 
 // Types
 export interface AgentSkill {
@@ -113,6 +115,11 @@ export abstract class BaseFeatureAgent {
   private configCacheTime: number = 0;
   private readonly CONFIG_CACHE_TTL = 60000; // 1 minute
 
+  // Cached database skills
+  private cachedDBSkills: IAgentSkill[] | null = null;
+  private skillsCacheTime: number = 0;
+  private readonly SKILLS_CACHE_TTL = 60000; // 1 minute
+
   /**
    * Get the agent's configuration, with caching
    */
@@ -179,6 +186,327 @@ export abstract class BaseFeatureAgent {
   }
 
   /**
+   * Get database-defined skills with caching
+   */
+  protected async getDBSkills(): Promise<IAgentSkill[]> {
+    const now = Date.now();
+    if (this.cachedDBSkills && (now - this.skillsCacheTime) < this.SKILLS_CACHE_TTL) {
+      return this.cachedDBSkills;
+    }
+
+    this.cachedDBSkills = await getSkillsForAgent(this.agentId);
+    this.skillsCacheTime = now;
+    return this.cachedDBSkills;
+  }
+
+  /**
+   * Clear skills cache (called when skills are modified via API)
+   */
+  clearSkillsCache(): void {
+    this.cachedDBSkills = null;
+    this.skillsCacheTime = 0;
+  }
+
+  /**
+   * Get all effective skills (hardcoded merged with database)
+   * Database skills can override or extend hardcoded skills
+   */
+  protected async getEffectiveSkills(): Promise<AgentSkill[]> {
+    const dbSkills = await this.getDBSkills();
+
+    // Start with hardcoded skills
+    const skillMap = new Map<string, AgentSkill>();
+    for (const skill of this.skills) {
+      skillMap.set(skill.name, skill);
+    }
+
+    // Add/override with database skills
+    for (const dbSkill of dbSkills) {
+      if (!dbSkill.enabled) continue;
+
+      // Check if this overrides a built-in skill
+      if (dbSkill.overridesBuiltIn && skillMap.has(dbSkill.overridesBuiltIn)) {
+        skillMap.delete(dbSkill.overridesBuiltIn);
+      }
+
+      // Create executable skill from database definition
+      const executableSkill = this.createExecutableSkill(dbSkill);
+      if (executableSkill) {
+        skillMap.set(dbSkill.name, executableSkill);
+      }
+    }
+
+    return Array.from(skillMap.values());
+  }
+
+  /**
+   * Create an executable skill from a database skill definition
+   */
+  private createExecutableSkill(dbSkill: IAgentSkill): AgentSkill | null {
+    try {
+      // Build Zod schema from parameter definitions
+      const schemaShape: Record<string, z.ZodTypeAny> = {};
+      for (const param of dbSkill.parameters) {
+        let zodType: z.ZodTypeAny;
+
+        switch (param.type) {
+          case 'string':
+            zodType = z.string().describe(param.description);
+            break;
+          case 'number':
+            zodType = z.coerce.number().describe(param.description);
+            break;
+          case 'boolean':
+            zodType = z.boolean().describe(param.description);
+            break;
+          case 'enum':
+            if (param.enumValues && param.enumValues.length > 0) {
+              zodType = z.enum(param.enumValues as [string, ...string[]]).describe(param.description);
+            } else {
+              zodType = z.string().describe(param.description);
+            }
+            break;
+          case 'array':
+            zodType = z.array(z.string()).describe(param.description);
+            break;
+          case 'object':
+            zodType = z.record(z.any()).describe(param.description);
+            break;
+          default:
+            zodType = z.any().describe(param.description);
+        }
+
+        if (!param.required) {
+          zodType = zodType.optional();
+        }
+        if (param.default !== undefined) {
+          zodType = zodType.default(param.default);
+        }
+
+        schemaShape[param.name] = zodType;
+      }
+
+      const parameters = z.object(schemaShape);
+
+      return {
+        name: dbSkill.name,
+        description: dbSkill.description,
+        parameters,
+        type: dbSkill.type,
+        execute: async (params: any) => this.executeDBSkill(dbSkill, params)
+      };
+    } catch (error) {
+      console.error(`[BaseAgent] Failed to create executable skill from ${dbSkill.name}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Execute a database-defined skill based on its template
+   */
+  private async executeDBSkill(dbSkill: IAgentSkill, params: any): Promise<AgentActionResult> {
+    const config = dbSkill.templateConfig;
+
+    try {
+      switch (dbSkill.template) {
+        case 'mongodb_query': {
+          if (!config.collection) {
+            return { success: false, message: 'Collection not configured for this skill' };
+          }
+          const db = mongoose.connection.db;
+          if (!db) {
+            return { success: false, message: 'Database not connected' };
+          }
+
+          // Parse query template and substitute parameters
+          const queryStr = this.substituteParams(config.query || '{}', params);
+          const query = JSON.parse(queryStr);
+
+          const projectionStr = config.projection ? this.substituteParams(config.projection, params) : undefined;
+          const projection = projectionStr ? JSON.parse(projectionStr) : undefined;
+
+          const results = await db.collection(config.collection)
+            .find(query, { projection })
+            .limit(100)
+            .toArray();
+
+          const responseMessage = config.responseTemplate
+            ? this.substituteParams(config.responseTemplate, { ...params, results, count: results.length })
+            : `Found ${results.length} results`;
+
+          return {
+            success: true,
+            message: responseMessage,
+            data: results
+          };
+        }
+
+        case 'mongodb_aggregate': {
+          if (!config.collection || !config.pipeline) {
+            return { success: false, message: 'Collection or pipeline not configured' };
+          }
+          const db = mongoose.connection.db;
+          if (!db) {
+            return { success: false, message: 'Database not connected' };
+          }
+
+          const pipelineStr = this.substituteParams(config.pipeline, params);
+          const pipeline = JSON.parse(pipelineStr);
+
+          const results = await db.collection(config.collection)
+            .aggregate(pipeline)
+            .toArray();
+
+          const responseMessage = config.responseTemplate
+            ? this.substituteParams(config.responseTemplate, { ...params, results, count: results.length })
+            : `Aggregation returned ${results.length} results`;
+
+          return {
+            success: true,
+            message: responseMessage,
+            data: results
+          };
+        }
+
+        case 'mongodb_create': {
+          if (!config.collection || !config.updateData) {
+            return { success: false, message: 'Collection or data not configured' };
+          }
+          const db = mongoose.connection.db;
+          if (!db) {
+            return { success: false, message: 'Database not connected' };
+          }
+
+          const dataStr = this.substituteParams(config.updateData, params);
+          const data = JSON.parse(dataStr);
+
+          // Add timestamps
+          data.createdAt = new Date();
+          data.updatedAt = new Date();
+          if (!data._id) {
+            data._id = nanoid();
+          }
+
+          const result = await db.collection(config.collection).insertOne(data);
+
+          return {
+            success: true,
+            message: config.responseTemplate
+              ? this.substituteParams(config.responseTemplate, { ...params, insertedId: result.insertedId })
+              : `Created document with ID: ${result.insertedId}`,
+            data: { insertedId: result.insertedId, document: data }
+          };
+        }
+
+        case 'mongodb_update': {
+          if (!config.collection || !config.updateQuery || !config.updateData) {
+            return { success: false, message: 'Collection, query, or data not configured' };
+          }
+          const db = mongoose.connection.db;
+          if (!db) {
+            return { success: false, message: 'Database not connected' };
+          }
+
+          const queryStr = this.substituteParams(config.updateQuery, params);
+          const query = JSON.parse(queryStr);
+
+          const updateStr = this.substituteParams(config.updateData, params);
+          const update = JSON.parse(updateStr);
+
+          // Add updated timestamp
+          if (update.$set) {
+            update.$set.updatedAt = new Date();
+          } else {
+            update.$set = { updatedAt: new Date() };
+          }
+
+          const result = await db.collection(config.collection).updateMany(query, update);
+
+          return {
+            success: true,
+            message: config.responseTemplate
+              ? this.substituteParams(config.responseTemplate, { ...params, modifiedCount: result.modifiedCount })
+              : `Updated ${result.modifiedCount} documents`,
+            data: { modifiedCount: result.modifiedCount, matchedCount: result.matchedCount }
+          };
+        }
+
+        case 'api_call': {
+          if (!config.url) {
+            return { success: false, message: 'URL not configured for API call' };
+          }
+
+          const url = this.substituteParams(config.url, params);
+          const method = config.method || 'GET';
+          const headers = config.headers || {};
+
+          let body: string | undefined;
+          if (config.bodyTemplate && (method === 'POST' || method === 'PUT')) {
+            body = this.substituteParams(config.bodyTemplate, params);
+          }
+
+          const response = await fetch(url, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              ...headers
+            },
+            body
+          });
+
+          const data = await response.json();
+
+          return {
+            success: response.ok,
+            message: config.responseTemplate
+              ? this.substituteParams(config.responseTemplate, { ...params, data, status: response.status })
+              : `API call ${response.ok ? 'succeeded' : 'failed'} with status ${response.status}`,
+            data
+          };
+        }
+
+        case 'custom': {
+          // Custom skills require code - for security, these should be carefully reviewed
+          // For now, return a message that custom code execution is not enabled
+          return {
+            success: false,
+            message: 'Custom code execution is not enabled for security reasons. Please use a predefined template.'
+          };
+        }
+
+        default:
+          return {
+            success: false,
+            message: `Unknown skill template: ${dbSkill.template}`
+          };
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        message: `Skill execution failed: ${error.message}`
+      };
+    }
+  }
+
+  /**
+   * Substitute {{param}} placeholders in a template string
+   */
+  private substituteParams(template: string, params: Record<string, any>): string {
+    return template.replace(/\{\{(\w+(?:\.\w+)*)\}\}/g, (match, path) => {
+      const keys = path.split('.');
+      let value: any = params;
+      for (const key of keys) {
+        if (value && typeof value === 'object' && key in value) {
+          value = value[key];
+        } else {
+          return match; // Keep original if not found
+        }
+      }
+      return typeof value === 'object' ? JSON.stringify(value) : String(value);
+    });
+  }
+
+  /**
    * Process a user message and return an AI response
    */
   async processMessage(
@@ -202,7 +530,7 @@ export abstract class BaseFeatureAgent {
       const client = getAnthropicClient();
 
       // Build tools from skills
-      const tools = this.buildTools();
+      const tools = await this.buildTools();
 
       // Build system prompt with context
       const basePrompt = await this.getEffectiveSystemPrompt();
@@ -295,7 +623,8 @@ export abstract class BaseFeatureAgent {
     params: any,
     context?: AgentContext
   ): Promise<AgentActionResult> {
-    const skill = this.skills.find(s => s.name === skillName);
+    const effectiveSkills = await this.getEffectiveSkills();
+    const skill = effectiveSkills.find(s => s.name === skillName);
     const startTime = Date.now();
     const sessionId = context?.sessionId || nanoid();
 
@@ -365,21 +694,28 @@ export abstract class BaseFeatureAgent {
   }
 
   /**
-   * Get available skills info (for API)
+   * Get available skills info (for API) - includes both hardcoded and database skills
    */
-  getSkillsInfo(): { name: string; type: string; description: string }[] {
-    return this.skills.map(s => ({
+  async getSkillsInfo(): Promise<{ name: string; type: string; description: string; isFromDB: boolean }[]> {
+    const effectiveSkills = await this.getEffectiveSkills();
+    const dbSkills = await this.getDBSkills();
+    const dbSkillNames = new Set(dbSkills.map(s => s.name));
+
+    return effectiveSkills.map(s => ({
       name: s.name,
       type: s.type,
-      description: s.description
+      description: s.description,
+      isFromDB: dbSkillNames.has(s.name)
     }));
   }
 
   /**
-   * Build Anthropic tools from skills
+   * Build Anthropic tools from skills (async to support database skills)
    */
-  private buildTools(): Anthropic.Tool[] {
-    return this.skills.map(skill => {
+  private async buildTools(): Promise<Anthropic.Tool[]> {
+    const effectiveSkills = await this.getEffectiveSkills();
+
+    return effectiveSkills.map(skill => {
       // Convert Zod schema to JSON Schema
       const jsonSchema = this.zodToJsonSchema(skill.parameters);
 
@@ -428,7 +764,8 @@ export abstract class BaseFeatureAgent {
     const toolUseBlock = response.content.find(block => block.type === 'tool_use');
 
     if (toolUseBlock && toolUseBlock.type === 'tool_use') {
-      const skill = this.skills.find(s => s.name === toolUseBlock.name);
+      const effectiveSkills = await this.getEffectiveSkills();
+      const skill = effectiveSkills.find(s => s.name === toolUseBlock.name);
 
       if (!skill) {
         return {
