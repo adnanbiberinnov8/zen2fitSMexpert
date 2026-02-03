@@ -194,12 +194,13 @@ router.post('/trigger', async (req, res) => {
 
     // Validate jobType against allowed values
     const allowedJobTypes = [
-      'segment_recalculation', 
-      'generate_users', 
+      'segment_recalculation',
+      'generate_users',
       'generate_loyalty_users',
       'generate_newsletter_users',
       'generate_sitefinity_newsletter',
-      'rebuild_profile_cache'
+      'rebuild_profile_cache',
+      'newsletter_order_enrichment'
     ];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
@@ -222,6 +223,8 @@ router.post('/trigger', async (req, res) => {
       jobId = await scheduledJobsService.runGenerateSitefinityNewsletterUsers('manual');
     } else if (jobType === 'rebuild_profile_cache') {
       jobId = await scheduledJobsService.runRebuildProfileCache('manual');
+    } else if (jobType === 'newsletter_order_enrichment') {
+      jobId = await scheduledJobsService.runNewsletterOrderEnrichment('manual');
     } else {
       return res.status(400).json({
         success: false,
@@ -378,6 +381,10 @@ router.post('/:id/resume', async (req, res) => {
       scheduledJobsService.runRebuildProfileCache('manual').catch((err: any) => {
         console.error('Error resuming profile cache rebuild:', err);
       });
+    } else if (job.jobType === 'newsletter_order_enrichment') {
+      scheduledJobsService.runNewsletterOrderEnrichment('manual').catch((err: any) => {
+        console.error('Error resuming newsletter order enrichment:', err);
+      });
     }
 
     res.json({
@@ -508,6 +515,35 @@ router.delete('/batch/by-type', async (req, res) => {
     });
   } catch (error: any) {
     console.error('Error batch deleting system jobs:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/jobs/system/newsletter-order-enrichment/backfill
+ * Run full backfill of order data for ALL newsletter users
+ * Use this for initial setup or to reprocess all users
+ */
+router.post('/newsletter-order-enrichment/backfill', async (req, res) => {
+  try {
+    console.log('📦 Full newsletter order enrichment backfill triggered...');
+
+    const { newsletterOrderEnrichmentService } = await import('../services/newsletter-order-enrichment-service.js');
+    const batchSize = req.body.batchSize || 500;
+
+    // Run in background since this can take a long time
+    const result = await newsletterOrderEnrichmentService.enrichAllNewsletterUsers(batchSize);
+
+    res.json({
+      success: true,
+      message: `Newsletter order enrichment backfill completed`,
+      data: result
+    });
+  } catch (error: any) {
+    console.error('Error running newsletter order enrichment backfill:', error);
     res.status(500).json({
       success: false,
       error: error.message

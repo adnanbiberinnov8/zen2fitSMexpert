@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet, ShoppingCart } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +37,11 @@ interface SystemJob {
       userCount: number;
       executionTime: number;
     }>;
+    // Newsletter order enrichment stats
+    processed?: number;
+    updated?: number;
+    skipped?: number;
+    errors?: number;
   };
   error?: string;
   createdAt: string;
@@ -284,6 +289,8 @@ export default function SystemJobsTab() {
         return "Sitefinity Newsletter Contacts";
       case "rebuild_profile_cache":
         return "Rebuild Profile Cache";
+      case "newsletter_order_enrichment":
+        return "Newsletter Order Enrichment";
       default:
         return jobType;
     }
@@ -355,12 +362,21 @@ export default function SystemJobsTab() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Cache Management</DropdownMenuLabel>
-                <DropdownMenuItem 
+                <DropdownMenuItem
                   onClick={() => handleTriggerJob("rebuild_profile_cache", "Rebuild Profile Cache")}
                   data-testid="menu-rebuild-cache"
                 >
                   <HardDrive className="h-4 w-4 mr-2" />
                   Rebuild Profile Cache
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Data Enrichment</DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => handleTriggerJob("newsletter_order_enrichment", "Newsletter Order Enrichment")}
+                  data-testid="menu-newsletter-order-enrichment"
+                >
+                  <ShoppingCart className="h-4 w-4 mr-2" />
+                  Newsletter Order Enrichment
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -580,6 +596,39 @@ export default function SystemJobsTab() {
                         <div className="text-sm text-muted-foreground">Duplicates Skipped</div>
                         <div className="text-2xl font-bold mt-1">
                           {selectedJob.result.duplicatesSkipped.toLocaleString()}
+                        </div>
+                      </Card>
+                    )}
+                  </>
+                )}
+                {/* Newsletter Order Enrichment Stats */}
+                {selectedJob.result?.updated !== undefined && (
+                  <>
+                    <Card className="p-4">
+                      <div className="text-sm text-muted-foreground">Users Enriched</div>
+                      <div className="text-2xl font-bold text-green-600 mt-1">
+                        {selectedJob.result.updated?.toLocaleString() || 0}
+                      </div>
+                    </Card>
+                    <Card className="p-4">
+                      <div className="text-sm text-muted-foreground">Skipped (No Orders)</div>
+                      <div className="text-2xl font-bold text-gray-600 mt-1">
+                        {selectedJob.result.skipped?.toLocaleString() || 0}
+                      </div>
+                    </Card>
+                    {selectedJob.result.errors !== undefined && selectedJob.result.errors > 0 && (
+                      <Card className="p-4">
+                        <div className="text-sm text-muted-foreground">Errors</div>
+                        <div className="text-2xl font-bold text-red-600 mt-1">
+                          {selectedJob.result.errors.toLocaleString()}
+                        </div>
+                      </Card>
+                    )}
+                    {selectedJob.result.executionTimeMs !== undefined && (
+                      <Card className="p-4">
+                        <div className="text-sm text-muted-foreground">Execution Time</div>
+                        <div className="text-2xl font-bold mt-1">
+                          {formatDuration(selectedJob.result.executionTimeMs)}
                         </div>
                       </Card>
                     )}
