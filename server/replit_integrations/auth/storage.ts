@@ -1,7 +1,8 @@
-import { adminUsers, type AdminUser, type PublicAdminUser } from "@shared/models/auth";
+import { adminUsers, twoFactorCodes, type AdminUser, type PublicAdminUser } from "@shared/models/auth";
 import { db } from "../../db";
-import { eq } from "drizzle-orm";
+import { eq, and, gt } from "drizzle-orm";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 
 const SALT_ROUNDS = 10;
 
@@ -10,11 +11,15 @@ export interface IAuthStorage {
   getUserByEmail(email: string): Promise<AdminUser | undefined>;
   getAllUsers(): Promise<PublicAdminUser[]>;
   createUser(email: string, displayName: string, password: string, role?: string): Promise<PublicAdminUser>;
-  updateUser(id: string, data: { email?: string; displayName?: string; role?: string; isActive?: boolean }): Promise<PublicAdminUser | undefined>;
+  updateUser(id: string, data: { email?: string; displayName?: string; role?: string; isActive?: boolean; twoFactorEnabled?: boolean }): Promise<PublicAdminUser | undefined>;
   updatePassword(id: string, newPassword: string): Promise<boolean>;
   deleteUser(id: string): Promise<boolean>;
   verifyPassword(email: string, password: string): Promise<AdminUser | null>;
   updateLastLogin(id: string): Promise<void>;
+  // 2FA methods
+  generate2FACode(userId: string): Promise<string>;
+  verify2FACode(userId: string, code: string): Promise<boolean>;
+  cleanup2FACodes(userId: string): Promise<void>;
 }
 
 function toPublicUser(user: AdminUser): PublicAdminUser {
@@ -47,7 +52,7 @@ class AuthStorage implements IAuthStorage {
     return toPublicUser(user);
   }
 
-  async updateUser(id: string, data: { email?: string; displayName?: string; role?: string; isActive?: boolean }): Promise<PublicAdminUser | undefined> {
+  async updateUser(id: string, data: { email?: string; displayName?: string; role?: string; isActive?: boolean; twoFactorEnabled?: boolean }): Promise<PublicAdminUser | undefined> {
     const [user] = await db
       .update(adminUsers)
       .set({ ...data, updatedAt: new Date() })
@@ -88,6 +93,70 @@ class AuthStorage implements IAuthStorage {
       .update(adminUsers)
       .set({ lastLoginAt: new Date() })
       .where(eq(adminUsers.id, id));
+  }
+
+  /**
+   * Generate a 6-digit 2FA code for a user
+   * Code expires in 10 minutes
+   */
+  async generate2FACode(userId: string): Promise<string> {
+    // Clean up any existing codes for this user
+    await this.cleanup2FACodes(userId);
+
+    // Generate a 6-digit code
+    const code = crypto.randomInt(100000, 999999).toString();
+
+    // Set expiration to 10 minutes from now
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await db.insert(twoFactorCodes).values({
+      userId,
+      code,
+      expiresAt,
+    });
+
+    return code;
+  }
+
+  /**
+   * Verify a 2FA code for a user
+   * Returns true if code is valid and not expired
+   */
+  async verify2FACode(userId: string, code: string): Promise<boolean> {
+    const now = new Date();
+
+    const [validCode] = await db
+      .select()
+      .from(twoFactorCodes)
+      .where(
+        and(
+          eq(twoFactorCodes.userId, userId),
+          eq(twoFactorCodes.code, code),
+          eq(twoFactorCodes.used, false),
+          gt(twoFactorCodes.expiresAt, now)
+        )
+      );
+
+    if (validCode) {
+      // Mark code as used
+      await db
+        .update(twoFactorCodes)
+        .set({ used: true })
+        .where(eq(twoFactorCodes.id, validCode.id));
+
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Clean up all 2FA codes for a user (expired or used)
+   */
+  async cleanup2FACodes(userId: string): Promise<void> {
+    await db
+      .delete(twoFactorCodes)
+      .where(eq(twoFactorCodes.userId, userId));
   }
 }
 

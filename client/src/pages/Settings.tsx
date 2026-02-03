@@ -23,6 +23,7 @@ interface AdminUser {
   displayName: string;
   role: string;
   isActive: boolean;
+  twoFactorEnabled: boolean;
   lastLoginAt: string | null;
   createdAt: string;
 }
@@ -36,7 +37,7 @@ function UserManagementSection() {
   const [showPassword, setShowPassword] = useState(false);
   
   const [newUser, setNewUser] = useState({ email: '', displayName: '', password: '', role: 'admin' });
-  const [editUser, setEditUser] = useState({ email: '', displayName: '', role: 'admin', isActive: true });
+  const [editUser, setEditUser] = useState({ email: '', displayName: '', role: 'admin', isActive: true, twoFactorEnabled: false });
   const [newPassword, setNewPassword] = useState('');
 
   const { data: usersData, isLoading } = useQuery<{ success: boolean; users: AdminUser[] }>({
@@ -106,9 +107,23 @@ function UserManagementSection() {
     }
   });
 
+  const toggle2FAMutation = useMutation({
+    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
+      const res = await apiRequest(`/api/admin-users/${id}/2fa`, 'PATCH', { enabled });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin-users'] });
+      toast({ title: data.message || "2FA setting updated" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to update 2FA", description: error.message, variant: "destructive" });
+    }
+  });
+
   const handleEditClick = (user: AdminUser) => {
     setSelectedUser(user);
-    setEditUser({ email: user.email, displayName: user.displayName, role: user.role, isActive: user.isActive });
+    setEditUser({ email: user.email, displayName: user.displayName, role: user.role, isActive: user.isActive, twoFactorEnabled: user.twoFactorEnabled });
     setIsEditDialogOpen(true);
   };
 
@@ -220,6 +235,7 @@ function UserManagementSection() {
                   <th className="text-left py-2 font-medium">Email</th>
                   <th className="text-left py-2 font-medium">Role</th>
                   <th className="text-left py-2 font-medium">Status</th>
+                  <th className="text-left py-2 font-medium">2FA</th>
                   <th className="text-left py-2 font-medium">Last Login</th>
                   <th className="text-right py-2 font-medium">Actions</th>
                 </tr>
@@ -238,6 +254,14 @@ function UserManagementSection() {
                       <Badge variant={user.isActive ? 'default' : 'secondary'} className={user.isActive ? 'bg-green-500' : ''}>
                         {user.isActive ? 'Active' : 'Inactive'}
                       </Badge>
+                    </td>
+                    <td className="py-3">
+                      <Switch
+                        checked={user.twoFactorEnabled}
+                        onCheckedChange={(enabled) => toggle2FAMutation.mutate({ id: user.id, enabled })}
+                        disabled={toggle2FAMutation.isPending}
+                        data-testid={`switch-2fa-user-${user.id}`}
+                      />
                     </td>
                     <td className="py-3 text-sm text-gray-500">
                       {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : 'Never'}
@@ -315,8 +339,20 @@ function UserManagementSection() {
                   data-testid="switch-edit-active"
                 />
               </div>
-              <Button 
-                onClick={() => selectedUser && updateUserMutation.mutate({ id: selectedUser.id, data: editUser })} 
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label htmlFor="edit-2fa">Two-Factor Authentication</Label>
+                  <p className="text-xs text-muted-foreground">Require email verification code on login</p>
+                </div>
+                <Switch
+                  id="edit-2fa"
+                  checked={editUser.twoFactorEnabled}
+                  onCheckedChange={(c) => setEditUser({ ...editUser, twoFactorEnabled: c })}
+                  data-testid="switch-edit-2fa"
+                />
+              </div>
+              <Button
+                onClick={() => selectedUser && updateUserMutation.mutate({ id: selectedUser.id, data: editUser })}
                 disabled={updateUserMutation.isPending}
                 className="w-full"
                 data-testid="button-save-user"

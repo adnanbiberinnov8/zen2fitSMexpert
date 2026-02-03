@@ -22,6 +22,7 @@ export const adminUsers = pgTable("admin_users", {
   passwordHash: varchar("password_hash").notNull(),
   role: varchar("role").default("admin"),
   isActive: boolean("is_active").default(true),
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -44,3 +45,15 @@ export type InsertAdminUser = z.infer<typeof insertAdminUserSchema>;
 
 // Public user type (without password hash)
 export type PublicAdminUser = Omit<AdminUser, 'passwordHash'>;
+
+// Two-factor authentication codes table
+export const twoFactorCodes = pgTable("two_factor_codes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => adminUsers.id, { onDelete: 'cascade' }),
+  code: varchar("code", { length: 6 }).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  used: boolean("used").default(false),
+});
+
+export type TwoFactorCode = typeof twoFactorCodes.$inferSelect;
