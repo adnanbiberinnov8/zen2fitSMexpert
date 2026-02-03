@@ -13,6 +13,112 @@ import { getCollectionName, isTestMode, getAgentSettings } from '../../models/Ag
 import { sendGridService } from '../sendgrid-service';
 
 // ============================================================================
+// Country Name/Code Normalization
+// ============================================================================
+
+/**
+ * Maps full country names and alternate codes to the primary code used in the database.
+ * Database stores 2-letter codes (e.g., "SL" for Slovenia, "HR" for Croatia).
+ */
+const COUNTRY_NAME_TO_CODE: Record<string, string> = {
+  // Slovenia (stored as SL in orders)
+  'slovenia': 'SL',
+  'si': 'SL',
+  'svn': 'SL',
+
+  // Croatia
+  'croatia': 'HR',
+  'hrv': 'HR',
+  'cro': 'HR',
+
+  // Serbia
+  'serbia': 'SR',
+  'rs': 'SR',
+  'srb': 'SR',
+
+  // Romania
+  'romania': 'RO',
+  'rom': 'RO',
+  'rou': 'RO',
+
+  // Bulgaria
+  'bulgaria': 'BG',
+  'bgr': 'BG',
+
+  // Germany
+  'germany': 'DE',
+  'deutschland': 'DE',
+  'deu': 'DE',
+
+  // Austria
+  'austria': 'AT',
+  'österreich': 'AT',
+  'aut': 'AT',
+
+  // Hungary
+  'hungary': 'HU',
+  'magyarország': 'HU',
+  'hun': 'HU',
+
+  // Bosnia
+  'bosnia': 'BA',
+  'bosnia and herzegovina': 'BA',
+  'bih': 'BA',
+
+  // Macedonia
+  'macedonia': 'MK',
+  'north macedonia': 'MK',
+  'mkd': 'MK',
+
+  // Czech Republic
+  'czech republic': 'CZ',
+  'czechia': 'CZ',
+  'cze': 'CZ',
+
+  // Poland
+  'poland': 'PL',
+  'polska': 'PL',
+  'pol': 'PL',
+
+  // Slovakia
+  'slovakia': 'SK',
+  'svk': 'SK',
+
+  // Switzerland
+  'switzerland': 'CH',
+  'schweiz': 'CH',
+  'che': 'CH',
+
+  // Italy
+  'italy': 'IT',
+  'italia': 'IT',
+  'ita': 'IT',
+
+  // France
+  'france': 'FR',
+  'fra': 'FR',
+
+  // Netherlands
+  'netherlands': 'NL',
+  'holland': 'NL',
+  'nld': 'NL',
+
+  // Belgium
+  'belgium': 'BE',
+  'bel': 'BE',
+};
+
+/**
+ * Normalize country input to the code format used in the database.
+ * Handles full names (e.g., "Slovenia") and alternate codes (e.g., "SI").
+ * Returns uppercase if no mapping found (assumes it's already a valid code).
+ */
+function normalizeCountryForQuery(input: string): string {
+  const lower = input.toLowerCase().trim();
+  return COUNTRY_NAME_TO_CODE[lower] || input.toUpperCase();
+}
+
+// ============================================================================
 // Dynamic Collection Access
 // ============================================================================
 
@@ -1275,7 +1381,7 @@ export const getOrderAnalyticsSkill: AgentSkill = {
         query.dateTime = { $gte: since };
       }
       if (params.country) {
-        query.country = { $regex: params.country, $options: 'i' };
+        query.country = normalizeCountryForQuery(params.country);
       }
       if (params.status && params.status !== 'all') {
         query.status = params.status;
@@ -1425,7 +1531,7 @@ export const getCartAnalyticsSkill: AgentSkill = {
         query.createdAt = { $gte: since };
       }
       if (params.country) {
-        query.country = { $regex: params.country, $options: 'i' };
+        query.country = normalizeCountryForQuery(params.country);
       }
       if (params.status && params.status !== 'all') {
         query.status = params.status;
