@@ -22,6 +22,7 @@ import {
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 import Anthropic from '@anthropic-ai/sdk';
+import { Workflow, WorkflowRun, WorkflowMessage } from '../../models/Workflow';
 
 // Workflow languages
 const WORKFLOW_LANGUAGES = ['ro', 'sr', 'hr', 'sl', 'bg'] as const;
@@ -307,8 +308,7 @@ Always use these in subjects and body text:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId).lean();
+                    const workflow = await Workflow.findById(params.workflowId).lean();
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
@@ -341,16 +341,13 @@ Always use these in subjects and body text:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId).lean();
+                    const workflow = await Workflow.findById(params.workflowId).lean();
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          const WorkflowRun = mongoose.models.WorkflowRun || mongoose.model('WorkflowRun', new mongoose.Schema({}, { strict: false }));
-          const WorkflowMessage = mongoose.models.WorkflowMessage || mongoose.model('WorkflowMessage', new mongoose.Schema({}, { strict: false }));
-
+                    
           const [runs, messages] = await Promise.all([
             WorkflowRun.aggregate([
               { $match: { workflowId: params.workflowId } },
@@ -429,8 +426,7 @@ Always use these in subjects and body text:
       execute: async (params): Promise<AgentActionResult> => {
         try {
           const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-
+          
           // Step 1: Create or find segment
           let segment = await Segment.findOne({ name: params.segmentName });
           let segmentCreated = false;
@@ -659,8 +655,7 @@ Always use these in subjects and body text:
             return { success: false, message: `Segment not found. Use create_complete_workflow to create both segment and workflow.` };
           }
 
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-
+          
           // Check for duplicate name
           const existing = await Workflow.findOne({ name: params.name });
           if (existing) {
@@ -773,8 +768,7 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId);
+                    const workflow = await Workflow.findById(params.workflowId);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
@@ -841,8 +835,7 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId);
+                    const workflow = await Workflow.findById(params.workflowId);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
@@ -885,8 +878,7 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId);
+                    const workflow = await Workflow.findById(params.workflowId);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
@@ -923,8 +915,7 @@ Always use these in subjects and body text:
       type: 'delete',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const workflow = await Workflow.findById(params.workflowId);
+                    const workflow = await Workflow.findById(params.workflowId);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
@@ -941,9 +932,7 @@ Always use these in subjects and body text:
             return { success: false, message: 'Cannot delete an active workflow. Please pause it first.' };
           }
 
-          const WorkflowRun = mongoose.models.WorkflowRun || mongoose.model('WorkflowRun', new mongoose.Schema({}, { strict: false }));
-          const WorkflowMessage = mongoose.models.WorkflowMessage || mongoose.model('WorkflowMessage', new mongoose.Schema({}, { strict: false }));
-
+                    
           await Promise.all([
             WorkflowRun.deleteMany({ workflowId: params.workflowId }),
             WorkflowMessage.deleteMany({ workflowId: params.workflowId }),
