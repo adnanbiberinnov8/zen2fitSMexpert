@@ -1358,7 +1358,8 @@ export const getOrderAnalyticsSkill: AgentSkill = {
   name: 'get_order_analytics',
   description: 'Get analytics about orders including total orders, revenue, by country, by status, and trends. Use for questions like "how many orders", "total revenue", "orders by country", "sales today".',
   parameters: z.object({
-    days: z.coerce.number().optional().describe('Limit to orders from last N days'),
+    days: z.coerce.number().optional().describe('Limit to orders from last N days (use 1 for today)'),
+    timeframe: z.enum(['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'all_time']).optional().describe('Human-readable timeframe: today, yesterday, this_week, last_week, this_month, last_month, last_7_days, last_30_days, all_time. Use this OR days, not both.'),
     country: z.string().optional().describe('Filter by country'),
     status: z.enum(['received', 'matched', 'unmatched', 'all']).optional().default('all'),
     orderType: z.enum(['order', 'return', 'all']).optional().default('all')
@@ -1375,10 +1376,76 @@ export const getOrderAnalyticsSkill: AgentSkill = {
 
       // Build query
       const query: any = {};
-      if (params.days) {
+
+      // Convert timeframe to date range
+      let daysValue = params.days;
+      let timeframeLabel = '';
+
+      if (params.timeframe && !params.days) {
+        const now = new Date();
+        let startDate: Date | null = null;
+        let endDate: Date | null = null;
+
+        switch (params.timeframe) {
+          case 'today':
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            timeframeLabel = 'today';
+            break;
+          case 'yesterday':
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            timeframeLabel = 'yesterday';
+            break;
+          case 'this_week':
+            const dayOfWeek = now.getDay();
+            const mondayOffset = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset);
+            timeframeLabel = 'this week';
+            break;
+          case 'last_week':
+            const currentDayOfWeek = now.getDay();
+            const mondayOffsetLW = currentDayOfWeek === 0 ? 6 : currentDayOfWeek - 1;
+            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffsetLW);
+            startDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - 7);
+            timeframeLabel = 'last week';
+            break;
+          case 'this_month':
+            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            timeframeLabel = 'this month';
+            break;
+          case 'last_month':
+            startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            endDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            timeframeLabel = 'last month';
+            break;
+          case 'last_7_days':
+            daysValue = 7;
+            timeframeLabel = 'last 7 days';
+            break;
+          case 'last_30_days':
+            daysValue = 30;
+            timeframeLabel = 'last 30 days';
+            break;
+          case 'all_time':
+            timeframeLabel = 'all time';
+            break;
+        }
+
+        if (startDate && endDate) {
+          query.dateTime = { $gte: startDate, $lt: endDate };
+        } else if (startDate) {
+          query.dateTime = { $gte: startDate };
+        }
+      }
+
+      // Handle explicit days parameter
+      if (daysValue) {
         const since = new Date();
-        since.setDate(since.getDate() - params.days);
+        since.setDate(since.getDate() - daysValue);
         query.dateTime = { $gte: since };
+        if (!timeframeLabel) {
+          timeframeLabel = `last ${daysValue} day${daysValue === 1 ? '' : 's'}`;
+        }
       }
       if (params.country) {
         query.country = normalizeCountryForQuery(params.country);
@@ -1469,12 +1536,12 @@ export const getOrderAnalyticsSkill: AgentSkill = {
         typeMap[t._id || 'unknown'] = { count: t.count, total: t.total };
       }
 
-      const timeframeLabel = params.days ? ` (last ${params.days} days)` : '';
+      const timeframeSuffix = timeframeLabel ? ` (${timeframeLabel})` : '';
       const countryLabel = params.country ? ` in ${params.country}` : '';
 
       return {
         success: true,
-        message: `${orderStats.totalOrders.toLocaleString()} orders with €${orderStats.totalRevenue.toLocaleString()} revenue${timeframeLabel}${countryLabel}`,
+        message: `${orderStats.totalOrders.toLocaleString()} orders with €${orderStats.totalRevenue.toLocaleString()} revenue${timeframeSuffix}${countryLabel}`,
         data: {
           totalOrders: orderStats.totalOrders,
           totalRevenue: Math.round(orderStats.totalRevenue * 100) / 100,

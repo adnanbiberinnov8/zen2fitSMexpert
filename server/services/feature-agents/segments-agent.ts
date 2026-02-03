@@ -56,9 +56,13 @@ For questions about data/statistics, use analytics tools:
 
 **Order Analytics:**
 - "how many orders" → **get_order_analytics**
-- "revenue today" → **get_order_analytics** with days=1
+- "revenue today" / "sales today" → **get_order_analytics** with timeframe="today"
+- "orders yesterday" → **get_order_analytics** with timeframe="yesterday"
+- "sales this week" → **get_order_analytics** with timeframe="this_week"
+- "sales last week" → **get_order_analytics** with timeframe="last_week"
+- "orders this month" → **get_order_analytics** with timeframe="this_month"
 - "orders by country" → **get_order_analytics**
-- "sales last week" → **get_order_analytics** with days=7
+- "all time revenue" → **get_order_analytics** with timeframe="all_time"
 
 **Cart/Basket Analytics:**
 - "abandoned carts" → **get_cart_analytics** with status="abandoned"
