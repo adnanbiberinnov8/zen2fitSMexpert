@@ -11,7 +11,6 @@ import {
   listSegmentsSkill,
   listTemplatesSkill,
   listWorkflowsSkill,
-  createSegmentSkill,
   previewSegmentRulesSkill,
   getSegmentFieldsSkill,
   searchSegmentsByIntentSkill,
@@ -36,17 +35,35 @@ const LANGUAGE_LABELS: Record<WorkflowLanguage, string> = {
   bg: 'Bulgarian'
 };
 
-// Initialize Anthropic client for translations
-const anthropic = new Anthropic({
-  apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
-});
+// Initialize Anthropic client for translations (lazy initialization)
+let anthropicClient: Anthropic | null = null;
+
+function getAnthropicClient(): Anthropic | null {
+  if (!process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
+    console.warn('AI_INTEGRATIONS_ANTHROPIC_API_KEY not set - translations will use English fallback');
+    return null;
+  }
+  if (!anthropicClient) {
+    anthropicClient = new Anthropic({
+      apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
+      baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
+    });
+  }
+  return anthropicClient;
+}
 
 // Translate workflow content to a target language
 async function translateWorkflowContent(
   content: { title: string; message: string; ctaName: string; ctaLink: string },
   targetLanguage: WorkflowLanguage
-): Promise<{ title: string; message: string; ctaName: string; ctaLink: string }> {
+): Promise<{ title: string; message: string; ctaName: string; ctaLink: string; wasTranslated: boolean }> {
+  const anthropic = getAnthropicClient();
+
+  // If no API key configured, return English content
+  if (!anthropic) {
+    return { ...content, wasTranslated: false };
+  }
+
   const targetLangName = LANGUAGE_LABELS[targetLanguage];
 
   // Serbian uses Latin alphabet (Latinica)
@@ -56,7 +73,7 @@ async function translateWorkflowContent(
 
   try {
     const message = await anthropic.messages.create({
-      model: 'claude-haiku-4-5',
+      model: 'claude-haiku-4-5-20250514',
       max_tokens: 2048,
       messages: [
         {
@@ -93,34 +110,42 @@ Return ONLY the JSON object with translated "title", "message", "ctaName" fields
         title: translated.title || content.title,
         message: translated.message || content.message,
         ctaName: translated.ctaName || content.ctaName,
-        ctaLink: content.ctaLink // Keep link unchanged
+        ctaLink: content.ctaLink, // Keep link unchanged
+        wasTranslated: true
       };
     }
-    return content;
-  } catch (error) {
-    console.error(`Translation error for ${targetLanguage}:`, error);
-    return content; // Return original on error
+    return { ...content, wasTranslated: false };
+  } catch (error: any) {
+    console.error(`Translation error for ${targetLanguage}:`, error?.message || error);
+    return { ...content, wasTranslated: false }; // Return English on error
   }
 }
 
 // Translate content to all workflow languages
+// Returns translations for each language - uses English fallback if translation fails
 async function translateToAllLanguages(
   content: { title: string; message: string; ctaName: string; ctaLink: string }
-): Promise<Partial<Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>>> {
-  const translations: Partial<Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>> = {};
+): Promise<{ translations: Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>; translatedCount: number }> {
+  const translations: Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }> = {} as Record<WorkflowLanguage, { title: string; message: string; ctaName: string; ctaLink: string }>;
+  let translatedCount = 0;
 
   // Translate to all languages in parallel
   const translationPromises = WORKFLOW_LANGUAGES.map(async (lang) => {
-    const translated = await translateWorkflowContent(content, lang);
-    return { lang, translated };
+    const result = await translateWorkflowContent(content, lang);
+    const { wasTranslated, ...translatedContent } = result;
+    return { lang, translatedContent, wasTranslated };
   });
 
   const results = await Promise.all(translationPromises);
-  for (const { lang, translated } of results) {
-    translations[lang] = translated;
+  for (const { lang, translatedContent, wasTranslated } of results) {
+    // Always populate the language entry - either with translation or English fallback
+    translations[lang] = translatedContent;
+    if (wasTranslated) {
+      translatedCount++;
+    }
   }
 
-  return translations;
+  return { translations, translatedCount };
 }
 
 // Workflow step schema - supports both templates and inline content
@@ -269,10 +294,10 @@ Always use these in subjects and body text:
     listTemplatesSkill,
     listWorkflowsSkill,
 
-    // Segment creation skills - allows workflows agent to create segments when needed
+    // Segment preview skills - allows workflows agent to validate rules before creating
+    // NOTE: createSegmentSkill intentionally NOT included - use create_complete_workflow instead
     getSegmentFieldsSkill,
     previewSegmentRulesSkill,
-    createSegmentSkill,
 
     // READ: Get workflow details
     {
@@ -523,6 +548,7 @@ Always use these in subjects and body text:
           }
 
           // Create workflow steps with translations
+          let totalTranslatedLanguages = 0;
           const steps = await Promise.all(stepsToCreate.map(async (stepData, index) => {
             // Translate content to all languages
             const defaultContent = {
@@ -532,13 +558,9 @@ Always use these in subjects and body text:
               ctaLink: 'https://shop.example.com'
             };
 
-            let localizedContent: Partial<Record<string, { title?: string; message?: string; ctaName?: string; ctaLink?: string }>> = {};
-            try {
-              localizedContent = await translateToAllLanguages(defaultContent);
-            } catch (error) {
-              console.error('Failed to translate workflow content:', error);
-              // Continue without translations on error
-            }
+            // Get translations - always returns content for each language (translated or English fallback)
+            const { translations: localizedContent, translatedCount } = await translateToAllLanguages(defaultContent);
+            totalTranslatedLanguages += translatedCount;
 
             return {
               _id: new mongoose.Types.ObjectId().toString(),
@@ -579,6 +601,14 @@ Always use these in subjects and body text:
             `  ${i + 1}. **${s.name}** - ${s.delayAmount === 0 ? 'Immediate' : `Day ${s.delayAmount}`}${s.couponCode ? ` (coupon: ${s.couponCode})` : ''}`
           ).join('\n');
 
+          // Translation status message
+          const expectedTranslations = WORKFLOW_LANGUAGES.length * steps.length;
+          const translationStatus = totalTranslatedLanguages === expectedTranslations
+            ? `✅ Auto-generated for ${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')}`
+            : totalTranslatedLanguages > 0
+              ? `⚠️ Partial: ${totalTranslatedLanguages}/${expectedTranslations} translations (${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')})`
+              : `⚠️ Using English fallback (translation API not configured)`;
+
           return {
             success: true,
             message: `✅ **Workflow Created Successfully!**\n\n` +
@@ -586,7 +616,7 @@ Always use these in subjects and body text:
               `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
               `📬 **Emails:** ${steps.length} message${steps.length > 1 ? 's' : ''}\n` +
               `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
-              `🌐 **Translations:** Auto-generated for Romanian, Serbian, Croatian, Slovenian, Bulgarian\n\n` +
+              `🌐 **Translations:** ${translationStatus}\n\n` +
               `**Email Sequence:**\n${stepsSummary}\n\n` +
               `**Personalization:** All emails use {{user.firstName}}, {{user.lifetimeValue}}, etc.\n\n` +
               `Would you like me to **activate** this workflow?`,
