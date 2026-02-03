@@ -39,15 +39,13 @@ const LANGUAGE_LABELS: Record<WorkflowLanguage, string> = {
 let anthropicClient: Anthropic | null = null;
 
 function getAnthropicClient(): Anthropic | null {
-  if (!process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
-    console.warn('AI_INTEGRATIONS_ANTHROPIC_API_KEY not set - translations will use English fallback');
+  const apiKey = process.env.ANTHROPIC_API_KEY || process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    console.warn('ANTHROPIC_API_KEY not set - translations will use English fallback');
     return null;
   }
   if (!anthropicClient) {
-    anthropicClient = new Anthropic({
-      apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
-      baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
-    });
+    anthropicClient = new Anthropic({ apiKey });
   }
   return anthropicClient;
 }
