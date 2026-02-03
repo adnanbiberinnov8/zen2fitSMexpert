@@ -204,11 +204,13 @@ router.post('/orchestrated', async (req: Request, res: Response) => {
  */
 router.get('/agents', async (req: Request, res: Response) => {
   try {
-    const agents = Object.entries(featureAgents).map(([feature, agent]) => ({
-      feature,
-      agentId: agent.getAgentId(),
-      skills: agent.getSkillsInfo()
-    }));
+    const agents = await Promise.all(
+      Object.entries(featureAgents).map(async ([feature, agent]) => ({
+        feature,
+        agentId: agent.getAgentId(),
+        skills: await agent.getSkillsInfo()
+      }))
+    );
 
     res.json({
       success: true,

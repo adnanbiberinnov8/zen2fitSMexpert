@@ -91,17 +91,20 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const configs = await getAllAgentConfigs();
 
-    // Enrich with runtime info
-    const enrichedConfigs = configs.map(config => {
+    // Enrich with runtime info (getSkillsInfo is now async)
+    const enrichedConfigs = await Promise.all(configs.map(async config => {
       const feature = config.agentId.replace('-expert', 's').replace('data-analyst', 'data-analyst');
       const agent = featureAgents[feature];
 
+      // getSkillsInfo is async - await it
+      const skills = agent?.getSkillsInfo ? await agent.getSkillsInfo() : [];
+
       return {
         ...transformConfigForFrontend(config),
-        skills: agent?.getSkillsInfo?.() || [],
+        skills,
         isRuntime: !!agent
       };
-    });
+    }));
 
     res.json({
       success: true,
