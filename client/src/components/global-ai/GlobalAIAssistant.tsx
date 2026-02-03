@@ -54,9 +54,14 @@ interface Message {
 
 // Feature detection based on user intent
 const FEATURE_KEYWORDS: Record<string, string[]> = {
-  segments: ['segment', 'users who', 'customers who', 'people who', 'filter users', 'create segment', 'target'],
-  workflows: ['workflow', 'automation', 'drip', 'sequence', 'welcome series', 'email flow', 'nurture'],
-  campaigns: ['campaign', 'send email', 'newsletter', 'blast', 'broadcast', 'mail to'],
+  segments: [
+    'segment', 'users who', 'customers who', 'people who', 'filter users', 'create segment', 'target',
+    // Analytics keywords - route to segments agent which has analytics skills
+    'how many segment', 'segment stats', 'folder', 'platform stats', 'overview', 'total users',
+    'how many users', 'analytics', 'statistics', 'which segment'
+  ],
+  workflows: ['workflow', 'automation', 'drip', 'sequence', 'welcome series', 'email flow', 'nurture', 'how many workflow', 'active workflow'],
+  campaigns: ['campaign', 'send email', 'newsletter', 'blast', 'broadcast', 'mail to', 'how many campaign', 'email performance', 'open rate', 'delivery'],
   'email-builder': ['template', 'email design', 'email template', 'create email', 'build email', 'newsletter template'],
 };
 
@@ -106,8 +111,9 @@ function getNavigationUrl(feature: string, result: any): string | null {
   return null;
 }
 
-// Local storage key for conversation history
+// Local storage keys
 const STORAGE_KEY = 'cdp_ai_conversation';
+const OPEN_STATE_KEY = 'cdp_ai_open';
 
 function loadConversation(): Message[] {
   try {
@@ -135,8 +141,24 @@ function saveConversation(messages: Message[]) {
   }
 }
 
+function loadOpenState(): boolean {
+  try {
+    return localStorage.getItem(OPEN_STATE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveOpenState(isOpen: boolean) {
+  try {
+    localStorage.setItem(OPEN_STATE_KEY, isOpen ? 'true' : 'false');
+  } catch {
+    // Ignore
+  }
+}
+
 export function GlobalAIAssistant() {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(() => loadOpenState());
   const [isExpanded, setIsExpanded] = useState(false);
   const [messages, setMessages] = useState<Message[]>(() => loadConversation());
   const [input, setInput] = useState('');
@@ -154,12 +176,27 @@ export function GlobalAIAssistant() {
     }
   }, [messages]);
 
-  // Scroll to bottom when messages change
+  // Save open state when it changes
   useEffect(() => {
+    saveOpenState(isOpen);
+  }, [isOpen]);
+
+  // Scroll to bottom when messages change or chat opens
+  const scrollToBottom = useCallback(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      // ScrollArea uses a viewport inside, we need to find it
+      const viewport = scrollRef.current.querySelector('[data-radix-scroll-area-viewport]');
+      if (viewport) {
+        viewport.scrollTop = viewport.scrollHeight;
+      }
     }
-  }, [messages, isOpen]);
+  }, []);
+
+  useEffect(() => {
+    // Small delay to ensure content is rendered
+    const timer = setTimeout(scrollToBottom, 50);
+    return () => clearTimeout(timer);
+  }, [messages, isOpen, scrollToBottom]);
 
   // Focus input when opened
   useEffect(() => {
@@ -210,6 +247,9 @@ export function GlobalAIAssistant() {
 
       setMessages(prev => [...prev, assistantMessage]);
 
+      // Scroll to bottom after message is added
+      setTimeout(scrollToBottom, 100);
+
       if (response.pendingAction) {
         setPendingAction(response.pendingAction);
       }
@@ -241,6 +281,7 @@ export function GlobalAIAssistant() {
         content: `Sorry, I encountered an error: ${error.message}`,
         timestamp: new Date()
       }]);
+      setTimeout(scrollToBottom, 100);
     }
   });
 
@@ -279,6 +320,7 @@ export function GlobalAIAssistant() {
       }]);
 
       setPendingAction(null);
+      setTimeout(scrollToBottom, 100);
 
       // Navigate to created item
       if (result.success) {
@@ -300,6 +342,7 @@ export function GlobalAIAssistant() {
         description: error.message,
         variant: 'destructive'
       });
+      setTimeout(scrollToBottom, 100);
     }
   });
 
@@ -319,8 +362,12 @@ export function GlobalAIAssistant() {
     }]);
 
     setInput('');
+
+    // Scroll to bottom after user message
+    setTimeout(scrollToBottom, 50);
+
     chatMutation.mutate({ message: trimmedInput, feature });
-  }, [input, chatMutation]);
+  }, [input, chatMutation, scrollToBottom]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -343,6 +390,7 @@ export function GlobalAIAssistant() {
       content: 'Action cancelled. What else can I help you with?',
       timestamp: new Date()
     }]);
+    setTimeout(scrollToBottom, 100);
   };
 
   if (!isOpen) {
@@ -421,13 +469,14 @@ export function GlobalAIAssistant() {
             </div>
             <h4 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How can I help you?</h4>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-              I can create segments, workflows, campaigns, and email templates.
+              I can answer questions, show analytics, and create segments, workflows, campaigns & templates.
             </p>
             <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
               {[
+                'How many segments do I have?',
+                'Show me platform statistics',
                 'Create a segment for VIP customers',
-                'Build a welcome email workflow',
-                'Create a promotional campaign'
+                'Build a welcome email workflow'
               ].map((suggestion, i) => (
                 <button
                   key={i}

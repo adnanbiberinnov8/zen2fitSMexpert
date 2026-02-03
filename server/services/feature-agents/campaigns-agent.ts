@@ -14,7 +14,9 @@ import {
   getUserFieldsSkill,
   createSegmentSkill,
   previewSegmentRulesSkill,
-  getSegmentFieldsSkill
+  getSegmentFieldsSkill,
+  getCampaignAnalyticsSkill,
+  getPlatformStatsSkill
 } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
@@ -97,6 +99,10 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
 - Wait for user confirmation on simple requests`;
 
   protected skills: AgentSkill[] = [
+    // Analytics skills
+    getCampaignAnalyticsSkill,
+    getPlatformStatsSkill,
+
     // Shared skills for cross-agent data access
     listSegmentsSkill,
     listTemplatesSkill,

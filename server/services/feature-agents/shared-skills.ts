@@ -916,6 +916,335 @@ export const setAgentDatabaseModeSkill: AgentSkill = {
 };
 
 /**
+ * Shared skill: Get segment analytics
+ * Answers questions like "how many segments in HR folder", "segment statistics"
+ */
+export const getSegmentAnalyticsSkill: AgentSkill = {
+  name: 'get_segment_analytics',
+  description: 'Get analytics and statistics about segments. Use this to answer questions like "how many segments do I have", "segments in folder X", "which segment has the most users", etc.',
+  parameters: z.object({
+    folder: z.string().optional().describe('Filter by folder name (case-insensitive partial match)'),
+    minUserCount: z.coerce.number().optional().describe('Minimum user count'),
+    maxUserCount: z.coerce.number().optional().describe('Maximum user count'),
+    sortBy: z.enum(['userCount', 'name', 'createdAt', 'updatedAt']).optional().default('userCount').describe('Sort field'),
+    sortOrder: z.enum(['asc', 'desc']).optional().default('desc').describe('Sort order'),
+    limit: z.coerce.number().optional().default(10).describe('Limit results')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const Segment = await getModel('segments');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
+      // Build query
+      const query: any = { isActive: { $ne: false } };
+
+      if (params.folder) {
+        query.folder = { $regex: params.folder, $options: 'i' };
+      }
+
+      if (params.minUserCount !== undefined || params.maxUserCount !== undefined) {
+        query.userCount = {};
+        if (params.minUserCount !== undefined) query.userCount.$gte = params.minUserCount;
+        if (params.maxUserCount !== undefined) query.userCount.$lte = params.maxUserCount;
+      }
+
+      // Get filtered segments
+      const sortField = params.sortBy || 'userCount';
+      const sortOrder = params.sortOrder === 'asc' ? 1 : -1;
+
+      const segments = await Segment.find(query)
+        .sort({ [sortField]: sortOrder })
+        .limit(params.limit || 10)
+        .lean();
+
+      // Get total count for the filter
+      const totalCount = await Segment.countDocuments(query);
+
+      // Get all segments for overall stats
+      const allSegments = await Segment.find({ isActive: { $ne: false } }).lean();
+
+      // Calculate folder distribution
+      const folderCounts: Record<string, number> = {};
+      let totalUsers = 0;
+
+      for (const seg of allSegments) {
+        const folder = (seg as any).folder || 'Uncategorized';
+        folderCounts[folder] = (folderCounts[folder] || 0) + 1;
+        totalUsers += (seg as any).userCount || 0;
+      }
+
+      // Format results
+      const formatted = segments.map((s: any) => ({
+        id: s._id.toString(),
+        name: s.name,
+        folder: s.folder || 'Uncategorized',
+        userCount: s.userCount || 0,
+        rulesCount: s.rules?.length || 0,
+        lastCalculated: s.lastCalculated
+      }));
+
+      // Build message based on query
+      let message = '';
+      if (params.folder) {
+        message = `Found ${totalCount} segment(s) in folder matching "${params.folder}"${modeLabel}`;
+      } else {
+        message = `Total: ${allSegments.length} segments with ${totalUsers.toLocaleString()} total users${modeLabel}`;
+      }
+
+      return {
+        success: true,
+        message,
+        data: {
+          segments: formatted,
+          stats: {
+            totalSegments: allSegments.length,
+            matchingSegments: totalCount,
+            totalUsersAcrossSegments: totalUsers,
+            folderDistribution: folderCounts,
+            avgUsersPerSegment: allSegments.length > 0 ? Math.round(totalUsers / allSegments.length) : 0
+          },
+          testMode
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Get platform-wide statistics
+ * Answers questions about overall system health and usage
+ */
+export const getPlatformStatsSkill: AgentSkill = {
+  name: 'get_platform_stats',
+  description: 'Get overall platform statistics including user counts, segments, campaigns, and workflows. Use this for questions like "how many users do I have", "platform overview", "system stats".',
+  parameters: z.object({}),
+  type: 'read',
+  execute: async (): Promise<AgentActionResult> => {
+    try {
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
+      // Get models
+      const Segment = await getModel('segments');
+      const Workflow = await getModel('workflows');
+      const Campaign = await getModel('campaigns');
+
+      // Get user counts from the actual user collections
+      const db = mongoose.connection.db;
+      let loyaltyCount = 0;
+      let newsletterCount = 0;
+
+      try {
+        loyaltyCount = await db!.collection('all_users_v2').countDocuments();
+        newsletterCount = await db!.collection('all_users_newsletter').countDocuments();
+      } catch {
+        // Collections might not exist
+      }
+
+      // Get segment stats
+      const segmentStats = await Segment.aggregate([
+        { $match: { isActive: { $ne: false } } },
+        { $group: {
+          _id: null,
+          count: { $sum: 1 },
+          totalUsers: { $sum: '$userCount' },
+          avgUsers: { $avg: '$userCount' }
+        }}
+      ]);
+
+      // Get workflow stats
+      const workflowStats = await Workflow.aggregate([
+        { $group: {
+          _id: '$status',
+          count: { $sum: 1 }
+        }}
+      ]);
+
+      // Get campaign stats
+      const campaignStats = await Campaign.aggregate([
+        { $group: {
+          _id: '$status',
+          count: { $sum: 1 },
+          totalDelivered: { $sum: '$stats.delivered' },
+          totalOpens: { $sum: '$stats.unique_opens' }
+        }}
+      ]);
+
+      const workflowByStatus: Record<string, number> = {};
+      for (const w of workflowStats) {
+        workflowByStatus[w._id || 'unknown'] = w.count;
+      }
+
+      const campaignByStatus: Record<string, number> = {};
+      let totalDelivered = 0;
+      let totalOpens = 0;
+      for (const c of campaignStats) {
+        campaignByStatus[c._id || 'unknown'] = c.count;
+        totalDelivered += c.totalDelivered || 0;
+        totalOpens += c.totalOpens || 0;
+      }
+
+      const segStats = segmentStats[0] || { count: 0, totalUsers: 0, avgUsers: 0 };
+
+      return {
+        success: true,
+        message: `Platform has ${(loyaltyCount + newsletterCount).toLocaleString()} users, ${segStats.count} segments, ${Object.values(workflowByStatus).reduce((a, b) => a + b, 0)} workflows, and ${Object.values(campaignByStatus).reduce((a, b) => a + b, 0)} campaigns${modeLabel}`,
+        data: {
+          users: {
+            total: loyaltyCount + newsletterCount,
+            loyalty: loyaltyCount,
+            newsletter: newsletterCount
+          },
+          segments: {
+            count: segStats.count,
+            totalUsersInSegments: segStats.totalUsers,
+            avgUsersPerSegment: Math.round(segStats.avgUsers || 0)
+          },
+          workflows: {
+            total: Object.values(workflowByStatus).reduce((a, b) => a + b, 0),
+            byStatus: workflowByStatus
+          },
+          campaigns: {
+            total: Object.values(campaignByStatus).reduce((a, b) => a + b, 0),
+            byStatus: campaignByStatus,
+            totalDelivered,
+            totalOpens,
+            overallOpenRate: totalDelivered > 0 ? Math.round((totalOpens / totalDelivered) * 100) : 0
+          },
+          testMode
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Get workflow analytics
+ */
+export const getWorkflowAnalyticsSkill: AgentSkill = {
+  name: 'get_workflow_analytics',
+  description: 'Get analytics about workflows including status distribution, performance stats. Use for questions like "how many active workflows", "workflow performance".',
+  parameters: z.object({
+    status: z.enum(['draft', 'active', 'paused', 'archived', 'all']).optional().default('all')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const Workflow = await getModel('workflows');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
+      const query: any = {};
+      if (params.status && params.status !== 'all') {
+        query.status = params.status;
+      }
+
+      const workflows = await Workflow.find(query).lean();
+
+      // Aggregate stats
+      const byStatus: Record<string, number> = {};
+      let totalRuns = 0;
+      let totalSteps = 0;
+
+      for (const w of workflows) {
+        const status = (w as any).status || 'unknown';
+        byStatus[status] = (byStatus[status] || 0) + 1;
+        totalRuns += (w as any).stats?.totalRuns || 0;
+        totalSteps += (w as any).steps?.length || 0;
+      }
+
+      return {
+        success: true,
+        message: `Found ${workflows.length} workflow(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}${modeLabel}`,
+        data: {
+          count: workflows.length,
+          byStatus,
+          totalRuns,
+          totalSteps,
+          avgStepsPerWorkflow: workflows.length > 0 ? Math.round(totalSteps / workflows.length) : 0,
+          testMode
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Get campaign analytics
+ */
+export const getCampaignAnalyticsSkill: AgentSkill = {
+  name: 'get_campaign_analytics',
+  description: 'Get analytics about campaigns including delivery rates, open rates, status distribution. Use for questions like "campaign performance", "how many emails sent".',
+  parameters: z.object({
+    status: z.enum(['draft', 'scheduled', 'queued', 'sending', 'paused', 'completed', 'failed', 'all']).optional().default('all'),
+    days: z.coerce.number().optional().describe('Limit to campaigns from last N days')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const Campaign = await getModel('campaigns');
+      const testMode = await isTestMode();
+      const modeLabel = testMode ? ' [TEST MODE]' : '';
+
+      const query: any = {};
+      if (params.status && params.status !== 'all') {
+        query.status = params.status;
+      }
+      if (params.days) {
+        const since = new Date();
+        since.setDate(since.getDate() - params.days);
+        query.created_at = { $gte: since };
+      }
+
+      const campaigns = await Campaign.find(query).lean();
+
+      // Aggregate stats
+      const byStatus: Record<string, number> = {};
+      let totalDelivered = 0;
+      let totalOpens = 0;
+      let totalClicks = 0;
+      let totalRecipients = 0;
+
+      for (const c of campaigns) {
+        const status = (c as any).status || 'unknown';
+        byStatus[status] = (byStatus[status] || 0) + 1;
+        totalDelivered += (c as any).stats?.delivered || 0;
+        totalOpens += (c as any).stats?.unique_opens || 0;
+        totalClicks += (c as any).stats?.clicks || 0;
+        totalRecipients += (c as any).recipient_count || 0;
+      }
+
+      return {
+        success: true,
+        message: `Found ${campaigns.length} campaign(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}${params.days ? ` from last ${params.days} days` : ''}${modeLabel}`,
+        data: {
+          count: campaigns.length,
+          byStatus,
+          totalRecipients,
+          totalDelivered,
+          totalOpens,
+          totalClicks,
+          deliveryRate: totalRecipients > 0 ? Math.round((totalDelivered / totalRecipients) * 100) : 0,
+          openRate: totalDelivered > 0 ? Math.round((totalOpens / totalDelivered) * 100) : 0,
+          clickRate: totalOpens > 0 ? Math.round((totalClicks / totalOpens) * 100) : 0,
+          testMode
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
  * Get all shared skills
  */
 export const sharedSkills = {
@@ -929,5 +1258,9 @@ export const sharedSkills = {
   getSegmentFields: getSegmentFieldsSkill,
   createSegment: createSegmentSkill,
   getAgentSettings: getAgentSettingsSkill,
-  setAgentDatabaseMode: setAgentDatabaseModeSkill
+  setAgentDatabaseMode: setAgentDatabaseModeSkill,
+  getSegmentAnalytics: getSegmentAnalyticsSkill,
+  getPlatformStats: getPlatformStatsSkill,
+  getWorkflowAnalytics: getWorkflowAnalyticsSkill,
+  getCampaignAnalytics: getCampaignAnalyticsSkill
 };

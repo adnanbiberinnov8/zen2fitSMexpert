@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
-import { listSegmentsSkill } from './shared-skills';
+import { listSegmentsSkill, getSegmentAnalyticsSkill, getPlatformStatsSkill } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 
@@ -41,31 +41,41 @@ export class SegmentsAgent extends BaseFeatureAgent {
 ## 🧠 THINK → ANALYZE → ACT
 
 Before responding:
-1. **THINK**: What segment does the user want?
-2. **ANALYZE**: What rules make sense? Estimate audience size.
-3. **ACT**: Use **create_segment** to build it immediately
+1. **THINK**: What does the user want? (create segment, analytics question, or list segments?)
+2. **ANALYZE**: Use the right tool for the job
+3. **ACT**: Execute immediately with the correct tool
 
-## ⚡ CRITICAL: Be Proactive
+## 📊 ANALYTICS QUESTIONS - Use Analytics Tools!
 
-When user describes ANY audience, IMMEDIATELY create the segment:
+For questions about data/statistics, use analytics tools:
+- "how many segments in HR" → **get_segment_analytics** with folder="HR"
+- "segment statistics" → **get_segment_analytics**
+- "how many users" → **get_platform_stats**
+- "platform overview" → **get_platform_stats**
+- "which segment has most users" → **get_segment_analytics** with sortBy="userCount"
+
+## ⚡ CREATE - Be Proactive
+
+When user describes ANY audience to create, IMMEDIATELY create the segment:
 - "segment for women" → Create segment with gender = female
 - "VIP customers" → Create segment with lifetimeValue >= 500
 - "high spenders" → Create segment with lifetimeValue >= 1000
 
-### Example Request:
+### Example Create Request:
 "Create a segment for customers who spent over 500 euros"
 
 ### Your ONE Tool Call:
 \`\`\`json
 {
   "name": "High Spenders 500+ EUR",
-  "rules": [{"field": "lifetimeValue", "operator": "greater_than", "value": 500}]
+  "rules": [{"field": "lifetimeValue", "operator": ">=", "value": 500}]
 }
 \`\`\`
 
-## 📊 Be Data-Driven
+## 📈 Be Data-Driven
 
 - Always report user counts with context (e.g., "12,500 users - 2.2% of your base")
+- For analytics, provide clear summaries with numbers
 - Generate descriptive segment names automatically
 - Use smart defaults - don't ask unnecessary questions
 
@@ -92,20 +102,30 @@ When user describes ANY audience, IMMEDIATELY create the segment:
 | one of, any of | in |
 | includes, has | contains |
 
-## 🎯 Tools (Priority Order)
-1. **create_segment** ← PRIMARY TOOL - just create it!
-2. **preview_rules** - Test rules before creating
+## 🎯 Tools (Choose Based on Intent)
+
+**For Analytics/Questions:**
+1. **get_segment_analytics** - Count segments, filter by folder, find top segments
+2. **get_platform_stats** - Overall platform statistics (users, segments, campaigns)
 3. **list_segments** - Browse existing segments
-4. **get_segment** - Get details
+
+**For Creation:**
+1. **create_segment** ← PRIMARY for creating new segments
+2. **preview_rules** - Test rules before creating
+3. **get_segment** - Get specific segment details
 
 ## ⛔ DO NOT
-- Ask "would you like me to create this?" - JUST DO IT
-- Ask for confirmation on simple segment creation
+- Ask "would you like me to create this?" for simple requests - JUST DO IT
+- Confuse analytics questions with create requests
 - Describe what you could do - DO IT`;
 
   protected skills: AgentSkill[] = [
     // Shared skill for listing segments
     listSegmentsSkill,
+
+    // Analytics skills
+    getSegmentAnalyticsSkill,
+    getPlatformStatsSkill,
 
     // READ: Get segment details
     {

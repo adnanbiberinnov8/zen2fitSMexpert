@@ -16,7 +16,9 @@ import {
   getSegmentFieldsSkill,
   searchSegmentsByIntentSkill,
   getAgentSettingsSkill,
-  setAgentDatabaseModeSkill
+  setAgentDatabaseModeSkill,
+  getWorkflowAnalyticsSkill,
+  getPlatformStatsSkill
 } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
@@ -251,6 +253,10 @@ Always use these in subjects and body text:
 `;
 
   protected skills: AgentSkill[] = [
+    // Analytics skills
+    getWorkflowAnalyticsSkill,
+    getPlatformStatsSkill,
+
     // Settings skills - check/change database mode
     getAgentSettingsSkill,
     setAgentDatabaseModeSkill,
