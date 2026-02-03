@@ -1378,7 +1378,7 @@ export const getOrderAnalyticsSkill: AgentSkill = {
       const query: any = {};
 
       // Convert timeframe to date range
-      let daysValue = params.days;
+      // Use UTC for consistent date boundaries regardless of server timezone
       let timeframeLabel = '';
 
       if (params.timeframe && !params.days) {
@@ -1386,44 +1386,59 @@ export const getOrderAnalyticsSkill: AgentSkill = {
         let startDate: Date | null = null;
         let endDate: Date | null = null;
 
+        // Helper to create UTC midnight for a given date
+        const utcMidnight = (year: number, month: number, day: number) => {
+          return new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
+        };
+
+        // Get current date in UTC
+        const utcYear = now.getUTCFullYear();
+        const utcMonth = now.getUTCMonth();
+        const utcDay = now.getUTCDate();
+        const utcDayOfWeek = now.getUTCDay();
+
         switch (params.timeframe) {
           case 'today':
-            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            startDate = utcMidnight(utcYear, utcMonth, utcDay);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay + 1);
             timeframeLabel = 'today';
             break;
           case 'yesterday':
-            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            startDate = utcMidnight(utcYear, utcMonth, utcDay - 1);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay);
             timeframeLabel = 'yesterday';
             break;
           case 'this_week':
-            const dayOfWeek = now.getDay();
-            const mondayOffset = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset);
+            const mondayOffset = utcDayOfWeek === 0 ? 6 : utcDayOfWeek - 1;
+            startDate = utcMidnight(utcYear, utcMonth, utcDay - mondayOffset);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay + 1);
             timeframeLabel = 'this week';
             break;
           case 'last_week':
-            const currentDayOfWeek = now.getDay();
-            const mondayOffsetLW = currentDayOfWeek === 0 ? 6 : currentDayOfWeek - 1;
-            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffsetLW);
-            startDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - 7);
+            const mondayOffsetLW = utcDayOfWeek === 0 ? 6 : utcDayOfWeek - 1;
+            const thisWeekMonday = utcMidnight(utcYear, utcMonth, utcDay - mondayOffsetLW);
+            startDate = new Date(thisWeekMonday.getTime() - 7 * 24 * 60 * 60 * 1000);
+            endDate = thisWeekMonday;
             timeframeLabel = 'last week';
             break;
           case 'this_month':
-            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            startDate = utcMidnight(utcYear, utcMonth, 1);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay + 1);
             timeframeLabel = 'this month';
             break;
           case 'last_month':
-            startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-            endDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            startDate = utcMidnight(utcYear, utcMonth - 1, 1);
+            endDate = utcMidnight(utcYear, utcMonth, 1);
             timeframeLabel = 'last month';
             break;
           case 'last_7_days':
-            daysValue = 7;
+            startDate = utcMidnight(utcYear, utcMonth, utcDay - 6);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay + 1);
             timeframeLabel = 'last 7 days';
             break;
           case 'last_30_days':
-            daysValue = 30;
+            startDate = utcMidnight(utcYear, utcMonth, utcDay - 29);
+            endDate = utcMidnight(utcYear, utcMonth, utcDay + 1);
             timeframeLabel = 'last 30 days';
             break;
           case 'all_time':
@@ -1438,14 +1453,16 @@ export const getOrderAnalyticsSkill: AgentSkill = {
         }
       }
 
-      // Handle explicit days parameter
-      if (daysValue) {
-        const since = new Date();
-        since.setDate(since.getDate() - daysValue);
-        query.dateTime = { $gte: since };
-        if (!timeframeLabel) {
-          timeframeLabel = `last ${daysValue} day${daysValue === 1 ? '' : 's'}`;
-        }
+      // Handle explicit days parameter (only if no timeframe was set)
+      if (params.days && !params.timeframe) {
+        const now = new Date();
+        const utcYear = now.getUTCFullYear();
+        const utcMonth = now.getUTCMonth();
+        const utcDay = now.getUTCDate();
+        const startDate = new Date(Date.UTC(utcYear, utcMonth, utcDay - params.days + 1, 0, 0, 0, 0));
+        const endDate = new Date(Date.UTC(utcYear, utcMonth, utcDay + 1, 0, 0, 0, 0));
+        query.dateTime = { $gte: startDate, $lt: endDate };
+        timeframeLabel = `last ${params.days} day${params.days === 1 ? '' : 's'}`;
       }
       if (params.country) {
         query.country = normalizeCountryForQuery(params.country);
