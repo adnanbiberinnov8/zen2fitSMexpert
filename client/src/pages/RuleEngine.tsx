@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { Settings2, Save, Eye, Plus, FolderPlus, Folder, Clock } from "lucide-react";
 import { useLocation } from "wouter";
-import { FeatureAgent } from "@/components/feature-agent";
 import Header from "@/components/Header";
 import RuleBuilder from "@/components/RuleBuilder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -218,18 +217,6 @@ export default function RuleEngine() {
           </p>
         </div>
 
-        {/* AI Assistant */}
-        <FeatureAgent
-          feature="segments"
-          context={{
-            isEditMode,
-            currentRules: rules,
-            segmentName,
-            previewCount: previewData?.count
-          }}
-          onActionComplete={() => queryClient.invalidateQueries({ queryKey: ["/api/segments"] })}
-        />
-        
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Rule Builder */}
           <div className="lg:col-span-2 space-y-6">

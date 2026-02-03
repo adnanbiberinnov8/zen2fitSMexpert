@@ -32,6 +32,7 @@ import EmailStyles from "@/pages/EmailStyles";
 import ModuleLibrary from "@/pages/ModuleLibrary";
 import ImageLibrary from "@/pages/ImageLibrary";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
+import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -83,6 +84,7 @@ function Router() {
           <Route component={NotFound} />
         </Switch>
       </div>
+      <GlobalAIAssistant />
     </div>
   );
 }

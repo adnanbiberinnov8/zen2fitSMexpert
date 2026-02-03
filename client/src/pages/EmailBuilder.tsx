@@ -38,7 +38,6 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { EmailModule, EmailTemplate, ModuleType, moduleTypes, supportedLanguages, languageLabels, SupportedLanguage, MultiLanguageContent, LanguageContent } from "../../../shared/email-builder-schema";
-import { FeatureAgent } from "@/components/feature-agent";
 
 const moduleTypeIcons: Record<ModuleType, any> = {
   header: Layout,
@@ -730,16 +729,6 @@ export default function EmailBuilder() {
           <p className="text-gray-500">Create and manage email templates with reusable modules</p>
         </div>
       </div>
-
-      {/* AI Assistant */}
-      <FeatureAgent
-        feature="email-builder"
-        context={{ templateCount: templates.length, moduleCount: modules.length }}
-        onActionComplete={() => {
-          queryClient.invalidateQueries({ queryKey: ["/api/email-builder/templates"] });
-          queryClient.invalidateQueries({ queryKey: ["/api/email-builder/modules"] });
-        }}
-      />
 
       <Tabs defaultValue="templates" className="space-y-6">
         <TabsList>

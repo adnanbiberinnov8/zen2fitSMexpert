@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { FeatureAgent } from "@/components/feature-agent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -264,13 +263,6 @@ export default function Workflows() {
           </DialogContent>
         </Dialog>
       </div>
-
-      {/* AI Assistant */}
-      <FeatureAgent
-        feature="workflows"
-        context={{ workflowCount: workflows.length }}
-        onActionComplete={() => queryClient.invalidateQueries({ queryKey: ['/api/workflows'] })}
-      />
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12">

@@ -1,7 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { FeatureAgent } from "@/components/feature-agent";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -299,13 +298,6 @@ export default function Campaigns() {
           </Link>
         </div>
       </div>
-
-      {/* AI Assistant */}
-      <FeatureAgent
-        feature="campaigns"
-        context={{ campaignCount: campaignList.length }}
-        onActionComplete={() => queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] })}
-      />
 
       <div className="mb-6 space-y-4 overflow-x-auto">
         {/* Status Filters */}
