@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
-import { listSegmentsSkill, getSegmentAnalyticsSkill, getPlatformStatsSkill } from './shared-skills';
+import { listSegmentsSkill, getSegmentAnalyticsSkill, getPlatformStatsSkill, getOrderAnalyticsSkill, getCartAnalyticsSkill } from './shared-skills';
 import { mongoSegmentationService } from '../mongo-segmentation-service';
 import mongoose from 'mongoose';
 
@@ -53,6 +53,17 @@ For questions about data/statistics, use analytics tools:
 - "how many users" → **get_platform_stats**
 - "platform overview" → **get_platform_stats**
 - "which segment has most users" → **get_segment_analytics** with sortBy="userCount"
+
+**Order Analytics:**
+- "how many orders" → **get_order_analytics**
+- "revenue today" → **get_order_analytics** with days=1
+- "orders by country" → **get_order_analytics**
+- "sales last week" → **get_order_analytics** with days=7
+
+**Cart/Basket Analytics:**
+- "abandoned carts" → **get_cart_analytics** with status="abandoned"
+- "cart conversion" → **get_cart_analytics**
+- "how many baskets" → **get_cart_analytics**
 
 ## ⚡ CREATE - Be Proactive
 
@@ -126,6 +137,8 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
     // Analytics skills
     getSegmentAnalyticsSkill,
     getPlatformStatsSkill,
+    getOrderAnalyticsSkill,
+    getCartAnalyticsSkill,
 
     // READ: Get segment details
     {

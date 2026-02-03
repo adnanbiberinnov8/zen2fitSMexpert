@@ -1245,6 +1245,287 @@ export const getCampaignAnalyticsSkill: AgentSkill = {
 };
 
 /**
+ * Shared skill: Get order analytics
+ * Answers questions about orders, revenue, sales trends
+ */
+export const getOrderAnalyticsSkill: AgentSkill = {
+  name: 'get_order_analytics',
+  description: 'Get analytics about orders including total orders, revenue, by country, by status, and trends. Use for questions like "how many orders", "total revenue", "orders by country", "sales today".',
+  parameters: z.object({
+    days: z.coerce.number().optional().describe('Limit to orders from last N days'),
+    country: z.string().optional().describe('Filter by country'),
+    status: z.enum(['received', 'matched', 'unmatched', 'all']).optional().default('all'),
+    orderType: z.enum(['order', 'return', 'all']).optional().default('all')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const db = mongoose.connection.db;
+      if (!db) {
+        return { success: false, message: 'Database not connected' };
+      }
+
+      const ordersCollection = db.collection('orders');
+
+      // Build query
+      const query: any = {};
+      if (params.days) {
+        const since = new Date();
+        since.setDate(since.getDate() - params.days);
+        query.dateTime = { $gte: since };
+      }
+      if (params.country) {
+        query.country = { $regex: params.country, $options: 'i' };
+      }
+      if (params.status && params.status !== 'all') {
+        query.status = params.status;
+      }
+      if (params.orderType && params.orderType !== 'all') {
+        query.orderType = params.orderType;
+      }
+
+      // Aggregate stats
+      const stats = await ordersCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalOrders: { $sum: 1 },
+            totalRevenue: { $sum: '$totalPrice' },
+            totalItems: { $sum: '$quantity' },
+            avgOrderValue: { $avg: '$totalPrice' },
+            totalDiscount: { $sum: '$discount' }
+          }
+        }
+      ]).toArray();
+
+      // By country
+      const byCountry = await ordersCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: '$country',
+            count: { $sum: 1 },
+            revenue: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { revenue: -1 } },
+        { $limit: 10 }
+      ]).toArray();
+
+      // By status
+      const byStatus = await ordersCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 }
+          }
+        }
+      ]).toArray();
+
+      // By order type (orders vs returns)
+      const byType = await ordersCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: '$orderType',
+            count: { $sum: 1 },
+            total: { $sum: '$totalPrice' }
+          }
+        }
+      ]).toArray();
+
+      // Recent orders (last 7 days trend)
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const dailyTrend = await ordersCollection.aggregate([
+        { $match: { ...query, dateTime: { $gte: sevenDaysAgo } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$dateTime' } },
+            orders: { $sum: 1 },
+            revenue: { $sum: '$totalPrice' }
+          }
+        },
+        { $sort: { _id: 1 } }
+      ]).toArray();
+
+      const orderStats = stats[0] || { totalOrders: 0, totalRevenue: 0, totalItems: 0, avgOrderValue: 0, totalDiscount: 0 };
+
+      const statusMap: Record<string, number> = {};
+      for (const s of byStatus) {
+        statusMap[s._id || 'unknown'] = s.count;
+      }
+
+      const typeMap: Record<string, { count: number; total: number }> = {};
+      for (const t of byType) {
+        typeMap[t._id || 'unknown'] = { count: t.count, total: t.total };
+      }
+
+      const timeframeLabel = params.days ? ` (last ${params.days} days)` : '';
+      const countryLabel = params.country ? ` in ${params.country}` : '';
+
+      return {
+        success: true,
+        message: `${orderStats.totalOrders.toLocaleString()} orders with €${orderStats.totalRevenue.toLocaleString()} revenue${timeframeLabel}${countryLabel}`,
+        data: {
+          totalOrders: orderStats.totalOrders,
+          totalRevenue: Math.round(orderStats.totalRevenue * 100) / 100,
+          totalItems: orderStats.totalItems,
+          avgOrderValue: Math.round(orderStats.avgOrderValue * 100) / 100,
+          totalDiscount: Math.round(orderStats.totalDiscount * 100) / 100,
+          byCountry: byCountry.map(c => ({
+            country: c._id,
+            orders: c.count,
+            revenue: Math.round(c.revenue * 100) / 100
+          })),
+          byStatus: statusMap,
+          byType: typeMap,
+          dailyTrend: dailyTrend.map(d => ({
+            date: d._id,
+            orders: d.orders,
+            revenue: Math.round(d.revenue * 100) / 100
+          }))
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
+ * Shared skill: Get cart/basket analytics
+ * Answers questions about shopping carts, abandoned carts, conversion
+ */
+export const getCartAnalyticsSkill: AgentSkill = {
+  name: 'get_cart_analytics',
+  description: 'Get analytics about shopping carts/baskets including abandoned carts, conversion rates, cart values. Use for questions like "abandoned carts", "cart conversion", "how many baskets", "cart value".',
+  parameters: z.object({
+    status: z.enum(['active', 'converted', 'abandoned', 'all']).optional().default('all'),
+    days: z.coerce.number().optional().describe('Limit to carts from last N days'),
+    country: z.string().optional().describe('Filter by country')
+  }),
+  type: 'read',
+  execute: async (params): Promise<AgentActionResult> => {
+    try {
+      const db = mongoose.connection.db;
+      if (!db) {
+        return { success: false, message: 'Database not connected' };
+      }
+
+      const cartsCollection = db.collection('carts');
+
+      // Build query
+      const query: any = {};
+      if (params.days) {
+        const since = new Date();
+        since.setDate(since.getDate() - params.days);
+        query.createdAt = { $gte: since };
+      }
+      if (params.country) {
+        query.country = { $regex: params.country, $options: 'i' };
+      }
+      if (params.status && params.status !== 'all') {
+        query.status = params.status;
+      }
+
+      // Aggregate stats
+      const stats = await cartsCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalCarts: { $sum: 1 },
+            totalValue: { $sum: '$cartTotal' },
+            avgCartValue: { $avg: '$cartTotal' },
+            totalItems: { $sum: { $size: { $ifNull: ['$items', []] } } }
+          }
+        }
+      ]).toArray();
+
+      // By status
+      const byStatus = await cartsCollection.aggregate([
+        { $match: params.days ? { createdAt: query.createdAt } : {} },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            value: { $sum: '$cartTotal' }
+          }
+        }
+      ]).toArray();
+
+      // By country (top 10)
+      const byCountry = await cartsCollection.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: '$country',
+            count: { $sum: 1 },
+            value: { $sum: '$cartTotal' }
+          }
+        },
+        { $sort: { value: -1 } },
+        { $limit: 10 }
+      ]).toArray();
+
+      // Calculate conversion rate
+      const statusMap: Record<string, { count: number; value: number }> = {};
+      let totalCarts = 0;
+      let convertedCarts = 0;
+      let abandonedCarts = 0;
+      let abandonedValue = 0;
+
+      for (const s of byStatus) {
+        statusMap[s._id || 'unknown'] = { count: s.count, value: Math.round(s.value * 100) / 100 };
+        totalCarts += s.count;
+        if (s._id === 'converted') convertedCarts = s.count;
+        if (s._id === 'abandoned') {
+          abandonedCarts = s.count;
+          abandonedValue = s.value;
+        }
+      }
+
+      const conversionRate = totalCarts > 0 ? Math.round((convertedCarts / totalCarts) * 100) : 0;
+      const abandonmentRate = totalCarts > 0 ? Math.round((abandonedCarts / totalCarts) * 100) : 0;
+
+      const cartStats = stats[0] || { totalCarts: 0, totalValue: 0, avgCartValue: 0, totalItems: 0 };
+
+      const timeframeLabel = params.days ? ` (last ${params.days} days)` : '';
+      const statusLabel = params.status !== 'all' ? ` with status "${params.status}"` : '';
+
+      return {
+        success: true,
+        message: `${cartStats.totalCarts.toLocaleString()} carts${statusLabel}${timeframeLabel}. ${abandonedCarts} abandoned (€${Math.round(abandonedValue).toLocaleString()} potential revenue). ${conversionRate}% conversion rate.`,
+        data: {
+          totalCarts: cartStats.totalCarts,
+          totalValue: Math.round(cartStats.totalValue * 100) / 100,
+          avgCartValue: Math.round(cartStats.avgCartValue * 100) / 100,
+          totalItems: cartStats.totalItems,
+          byStatus: statusMap,
+          byCountry: byCountry.map(c => ({
+            country: c._id || 'Unknown',
+            carts: c.count,
+            value: Math.round(c.value * 100) / 100
+          })),
+          metrics: {
+            conversionRate,
+            abandonmentRate,
+            abandonedCarts,
+            abandonedValue: Math.round(abandonedValue * 100) / 100,
+            convertedCarts
+          }
+        }
+      };
+    } catch (error: any) {
+      return { success: false, message: error.message };
+    }
+  }
+};
+
+/**
  * Get all shared skills
  */
 export const sharedSkills = {
@@ -1262,5 +1543,7 @@ export const sharedSkills = {
   getSegmentAnalytics: getSegmentAnalyticsSkill,
   getPlatformStats: getPlatformStatsSkill,
   getWorkflowAnalytics: getWorkflowAnalyticsSkill,
-  getCampaignAnalytics: getCampaignAnalyticsSkill
+  getCampaignAnalytics: getCampaignAnalyticsSkill,
+  getOrderAnalytics: getOrderAnalyticsSkill,
+  getCartAnalytics: getCartAnalyticsSkill
 };

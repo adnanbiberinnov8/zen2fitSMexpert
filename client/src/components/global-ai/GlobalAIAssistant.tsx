@@ -58,7 +58,10 @@ const FEATURE_KEYWORDS: Record<string, string[]> = {
     'segment', 'users who', 'customers who', 'people who', 'filter users', 'create segment', 'target',
     // Analytics keywords - route to segments agent which has analytics skills
     'how many segment', 'segment stats', 'folder', 'platform stats', 'overview', 'total users',
-    'how many users', 'analytics', 'statistics', 'which segment'
+    'how many users', 'analytics', 'statistics', 'which segment',
+    // Orders & Carts analytics
+    'order', 'orders', 'revenue', 'sales', 'sold', 'purchased',
+    'cart', 'carts', 'basket', 'baskets', 'abandoned', 'conversion'
   ],
   workflows: ['workflow', 'automation', 'drip', 'sequence', 'welcome series', 'email flow', 'nurture', 'how many workflow', 'active workflow'],
   campaigns: ['campaign', 'send email', 'newsletter', 'blast', 'broadcast', 'mail to', 'how many campaign', 'email performance', 'open rate', 'delivery'],
@@ -473,10 +476,10 @@ export function GlobalAIAssistant() {
             </p>
             <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
               {[
+                'How many orders this week?',
+                'Show me abandoned carts',
                 'How many segments do I have?',
-                'Show me platform statistics',
-                'Create a segment for VIP customers',
-                'Build a welcome email workflow'
+                'Create a segment for VIP customers'
               ].map((suggestion, i) => (
                 <button
                   key={i}
