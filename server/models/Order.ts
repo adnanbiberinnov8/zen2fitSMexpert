@@ -5,8 +5,16 @@ export interface OrderItem {
   sku: string;
   name: string;
   price: number;
+  discountPrice?: number;
   quantity: number;
   category?: string;
+}
+
+export interface OrderAddress {
+  address: string;
+  city: string;
+  zipcode: string;
+  country: string;
 }
 
 export interface IOrder extends Document {
@@ -17,6 +25,9 @@ export interface IOrder extends Document {
   emailLower: string;
   loyaltyUserId?: string;
   loyaltyUserEmail?: string;
+  bbisUserId?: string;
+  bbisOrderId?: string;
+  bbisStoreId?: string;
   shippingFee?: number;
   totalPrice: number;
   discount: number;
@@ -24,6 +35,8 @@ export interface IOrder extends Document {
   currency: string;
   country: string;
   items: OrderItem[];
+  billingAddress?: OrderAddress;
+  shippingAddress?: OrderAddress;
   dateTime: Date;
   coupons: string[];
   source: string;
@@ -42,8 +55,16 @@ const OrderItemSchema = new Schema({
   sku: { type: String, required: true },
   name: { type: String, required: true },
   price: { type: Number, required: true },
+  discountPrice: { type: Number },
   quantity: { type: Number, required: true },
   category: { type: String }
+}, { _id: false });
+
+const OrderAddressSchema = new Schema({
+  address: { type: String, required: true },
+  city: { type: String, required: true },
+  zipcode: { type: String, required: true },
+  country: { type: String, required: true }
 }, { _id: false });
 
 const OrderSchema = new Schema<IOrder>({
@@ -54,6 +75,9 @@ const OrderSchema = new Schema<IOrder>({
   emailLower: { type: String, required: true, index: true },
   loyaltyUserId: { type: String, index: true },
   loyaltyUserEmail: { type: String },
+  bbisUserId: { type: String, index: true },
+  bbisOrderId: { type: String, index: true },
+  bbisStoreId: { type: String, index: true },
   shippingFee: { type: Number },
   totalPrice: { type: Number, required: true },
   discount: { type: Number, default: 0 },
@@ -61,6 +85,8 @@ const OrderSchema = new Schema<IOrder>({
   currency: { type: String, required: true, default: 'EUR' },
   country: { type: String, required: true },
   items: { type: [OrderItemSchema], default: [] },
+  billingAddress: { type: OrderAddressSchema },
+  shippingAddress: { type: OrderAddressSchema },
   dateTime: { type: Date, required: true },
   coupons: { type: [String], default: [] },
   source: { type: String, required: true, default: 'pixel' },
@@ -70,8 +96,8 @@ const OrderSchema = new Schema<IOrder>({
     default: 'order'
   },
   originalOrderId: { type: String, index: true },
-  status: { 
-    type: String, 
+  status: {
+    type: String,
     enum: ['received', 'matched', 'unmatched'],
     default: 'received'
   },

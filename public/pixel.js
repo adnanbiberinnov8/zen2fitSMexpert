@@ -69,6 +69,17 @@
       return;
     }
     
+    // Helper to format address
+    function formatAddress(addr) {
+      if (!addr) return undefined;
+      return {
+        address: String(addr.address || ''),
+        city: String(addr.city || ''),
+        zipcode: String(addr.zipcode || ''),
+        country: String(addr.country || '').toUpperCase()
+      };
+    }
+
     // Prepare payload
     var payload = {
       email: String(orderData.email).trim(),
@@ -79,26 +90,49 @@
       currency: String(orderData.currency || 'EUR').toUpperCase(),
       country: String(orderData.country || '').toUpperCase(),
       items: Array.isArray(orderData.items) ? orderData.items.map(function(item) {
-        return {
+        var mappedItem = {
           sku: String(item.sku || ''),
           name: String(item.name || ''),
           price: Number(item.price) || 0,
           quantity: Number(item.quantity) || 1,
           category: item.category ? String(item.category) : undefined
         };
+        if (item.discountPrice !== undefined && item.discountPrice !== null) {
+          mappedItem.discountPrice = Number(item.discountPrice);
+        }
+        return mappedItem;
       }) : [],
       dateTime: orderData.dateTime || new Date().toISOString(),
       coupons: Array.isArray(orderData.coupons) ? orderData.coupons.map(String) : []
     };
-    
+
     // Add optional shippingFee if provided
     if (orderData.shippingFee !== undefined && orderData.shippingFee !== null) {
       payload.shippingFee = Number(orderData.shippingFee);
     }
-    
+
     // Add optional orderNumber if provided
     if (orderData.orderNumber) {
       payload.orderNumber = String(orderData.orderNumber);
+    }
+
+    // Add optional BBIS fields if provided
+    if (orderData.bbisUserId) {
+      payload.bbisUserId = String(orderData.bbisUserId);
+    }
+    if (orderData.bbisOrderId) {
+      payload.bbisOrderId = String(orderData.bbisOrderId);
+    }
+    if (orderData.bbisStoreId) {
+      payload.bbisStoreId = String(orderData.bbisStoreId);
+    }
+
+    // Add optional addresses if provided
+    if (orderData.billingAddress) {
+      payload.billingAddress = formatAddress(orderData.billingAddress);
+    }
+    if (orderData.shippingAddress) {
+      payload.shippingAddress = formatAddress(orderData.shippingAddress);
     }
     
     log('Sending order:', payload);

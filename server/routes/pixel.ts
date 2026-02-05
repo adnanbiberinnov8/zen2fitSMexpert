@@ -57,8 +57,17 @@ const orderItemSchema = z.object({
   sku: z.string().default(''),
   name: z.string().default(''),
   price: z.number().min(0).default(0),
+  discountPrice: z.number().min(0).optional(),
   quantity: z.number().int().min(1).default(1),
   category: z.string().optional()
+});
+
+// Validation schema for address
+const addressSchema = z.object({
+  address: z.string().min(1),
+  city: z.string().min(1),
+  zipcode: z.string().min(1),
+  country: z.string().min(2).max(3)
 });
 
 // Validation schema for incoming pixel order data
@@ -66,6 +75,9 @@ const pixelOrderSchema = z.object({
   email: z.string().email(),
   orderId: z.string().min(1),
   orderNumber: z.string().optional(),
+  bbisUserId: z.string().optional(),
+  bbisOrderId: z.string().optional(),
+  bbisStoreId: z.string().optional(),
   shippingFee: z.number().min(0).nullable().optional(),
   totalPrice: z.number().min(0),
   discount: z.number().min(0).default(0),
@@ -73,6 +85,8 @@ const pixelOrderSchema = z.object({
   currency: z.string().length(3).default('EUR'),
   country: z.string().min(2).max(3),
   items: z.array(orderItemSchema).max(100).default([]),
+  billingAddress: addressSchema.optional(),
+  shippingAddress: addressSchema.optional(),
   dateTime: z.string().datetime().optional(),
   coupons: z.array(z.string()).max(20).default([])
 });
@@ -100,11 +114,16 @@ const pixelReturnSchema = z.object({
   orderId: z.string().min(1),
   shippingFee: z.number().min(0).nullable().optional(),
   originalOrderId: z.string().min(1),
+  bbisUserId: z.string().optional(),
+  bbisOrderId: z.string().optional(),
+  bbisStoreId: z.string().optional(),
   totalPrice: z.number().min(0),
   quantity: z.number().int().min(1),
   currency: z.string().length(3).default('EUR'),
   country: z.string().min(2).max(3),
   items: z.array(orderItemSchema).max(100).default([]),
+  billingAddress: addressSchema.optional(),
+  shippingAddress: addressSchema.optional(),
   dateTime: z.string().datetime().optional(),
   reason: z.string().optional()
 });
@@ -242,6 +261,9 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
+      bbisUserId: data.bbisUserId,
+      bbisOrderId: data.bbisOrderId,
+      bbisStoreId: data.bbisStoreId,
       shippingFee: data.shippingFee,
       totalPrice: data.totalPrice,
       discount: data.discount,
@@ -249,6 +271,8 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
       currency: data.currency.toUpperCase(),
       country: countryNormalized,
       items: data.items,
+      billingAddress: data.billingAddress,
+      shippingAddress: data.shippingAddress,
       dateTime: data.dateTime ? new Date(data.dateTime) : new Date(),
       coupons: data.coupons,
       source: 'pixel',
@@ -677,6 +701,9 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
       emailLower,
       loyaltyUserId,
       loyaltyUserEmail,
+      bbisUserId: data.bbisUserId,
+      bbisOrderId: data.bbisOrderId,
+      bbisStoreId: data.bbisStoreId,
       shippingFee: data.shippingFee ? -Math.abs(data.shippingFee) : undefined,
       totalPrice: -Math.abs(data.totalPrice), // Ensure negative price for returns
       discount: 0,
@@ -685,8 +712,11 @@ router.post('/returns', validateApiKey, async (req: Request, res: Response) => {
       country: countryNormalized,
       items: data.items.map(item => ({
         ...item,
-        price: -Math.abs(item.price) // Negative item prices too
+        price: -Math.abs(item.price), // Negative item prices too
+        discountPrice: item.discountPrice ? -Math.abs(item.discountPrice) : undefined
       })),
+      billingAddress: data.billingAddress,
+      shippingAddress: data.shippingAddress,
       dateTime: data.dateTime ? new Date(data.dateTime) : new Date(),
       coupons: [],
       source: 'pixel',
