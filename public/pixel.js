@@ -140,21 +140,7 @@
     // Mark as sent immediately to prevent race conditions
     sentOrders[orderId] = true;
     
-    // Try sendBeacon first (works even during page unload)
-    if (navigator.sendBeacon && !callback) {
-      var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      var headers = config.apiKey ? { 'X-API-Key': config.apiKey } : {};
-      
-      // sendBeacon doesn't support custom headers, so append API key to URL
-      var url = apiEndpoint + (config.apiKey ? '?apiKey=' + encodeURIComponent(config.apiKey) : '');
-      
-      if (navigator.sendBeacon(url, blob)) {
-        log('Order sent via sendBeacon');
-        return;
-      }
-    }
-    
-    // Fallback to fetch/XHR
+    // Send via fetch (keepalive: true survives page unloads like sendBeacon)
     var headers = {
       'Content-Type': 'application/json'
     };

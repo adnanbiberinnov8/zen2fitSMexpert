@@ -6,6 +6,7 @@ import { OptOut } from '../models/OptOut';
 import { UnknownUser } from '../models/UnknownUser';
 import { userRepository } from '../services/user-repository';
 import { pixelQueueService } from '../services/pixel-queue-service';
+import { isAuthenticated } from '../replit_integrations/auth';
 
 const router = Router();
 
@@ -153,43 +154,6 @@ const validateApiKey = (req: Request, res: Response, next: Function) => {
   next();
 };
 
-// Internal admin auth middleware - allows same-origin requests or requires admin API key
-const validateInternalAccess = (req: Request, res: Response, next: Function) => {
-  // Check for admin API key in header or query
-  const adminKey = req.headers['x-admin-key'] || req.query.adminKey;
-  const validAdminKey = process.env.ADMIN_API_KEY;
-  
-  // If admin key is configured and provided, validate it
-  if (validAdminKey && adminKey) {
-    if (adminKey === validAdminKey) {
-      return next();
-    }
-    return res.status(401).json({ error: 'Invalid admin key' });
-  }
-  
-  // Allow same-origin requests (internal admin UI)
-  const origin = req.headers.origin;
-  const referer = req.headers.referer;
-  const host = req.headers.host;
-  
-  // Check if request is from same origin (internal)
-  const isSameOrigin = !origin || // No origin = same-origin request
-    (origin && host && origin.includes(host)) ||
-    (referer && host && referer.includes(host));
-  
-  if (isSameOrigin) {
-    return next();
-  }
-  
-  // External request without valid admin key
-  if (validAdminKey) {
-    return res.status(401).json({ error: 'Admin key required for external access' });
-  }
-  
-  // No admin key configured - allow access (for backwards compatibility)
-  console.warn('⚠️ ADMIN_API_KEY not configured - allowing unauthenticated access to admin endpoints');
-  next();
-};
 
 // POST /api/pixel/orders - Receive order from tracking pixel
 router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
@@ -368,7 +332,7 @@ router.post('/orders', validateApiKey, async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/orders - List all orders (internal admin use)
-router.get('/orders', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/orders', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -487,7 +451,7 @@ router.get('/orders', validateInternalAccess, async (req: Request, res: Response
 });
 
 // GET /api/pixel/orders/by-user/:userId - Get orders for a specific loyalty user (internal admin use)
-router.get('/orders/by-user/:userId', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/orders/by-user/:userId', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     
@@ -557,7 +521,7 @@ router.get('/orders/by-user/:userId', validateInternalAccess, async (req: Reques
 });
 
 // GET /api/pixel/orders/by-email/:email - Get orders by email (internal admin use)
-router.get('/orders/by-email/:email', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/orders/by-email/:email', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const emailLower = req.params.email.toLowerCase().trim();
     
@@ -830,7 +794,7 @@ router.post('/cart', validateApiKey, async (req: Request, res: Response) => {
 });
 
 // GET /api/pixel/carts - List all carts (internal admin use)
-router.get('/carts', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/carts', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { 
       page = '1', 
@@ -898,7 +862,7 @@ router.get('/carts', validateInternalAccess, async (req: Request, res: Response)
 });
 
 // GET /api/pixel/carts/:orderNumber - Get a specific cart by orderNumber (internal admin use)
-router.get('/carts/:orderNumber', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/carts/:orderNumber', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { orderNumber } = req.params;
     
@@ -917,7 +881,7 @@ router.get('/carts/:orderNumber', validateInternalAccess, async (req: Request, r
 });
 
 // PATCH /api/pixel/carts/:cartId/status - Update cart status (admin only)
-router.patch('/carts/:cartId/status', validateInternalAccess, async (req: Request, res: Response) => {
+router.patch('/carts/:cartId/status', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { cartId } = req.params;
     const { status } = req.body;
@@ -955,7 +919,7 @@ router.patch('/carts/:cartId/status', validateInternalAccess, async (req: Reques
 });
 
 // DELETE /api/pixel/carts/:cartId - Delete a cart by ID (admin only)
-router.delete('/carts/:cartId', validateInternalAccess, async (req: Request, res: Response) => {
+router.delete('/carts/:cartId', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const { cartId } = req.params;
     
@@ -1003,7 +967,7 @@ router.delete('/orders/:orderId', validateApiKey, async (req: Request, res: Resp
 });
 
 // GET /api/pixel/queue/stats - Get queue statistics (internal admin use)
-router.get('/queue/stats', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/queue/stats', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const stats = await pixelQueueService.getStats();
     return res.json({ success: true, stats });
@@ -1014,7 +978,7 @@ router.get('/queue/stats', validateInternalAccess, async (req: Request, res: Res
 });
 
 // GET /api/pixel/queue/failed - Get failed queue items (internal admin use)
-router.get('/queue/failed', validateInternalAccess, async (req: Request, res: Response) => {
+router.get('/queue/failed', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const items = await pixelQueueService.getFailedItems(limit);
@@ -1026,7 +990,7 @@ router.get('/queue/failed', validateInternalAccess, async (req: Request, res: Re
 });
 
 // POST /api/pixel/queue/retry - Retry all failed queue items (internal admin use)
-router.post('/queue/retry', validateInternalAccess, async (req: Request, res: Response) => {
+router.post('/queue/retry', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const count = await pixelQueueService.retryFailed();
     console.log(`🔄 Retrying ${count} failed queue items`);
@@ -1038,7 +1002,7 @@ router.post('/queue/retry', validateInternalAccess, async (req: Request, res: Re
 });
 
 // POST /api/pixel/queue/cleanup - Clean up old completed items (internal admin use)
-router.post('/queue/cleanup', validateInternalAccess, async (req: Request, res: Response) => {
+router.post('/queue/cleanup', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const daysOld = parseInt(req.query.days as string) || 7;
     const count = await pixelQueueService.cleanupOld(daysOld);
@@ -1051,7 +1015,7 @@ router.post('/queue/cleanup', validateInternalAccess, async (req: Request, res: 
 });
 
 // POST /api/pixel/queue/process - Manually trigger queue processing (internal admin use)
-router.post('/queue/process', validateInternalAccess, async (req: Request, res: Response) => {
+router.post('/queue/process', isAuthenticated, async (req: Request, res: Response) => {
   try {
     const result = await pixelQueueService.processBatch();
     console.log(`⚙️ Queue batch processed: ${result.succeeded} succeeded, ${result.failed} failed`);
