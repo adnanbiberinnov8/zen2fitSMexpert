@@ -68,7 +68,7 @@ const addressSchema = z.object({
   address: z.string().min(1),
   city: z.string().min(1),
   zipcode: z.string().min(1),
-  country: z.string().min(2).max(3)
+  country: z.string().min(1)
 });
 
 // Validation schema for incoming pixel order data
