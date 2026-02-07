@@ -270,12 +270,14 @@ export class SitefinityNewsletterService {
       for (const formCollectionName of FORM_COLLECTIONS) {
         console.log(`📝 Processing form collection: ${formCollectionName}`);
         const formCol = this.db.collection(formCollectionName);
-        
+
         const exists = await this.db.listCollections({ name: formCollectionName }).hasNext();
         if (!exists) {
           console.log(`⚠️ Collection ${formCollectionName} does not exist, skipping`);
           continue;
         }
+
+        let formStats = { total: 0, noFormId: 0, noFormEntry: 0, beforeCutoff: 0, noEmail: 0, loyaltyDup: 0, sfDup: 0, invalidName: 0, added: 0 };
 
         skip = 0;
         while (true) {
@@ -284,33 +286,38 @@ export class SitefinityNewsletterService {
 
           for (const rawForm of formBatch) {
             try {
+              formStats.total++;
               const formId = rawForm._airbyte_data?.id;
               const formEntry = formId ? formEntryMap.get(formId) : null;
-              
-              if (!formEntry) continue;
-              if (formEntry.submittedOn < CUTOFF_DATE) continue;
+
+              if (!formId) { formStats.noFormId++; continue; }
+              if (!formEntry) { formStats.noFormEntry++; continue; }
+              if (formEntry.submittedOn < CUTOFF_DATE) { formStats.beforeCutoff++; continue; }
 
               const email = rawForm._airbyte_data?.email_text_field_controller_0;
-              if (!email) continue;
+              if (!email) { formStats.noEmail++; continue; }
               
               const emailLower = email.toLowerCase().trim();
               
               if (emailLower === 'testing@example.com') continue;
               
               if (existingLoyaltyEmails.has(emailLower)) {
+                formStats.loyaltyDup++;
                 progress.duplicatesSkipped++;
                 continue;
               }
-              
+
               if (existingSFNewsletterEmails.has(emailLower)) {
+                formStats.sfDup++;
                 progress.duplicatesSkipped++;
                 continue;
               }
 
               const firstName = rawForm._airbyte_data?.text_field_controller || '';
               const lastName = rawForm._airbyte_data?.text_field_controller_1 || '';
-              
+
               if (/[0-9]/.test(firstName) || /[0-9]/.test(lastName)) {
+                formStats.invalidName++;
                 progress.invalidSkipped++;
                 continue;
               }
@@ -376,6 +383,7 @@ export class SitefinityNewsletterService {
               existingSFNewsletterEmails.add(emailLower);
               batch.push(user);
               totalFromForms++;
+              formStats.added++;
 
               if (batch.length >= WRITE_BATCH_SIZE) {
                 await this.insertBatch(targetCol, batch);
@@ -392,6 +400,8 @@ export class SitefinityNewsletterService {
 
           skip += BATCH_SIZE;
         }
+
+        console.log(`📊 ${formCollectionName}: total=${formStats.total}, noFormId=${formStats.noFormId}, noFormEntry=${formStats.noFormEntry}, beforeCutoff=${formStats.beforeCutoff}, noEmail=${formStats.noEmail}, loyaltyDup=${formStats.loyaltyDup}, sfDup=${formStats.sfDup}, invalidName=${formStats.invalidName}, added=${formStats.added}`);
       }
 
       if (batch.length > 0) {
