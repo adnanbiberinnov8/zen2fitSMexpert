@@ -99,6 +99,14 @@ const FORM_FIELD_MAPPINGS: Record<string, FormFieldMapping> = {
     // Assumed same structure as newslettersubscription
     consentField: 'chckboxes_field_controller_2_0',
     interestsField: 'checkboxes_field_controller'
+  },
+  'airbyte_raw_sf_fm_sf_ecommsubscribeshops': {
+    consentField: 'checkboxes_field_controller_2',
+    interestsField: 'checkboxes_field_controller'
+  },
+  'airbyte_raw_sf_fm_sf_newsubscriptionnoecom': {
+    consentField: 'chckboxes_field_controller_2_0',
+    interestsField: 'checkboxes_field_controller'
   }
 };
 
@@ -131,7 +139,9 @@ const FORM_COLLECTIONS = [
   'airbyte_raw_sf_fm_sf_newslettersubscription',
   'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl',
   'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl',
-  'airbyte_raw_sf_fm_sf_subscribeshopstest'
+  'airbyte_raw_sf_fm_sf_subscribeshopstest',
+  'airbyte_raw_sf_fm_sf_ecommsubscribeshops',
+  'airbyte_raw_sf_fm_sf_newsubscriptionnoecom'
 ];
 
 export class SitefinityNewsletterService {
