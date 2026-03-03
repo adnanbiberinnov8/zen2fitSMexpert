@@ -835,31 +835,30 @@ export class CampaignService {
         
         // Processing event for campaign
 
-        // Check if event already exists (idempotent)
-        const existingEvent = await CampaignEventModel.findOne({
-          sg_event_id: event.sg_event_id || event.event_id || `${event.email}-${event.event}-${event.timestamp}`
-        });
+        const sgEventId = event.sg_event_id || event.event_id || `${event.email}-${event.event}-${event.timestamp}`;
 
-        if (existingEvent) {
-          continue; // Skip duplicate event
+        // Create campaign event using upsert to handle concurrent duplicates
+        const result = await CampaignEventModel.updateOne(
+          { sg_event_id: sgEventId },
+          {
+            $setOnInsert: {
+              _id: nanoid(),
+              campaign_id: campaignId,
+              recipient_id: recipientId || null,
+              type: event.event,
+              email: event.email,
+              ts: new Date(event.timestamp * 1000),
+              payload: event,
+              sg_event_id: sgEventId
+            }
+          },
+          { upsert: true }
+        );
+
+        // Only update stats if this was a new event (not a duplicate)
+        if (result.upsertedCount > 0) {
+          await this.updateCampaignStats(campaignId, event.event, event.email);
         }
-
-        // Create campaign event
-        const campaignEvent = new CampaignEventModel({
-          _id: nanoid(),
-          campaign_id: campaignId,
-          recipient_id: recipientId || null,
-          type: event.event,
-          email: event.email,
-          ts: new Date(event.timestamp * 1000),
-          payload: event,
-          sg_event_id: event.sg_event_id || event.event_id || `${event.email}-${event.event}-${event.timestamp}`
-        });
-
-        await campaignEvent.save();
-
-        // Update campaign stats atomically
-        await this.updateCampaignStats(campaignId, event.event, event.email);
 
       } catch (error) {
         console.error('Error processing webhook event:', error, event);
