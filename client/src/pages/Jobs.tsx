@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
-import ExportJobsTab from "@/components/jobs/ExportJobsTab";
 import CsvExportJobsTab from "@/components/jobs/CsvExportJobsTab";
 import SystemJobsTab from "@/components/jobs/SystemJobsTab";
-import { FileDown, Cog, Mail, Send, FileText } from "lucide-react";
+import { Cog, Mail, Send, FileText } from "lucide-react";
 
 export default function Jobs() {
   const [activeTab, setActiveTab] = useState("csv");
@@ -20,14 +19,10 @@ export default function Jobs() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 mb-6">
-        <TabsList className="inline-flex w-auto min-w-full sm:grid sm:w-full sm:grid-cols-5">
+        <TabsList className="inline-flex w-auto min-w-full sm:grid sm:w-full sm:grid-cols-4">
           <TabsTrigger value="csv" className="flex items-center gap-2" data-testid="tab-csv-jobs">
             <FileText className="h-4 w-4" />
             CSV Exports
-          </TabsTrigger>
-          <TabsTrigger value="export" className="flex items-center gap-2" data-testid="tab-export-jobs">
-            <FileDown className="h-4 w-4" />
-            ActiveCampaign
           </TabsTrigger>
           <TabsTrigger value="sending" className="flex items-center gap-2" data-testid="tab-sending-jobs">
             <Send className="h-4 w-4" />
@@ -46,10 +41,6 @@ export default function Jobs() {
 
         <TabsContent value="csv">
           <CsvExportJobsTab />
-        </TabsContent>
-
-        <TabsContent value="export">
-          <ExportJobsTab />
         </TabsContent>
 
         <TabsContent value="sending">

@@ -28,8 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState } from "react";
-
-import tomTailorLogo from "@assets/tom-tailor-logo_1766469744141.png";
+import { useQuery } from "@tanstack/react-query";
 
 const navigation = [
   { name: "Customer Data", href: "/", icon: Database },
@@ -46,28 +45,54 @@ const navigation = [
   { name: "Human Models", href: "/ai/models", icon: UserCircle },
   { name: "Agent Configs", href: "/agent-configs", icon: Bot },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
-  { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
-  { name: "Pixel Carts", href: "/carts", icon: ShoppingCart },
+  { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },
+  { name: "Pixel Carts", href: "/carts", icon: ShoppingCart, pixelOnly: true },
   { name: "Jobs", href: "/jobs", icon: Briefcase },
   { name: "Images", href: "/email-builder/images", icon: Image },
   { name: "Settings", href: "/settings", icon: Settings },
-];
+] as const;
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const [location] = useLocation();
   const { logout } = useAuth();
 
+  const { data: pixelSetting } = useQuery<{ key: string; value: any }>({
+    queryKey: ["/api/settings/pixel_enabled"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/pixel_enabled");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const { data: brandSetting } = useQuery<{ key: string; value: any }>({
+    queryKey: ["/api/settings/brand"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/brand");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const pixelEnabled = pixelSetting?.value !== false;
+  const brand = brandSetting?.value;
+  const filteredNav = navigation.filter((item) => !("pixelOnly" in item && item.pixelOnly) || pixelEnabled);
+
   return (
     <div className="flex flex-col h-full">
       <div className="p-6 border-b border-[rgba(30,58,95,0.08)] flex items-center justify-center">
-        <div className="relative -ml-3">
-          <img src={tomTailorLogo} alt="TOM TAILOR" className="h-10 object-contain mr-2.5" />
-          <span className="absolute -right-7 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1.5 py-0.5 rounded">CDP</span>
+        <div className="relative">
+          {brand?.logoUrl ? (
+            <img src={brand.logoUrl} alt={brand.brandName || "CDP"} className="h-10 object-contain" />
+          ) : (
+            <span className="text-xl font-bold text-[#1E3A5F]">{brand?.brandName || "CDP"}</span>
+          )}
+          <span className="absolute -right-9 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1.5 py-0.5 rounded">CDP</span>
         </div>
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
-          {navigation.map((item) => {
+          {filteredNav.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             

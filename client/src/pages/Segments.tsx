@@ -1,29 +1,20 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, Send, RefreshCw, CheckCircle, XCircle, AlertCircle, Search, Filter, X, Folder, FolderOpen, ChevronDown, ChevronRight, ArrowUp } from "lucide-react";
+import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, RefreshCw, Search, X, Folder, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Progress } from "@/components/ui/progress";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
-import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startActiveCampaignExport, getActiveCampaignExportStatus, getActiveCampaignExportLogs, retryFailedActiveCampaignContacts, startCsvExportJob, updateSegment } from "@/lib/api";
-import type { Segment, ExportJob } from "@shared/schema";
+import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startCsvExportJob } from "@/lib/api";
+import type { Segment } from "@shared/schema";
 
 export default function Segments() {
   const [deletingSegment, setDeletingSegment] = useState<string | null>(null);
-  const [exportDialogOpen, setExportDialogOpen] = useState(false);
-  const [currentExportJob, setCurrentExportJob] = useState<ExportJob | null>(null);
-  const [exportLogs, setExportLogs] = useState<any[]>([]);
-  const [retryTrigger, setRetryTrigger] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -139,36 +130,6 @@ export default function Segments() {
     },
   });
 
-  const toggleDailyExportMutation = useMutation({
-    mutationFn: async ({ segmentId, enabled }: { segmentId: string; enabled: boolean }) => {
-      return updateSegment(segmentId, { dailyActiveCampaignExport: enabled });
-    },
-    onSuccess: (response, variables) => {
-      if (response.success) {
-        toast({
-          title: variables.enabled ? "AC Update Enabled" : "AC Update Disabled",
-          description: variables.enabled 
-            ? "This segment will be exported to ActiveCampaign daily at 07:50 UTC" 
-            : "Daily AC update has been disabled for this segment",
-        });
-        queryClient.invalidateQueries({ queryKey: ["/api/segments"] });
-      } else {
-        toast({
-          title: "Update Failed",
-          description: response.error || "Failed to update segment",
-          variant: "destructive",
-        });
-      }
-    },
-    onError: () => {
-      toast({
-        title: "Update Failed",
-        description: "An error occurred while updating segment",
-        variant: "destructive",
-      });
-    },
-  });
-
   const handleExport = async (segment: Segment, format: 'json' | 'csv') => {
     try {
       if (format === 'csv') {
@@ -208,99 +169,6 @@ export default function Segments() {
       });
     }
   };
-
-  const handleActiveCampaignExport = async (segment: Segment) => {
-    try {
-      console.log('Starting ActiveCampaign export for segment:', segment._id);
-      const response = await startActiveCampaignExport(segment._id!);
-      console.log('Export response:', response);
-      
-      if (response.success) {
-        setCurrentExportJob(response.data.job);
-        setExportDialogOpen(true);
-        toast({
-          title: "Export Started",
-          description: `Exporting ${segment.name} to ActiveCampaign`,
-        });
-      } else {
-        console.error('Export failed:', response.error);
-        toast({
-          title: "Export Failed",
-          description: response.error || "Failed to start export",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error('Export error:', error);
-      toast({
-        title: "Export Failed",
-        description: error instanceof Error ? error.message : "An error occurred while starting export",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleRetryFailed = async () => {
-    if (!currentExportJob?._id) return;
-    
-    try {
-      const response = await retryFailedActiveCampaignContacts(currentExportJob._id);
-      if (response.success) {
-        setCurrentExportJob(response.data.job);
-        setExportLogs([]);
-        setRetryTrigger(prev => prev + 1);
-        toast({
-          title: "Retry Started",
-          description: "Retrying failed contacts",
-        });
-      } else {
-        toast({
-          title: "Retry Failed",
-          description: response.error || "Failed to retry contacts",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      toast({
-        title: "Retry Failed",
-        description: "An error occurred while retrying",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Poll for export status and logs
-  useEffect(() => {
-    if (!currentExportJob?._id || !exportDialogOpen) return;
-
-    const pollInterval = setInterval(async () => {
-      try {
-        const [statusResponse, logsResponse] = await Promise.all([
-          getActiveCampaignExportStatus(currentExportJob._id!),
-          getActiveCampaignExportLogs(currentExportJob._id!)
-        ]);
-
-        if (statusResponse.success) {
-          setCurrentExportJob(statusResponse.data.job);
-        }
-
-        if (logsResponse.success) {
-          setExportLogs(logsResponse.data.logs);
-        }
-
-        // Stop polling if job is completed or failed
-        if (statusResponse.data?.job?.status === 'completed' || 
-            statusResponse.data?.job?.status === 'failed' ||
-            statusResponse.data?.job?.status === 'partial') {
-          clearInterval(pollInterval);
-        }
-      } catch (error) {
-        console.error('Error polling export status:', error);
-      }
-    }, 2000);
-
-    return () => clearInterval(pollInterval);
-  }, [currentExportJob?._id, exportDialogOpen, retryTrigger]);
 
   const segments: Segment[] = (segmentsResponse as any)?.data || [];
 
@@ -599,45 +467,6 @@ export default function Segments() {
                               >
                                 <Download className="h-3.5 w-3.5" />
                               </Button>
-                              <Button 
-                                variant="ghost" 
-                                size="sm"
-                                onClick={() => handleActiveCampaignExport(segment)}
-                                className="h-7 w-7 p-0 text-green-600 hover:text-green-700 hover:bg-green-50"
-                                title="Export to ActiveCampaign"
-                                data-testid={`button-export-activecampaign-${segment._id}`}
-                              >
-                                <Send className="h-3.5 w-3.5" />
-                              </Button>
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <div className="flex items-center gap-1.5 px-2 py-1 border rounded-md bg-gray-50 hover:bg-gray-100 transition-colors">
-                                      <Switch
-                                        checked={(segment as any).dailyActiveCampaignExport || false}
-                                        onCheckedChange={(checked) => 
-                                          toggleDailyExportMutation.mutate({ 
-                                            segmentId: segment._id!, 
-                                            enabled: checked 
-                                          })
-                                        }
-                                        disabled={toggleDailyExportMutation.isPending}
-                                        className="data-[state=checked]:bg-green-500 h-4 w-7"
-                                        data-testid={`switch-daily-export-${segment._id}`}
-                                      />
-                                      <span className="text-xs font-medium text-gray-600 flex items-center gap-0.5">AC <ArrowUp className="h-3 w-3" /></span>
-                                    </div>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    <p>Daily ActiveCampaign Export (07:50 UTC)</p>
-                                    {(segment as any).lastActiveCampaignExport && (
-                                      <p className="text-xs text-gray-400">
-                                        Last: {new Date((segment as any).lastActiveCampaignExport).toLocaleString()}
-                                      </p>
-                                    )}
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                   <Button 
@@ -680,123 +509,6 @@ export default function Segments() {
           </div>
         )}
 
-        {/* ActiveCampaign Export Dialog */}
-        <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Export to ActiveCampaign</DialogTitle>
-              <DialogDescription>
-                {currentExportJob?.segmentName} - {currentExportJob?.status}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-6">
-              {/* Progress Bar */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">Progress</span>
-                  <span className="text-gray-500">{currentExportJob?.progress || 0}%</span>
-                </div>
-                <Progress value={currentExportJob?.progress || 0} className="h-2" />
-              </div>
-
-              {/* Stats */}
-              <div className="grid grid-cols-4 gap-4">
-                <div className="text-center p-3 bg-gray-50 rounded-lg">
-                  <p className="text-2xl font-bold text-gray-900">{currentExportJob?.totalContacts || 0}</p>
-                  <p className="text-xs text-gray-600">Total</p>
-                </div>
-                <div className="text-center p-3 bg-blue-50 rounded-lg">
-                  <p className="text-2xl font-bold text-blue-600">{currentExportJob?.processedContacts || 0}</p>
-                  <p className="text-xs text-gray-600">Processed</p>
-                </div>
-                <div className="text-center p-3 bg-green-50 rounded-lg">
-                  <p className="text-2xl font-bold text-green-600">{currentExportJob?.successfulContacts || 0}</p>
-                  <p className="text-xs text-gray-600">Success</p>
-                </div>
-                <div className="text-center p-3 bg-red-50 rounded-lg">
-                  <p className="text-2xl font-bold text-red-600">{currentExportJob?.failedContacts || 0}</p>
-                  <p className="text-xs text-gray-600">Failed</p>
-                </div>
-              </div>
-
-              {/* Status Badge */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  {currentExportJob?.status === 'processing' && (
-                    <>
-                      <RefreshCw className="h-4 w-4 text-blue-600 animate-spin" />
-                      <Badge className="bg-blue-500">Processing</Badge>
-                    </>
-                  )}
-                  {currentExportJob?.status === 'completed' && (
-                    <>
-                      <CheckCircle className="h-4 w-4 text-green-600" />
-                      <Badge className="bg-green-500">Completed</Badge>
-                    </>
-                  )}
-                  {currentExportJob?.status === 'failed' && (
-                    <>
-                      <XCircle className="h-4 w-4 text-red-600" />
-                      <Badge className="bg-red-500">Failed</Badge>
-                    </>
-                  )}
-                  {currentExportJob?.status === 'partial' && (
-                    <>
-                      <AlertCircle className="h-4 w-4 text-yellow-600" />
-                      <Badge className="bg-yellow-500">Partial Success</Badge>
-                    </>
-                  )}
-                  {currentExportJob?.status === 'pending' && (
-                    <Badge className="bg-gray-500">Pending</Badge>
-                  )}
-                </div>
-
-                {/* Retry Button */}
-                {(currentExportJob?.status === 'failed' || currentExportJob?.status === 'partial') && 
-                 currentExportJob?.failedContacts > 0 && (
-                  <Button
-                    size="sm"
-                    onClick={handleRetryFailed}
-                    className="bg-orange-500 hover:bg-orange-600"
-                    data-testid="button-retry-failed"
-                  >
-                    <RefreshCw className="h-3 w-3 mr-1" />
-                    Retry Failed ({currentExportJob.failedContacts})
-                  </Button>
-                )}
-              </div>
-
-              {/* Logs */}
-              <div className="space-y-2">
-                <h4 className="font-medium text-sm">Export Logs</h4>
-                <ScrollArea className="h-64 border rounded-lg bg-gray-50 p-4">
-                  <div className="space-y-1">
-                    {exportLogs.length === 0 ? (
-                      <p className="text-sm text-gray-500">No logs yet...</p>
-                    ) : (
-                      exportLogs.map((log, index) => (
-                        <div 
-                          key={index} 
-                          className={`text-xs p-2 rounded ${
-                            log.level === 'error' ? 'bg-red-50 text-red-700' :
-                            log.level === 'warning' ? 'bg-yellow-50 text-yellow-700' :
-                            'bg-white text-gray-700'
-                          }`}
-                        >
-                          <span className="font-mono mr-2">
-                            {new Date(log.timestamp).toLocaleTimeString()}
-                          </span>
-                          {log.message}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </ScrollArea>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
       </div>
     </div>
   );
