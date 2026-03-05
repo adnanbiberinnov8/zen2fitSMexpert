@@ -41,7 +41,7 @@ class ExcelImportService {
     const headers: string[] = [];
     const firstRow = worksheet.getRow(1);
     firstRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-      headers[colNumber - 1] = String(cell.value ?? `Column ${colNumber}`);
+      headers[colNumber - 1] = cellToString(cell.value) || `Column ${colNumber}`;
     });
 
     const sampleRows: any[][] = [];
@@ -53,7 +53,7 @@ class ExcelImportService {
       if (sampleRows.length < 5) {
         const rowData: any[] = [];
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-          rowData[colNumber - 1] = cell.value;
+          rowData[colNumber - 1] = cellToString(cell.value);
         });
         sampleRows.push(rowData);
       }
