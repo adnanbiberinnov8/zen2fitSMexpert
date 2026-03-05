@@ -4806,7 +4806,7 @@ export default function EmailTemplateEditor() {
   const [subject, setSubject] = useState("");
   const [preheader, setPreheader] = useState("");
   const [utmConfig, setUtmConfig] = useState<UtmConfig>(defaultUtmConfig);
-  const [modules, setModules] = useState<ModuleInstance[]>([]);
+  const [modules, setModulesState] = useState<ModuleInstance[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [addModuleOpen, setAddModuleOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -4856,8 +4856,19 @@ export default function EmailTemplateEditor() {
     }
   };
   
-  // Keep modules ref in sync
-  useEffect(() => { modulesRef.current = modules; }, [modules]);
+  // Wrapper setter that updates both state and ref synchronously
+  const setModules = (value: ModuleInstance[] | ((prev: ModuleInstance[]) => ModuleInstance[])) => {
+    if (typeof value === 'function') {
+      setModulesState(prev => {
+        const newValue = value(prev);
+        modulesRef.current = newValue;
+        return newValue;
+      });
+    } else {
+      modulesRef.current = value;
+      setModulesState(value);
+    }
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
