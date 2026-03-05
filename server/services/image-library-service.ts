@@ -1,6 +1,12 @@
 import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage.js";
 import { nanoid } from "nanoid";
-import { LibraryImageModel, ImageFolderModel, ImageUsageModel } from "../models/ImageLibrary.js";
+import { db } from "../db";
+import {
+  libraryImagesTable,
+  imageFoldersTable,
+  imageUsageTable,
+} from "@shared/pg-schema";
+import { eq, and, desc, sql, count, isNull, ilike } from "drizzle-orm";
 import type { LibraryImage, ImageFolder, ImageUsage, InsertLibraryImage, InsertImageFolder, InsertImageUsage, ImageUsageEntityType } from "../../shared/email-builder-schema.js";
 import { allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage.js";
@@ -43,6 +49,49 @@ function generateStoragePath(originalFileName: string): { objectKey: string; fil
   return { objectKey, fileName };
 }
 
+function rowToLibraryImage(row: typeof libraryImagesTable.$inferSelect): LibraryImage {
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    originalFileName: row.originalFileName || '',
+    mimeType: row.mimeType as typeof allowedImageTypes[number],
+    fileSize: row.fileSize,
+    width: row.width ?? undefined,
+    height: row.height ?? undefined,
+    altText: row.altText || '',
+    folderId: row.folderId,
+    storageProvider: row.storageProvider || 's3',
+    bucket: row.bucket || '',
+    objectKey: row.objectKey || '',
+    cdnUrl: row.cdnUrl,
+    isDeleted: row.isDeleted ?? false,
+    deletedAt: row.deletedAt ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  } as LibraryImage;
+}
+
+function rowToImageFolder(row: typeof imageFoldersTable.$inferSelect): ImageFolder {
+  return {
+    id: row.id,
+    name: row.name,
+    parentId: row.parentId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  } as ImageFolder;
+}
+
+function rowToImageUsage(row: typeof imageUsageTable.$inferSelect): ImageUsage {
+  return {
+    id: row.id,
+    imageId: row.imageId,
+    entityType: row.entityType as ImageUsageEntityType,
+    entityId: row.entityId,
+    fieldPath: row.fieldPath,
+    createdAt: row.createdAt,
+  } as ImageUsage;
+}
+
 export const imageLibraryService = {
   async uploadImage(
     buffer: Buffer,
@@ -64,11 +113,11 @@ export const imageLibraryService = {
     }
 
     const { objectKey, fileName } = generateStoragePath(originalFileName);
-    
+
     let cdnUrl: string;
     let storageProvider: string;
     let bucket: string;
-    
+
     if (isExternalS3Configured()) {
       const result = await uploadToExternalS3(buffer, objectKey, mimeType);
       cdnUrl = result.cdnUrl;
@@ -86,43 +135,27 @@ export const imageLibraryService = {
       bucket = bucketName;
     }
 
-    const imageData: InsertLibraryImage & { id?: string } = {
-      fileName,
-      originalFileName,
-      mimeType: mimeType as typeof allowedImageTypes[number],
-      fileSize: buffer.length,
-      width: options?.width,
-      height: options?.height,
-      altText: options?.altText || "",
-      folderId: options?.folderId || null,
-      storageProvider,
-      bucket,
-      objectKey,
-      cdnUrl
-    };
-
     const id = nanoid();
-    const image = await LibraryImageModel.create({ _id: id, ...imageData });
-    
-    return {
-      id: image._id,
-      fileName: image.fileName,
-      originalFileName: image.originalFileName,
-      mimeType: image.mimeType as typeof allowedImageTypes[number],
-      fileSize: image.fileSize,
-      width: image.width,
-      height: image.height,
-      altText: image.altText,
-      folderId: image.folderId,
-      storageProvider: image.storageProvider,
-      bucket: image.bucket,
-      objectKey: image.objectKey,
-      cdnUrl: image.cdnUrl,
-      isDeleted: image.isDeleted,
-      deletedAt: image.deletedAt,
-      createdAt: image.createdAt,
-      updatedAt: image.updatedAt
-    } as LibraryImage;
+    const [image] = await db
+      .insert(libraryImagesTable)
+      .values({
+        id,
+        fileName,
+        originalFileName,
+        mimeType: mimeType as typeof allowedImageTypes[number],
+        fileSize: buffer.length,
+        width: options?.width,
+        height: options?.height,
+        altText: options?.altText || "",
+        folderId: options?.folderId || null,
+        storageProvider,
+        bucket,
+        objectKey,
+        cdnUrl,
+      })
+      .returning();
+
+    return rowToLibraryImage(image);
   },
 
   async getImages(options?: {
@@ -132,252 +165,237 @@ export const imageLibraryService = {
     limit?: number;
     offset?: number;
   }): Promise<{ images: LibraryImage[]; total: number }> {
-    const query: any = {};
-    
+    const conditions = [];
+
     if (!options?.includeDeleted) {
-      query.isDeleted = false;
+      conditions.push(eq(libraryImagesTable.isDeleted, false));
     }
 
     if (options?.folderId !== undefined) {
-      query.folderId = options.folderId;
+      if (options.folderId === null) {
+        conditions.push(isNull(libraryImagesTable.folderId));
+      } else {
+        conditions.push(eq(libraryImagesTable.folderId, options.folderId));
+      }
     }
 
     if (options?.search) {
-      query.$text = { $search: options.search };
+      conditions.push(
+        ilike(libraryImagesTable.originalFileName, `%${options.search}%`)
+      );
     }
 
-    const total = await LibraryImageModel.countDocuments(query);
-    
-    let cursor = LibraryImageModel.find(query).sort({ createdAt: -1 });
-    
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [totalResult] = await db
+      .select({ count: count() })
+      .from(libraryImagesTable)
+      .where(whereClause);
+
+    const total = totalResult?.count || 0;
+
+    let query = db
+      .select()
+      .from(libraryImagesTable)
+      .where(whereClause)
+      .orderBy(desc(libraryImagesTable.createdAt));
+
     if (options?.offset) {
-      cursor = cursor.skip(options.offset);
+      query = query.offset(options.offset) as any;
     }
     if (options?.limit) {
-      cursor = cursor.limit(options.limit);
+      query = query.limit(options.limit) as any;
     }
 
-    const docs = await cursor.exec();
+    const docs = await query;
 
-    const images = docs.map(doc => ({
-      id: doc._id,
-      fileName: doc.fileName,
-      originalFileName: doc.originalFileName,
-      mimeType: doc.mimeType as typeof allowedImageTypes[number],
-      fileSize: doc.fileSize,
-      width: doc.width,
-      height: doc.height,
-      altText: doc.altText,
-      folderId: doc.folderId,
-      storageProvider: doc.storageProvider,
-      bucket: doc.bucket,
-      objectKey: doc.objectKey,
-      cdnUrl: doc.cdnUrl,
-      isDeleted: doc.isDeleted,
-      deletedAt: doc.deletedAt,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    })) as LibraryImage[];
+    const images = docs.map(rowToLibraryImage);
 
     return { images, total };
   },
 
   async getImageById(id: string): Promise<LibraryImage | null> {
-    const doc = await LibraryImageModel.findById(id);
-    if (!doc) return null;
+    const [doc] = await db
+      .select()
+      .from(libraryImagesTable)
+      .where(eq(libraryImagesTable.id, id))
+      .limit(1);
 
-    return {
-      id: doc._id,
-      fileName: doc.fileName,
-      originalFileName: doc.originalFileName,
-      mimeType: doc.mimeType as typeof allowedImageTypes[number],
-      fileSize: doc.fileSize,
-      width: doc.width,
-      height: doc.height,
-      altText: doc.altText,
-      folderId: doc.folderId,
-      storageProvider: doc.storageProvider,
-      bucket: doc.bucket,
-      objectKey: doc.objectKey,
-      cdnUrl: doc.cdnUrl,
-      isDeleted: doc.isDeleted,
-      deletedAt: doc.deletedAt,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    } as LibraryImage;
+    if (!doc) return null;
+    return rowToLibraryImage(doc);
   },
 
   async updateImage(id: string, updates: { fileName?: string; altText?: string; folderId?: string | null }): Promise<LibraryImage | null> {
-    const doc = await LibraryImageModel.findByIdAndUpdate(
-      id,
-      { $set: updates },
-      { new: true }
-    );
-    if (!doc) return null;
+    const [doc] = await db
+      .update(libraryImagesTable)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(libraryImagesTable.id, id))
+      .returning();
 
-    return {
-      id: doc._id,
-      fileName: doc.fileName,
-      originalFileName: doc.originalFileName,
-      mimeType: doc.mimeType as typeof allowedImageTypes[number],
-      fileSize: doc.fileSize,
-      width: doc.width,
-      height: doc.height,
-      altText: doc.altText,
-      folderId: doc.folderId,
-      storageProvider: doc.storageProvider,
-      bucket: doc.bucket,
-      objectKey: doc.objectKey,
-      cdnUrl: doc.cdnUrl,
-      isDeleted: doc.isDeleted,
-      deletedAt: doc.deletedAt,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    } as LibraryImage;
+    if (!doc) return null;
+    return rowToLibraryImage(doc);
   },
 
   async softDeleteImage(id: string): Promise<{ success: boolean; usageCount: number }> {
-    const usageCount = await ImageUsageModel.countDocuments({ imageId: id });
-    
+    const [usageResult] = await db
+      .select({ count: count() })
+      .from(imageUsageTable)
+      .where(eq(imageUsageTable.imageId, id));
+
+    const usageCount = usageResult?.count || 0;
+
     if (usageCount > 0) {
       return { success: false, usageCount };
     }
 
-    await LibraryImageModel.findByIdAndUpdate(id, {
-      $set: { isDeleted: true, deletedAt: new Date() }
-    });
+    await db
+      .update(libraryImagesTable)
+      .set({ isDeleted: true, deletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(libraryImagesTable.id, id));
 
     return { success: true, usageCount: 0 };
   },
 
   async forceDeleteImage(id: string): Promise<boolean> {
-    const doc = await LibraryImageModel.findById(id);
+    const [doc] = await db
+      .select()
+      .from(libraryImagesTable)
+      .where(eq(libraryImagesTable.id, id))
+      .limit(1);
+
     if (!doc) return false;
 
     try {
       const bucketName = getBucketName();
-      const bucket = objectStorageClient.bucket(bucketName);
-      const file = bucket.file(doc.objectKey);
+      const bucketObj = objectStorageClient.bucket(bucketName);
+      const file = bucketObj.file(doc.objectKey || '');
       await file.delete();
     } catch (error) {
       console.error("Failed to delete from object storage:", error);
     }
 
-    await ImageUsageModel.deleteMany({ imageId: id });
-    await LibraryImageModel.findByIdAndDelete(id);
+    await db.delete(imageUsageTable).where(eq(imageUsageTable.imageId, id));
+    await db.delete(libraryImagesTable).where(eq(libraryImagesTable.id, id));
 
     return true;
   },
 
   async getFolders(parentId?: string | null): Promise<ImageFolder[]> {
-    const query: any = {};
+    let whereClause;
     if (parentId !== undefined) {
-      query.parentId = parentId;
+      if (parentId === null) {
+        whereClause = isNull(imageFoldersTable.parentId);
+      } else {
+        whereClause = eq(imageFoldersTable.parentId, parentId);
+      }
     }
 
-    const docs = await ImageFolderModel.find(query).sort({ name: 1 });
+    const docs = await db
+      .select()
+      .from(imageFoldersTable)
+      .where(whereClause)
+      .orderBy(sql`${imageFoldersTable.name} ASC`);
 
-    return docs.map(doc => ({
-      id: doc._id,
-      name: doc.name,
-      parentId: doc.parentId,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    })) as ImageFolder[];
+    return docs.map(rowToImageFolder);
   },
 
   async createFolder(data: InsertImageFolder): Promise<ImageFolder> {
     const id = nanoid();
-    const doc = await ImageFolderModel.create({ _id: id, ...data });
+    const [doc] = await db
+      .insert(imageFoldersTable)
+      .values({ id, ...data })
+      .returning();
 
-    return {
-      id: doc._id,
-      name: doc.name,
-      parentId: doc.parentId,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    } as ImageFolder;
+    return rowToImageFolder(doc);
   },
 
   async updateFolder(id: string, updates: { name?: string; parentId?: string | null }): Promise<ImageFolder | null> {
-    const doc = await ImageFolderModel.findByIdAndUpdate(
-      id,
-      { $set: updates },
-      { new: true }
-    );
-    if (!doc) return null;
+    const [doc] = await db
+      .update(imageFoldersTable)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(imageFoldersTable.id, id))
+      .returning();
 
-    return {
-      id: doc._id,
-      name: doc.name,
-      parentId: doc.parentId,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt
-    } as ImageFolder;
+    if (!doc) return null;
+    return rowToImageFolder(doc);
   },
 
   async deleteFolder(id: string): Promise<{ success: boolean; reason?: string }> {
-    const childFolders = await ImageFolderModel.countDocuments({ parentId: id });
-    if (childFolders > 0) {
+    const [childResult] = await db
+      .select({ count: count() })
+      .from(imageFoldersTable)
+      .where(eq(imageFoldersTable.parentId, id));
+
+    if ((childResult?.count || 0) > 0) {
       return { success: false, reason: "Folder contains subfolders" };
     }
 
-    const images = await LibraryImageModel.countDocuments({ folderId: id, isDeleted: false });
-    if (images > 0) {
+    const [imageResult] = await db
+      .select({ count: count() })
+      .from(libraryImagesTable)
+      .where(
+        and(
+          eq(libraryImagesTable.folderId, id),
+          eq(libraryImagesTable.isDeleted, false)
+        )
+      );
+
+    if ((imageResult?.count || 0) > 0) {
       return { success: false, reason: "Folder contains images" };
     }
 
-    await ImageFolderModel.findByIdAndDelete(id);
+    await db.delete(imageFoldersTable).where(eq(imageFoldersTable.id, id));
     return { success: true };
   },
 
   async recordImageUsage(data: InsertImageUsage): Promise<ImageUsage> {
-    const existing = await ImageUsageModel.findOne({
-      imageId: data.imageId,
-      entityType: data.entityType,
-      entityId: data.entityId,
-      fieldPath: data.fieldPath
-    });
+    const conditions = [
+      eq(imageUsageTable.imageId, data.imageId),
+      eq(imageUsageTable.entityType, data.entityType),
+      eq(imageUsageTable.entityId, data.entityId),
+    ];
+    if (data.fieldPath) {
+      conditions.push(eq(imageUsageTable.fieldPath, data.fieldPath));
+    }
+
+    const [existing] = await db
+      .select()
+      .from(imageUsageTable)
+      .where(and(...conditions))
+      .limit(1);
 
     if (existing) {
-      return {
-        id: existing._id,
-        imageId: existing.imageId,
-        entityType: existing.entityType as ImageUsageEntityType,
-        entityId: existing.entityId,
-        fieldPath: existing.fieldPath,
-        createdAt: existing.createdAt
-      } as ImageUsage;
+      return rowToImageUsage(existing);
     }
 
     const id = nanoid();
-    const doc = await ImageUsageModel.create({ _id: id, ...data });
+    const [doc] = await db
+      .insert(imageUsageTable)
+      .values({ id, ...data })
+      .returning();
 
-    return {
-      id: doc._id,
-      imageId: doc.imageId,
-      entityType: doc.entityType as ImageUsageEntityType,
-      entityId: doc.entityId,
-      fieldPath: doc.fieldPath,
-      createdAt: doc.createdAt
-    } as ImageUsage;
+    return rowToImageUsage(doc);
   },
 
   async removeImageUsage(imageId: string, entityType: ImageUsageEntityType, entityId: string): Promise<void> {
-    await ImageUsageModel.deleteMany({ imageId, entityType, entityId });
+    await db
+      .delete(imageUsageTable)
+      .where(
+        and(
+          eq(imageUsageTable.imageId, imageId),
+          eq(imageUsageTable.entityType, entityType),
+          eq(imageUsageTable.entityId, entityId)
+        )
+      );
   },
 
   async getImageUsage(imageId: string): Promise<ImageUsage[]> {
-    const docs = await ImageUsageModel.find({ imageId });
+    const docs = await db
+      .select()
+      .from(imageUsageTable)
+      .where(eq(imageUsageTable.imageId, imageId));
 
-    return docs.map(doc => ({
-      id: doc._id,
-      imageId: doc.imageId,
-      entityType: doc.entityType as ImageUsageEntityType,
-      entityId: doc.entityId,
-      fieldPath: doc.fieldPath,
-      createdAt: doc.createdAt
-    })) as ImageUsage[];
+    return docs.map(rowToImageUsage);
   },
 
   async updateEntityImageUsage(
@@ -385,13 +403,30 @@ export const imageLibraryService = {
     entityId: string,
     imageUrls: string[]
   ): Promise<void> {
-    await ImageUsageModel.deleteMany({ entityType, entityId });
+    await db
+      .delete(imageUsageTable)
+      .where(
+        and(
+          eq(imageUsageTable.entityType, entityType),
+          eq(imageUsageTable.entityId, entityId)
+        )
+      );
 
     for (const url of imageUrls) {
-      const image = await LibraryImageModel.findOne({ cdnUrl: url, isDeleted: false });
+      const [image] = await db
+        .select()
+        .from(libraryImagesTable)
+        .where(
+          and(
+            eq(libraryImagesTable.cdnUrl, url),
+            eq(libraryImagesTable.isDeleted, false)
+          )
+        )
+        .limit(1);
+
       if (image) {
         await this.recordImageUsage({
-          imageId: image._id,
+          imageId: image.id,
           entityType,
           entityId
         });

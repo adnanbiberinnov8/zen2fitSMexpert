@@ -1,10 +1,11 @@
 import { nanoid } from "nanoid";
-import { EmailModuleModel } from "../models/EmailModule.js";
-import { EmailTemplateModel } from "../models/EmailTemplate.js";
-import { 
-  EmailModule, 
-  EmailTemplate, 
-  InsertEmailModule, 
+import { db } from "../db";
+import { emailModulesTable, emailTemplatesTable } from "@shared/pg-schema";
+import { eq, ne, and, desc, inArray } from "drizzle-orm";
+import {
+  EmailModule,
+  EmailTemplate,
+  InsertEmailModule,
   InsertEmailTemplate,
   dummyProducts,
   ModuleType,
@@ -38,128 +39,208 @@ function ensureAbsoluteUrl(url: string | undefined): string {
   return `${baseUrl}/${url}`;
 }
 
+// Helper to convert a Drizzle row from emailModulesTable to EmailModule shape
+function toEmailModule(row: typeof emailModulesTable.$inferSelect): EmailModule {
+  return {
+    _id: row.id,
+    name: row.name,
+    type: row.type as ModuleType,
+    description: (row.description ?? "") as string,
+    config: (row.config ?? {}) as Record<string, any>,
+    htmlTemplate: (row.htmlTemplate ?? "") as string,
+    languages: row.languages as any,
+    isDefault: row.isDefault ?? false,
+    isReusable: row.isReusable ?? false,
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+  };
+}
+
+// Helper to convert a Drizzle row from emailTemplatesTable to EmailTemplate shape
+function toEmailTemplate(row: typeof emailTemplatesTable.$inferSelect): EmailTemplate {
+  return {
+    _id: row.id,
+    name: row.name,
+    description: (row.description ?? "") as string,
+    subject: (row.subject ?? "") as string,
+    preheader: (row.preheader ?? "") as string,
+    modules: (row.modules ?? []) as EmailTemplate["modules"],
+    languageVersions: (row.languageVersions ?? undefined) as EmailTemplate["languageVersions"],
+    globalConfig: (row.globalConfig ?? {
+      backgroundColor: "#ffffff",
+      contentWidth: "600px",
+      fontFamily: "Arial, sans-serif",
+    }) as EmailTemplate["globalConfig"],
+    utmConfig: row.utmConfig as EmailTemplate["utmConfig"],
+    status: (row.status ?? "draft") as EmailTemplate["status"],
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+  };
+}
+
 class EmailBuilderService {
   async createModule(data: InsertEmailModule): Promise<EmailModule> {
-    const module = new EmailModuleModel({
-      _id: nanoid(),
-      ...data,
+    const [row] = await db.insert(emailModulesTable).values({
+      id: nanoid(),
+      name: data.name,
+      type: data.type,
+      description: data.description || "",
+      config: data.config || {},
       htmlTemplate: data.htmlTemplate || this.getDefaultHtmlTemplate(data.type, data.config || {}),
-    });
-    return await module.save();
+      languages: data.languages as any,
+      isDefault: data.isDefault ?? false,
+      isReusable: data.isReusable ?? false,
+    }).returning();
+    return toEmailModule(row);
   }
 
   async getModules(): Promise<EmailModule[]> {
-    const modules = await EmailModuleModel.find().sort({ created_at: -1 }).lean();
+    const modules = await db.select().from(emailModulesTable).orderBy(desc(emailModulesTable.createdAt));
     // If no modules exist, try seeding defaults
     if (modules.length === 0) {
       await this.seedDefaultModules();
-      return EmailModuleModel.find().sort({ created_at: -1 }).lean();
+      const seeded = await db.select().from(emailModulesTable).orderBy(desc(emailModulesTable.createdAt));
+      return seeded.map(toEmailModule);
     }
-    return modules;
+    return modules.map(toEmailModule);
   }
 
   async getModulesByType(type: ModuleType): Promise<EmailModule[]> {
-    return await EmailModuleModel.find({ type }).sort({ created_at: -1 }).lean();
+    const modules = await db.select().from(emailModulesTable)
+      .where(eq(emailModulesTable.type, type))
+      .orderBy(desc(emailModulesTable.createdAt));
+    return modules.map(toEmailModule);
   }
 
   async getModuleById(id: string): Promise<EmailModule | null> {
-    return await EmailModuleModel.findById(id).lean();
+    const [row] = await db.select().from(emailModulesTable)
+      .where(eq(emailModulesTable.id, id))
+      .limit(1);
+    return row ? toEmailModule(row) : null;
   }
 
   async updateModule(id: string, data: Partial<InsertEmailModule>): Promise<EmailModule | null> {
-    return await EmailModuleModel.findByIdAndUpdate(
-      id,
-      { ...data, updated_at: new Date() },
-      { new: true }
-    ).lean();
+    const [row] = await db.update(emailModulesTable)
+      .set({ ...data as any, updatedAt: new Date() })
+      .where(eq(emailModulesTable.id, id))
+      .returning();
+    return row ? toEmailModule(row) : null;
   }
 
   async deleteModule(id: string): Promise<boolean> {
-    const result = await EmailModuleModel.findByIdAndDelete(id);
-    return !!result;
+    const result = await db.delete(emailModulesTable)
+      .where(eq(emailModulesTable.id, id))
+      .returning();
+    return result.length > 0;
   }
 
   async setModuleAsDefault(id: string): Promise<EmailModule | null> {
-    const module = await EmailModuleModel.findById(id);
+    const [module] = await db.select().from(emailModulesTable)
+      .where(eq(emailModulesTable.id, id))
+      .limit(1);
     if (!module) return null;
-    
+
     // Unset isDefault for all other modules of the same type
-    await EmailModuleModel.updateMany(
-      { type: module.type, _id: { $ne: id } },
-      { isDefault: false }
-    );
-    
+    await db.update(emailModulesTable)
+      .set({ isDefault: false })
+      .where(and(
+        eq(emailModulesTable.type, module.type),
+        ne(emailModulesTable.id, id)
+      ));
+
     // Set this module as default
-    module.isDefault = true;
-    await module.save();
-    
-    return module.toObject() as EmailModule;
+    const [updated] = await db.update(emailModulesTable)
+      .set({ isDefault: true, updatedAt: new Date() })
+      .where(eq(emailModulesTable.id, id))
+      .returning();
+
+    return updated ? toEmailModule(updated) : null;
   }
 
   async createTemplate(data: InsertEmailTemplate): Promise<EmailTemplate> {
-    const template = new EmailTemplateModel({
-      _id: nanoid(),
-      ...data,
+    const [row] = await db.insert(emailTemplatesTable).values({
+      id: nanoid(),
+      name: data.name,
+      description: data.description || "",
+      subject: data.subject || "",
+      preheader: data.preheader || "",
+      modules: data.modules || [],
       globalConfig: {
         backgroundColor: data.globalConfig?.backgroundColor || "#ffffff",
         contentWidth: data.globalConfig?.contentWidth || "600px",
         fontFamily: data.globalConfig?.fontFamily || "Arial, sans-serif",
       },
-    });
-    return await template.save();
+      utmConfig: data.utmConfig as any,
+      status: data.status || "draft",
+    }).returning();
+    return toEmailTemplate(row);
   }
 
   async getTemplates(): Promise<EmailTemplate[]> {
-    return await EmailTemplateModel.find().sort({ created_at: -1 }).lean();
+    const rows = await db.select().from(emailTemplatesTable).orderBy(desc(emailTemplatesTable.createdAt));
+    return rows.map(toEmailTemplate);
   }
 
   async getTemplateById(id: string): Promise<EmailTemplate | null> {
-    return await EmailTemplateModel.findById(id).lean();
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, id))
+      .limit(1);
+    return row ? toEmailTemplate(row) : null;
   }
 
   async updateTemplate(id: string, data: Partial<InsertEmailTemplate>): Promise<EmailTemplate | null> {
-    return await EmailTemplateModel.findByIdAndUpdate(
-      id,
-      { ...data, updated_at: new Date() },
-      { new: true }
-    ).lean();
+    const [row] = await db.update(emailTemplatesTable)
+      .set({ ...data as any, updatedAt: new Date() })
+      .where(eq(emailTemplatesTable.id, id))
+      .returning();
+    return row ? toEmailTemplate(row) : null;
   }
 
   async deleteTemplate(id: string): Promise<boolean> {
-    const result = await EmailTemplateModel.findByIdAndDelete(id);
-    return !!result;
+    const result = await db.delete(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, id))
+      .returning();
+    return result.length > 0;
   }
 
   async duplicateTemplate(id: string): Promise<EmailTemplate | null> {
-    const original = await EmailTemplateModel.findById(id).lean();
+    const [original] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, id))
+      .limit(1);
     if (!original) return null;
 
-    const duplicate = new EmailTemplateModel({
-      _id: nanoid(),
-      name: `${original.name} (Copy)`,
-      description: original.description,
-      subject: original.subject,
-      preheader: original.preheader,
-      modules: original.modules.map(m => ({
+    const originalTemplate = toEmailTemplate(original);
+
+    const [row] = await db.insert(emailTemplatesTable).values({
+      id: nanoid(),
+      name: `${originalTemplate.name} (Copy)`,
+      description: originalTemplate.description,
+      subject: originalTemplate.subject,
+      preheader: originalTemplate.preheader,
+      modules: originalTemplate.modules.map(m => ({
         ...m,
         instanceId: nanoid(),
       })),
-      globalConfig: original.globalConfig,
-      utmConfig: original.utmConfig,
+      globalConfig: originalTemplate.globalConfig,
+      utmConfig: originalTemplate.utmConfig as any,
       status: "draft",
-    });
-    return await duplicate.save();
+    }).returning();
+    return toEmailTemplate(row);
   }
 
   // Detach a language version - creates independent copy of modules for that language
   async detachLanguageVersion(templateId: string, language: string): Promise<EmailTemplate | null> {
-    const template = await EmailTemplateModel.findById(templateId);
-    if (!template) return null;
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, templateId))
+      .limit(1);
+    if (!row) return null;
+
+    const template = toEmailTemplate(row);
 
     // Get current modules (use language-specific if exists, otherwise use default)
-    const languageVersions = template.languageVersions as Map<string, any> || new Map();
-    const existingVersion = languageVersions.get(language);
-    
+    const languageVersions = (template.languageVersions || {}) as Record<string, any>;
+    const existingVersion = languageVersions[language];
+
     // Copy current modules to this language with new instance IDs
     const modulesToCopy = existingVersion?.modules || template.modules;
     const copiedModules = modulesToCopy.map((m: any) => ({
@@ -170,42 +251,50 @@ class EmailBuilderService {
     }));
 
     // Set this language as detached with its own modules
-    languageVersions.set(language, {
+    languageVersions[language] = {
       modules: copiedModules,
       subject: existingVersion?.subject || template.subject,
       preheader: existingVersion?.preheader || template.preheader,
       isDetached: true,
-    });
+    };
 
-    template.languageVersions = languageVersions;
-    await template.save();
-    return template.toObject();
+    const [updated] = await db.update(emailTemplatesTable)
+      .set({ languageVersions, updatedAt: new Date() })
+      .where(eq(emailTemplatesTable.id, templateId))
+      .returning();
+    return updated ? toEmailTemplate(updated) : null;
   }
 
   // Attach a language version back - removes independent copy, uses default modules
   async attachLanguageVersion(templateId: string, language: string): Promise<EmailTemplate | null> {
-    const template = await EmailTemplateModel.findById(templateId);
-    if (!template) return null;
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, templateId))
+      .limit(1);
+    if (!row) return null;
 
-    const languageVersions = template.languageVersions as Map<string, any> || new Map();
-    
+    const template = toEmailTemplate(row);
+    const languageVersions = (template.languageVersions || {}) as Record<string, any>;
+
     // Remove the detached version for this language
-    if (languageVersions.has(language)) {
-      languageVersions.delete(language);
-    }
+    delete languageVersions[language];
 
-    template.languageVersions = languageVersions;
-    await template.save();
-    return template.toObject();
+    const [updated] = await db.update(emailTemplatesTable)
+      .set({ languageVersions: Object.keys(languageVersions).length > 0 ? languageVersions : null, updatedAt: new Date() })
+      .where(eq(emailTemplatesTable.id, templateId))
+      .returning();
+    return updated ? toEmailTemplate(updated) : null;
   }
 
   // Update modules for a specific language version
   async updateLanguageModules(templateId: string, language: string, modules: any[], subject?: string, preheader?: string): Promise<EmailTemplate | null> {
     // First check if the language version is detached
-    const template = await EmailTemplateModel.findById(templateId).lean();
-    if (!template) return null;
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, templateId))
+      .limit(1);
+    if (!row) return null;
 
-    const languageVersions = template.languageVersions as Record<string, any> || {};
+    const template = toEmailTemplate(row);
+    const languageVersions = (template.languageVersions || {}) as Record<string, any>;
     const existingVersion = languageVersions[language];
 
     if (!existingVersion?.isDetached) {
@@ -215,33 +304,30 @@ class EmailBuilderService {
     console.log(`[updateLanguageModules] Saving ${modules.length} modules for ${language}`);
     console.log(`[updateLanguageModules] Module instanceIds:`, modules.map(m => m.instanceId));
 
-    // Build the update object for the language version
-    const updateFields: Record<string, any> = {
-      [`languageVersions.${language}.modules`]: modules,
-      updated_at: new Date()
+    // Update the language version fields
+    languageVersions[language] = {
+      ...existingVersion,
+      modules,
     };
-    
     if (subject !== undefined) {
-      updateFields[`languageVersions.${language}.subject`] = subject;
+      languageVersions[language].subject = subject;
     }
     if (preheader !== undefined) {
-      updateFields[`languageVersions.${language}.preheader`] = preheader;
+      languageVersions[language].preheader = preheader;
     }
 
-    // Use findByIdAndUpdate with $set to directly update the nested Map fields
-    // This bypasses Mongoose's save() which has issues with Map + nested schema validation
-    const updatedTemplate = await EmailTemplateModel.findByIdAndUpdate(
-      templateId,
-      { $set: updateFields },
-      { new: true }
-    ).lean();
+    const [updated] = await db.update(emailTemplatesTable)
+      .set({ languageVersions, updatedAt: new Date() })
+      .where(eq(emailTemplatesTable.id, templateId))
+      .returning();
 
-    if (updatedTemplate) {
-      const savedVersion = (updatedTemplate.languageVersions as Record<string, any>)?.[language];
+    if (updated) {
+      const savedTemplate = toEmailTemplate(updated);
+      const savedVersion = (savedTemplate.languageVersions as Record<string, any>)?.[language];
       console.log(`[updateLanguageModules] Saved. langVersion now has ${savedVersion?.modules?.length} modules`);
     }
 
-    return updatedTemplate;
+    return updated ? toEmailTemplate(updated) : null;
   }
 
   getDummyProducts() {
@@ -249,29 +335,39 @@ class EmailBuilderService {
   }
 
   async getTemplateLinks(templateId: string): Promise<{ linkId: string; linkUrl: string; linkLabel: string; }[]> {
-    const template = await EmailTemplateModel.findById(templateId).lean();
-    if (!template) throw new Error("Template not found");
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, templateId))
+      .limit(1);
+    if (!row) throw new Error("Template not found");
+    const template = toEmailTemplate(row);
 
     const moduleIds = Array.from(new Set(template.modules.map(m => m.moduleId)));
-    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const modules = moduleIds.length > 0
+      ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
+      : [];
     const moduleMap = new Map(modules.map(m => [m._id, m]));
 
     return this.extractLinksFromModules(template.modules, moduleMap);
   }
 
   async renderTemplate(templateId: string, context?: Record<string, any>, language?: string): Promise<string> {
-    const template = await EmailTemplateModel.findById(templateId).lean();
-    if (!template) throw new Error("Template not found");
+    const [row] = await db.select().from(emailTemplatesTable)
+      .where(eq(emailTemplatesTable.id, templateId))
+      .limit(1);
+    if (!row) throw new Error("Template not found");
+    const template = toEmailTemplate(row);
 
     const selectedLang = language || "sl";
-    
+
     // Check if language is detached and has its own modules
-    const languageVersion = template.languageVersions?.[selectedLang];
+    const languageVersion = template.languageVersions?.[selectedLang as keyof typeof template.languageVersions];
     const useLanguageModules = languageVersion?.isDetached && languageVersion.modules?.length > 0;
     const templateModules = useLanguageModules ? languageVersion.modules : template.modules;
 
     const moduleIds = Array.from(new Set(templateModules.map((m: any) => m.moduleId)));
-    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const modules = moduleIds.length > 0
+      ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
+      : [];
     const moduleMap = new Map(modules.map(m => [m._id, m]));
 
     let bodyHtml = "";
@@ -282,18 +378,18 @@ class EmailBuilderService {
       if (!module) continue;
 
       const mergedConfig = { ...module.config, ...(templateModule as any).config };
-      
+
       // Use language-specific HTML from module if available
       let templateToUse = module.htmlTemplate;
       const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
       const slLangContent = module.languages && (module.languages as any)["sl"]?.htmlTemplate;
-      
+
       if (langContent) {
         templateToUse = langContent;
       } else if (slLangContent) {
         templateToUse = slLangContent;
       }
-      
+
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
       bodyHtml += renderedHtml;
     }
@@ -320,7 +416,9 @@ class EmailBuilderService {
     language?: string;
   }, context?: Record<string, any>, baseUrl?: string): Promise<string> {
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
-    const modules = await EmailModuleModel.find({ _id: { $in: moduleIds } }).lean();
+    const modules = moduleIds.length > 0
+      ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
+      : [];
     const moduleMap = new Map(modules.map(m => [String(m._id), m]));
     const selectedLang = templateData.language || "sl";
 
@@ -332,13 +430,13 @@ class EmailBuilderService {
       if (!module) continue;
 
       const mergedConfig = { ...module.config, ...templateModule.config };
-      
+
       // For global modules (header/footer), use language-specific HTML from languages field
       // For other modules, use htmlTemplate field with language fallback
       let templateToUse = module.htmlTemplate;
       const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
       const slLangContent = module.languages && (module.languages as any)["sl"]?.htmlTemplate;
-      
+
       if (langContent) {
         // Use language-specific content if available
         templateToUse = langContent;
@@ -347,7 +445,7 @@ class EmailBuilderService {
         templateToUse = slLangContent;
       }
       // Otherwise use main htmlTemplate field (legacy/default)
-      
+
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
       bodyHtml += renderedHtml;
     }
@@ -493,11 +591,11 @@ class EmailBuilderService {
 
   applyUtmToUrl(url: string, utmConfig: UtmConfig, linkId?: string, context?: Record<string, any>): string {
     if (!utmConfig.enabled || !url || url === '#') return url;
-    
+
     try {
       const urlObj = new URL(url, 'https://example.com');
       const isRelative = !url.startsWith('http');
-      
+
       const globalUtm = utmConfig.globalUtm;
       if (globalUtm.utm_source && !urlObj.searchParams.has('utm_source')) {
         urlObj.searchParams.set('utm_source', globalUtm.utm_source);
@@ -514,7 +612,7 @@ class EmailBuilderService {
       if (globalUtm.utm_term && !urlObj.searchParams.has('utm_term')) {
         urlObj.searchParams.set('utm_term', globalUtm.utm_term);
       }
-      
+
       if (linkId && utmConfig.linkUtms) {
         const linkUtm = utmConfig.linkUtms.find(l => l.linkId === linkId);
         if (linkUtm) {
@@ -532,7 +630,7 @@ class EmailBuilderService {
           }
         }
       }
-      
+
       return isRelative ? urlObj.pathname + urlObj.search : urlObj.toString();
     } catch {
       return url;
@@ -541,13 +639,13 @@ class EmailBuilderService {
 
   applyUtmToHtml(html: string, utmConfig: UtmConfig, context?: Record<string, any>): string {
     if (!utmConfig.enabled) return html;
-    
+
     const linkRegex = /<a\s+([^>]*href=["']([^"']+)["'][^>]*)>/gi;
-    
+
     return html.replace(linkRegex, (match, attrs, url) => {
       const linkIdMatch = attrs.match(/data-link-id=["']([^"']+)["']/i);
       const linkId = linkIdMatch ? linkIdMatch[1] : undefined;
-      
+
       const newUrl = this.applyUtmToUrl(url, utmConfig, linkId, context);
       return match.replace(url, newUrl);
     });
@@ -556,13 +654,13 @@ class EmailBuilderService {
   extractLinksFromModules(modules: EmailTemplate['modules'], moduleMap: Map<string, EmailModule>): { linkId: string; linkUrl: string; linkLabel: string; }[] {
     const links: { linkId: string; linkUrl: string; linkLabel: string; }[] = [];
     let linkCounter = 0;
-    
+
     for (const templateModule of modules) {
       const module = moduleMap.get(templateModule.moduleId);
       if (!module) continue;
-      
+
       const config = { ...module.config, ...templateModule.config };
-      
+
       if (config.buttonUrl) {
         links.push({
           linkId: `link-${++linkCounter}`,
@@ -606,7 +704,7 @@ class EmailBuilderService {
         }
       }
     }
-    
+
     return links;
   }
 
@@ -614,7 +712,7 @@ class EmailBuilderService {
     const base = baseUrl || (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : '');
     const fontFamily = globalConfig.fontFamily || "'TT Norms Pro', 'Arial', sans-serif";
     const contentWidth = parseInt(globalConfig.contentWidth || '600', 10);
-    
+
     return `<!doctype html>
 <html lang="en" dir="auto" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -772,23 +870,8 @@ ${bodyHtml}
   }
 
   async seedDefaultModules(): Promise<void> {
-    // Wait for mongoose connection to be ready
-    const mongoose = (await import("mongoose")).default;
-    const CONNECTED = 1;
-    if (mongoose.connection.readyState as number !== CONNECTED) {
-      // Connection not ready, wait up to 10 seconds
-      let attempts = 0;
-      while ((mongoose.connection.readyState as number) !== CONNECTED && attempts < 20) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        attempts++;
-      }
-      if ((mongoose.connection.readyState as number) !== CONNECTED) {
-        console.log("MongoDB not ready for email module seeding, will retry on first access");
-        return;
-      }
-    }
-    
-    const existingModules = await EmailModuleModel.find({ isDefault: true }).lean();
+    const existingModules = await db.select().from(emailModulesTable)
+      .where(eq(emailModulesTable.isDefault, true));
     const existingTypes = new Set(existingModules.map(m => m.type));
 
     const defaultModules: InsertEmailModule[] = [
@@ -1002,11 +1085,11 @@ ${bodyHtml}
       if (!existingTypes.has(moduleData.type)) {
         await this.createModule(moduleData);
         seededCount++;
-        console.log(`✅ Seeded missing module type: ${moduleData.type}`);
+        console.log(`Seeded missing module type: ${moduleData.type}`);
       }
     }
     if (seededCount > 0) {
-      console.log(`✅ Seeded ${seededCount} new email modules`);
+      console.log(`Seeded ${seededCount} new email modules`);
     }
   }
 
@@ -1019,7 +1102,7 @@ ${bodyHtml}
     const paddingRaw = config.padding || '20px';
     const padding = `${paddingRaw} 16px`;
     const alignment = config.alignment || 'center';
-    
+
     return `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
 <div class="r e y" style="background:${bgColor};background-color:${bgColor};margin:0px auto;max-width:600px;">
@@ -1081,7 +1164,7 @@ ${bodyHtml}
     const logoLink = config.footerLogoLinkUrl || config.logoLink || '#';
     const unsubscribeUrl = config.unsubscribeUrl || '{{unsubscribe_url}}';
     const unsubscribeText = config.unsubscribeText || 'Unsubscribe';
-    
+
     return `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
 <div class="r e y" style="background:${bgColor};background-color:${bgColor};margin:0px auto;max-width:600px;">
@@ -1239,25 +1322,25 @@ ${bodyHtml}
       showColor: false,
       showStock: false,
     };
-    
+
     // Use PIM products if available, otherwise fall back to dummy products
     let products: any[] = [];
     if (pimProducts.length > 0) {
       products = pimProducts;
     } else if (config.productIds && config.productIds.length > 0) {
-      products = (config.productIds || []).map((id: string) => 
+      products = (config.productIds || []).map((id: string) =>
         dummyProducts.find(p => p.id === id)
       ).filter(Boolean);
     }
-    
+
     // Auto-calculate columns based on number of products (max 4)
     const columns = Math.min(products.length || 1, 4);
     // Mobile: 1-3 products stay inline, 4 products become 2x2
     const mobileColumns = columns === 4 ? 2 : columns;
-    
+
     // Generate unique ID for this module's CSS
     const moduleId = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-    
+
     if (products.length === 0) {
       return `
 <!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" role="presentation" style="width:600px;" width="600"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;"><![endif]-->
@@ -1280,9 +1363,9 @@ ${bodyHtml}
     const colWidth = Math.floor(600 / columns);
     const colPercent = `${100 / columns}%`;
     const mobileColPercent = `${100 / mobileColumns}%`;
-    
+
     let productHtml = '';
-    
+
     // Add section title if present
     if (config.sectionTitle) {
       productHtml += `
@@ -1301,18 +1384,18 @@ ${bodyHtml}
 <!--[if mso | IE]></td></tr></table><![endif]-->
       `;
     }
-    
+
     // Build all products as inline-block divs
     let allProducts = '';
     const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
-    
+
     for (let i = 0; i < products.length; i++) {
       const product = products[i];
       const isPimProduct = !!product.variantSku || !!product.primaryImageUrl;
       const imageUrl = isPimProduct ? product.primaryImageUrl : product.imageUrl;
       const productUrl = product.url || '#';
       const hasDiscount = product.salePrice && product.price && product.salePrice < product.price;
-      
+
       let priceHtml = '';
       if (fields.showPrice && product.price) {
         if (hasDiscount && fields.showSalePrice) {
@@ -1326,7 +1409,7 @@ ${bodyHtml}
           priceHtml = `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: bold; color: #001931; text-align: center;">${product.price} ${product.currency || ''}</p>`;
         }
       }
-      
+
       let metaHtml = '';
       if (fields.showCategory && product.category) {
         metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: #666; text-align: center;">${product.category}</p>`;
@@ -1342,11 +1425,11 @@ ${bodyHtml}
         const stockColor = product.inStock ? '#2a9d2a' : '#c00';
         metaHtml += `<p style="margin: 0 0 3px; font-family: ${fontFamily}; font-size: 11px; color: ${stockColor}; text-align: center;">${stockText}</p>`;
       }
-      
+
       const nameHtml = fields.showName && product.name
         ? `<p style="margin: 5px 0; font-family: ${fontFamily}; font-size: 12px; font-weight: 600; color: #001931; text-align: center;">${product.name}</p>`
         : '';
-      
+
       const productDetailsHtml = (nameHtml || metaHtml || priceHtml) ? `
 <div style="padding: 8px 0 0 0;">
 ${nameHtml}
@@ -1354,10 +1437,10 @@ ${metaHtml}
 ${priceHtml}
 </div>
       ` : '';
-      
+
       // Calculate gap padding: half gap on each side, but not on outer edges
       const gapPadding = productGap > 0 ? `padding: 0 ${productGap / 2}px;` : '';
-      
+
       allProducts += `
 <!--[if mso | IE]><td style="vertical-align:top;width:${colWidth}px;"><![endif]-->
 <div class="${moduleId}-col" style="font-size:0;text-align:center;display:inline-block;vertical-align:top;width:${colPercent};${gapPadding}box-sizing:border-box;">
@@ -1369,7 +1452,7 @@ ${productDetailsHtml}
 <!--[if mso | IE]></td><![endif]-->
       `;
     }
-    
+
     // Wrap in container with responsive CSS
     // Add vertical gap on mobile for 4-product 2x2 layout in spaced mode
     const mobileRowGap = (columns === 4 && productGap > 0) ? `margin-bottom: ${productGap}px;` : '';
@@ -1408,14 +1491,14 @@ ${allProducts}
     const globalPaddingColor = config.globalPaddingColor || 'transparent';
     const verticalAlign = config.verticalAlign || 'center';
     const contentAlign = config.contentAlign || 'center';
-    
+
     // Calculate content width based on padding (600px total)
     const paddingNum = parseInt(globalPaddingSize) || 0;
     const contentWidth = 600 - (paddingNum * 2);
-    
+
     // Build components
     let contentHtml = '';
-    
+
     // Tags
     if (config.showTags) {
       const tagBgColor = config.tagBgColor || '#1E3A5F';
@@ -1429,7 +1512,7 @@ ${allProducts}
         </div>
       `;
     }
-    
+
     // Title
     if (config.showTitle !== false) {
       const titleColor = hasImage && config.showOverlay ? '#ffffff' : (config.titleColor || textColor);
@@ -1440,7 +1523,7 @@ ${allProducts}
         </h1>
       `;
     }
-    
+
     // Subtitle
     if (config.showSubtitle !== false) {
       const subtitleColor = hasImage && config.showOverlay ? '#ffffff' : (config.subtitleColor || '#4B5563');
@@ -1451,12 +1534,12 @@ ${allProducts}
         </p>
       `;
     }
-    
+
     // Counter using NECIG animated GIF countdown (works in all email clients)
     if (config.showCounter && config.counterEndDate) {
       const counterWidth = config.counterWidth || 400;
       const counterHeight = config.counterHeight || 80;
-      
+
       // Generate NECIG countdown URL with all parameters
       const necigUrl = generateCountdownUrl({
         time: config.counterEndDate,
@@ -1490,14 +1573,14 @@ ${allProducts}
         expiredText: config.counterExpiredText || "00:00:00:00",
         expiredLabel: config.counterExpiredLabel || "EXPIRED",
       });
-      
+
       contentHtml += `
         <div style="margin: 0 auto ${config.counterMarginBottom || '24px'} auto; text-align: center;">
           <img src="${necigUrl}" alt="Countdown Timer" width="${counterWidth}" height="${counterHeight}" style="display: block; margin: 0 auto; max-width: 100%; height: auto;" />
         </div>
       `;
     }
-    
+
     // Primary Button
     if (config.showButton !== false) {
       const buttonBgColor = config.buttonBgColor || '#1E3A5F';
@@ -1513,7 +1596,7 @@ ${allProducts}
         </div>
       `;
     }
-    
+
     // Secondary Button
     if (config.showSecondaryButton) {
       const secButtonTextColor = config.secondaryButtonTextColor || '#1E3A5F';
@@ -1528,26 +1611,26 @@ ${allProducts}
         </div>
       `;
     }
-    
+
     // Build hero HTML with proper structure
     const absoluteHeroImage = ensureAbsoluteUrl(config.heroImage);
-    const backgroundStyle = hasImage 
+    const backgroundStyle = hasImage
       ? `background-image: url(${absoluteHeroImage}); background-size: ${config.backgroundSize || 'cover'}; background-position: ${config.imagePosition || 'center center'}; background-repeat: no-repeat;`
       : `background-color: ${contentBgColor};`;
-    
-    const overlayHtml = hasImage && config.showOverlay 
+
+    const overlayHtml = hasImage && config.showOverlay
       ? `<div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: ${config.overlayColor || 'rgba(0,0,0,0.4)'};"></div>`
       : '';
-    
+
     const verticalAlignStyle = verticalAlign === 'top' ? 'flex-start' : verticalAlign === 'bottom' ? 'flex-end' : 'center';
-    
+
     // Get mobile padding from config or use proportional fallback
     const mobilePaddingSize = config.globalMobilePaddingSize || '20px';
     const mobilePaddingValue = parseInt(mobilePaddingSize) || 0;
-    
+
     // Generate unique class name for this specific mobile padding value
     const mobilePaddingClass = `mobile-padding-${mobilePaddingValue}`;
-    
+
     return `
       <style>
         @media only screen and (max-width: 599px) {
@@ -1754,13 +1837,13 @@ ${allProducts}
     const moduleBgColor = config.moduleBgColor || bgColor;
     const fontFamily = config.fontFamily || 'TTNormsProMedium, Arial, sans-serif';
     const fontSize = config.fontSize || '14px';
-    
+
     const buttonPaddingTop = config.buttonPaddingTop || '14px';
     const buttonPaddingRight = config.buttonPaddingRight || '32px';
     const buttonPaddingBottom = config.buttonPaddingBottom || '14px';
     const buttonPaddingLeft = config.buttonPaddingLeft || '32px';
     const buttonPadding = `${buttonPaddingTop} ${buttonPaddingRight} ${buttonPaddingBottom} ${buttonPaddingLeft}`;
-    
+
     const containerPaddingTop = config.containerPaddingTop || '20px';
     const containerPaddingRight = config.containerPaddingRight || '20px';
     const containerPaddingBottom = config.containerPaddingBottom || '20px';
@@ -1815,16 +1898,16 @@ ${allProducts}
     const mobilePaddingLeft = config.mobilePaddingLeft !== undefined ? config.mobilePaddingLeft : '10';
     const containerPadding = `padding-top: ${paddingTop}px; padding-right: ${paddingRight}px; padding-bottom: ${paddingBottom}px; padding-left: ${paddingLeft}px;`;
     const moduleId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    
+
     const alignmentMap: Record<string, string> = {
       left: 'left',
       center: 'center',
       right: 'right'
     };
-    
+
     const imageTag = `<img src="${imageUrl}" alt="${imgAlt}" style="width: 100%; height: ${desktopHeight}px; object-fit: cover; object-position: ${imgPosition}; display: block;" class="mobile-image" />`;
     const linkedImage = imgLink ? `<a href="${imgLink}" style="display: block; text-decoration: none;">${imageTag}</a>` : imageTag;
-    
+
     const widthPx = Math.round((imgWidthNum / 100) * 600);
 
     return `

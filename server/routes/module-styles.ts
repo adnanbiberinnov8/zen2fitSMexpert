@@ -1,5 +1,8 @@
 import { Router } from 'express';
-import { ModuleStyle } from '../models/ModuleStyle.js';
+import { db } from '../db.js';
+import { moduleStylesTable } from '@shared/pg-schema.js';
+import { eq, and, asc } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 import { heroStyles, textStyles, buttonStyles, imageStyles, productGridStyles } from '../../shared/email-builder-schema.js';
 
 const router = Router();
@@ -202,10 +205,18 @@ const defaultStyleTemplates: Record<string, Record<string, { label: string; desc
 router.get('/', async (req, res) => {
   try {
     const { moduleType } = req.query;
-    const filter: any = {};
-    if (moduleType) filter.moduleType = moduleType;
-    
-    const styles = await ModuleStyle.find(filter).sort({ moduleType: 1, name: 1 });
+
+    const conditions = [];
+    if (moduleType) {
+      conditions.push(eq(moduleStylesTable.moduleType, moduleType as string));
+    }
+
+    const styles = await db
+      .select()
+      .from(moduleStylesTable)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(asc(moduleStylesTable.moduleType), asc(moduleStylesTable.name));
+
     res.json({ success: true, data: styles });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
@@ -229,7 +240,12 @@ router.get('/defaults', async (req, res) => {
 
 router.get('/:id', async (req, res) => {
   try {
-    const style = await ModuleStyle.findById(req.params.id);
+    const [style] = await db
+      .select()
+      .from(moduleStylesTable)
+      .where(eq(moduleStylesTable.id, req.params.id))
+      .limit(1);
+
     if (!style) {
       return res.status(404).json({ success: false, error: 'Style not found' });
     }
@@ -241,23 +257,31 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const { moduleType, name, label, description, htmlTemplate, isActive } = req.body;
-    
-    const existing = await ModuleStyle.findOne({ moduleType, name });
+    const { moduleType, name, label, htmlTemplate, isActive } = req.body;
+    const normalizedName = name.toLowerCase().replace(/\s+/g, '-');
+
+    const [existing] = await db
+      .select()
+      .from(moduleStylesTable)
+      .where(and(eq(moduleStylesTable.moduleType, moduleType), eq(moduleStylesTable.name, normalizedName)))
+      .limit(1);
+
     if (existing) {
       return res.status(400).json({ success: false, error: 'Style with this name already exists for this module type' });
     }
-    
-    const style = new ModuleStyle({
-      moduleType,
-      name: name.toLowerCase().replace(/\s+/g, '-'),
-      label,
-      description,
-      htmlTemplate,
-      isActive: isActive !== false
-    });
-    
-    await style.save();
+
+    const [style] = await db
+      .insert(moduleStylesTable)
+      .values({
+        id: nanoid(),
+        moduleType,
+        name: normalizedName,
+        label,
+        htmlTemplate,
+        isActive: isActive !== false,
+      })
+      .returning();
+
     res.json({ success: true, data: style });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
@@ -266,18 +290,18 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const { label, description, htmlTemplate, isActive } = req.body;
-    
-    const style = await ModuleStyle.findByIdAndUpdate(
-      req.params.id,
-      { label, description, htmlTemplate, isActive, updatedAt: new Date() },
-      { new: true }
-    );
-    
+    const { label, htmlTemplate, isActive } = req.body;
+
+    const [style] = await db
+      .update(moduleStylesTable)
+      .set({ label, htmlTemplate, isActive, updatedAt: new Date() })
+      .where(eq(moduleStylesTable.id, req.params.id))
+      .returning();
+
     if (!style) {
       return res.status(404).json({ success: false, error: 'Style not found' });
     }
-    
+
     res.json({ success: true, data: style });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
@@ -286,15 +310,23 @@ router.put('/:id', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const style = await ModuleStyle.findById(req.params.id);
+    const [style] = await db
+      .select()
+      .from(moduleStylesTable)
+      .where(eq(moduleStylesTable.id, req.params.id))
+      .limit(1);
+
     if (!style) {
       return res.status(404).json({ success: false, error: 'Style not found' });
     }
     if (style.isDefault) {
       return res.status(400).json({ success: false, error: 'Cannot delete default styles' });
     }
-    
-    await ModuleStyle.findByIdAndDelete(req.params.id);
+
+    await db
+      .delete(moduleStylesTable)
+      .where(eq(moduleStylesTable.id, req.params.id));
+
     res.json({ success: true });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
@@ -304,26 +336,32 @@ router.delete('/:id', async (req, res) => {
 router.post('/seed-defaults', async (req, res) => {
   try {
     const seeded: any[] = [];
-    
+
     for (const [moduleType, styles] of Object.entries(defaultStyleTemplates)) {
       for (const [styleName, styleData] of Object.entries(styles)) {
-        const existing = await ModuleStyle.findOne({ moduleType, name: styleName });
+        const [existing] = await db
+          .select()
+          .from(moduleStylesTable)
+          .where(and(eq(moduleStylesTable.moduleType, moduleType), eq(moduleStylesTable.name, styleName)))
+          .limit(1);
+
         if (!existing) {
-          const style = new ModuleStyle({
-            moduleType,
-            name: styleName,
-            label: styleData.label,
-            description: styleData.description,
-            htmlTemplate: styleData.htmlTemplate,
-            isDefault: true,
-            isActive: true
-          });
-          await style.save();
+          await db
+            .insert(moduleStylesTable)
+            .values({
+              id: nanoid(),
+              moduleType,
+              name: styleName,
+              label: styleData.label,
+              htmlTemplate: styleData.htmlTemplate,
+              isDefault: true,
+              isActive: true,
+            });
           seeded.push({ moduleType, name: styleName });
         }
       }
     }
-    
+
     res.json({ success: true, message: `Seeded ${seeded.length} default styles`, data: seeded });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
@@ -332,28 +370,41 @@ router.post('/seed-defaults', async (req, res) => {
 
 router.post('/:id/duplicate', async (req, res) => {
   try {
-    const original = await ModuleStyle.findById(req.params.id);
+    const [original] = await db
+      .select()
+      .from(moduleStylesTable)
+      .where(eq(moduleStylesTable.id, req.params.id))
+      .limit(1);
+
     if (!original) {
       return res.status(404).json({ success: false, error: 'Style not found' });
     }
-    
+
     let newName = `${original.name}-copy`;
     let counter = 1;
-    while (await ModuleStyle.findOne({ moduleType: original.moduleType, name: newName })) {
+    while (true) {
+      const [exists] = await db
+        .select()
+        .from(moduleStylesTable)
+        .where(and(eq(moduleStylesTable.moduleType, original.moduleType), eq(moduleStylesTable.name, newName)))
+        .limit(1);
+      if (!exists) break;
       newName = `${original.name}-copy-${counter++}`;
     }
-    
-    const newStyle = new ModuleStyle({
-      moduleType: original.moduleType,
-      name: newName,
-      label: `${original.label} (Copy)`,
-      description: original.description,
-      htmlTemplate: original.htmlTemplate,
-      isDefault: false,
-      isActive: true
-    });
-    
-    await newStyle.save();
+
+    const [newStyle] = await db
+      .insert(moduleStylesTable)
+      .values({
+        id: nanoid(),
+        moduleType: original.moduleType,
+        name: newName,
+        label: `${original.label} (Copy)`,
+        htmlTemplate: original.htmlTemplate,
+        isDefault: false,
+        isActive: true,
+      })
+      .returning();
+
     res.json({ success: true, data: newStyle });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });

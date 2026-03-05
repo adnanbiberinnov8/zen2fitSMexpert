@@ -1,333 +1,201 @@
+import { db } from '../db';
+import { userEmailInteractionsTable, campaignsTable } from '@shared/pg-schema';
+import { eq, sql, inArray, count, gt } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { UserEmailInteractionModel, UserEmailInteraction, EmailInteractionEvent } from '../models/UserEmailInteraction';
-import { CampaignModel } from '../models/Campaign';
-import { ensureMongoConnection } from './mongodb';
 
 const MAX_RECENT_EVENTS = 50;
 
 export class UserEmailInteractionService {
-  
+
   async processWebhookEvent(event: any, campaignId?: string): Promise<void> {
-    // Ensure MongoDB connection is ready before processing
-    await ensureMongoConnection();
-    
     const email = event.email;
     if (!email) return;
-    
+
     const emailLower = email.toLowerCase().trim();
     const eventType = event.event?.toLowerCase();
     const timestamp = new Date(event.timestamp * 1000);
     const sgEventId = event.sg_event_id || event.event_id || `${email}-${event.event}-${event.timestamp}`;
-    
-    // Check for duplicate event using sg_event_id
-    const existingInteraction = await UserEmailInteractionModel.findOne({
-      emailLower,
-      'recentEvents.sgEventId': sgEventId
-    });
-    
-    if (existingInteraction) {
-      return;
+
+    // Get existing interaction
+    const [existing] = await db.select().from(userEmailInteractionsTable)
+      .where(eq(userEmailInteractionsTable.emailLower, emailLower)).limit(1);
+
+    // Check duplicate
+    if (existing) {
+      const recentEvents = (existing.recentEvents as any[]) || [];
+      if (recentEvents.some((e: any) => e.sgEventId === sgEventId)) return;
     }
-    
+
     let campaignName: string | undefined;
     let subject: string | undefined;
-    
     if (campaignId) {
-      try {
-        const campaign = await CampaignModel.findById(campaignId).select('name subject_override');
-        campaignName = campaign?.name;
-        subject = campaign?.subject_override || undefined;
-      } catch (e) {
-      }
+      const [campaign] = await db.select({ name: campaignsTable.name, subjectOverride: campaignsTable.subjectOverride })
+        .from(campaignsTable).where(eq(campaignsTable.id, campaignId)).limit(1);
+      campaignName = campaign?.name;
+      subject = campaign?.subjectOverride || undefined;
     }
-    
-    const newEvent: EmailInteractionEvent = {
-      campaignId: campaignId || 'unknown',
-      campaignName,
-      subject,
-      eventType,
-      timestamp,
-      url: event.url,
-      userAgent: event.useragent,
-      ip: event.ip,
-      sgEventId
-    };
-    
-    const updateOps: any = {
-      $set: {
-        email: email,
-        emailLower: emailLower,
-        'metadata.updatedAt': new Date()
-      },
-      $setOnInsert: {
-        _id: nanoid(),
-        'metadata.createdAt': new Date(),
-        'engagement.openRate': 0,
-        'engagement.clickRate': 0
-      },
-      $push: {
-        recentEvents: {
-          $each: [newEvent],
-          $slice: -MAX_RECENT_EVENTS
-        }
+
+    const newEvent = { campaignId: campaignId || 'unknown', campaignName, subject, eventType, timestamp, url: event.url, userAgent: event.useragent, ip: event.ip, sgEventId };
+
+    if (existing) {
+      const stats = (existing.stats as any) || {};
+      const engagement = (existing.engagement as any) || {};
+      const recentEvents = ((existing.recentEvents as any[]) || []).concat(newEvent).slice(-MAX_RECENT_EVENTS);
+
+      // Update stats based on event type
+      const statUpdates: any = { ...stats };
+      switch (eventType) {
+        case 'processed': statUpdates.totalSent = (stats.totalSent || 0) + 1; break;
+        case 'delivered': statUpdates.totalDelivered = (stats.totalDelivered || 0) + 1; engagement.lastDeliveredAt = timestamp; break;
+        case 'open': statUpdates.totalOpens = (stats.totalOpens || 0) + 1; engagement.lastOpenedAt = timestamp; break;
+        case 'click': statUpdates.totalClicks = (stats.totalClicks || 0) + 1; engagement.lastClickedAt = timestamp; break;
+        case 'bounce': statUpdates.bounces = (stats.bounces || 0) + 1; break;
+        case 'spamreport': case 'spam': statUpdates.spamReports = (stats.spamReports || 0) + 1; break;
+        case 'unsubscribe': statUpdates.unsubscribes = (stats.unsubscribes || 0) + 1; break;
+        case 'blocked': statUpdates.blocked = (stats.blocked || 0) + 1; break;
+        case 'dropped': statUpdates.dropped = (stats.dropped || 0) + 1; break;
+        case 'deferred': statUpdates.deferred = (stats.deferred || 0) + 1; break;
       }
-    };
-    
-    switch (eventType) {
-      case 'processed':
-        updateOps.$inc = { 'stats.totalSent': 1 };
-        break;
-        
-      case 'delivered':
-        updateOps.$inc = { 'stats.totalDelivered': 1 };
-        updateOps.$set['engagement.lastDeliveredAt'] = timestamp;
-        break;
-        
-      case 'open':
-        updateOps.$inc = { 'stats.totalOpens': 1 };
-        updateOps.$set['engagement.lastOpenedAt'] = timestamp;
-        if (campaignId) {
-          updateOps.$addToSet = { 'campaigns.opened': campaignId };
-        }
-        break;
-        
-      case 'click':
-        updateOps.$inc = { 'stats.totalClicks': 1 };
-        updateOps.$set['engagement.lastClickedAt'] = timestamp;
-        if (campaignId) {
-          updateOps.$addToSet = updateOps.$addToSet || {};
-          updateOps.$addToSet['campaigns.clicked'] = campaignId;
-        }
-        break;
-        
-      case 'bounce':
-        updateOps.$inc = { 'stats.bounces': 1 };
-        if (campaignId) {
-          updateOps.$addToSet = updateOps.$addToSet || {};
-          updateOps.$addToSet['campaigns.bounced'] = campaignId;
-        }
-        break;
-        
-      case 'spamreport':
-      case 'spam':
-        updateOps.$inc = { 'stats.spamReports': 1 };
-        if (campaignId) {
-          updateOps.$addToSet = updateOps.$addToSet || {};
-          updateOps.$addToSet['campaigns.spamReported'] = campaignId;
-        }
-        break;
-        
-      case 'unsubscribe':
-        updateOps.$inc = { 'stats.unsubscribes': 1 };
-        break;
-        
-      case 'blocked':
-        updateOps.$inc = { 'stats.blocked': 1 };
-        break;
-        
-      case 'dropped':
-        updateOps.$inc = { 'stats.dropped': 1 };
-        break;
-        
-      case 'deferred':
-        updateOps.$inc = { 'stats.deferred': 1 };
-        break;
-    }
-    
-    updateOps.$min = { 'engagement.firstInteractionAt': timestamp };
-    updateOps.$max = { 'engagement.lastInteractionAt': timestamp };
-    
-    await UserEmailInteractionModel.updateOne(
-      { emailLower },
-      updateOps,
-      { upsert: true }
-    );
-    
-    // Always update unique counts and rates (not just when campaignId is present)
-    await this.updateUniqueCountsAndRates(emailLower, eventType, campaignId);
-  }
-  
-  private async updateUniqueCountsAndRates(emailLower: string, eventType: string, campaignId?: string): Promise<void> {
-    if (eventType === 'open' || eventType === 'click' || eventType === 'delivered') {
-      const interaction = await UserEmailInteractionModel.findOne({ emailLower });
-      if (!interaction) return;
-      
-      const updates: any = {};
-      
-      // Count unique opens/clicks by counting unique events in recentEvents
-      if (eventType === 'open' || eventType === 'click') {
-        // Calculate unique opens from recent events (by distinct campaign or sg_event_id if no campaign)
-        const uniqueOpenEvents = new Set();
-        const uniqueClickEvents = new Set();
-        
-        (interaction.recentEvents || []).forEach((evt: any) => {
-          if (evt.eventType === 'open') {
-            // Use campaign ID if available, otherwise use a unique event identifier
-            const uniqueKey = evt.campaignId !== 'unknown' ? evt.campaignId : evt.sgEventId;
-            uniqueOpenEvents.add(uniqueKey);
-          }
-          if (evt.eventType === 'click') {
-            const uniqueKey = evt.campaignId !== 'unknown' ? evt.campaignId : evt.sgEventId;
-            uniqueClickEvents.add(uniqueKey);
-          }
-        });
-        
-        updates['stats.uniqueOpens'] = Math.max(
-          uniqueOpenEvents.size,
-          (interaction.campaigns?.opened?.length || 0)
-        );
-        updates['stats.uniqueClicks'] = Math.max(
-          uniqueClickEvents.size,
-          (interaction.campaigns?.clicked?.length || 0)
-        );
+
+      // Calculate unique counts and rates
+      const uniqueOpenEvents = new Set<string>();
+      const uniqueClickEvents = new Set<string>();
+      for (const evt of recentEvents) {
+        if (evt.eventType === 'open') uniqueOpenEvents.add(evt.campaignId !== 'unknown' ? evt.campaignId : evt.sgEventId);
+        if (evt.eventType === 'click') uniqueClickEvents.add(evt.campaignId !== 'unknown' ? evt.campaignId : evt.sgEventId);
       }
-      
-      // Calculate open and click rates based on total stats
-      const delivered = interaction.stats?.totalDelivered || 1;
-      const opens = interaction.stats?.totalOpens || 0;
-      const clicks = interaction.stats?.totalClicks || 0;
-      
-      // Use unique counts if available, otherwise fall back to comparing totals
-      const uniqueOpens = updates['stats.uniqueOpens'] ?? (interaction.stats?.uniqueOpens || 0);
-      const uniqueClicks = updates['stats.uniqueClicks'] ?? (interaction.stats?.uniqueClicks || 0);
-      
-      updates['engagement.openRate'] = Math.round((Math.min(uniqueOpens, delivered) / delivered) * 100) / 100;
-      updates['engagement.clickRate'] = Math.round((Math.min(uniqueClicks, delivered) / delivered) * 100) / 100;
-      
-      if (Object.keys(updates).length > 0) {
-        await UserEmailInteractionModel.updateOne(
-          { emailLower },
-          { $set: updates }
-        );
+      statUpdates.uniqueOpens = uniqueOpenEvents.size;
+      statUpdates.uniqueClicks = uniqueClickEvents.size;
+
+      const delivered = statUpdates.totalDelivered || 1;
+      engagement.openRate = Math.round((Math.min(statUpdates.uniqueOpens, delivered) / delivered) * 100) / 100;
+      engagement.clickRate = Math.round((Math.min(statUpdates.uniqueClicks, delivered) / delivered) * 100) / 100;
+
+      if (!engagement.firstInteractionAt || timestamp < new Date(engagement.firstInteractionAt)) {
+        engagement.firstInteractionAt = timestamp;
       }
+      engagement.lastInteractionAt = timestamp;
+
+      await db.update(userEmailInteractionsTable).set({
+        stats: statUpdates,
+        engagement,
+        recentEvents,
+        updatedAt: new Date(),
+      }).where(eq(userEmailInteractionsTable.id, existing.id));
+    } else {
+      // Create new interaction
+      const stats: any = {};
+      const engagement: any = { firstInteractionAt: timestamp, lastInteractionAt: timestamp, openRate: 0, clickRate: 0 };
+
+      switch (eventType) {
+        case 'processed': stats.totalSent = 1; break;
+        case 'delivered': stats.totalDelivered = 1; engagement.lastDeliveredAt = timestamp; break;
+        case 'open': stats.totalOpens = 1; engagement.lastOpenedAt = timestamp; break;
+        case 'click': stats.totalClicks = 1; engagement.lastClickedAt = timestamp; break;
+        case 'bounce': stats.bounces = 1; break;
+        case 'spamreport': case 'spam': stats.spamReports = 1; break;
+        case 'unsubscribe': stats.unsubscribes = 1; break;
+        case 'blocked': stats.blocked = 1; break;
+        case 'dropped': stats.dropped = 1; break;
+        case 'deferred': stats.deferred = 1; break;
+      }
+
+      await db.insert(userEmailInteractionsTable).values({
+        id: nanoid(),
+        email,
+        emailLower,
+        stats,
+        engagement,
+        recentEvents: [newEvent],
+      }).onConflictDoNothing();
     }
   }
-  
-  async getInteractionByEmail(email: string): Promise<UserEmailInteraction | null> {
+
+  async getInteractionByEmail(email: string) {
     const emailLower = email.toLowerCase().trim();
-    return UserEmailInteractionModel.findOne({ emailLower });
+    const [result] = await db.select().from(userEmailInteractionsTable)
+      .where(eq(userEmailInteractionsTable.emailLower, emailLower)).limit(1);
+    return result || null;
   }
-  
-  async getInteractionsByEmails(emails: string[]): Promise<Map<string, UserEmailInteraction>> {
+
+  async getInteractionsByEmails(emails: string[]) {
     const emailsLower = emails.map(e => e.toLowerCase().trim());
-    const interactions = await UserEmailInteractionModel.find({
-      emailLower: { $in: emailsLower }
-    });
-    
-    const map = new Map<string, UserEmailInteraction>();
-    for (const interaction of interactions) {
-      map.set(interaction.emailLower, interaction);
-    }
-    
+    const interactions = await db.select().from(userEmailInteractionsTable)
+      .where(inArray(userEmailInteractionsTable.emailLower, emailsLower));
+    const map = new Map<string, any>();
+    for (const i of interactions) map.set(i.emailLower, i);
     return map;
   }
-  
-  async getTopEngagedUsers(limit: number = 50): Promise<UserEmailInteraction[]> {
-    return UserEmailInteractionModel.find()
-      .sort({ 'stats.totalOpens': -1, 'stats.totalClicks': -1 })
+
+  async getTopEngagedUsers(limit = 50) {
+    return db.select().from(userEmailInteractionsTable)
+      .orderBy(sql`(stats->>'totalOpens')::int DESC NULLS LAST, (stats->>'totalClicks')::int DESC NULLS LAST`)
       .limit(limit);
   }
-  
-  async getBouncedUsers(): Promise<UserEmailInteraction[]> {
-    return UserEmailInteractionModel.find({
-      'stats.bounces': { $gt: 0 }
-    }).sort({ 'stats.bounces': -1 });
+
+  async getBouncedUsers() {
+    return db.select().from(userEmailInteractionsTable)
+      .where(sql`(stats->>'bounces')::int > 0`)
+      .orderBy(sql`(stats->>'bounces')::int DESC`);
   }
-  
-  async getSpamReporters(): Promise<UserEmailInteraction[]> {
-    return UserEmailInteractionModel.find({
-      'stats.spamReports': { $gt: 0 }
-    }).sort({ 'stats.spamReports': -1 });
+
+  async getSpamReporters() {
+    return db.select().from(userEmailInteractionsTable)
+      .where(sql`(stats->>'spamReports')::int > 0`)
+      .orderBy(sql`(stats->>'spamReports')::int DESC`);
   }
-  
-  async getInteractionStats(): Promise<{
-    totalTrackedUsers: number;
-    usersWithOpens: number;
-    usersWithClicks: number;
-    usersWithBounces: number;
-    usersWithSpamReports: number;
-    avgOpenRate: number;
-    avgClickRate: number;
-  }> {
-    const [
-      totalTrackedUsers,
-      usersWithOpens,
-      usersWithClicks,
-      usersWithBounces,
-      usersWithSpamReports,
-      avgRates
-    ] = await Promise.all([
-      UserEmailInteractionModel.countDocuments(),
-      UserEmailInteractionModel.countDocuments({ 'stats.totalOpens': { $gt: 0 } }),
-      UserEmailInteractionModel.countDocuments({ 'stats.totalClicks': { $gt: 0 } }),
-      UserEmailInteractionModel.countDocuments({ 'stats.bounces': { $gt: 0 } }),
-      UserEmailInteractionModel.countDocuments({ 'stats.spamReports': { $gt: 0 } }),
-      UserEmailInteractionModel.aggregate([
-        { $match: { 'stats.totalDelivered': { $gt: 0 } } },
-        {
-          $group: {
-            _id: null,
-            avgOpenRate: { $avg: '$engagement.openRate' },
-            avgClickRate: { $avg: '$engagement.clickRate' }
-          }
-        }
-      ])
-    ]);
-    
+
+  async getInteractionStats() {
+    const [total] = await db.select({ c: count() }).from(userEmailInteractionsTable);
+    const [withOpens] = await db.select({ c: count() }).from(userEmailInteractionsTable).where(sql`(stats->>'totalOpens')::int > 0`);
+    const [withClicks] = await db.select({ c: count() }).from(userEmailInteractionsTable).where(sql`(stats->>'totalClicks')::int > 0`);
+    const [withBounces] = await db.select({ c: count() }).from(userEmailInteractionsTable).where(sql`(stats->>'bounces')::int > 0`);
+    const [withSpam] = await db.select({ c: count() }).from(userEmailInteractionsTable).where(sql`(stats->>'spamReports')::int > 0`);
+
+    const avgResult = await db.execute(sql`
+      SELECT AVG((engagement->>'openRate')::float) as avg_open, AVG((engagement->>'clickRate')::float) as avg_click
+      FROM user_email_interactions WHERE (stats->>'totalDelivered')::int > 0
+    `);
+    const avg = (avgResult as any).rows?.[0];
+
     return {
-      totalTrackedUsers,
-      usersWithOpens,
-      usersWithClicks,
-      usersWithBounces,
-      usersWithSpamReports,
-      avgOpenRate: avgRates[0]?.avgOpenRate || 0,
-      avgClickRate: avgRates[0]?.avgClickRate || 0
+      totalTrackedUsers: total?.c || 0,
+      usersWithOpens: withOpens?.c || 0,
+      usersWithClicks: withClicks?.c || 0,
+      usersWithBounces: withBounces?.c || 0,
+      usersWithSpamReports: withSpam?.c || 0,
+      avgOpenRate: avg?.avg_open || 0,
+      avgClickRate: avg?.avg_click || 0,
     };
   }
-  
-  async getEmailInteractionSummaryForUsers(emailsLower: string[]): Promise<Map<string, {
-    totalOpens: number;
-    totalClicks: number;
-    bounces: number;
-    spamReports: number;
-    openRate: number;
-    clickRate: number;
-    lastOpenedAt?: Date;
-    lastClickedAt?: Date;
-    engagementLevel: 'high' | 'medium' | 'low' | 'none';
-  }>> {
-    const interactions = await UserEmailInteractionModel.find({
-      emailLower: { $in: emailsLower }
-    }).select('emailLower stats engagement');
-    
-    const map = new Map();
-    
-    for (const interaction of interactions) {
-      const opens = interaction.stats.totalOpens || 0;
-      const clicks = interaction.stats.totalClicks || 0;
-      
+
+  async getEmailInteractionSummaryForUsers(emailsLower: string[]) {
+    const interactions = await db.select().from(userEmailInteractionsTable)
+      .where(inArray(userEmailInteractionsTable.emailLower, emailsLower));
+
+    const map = new Map<string, any>();
+    for (const i of interactions) {
+      const stats = (i.stats as any) || {};
+      const engagement = (i.engagement as any) || {};
+      const opens = stats.totalOpens || 0;
+      const clicks = stats.totalClicks || 0;
       let engagementLevel: 'high' | 'medium' | 'low' | 'none' = 'none';
-      if (clicks > 0) {
-        engagementLevel = 'high';
-      } else if (opens > 2) {
-        engagementLevel = 'medium';
-      } else if (opens > 0) {
-        engagementLevel = 'low';
-      }
-      
-      map.set(interaction.emailLower, {
+      if (clicks > 0) engagementLevel = 'high';
+      else if (opens > 2) engagementLevel = 'medium';
+      else if (opens > 0) engagementLevel = 'low';
+
+      map.set(i.emailLower, {
         totalOpens: opens,
         totalClicks: clicks,
-        bounces: interaction.stats.bounces || 0,
-        spamReports: interaction.stats.spamReports || 0,
-        openRate: interaction.engagement.openRate || 0,
-        clickRate: interaction.engagement.clickRate || 0,
-        lastOpenedAt: interaction.engagement.lastOpenedAt,
-        lastClickedAt: interaction.engagement.lastClickedAt,
-        engagementLevel
+        bounces: stats.bounces || 0,
+        spamReports: stats.spamReports || 0,
+        openRate: engagement.openRate || 0,
+        clickRate: engagement.clickRate || 0,
+        lastOpenedAt: engagement.lastOpenedAt,
+        lastClickedAt: engagement.lastClickedAt,
+        engagementLevel,
       });
     }
-    
     return map;
   }
 }

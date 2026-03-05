@@ -1,18 +1,94 @@
-import { Workflow, WorkflowRun, WorkflowMessage, WorkflowProcessedEntry, IWorkflow, IWorkflowRun, IWorkflowMessage, WorkflowStatus, IWorkflowStep, DelayUnit, COUNTRY_TO_LANGUAGE, WorkflowLanguage, ILocalizedContent } from '../models/Workflow.js';
-import { ensureMongoConnection, mongoose } from './mongodb.js';
+import { db } from '../db';
+import {
+  workflowsTable,
+  workflowRunsTable,
+  workflowMessagesTable,
+  workflowProcessedEntriesTable,
+  segmentsTable,
+  usersTable,
+  unknownUsersTable,
+  cartsTable,
+} from '@shared/pg-schema';
+import { eq, and, or, desc, asc, sql, inArray, count, lte, ilike } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { Segment } from '../models/Segment.js';
-import { mongoSegmentationService } from './mongo-segmentation-service.js';
-import { enhancedMongoUserService } from './enhanced-mongo-user-service.js';
-import { UnknownUser } from '../models/UnknownUser.js';
+import { segmentationService } from './segmentation-service.js';
+import { userRepository } from './user-repository.js';
+
+// Re-export types used by consumers of this service
+export type TriggerType = 'segment_entry';
+export type DelayUnit = 'hours' | 'days' | 'weeks';
+export type WorkflowStatus = 'draft' | 'active' | 'paused' | 'archived';
+export type WorkflowRunStatus = 'active' | 'completed' | 'failed' | 'cancelled';
+export type WorkflowMessageStatus = 'pending' | 'sent' | 'failed' | 'cancelled' | 'sending';
+
+export const WORKFLOW_LANGUAGES = ['ro', 'sr', 'hr', 'sl', 'bg'] as const;
+export type WorkflowLanguage = typeof WORKFLOW_LANGUAGES[number];
+
+export interface ILocalizedContent {
+  title?: string;
+  message?: string;
+  ctaName?: string;
+  ctaLink?: string;
+}
+
+export const COUNTRY_TO_LANGUAGE: Record<string, WorkflowLanguage> = {
+  'RO': 'ro', 'ROM': 'ro', 'ROU': 'ro',
+  'RS': 'sr', 'SRB': 'sr', 'SR': 'sr',
+  'HR': 'hr', 'HRV': 'hr', 'CRO': 'hr',
+  'SI': 'sl', 'SL': 'sl', 'SVN': 'sl',
+  'BG': 'bg', 'BGR': 'bg',
+};
+
+export interface IWorkflowStep {
+  _id: string;
+  order: number;
+  name: string;
+  delayAmount: number;
+  delayUnit: DelayUnit;
+  sendgridTemplateId?: string;
+  sendgridTemplateName?: string;
+  subject?: string;
+  fromEmail?: string;
+  fromName?: string;
+  asmGroupId?: number;
+  variableMappings?: Array<{
+    variable: string;
+    fieldPath: string;
+    fallback?: string;
+  }>;
+  useInlineContent?: boolean;
+  emailSubject?: string;
+  emailBody?: string;
+  couponCode?: string;
+  generatedHtml?: string;
+  contentTitle?: string;
+  contentMessage?: string;
+  contentCtaName?: string;
+  contentCtaLink?: string;
+  localizedContent?: Partial<Record<WorkflowLanguage, ILocalizedContent>>;
+}
+
+export interface IWorkflowStats {
+  totalRuns: number;
+  activeRuns: number;
+  completedRuns: number;
+  totalMessagesSent: number;
+  totalMessagesFailed: number;
+}
+
+// Row types from Drizzle tables (replacing Mongoose Document interfaces)
+export type WorkflowRow = typeof workflowsTable.$inferSelect;
+export type WorkflowRunRow = typeof workflowRunsTable.$inferSelect;
+export type WorkflowMessageRow = typeof workflowMessagesTable.$inferSelect;
+export type WorkflowProcessedEntryRow = typeof workflowProcessedEntriesTable.$inferSelect;
 
 // Simplified: Workflows are segment-based only
 export interface CreateWorkflowInput {
   name: string;
   description?: string;
-  segmentId: string; // Required - workflows trigger on segment entry
-  fromName?: string; // Workflow-level sender name
-  fromEmail?: string; // Workflow-level sender email
+  segmentId: string;
+  fromName?: string;
+  fromEmail?: string;
   steps: Array<{
     name: string;
     delayAmount: number;
@@ -49,56 +125,31 @@ function calculateDelayMs(amount: number, unit: DelayUnit): number {
 }
 
 // Standardize country codes to: ro, sl, hr, sr (lowercase)
-// Maps variations like SI → sl, RS → sr
 function standardizeCountryCode(country: string | undefined | null): string {
   if (!country) return '';
-  
   const upper = country.toUpperCase().trim();
-  
-  // Map to standard codes
   const countryMap: Record<string, string> = {
-    'RO': 'ro',
-    'SI': 'sl',  // Slovenia uses 'sl' for language
-    'SL': 'sl',
-    'HR': 'hr',
-    'RS': 'sr',  // Serbia uses 'sr' for language
-    'SR': 'sr',
-    'BG': 'bg',
+    'RO': 'ro', 'SI': 'sl', 'SL': 'sl', 'HR': 'hr', 'RS': 'sr', 'SR': 'sr', 'BG': 'bg',
   };
-  
   return countryMap[upper] || country.toLowerCase();
-}
-
-// Helper to check if a string is a valid MongoDB ObjectId
-function isValidObjectId(str: string): boolean {
-  return /^[a-fA-F0-9]{24}$/.test(str);
 }
 
 // Helper to get localized content based on user's country
 function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title?: string; message?: string; ctaName?: string; ctaLink?: string } {
-  // Determine language from country
   const countryUpper = (userCountry || '').toUpperCase();
   const language = COUNTRY_TO_LANGUAGE[countryUpper];
 
-  console.log(`🌍 Localization: country="${userCountry}" → countryUpper="${countryUpper}" → language="${language}"`);
-  console.log(`🌍 Step localizedContent exists: ${!!step.localizedContent}, type: ${step.localizedContent ? typeof step.localizedContent : 'undefined'}`);
+  console.log(`Localization: country="${userCountry}" -> countryUpper="${countryUpper}" -> language="${language}"`);
+  console.log(`Step localizedContent exists: ${!!step.localizedContent}, type: ${step.localizedContent ? typeof step.localizedContent : 'undefined'}`);
 
-  // Get localized content for the language if available
   let localized: ILocalizedContent | undefined;
   if (language && step.localizedContent) {
-    // Handle Mongoose Map, native Map, and plain object
     const localizedMap = step.localizedContent as any;
-
-    // Check if it has a .get method (Mongoose Map or native Map)
-    if (typeof localizedMap.get === 'function') {
-      localized = localizedMap.get(language);
-      console.log(`🌍 Using .get("${language}") result: ${localized ? 'found' : 'undefined'}`);
-    } else if (typeof localizedMap === 'object') {
-      // Plain object (from .lean() query)
+    if (typeof localizedMap === 'object') {
       const availableKeys = Object.keys(localizedMap);
-      console.log(`🌍 Object keys: ${availableKeys.join(', ')}`);
+      console.log(`Object keys: ${availableKeys.join(', ')}`);
       localized = localizedMap[language];
-      console.log(`🌍 Object["${language}"] result: ${localized ? 'found' : 'undefined'}`);
+      console.log(`Object["${language}"] result: ${localized ? 'found' : 'undefined'}`);
     }
   }
 
@@ -109,7 +160,7 @@ function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title
     ctaLink: localized?.ctaLink || step.contentCtaLink,
   };
 
-  console.log(`🌍 Final content: using ${localized ? 'localized' : 'default'} content, message preview: "${(result.message || '').substring(0, 50)}..."`);
+  console.log(`Final content: using ${localized ? 'localized' : 'default'} content, message preview: "${(result.message || '').substring(0, 50)}..."`);
 
   return result;
 }
@@ -117,12 +168,18 @@ function getLocalizedContent(step: IWorkflowStep, userCountry?: string): { title
 // Helper to get user's most recent abandoned cart for variable substitution
 async function getUserAbandonedCart(email: string): Promise<any | null> {
   try {
-    const { Cart } = await import('../models/Cart.js');
-    const cart = await Cart.findOne({ 
-      emailLower: email.toLowerCase(),
-      status: 'abandoned'
-    }).sort({ updatedAt: -1 }).lean();
-    return cart;
+    const [cart] = await db
+      .select()
+      .from(cartsTable)
+      .where(
+        and(
+          eq(cartsTable.emailLower, email.toLowerCase()),
+          eq(cartsTable.status, 'abandoned')
+        )
+      )
+      .orderBy(desc(cartsTable.updatedAt))
+      .limit(1);
+    return cart || null;
   } catch (err) {
     console.error('Error fetching user cart:', err);
     return null;
@@ -133,69 +190,45 @@ async function getUserAbandonedCart(email: string): Promise<any | null> {
 function getVariableValue(variables: Record<string, any>, path: string): any {
   const parts = path.split('.');
   let value: any = variables;
-  
   for (const part of parts) {
-    if (value === null || value === undefined) {
-      return undefined;
-    }
+    if (value === null || value === undefined) return undefined;
     value = value[part];
   }
-  
   return value;
 }
 
 // Helper to check if a value is "truthy" for conditionals
 function isTruthy(value: any): boolean {
-  if (value === null || value === undefined || value === '' || value === false || value === 0) {
-    return false;
-  }
-  if (Array.isArray(value) && value.length === 0) {
-    return false;
-  }
+  if (value === null || value === undefined || value === '' || value === false || value === 0) return false;
+  if (Array.isArray(value) && value.length === 0) return false;
   return true;
 }
 
 // Helper to substitute variables in content
-// Supports: {{user.firstName}}, {{user.lastName}}, {{user.email}}, {{user.country}}, {{user.currency}}
-// Cart: {{cart.productName}}, {{cart.productNames}}, {{cart.firstProductName}}, {{cart.productPrice}}, {{cart.total}}, {{cart.currency}}, {{cart.itemCount}}, {{cart.productSku}}, {{cart.productImage}}
-// Conditionals: {{#if variable}}content{{/if}}, {{#if variable}}content{{else}}other{{/if}}, {{#if !variable}}negated{{/if}}
 function substituteVariables(content: string, variables: Record<string, any>): string {
   if (!content) return content;
-  
-  // First, process conditionals: {{#if variable}}...{{else}}...{{/if}} or {{#if variable}}...{{/if}}
-  // Also supports negation: {{#if !variable}}...{{/if}}
+
   let result = content;
-  
-  // Regex to match {{#if condition}}...{{/if}} with optional {{else}}
-  // Using a loop to handle nested conditions from innermost to outermost
+
+  // Process conditionals: {{#if variable}}...{{else}}...{{/if}}
   let iterations = 0;
-  const maxIterations = 50; // Prevent infinite loops
-  
+  const maxIterations = 50;
+
   while (result.includes('{{#if') && iterations < maxIterations) {
     iterations++;
-    
-    // Find the innermost {{#if}}...{{/if}} block (one without nested #if inside)
     const ifPattern = /\{\{#if\s+(!?)([^}]+)\}\}((?:(?!\{\{#if)[\s\S])*?)\{\{\/if\}\}/;
     const match = result.match(ifPattern);
-    
     if (!match) break;
-    
+
     const [fullMatch, negation, conditionPath, innerContent] = match;
     const trimmedPath = conditionPath.trim();
-    
-    // Get the variable value
     const value = getVariableValue(variables, trimmedPath);
     let conditionMet = isTruthy(value);
-    
-    // Apply negation if present
-    if (negation === '!') {
-      conditionMet = !conditionMet;
-    }
-    
-    // Check for {{else}} block
+    if (negation === '!') conditionMet = !conditionMet;
+
     const elsePattern = /^([\s\S]*?)\{\{else\}\}([\s\S]*)$/;
     const elseMatch = innerContent.match(elsePattern);
-    
+
     let replacement: string;
     if (elseMatch) {
       const [, ifContent, elseContent] = elseMatch;
@@ -203,38 +236,32 @@ function substituteVariables(content: string, variables: Record<string, any>): s
     } else {
       replacement = conditionMet ? innerContent : '';
     }
-    
     result = result.replace(fullMatch, replacement);
   }
-  
+
   if (iterations >= maxIterations) {
-    console.warn('⚠️ Max iterations reached in conditional processing - possible malformed template');
+    console.warn('Max iterations reached in conditional processing - possible malformed template');
   }
-  
-  // Then, substitute simple variables: {{variable}}
+
+  // Substitute simple variables: {{variable}}
   result = result.replace(/\{\{([^}#\/]+)\}\}/g, (match, varPath) => {
     const path = varPath.trim();
-    
-    // Skip if this looks like a malformed conditional
     if (path.startsWith('if') || path.startsWith('else') || path.startsWith('/')) {
-      console.warn(`⚠️ Possible malformed conditional: ${match}`);
+      console.warn(`Possible malformed conditional: ${match}`);
       return match;
     }
-    
     const value = getVariableValue(variables, path);
-    
     if (value === null || value === undefined || value === '') {
-      console.log(`⚠️ Variable substitution: "${path}" resolved to empty`);
-      return ''; // Replace with empty if value not found
+      console.log(`Variable substitution: "${path}" resolved to empty`);
+      return '';
     }
-    
     return String(value);
   });
-  
+
   return result;
 }
 
-// Convert cart SKU to CDN format (1048003-10668 -> 1048003_10668)
+// Convert cart SKU to CDN format
 function formatSkuForCdn(sku: string): string {
   return sku ? sku.replace(/-/g, '_') : '';
 }
@@ -249,11 +276,9 @@ function buildCdnImageUrl(sku: string): string {
 // Build cart variables for template substitution
 function buildCartVariables(cart: any): Record<string, any> {
   if (!cart) return {};
-  
   const items = cart.items || [];
   const firstItem = items[0] || {};
   const firstSku = firstItem.sku || '';
-  
   return {
     productName: firstItem.name || '',
     firstProductName: firstItem.name || '',
@@ -265,7 +290,6 @@ function buildCartVariables(cart: any): Record<string, any> {
     currency: cart.currency || 'EUR',
     itemCount: items.length.toString(),
     orderNumber: cart.orderNumber || '',
-    // All items as an array (for advanced templates)
     items: items.map((item: any) => ({
       name: item.name || '',
       price: item.price ? `${item.price}` : '',
@@ -276,69 +300,71 @@ function buildCartVariables(cart: any): Record<string, any> {
   };
 }
 
-// Helper to get user profile data with fallback to unknown_users collection and cart data
+// Helper to get user profile data with fallback to unknown_users and cart data
 async function getUserProfileWithFallback(userId: string): Promise<{ email: string; first_name: string; last_name: string; country: string; currency: string } | null> {
   let profileEmail = '';
   let firstName = '';
   let lastName = '';
   let country = '';
   let currency = '';
-  
+
   // Try regular user lookup first
-  const user = await enhancedMongoUserService.getUser(userId);
+  const user = await userRepository.findUserById(userId);
   if (user?.email) {
     profileEmail = user.email;
-    firstName = (user as any).firstName || (user as any).first_name || '';
-    lastName = (user as any).lastName || (user as any).last_name || '';
-    country = (user as any).country || (user as any).address?.country || '';
-    currency = (user as any).currency || (user as any).address?.currency || '';
+    firstName = user.firstName || '';
+    lastName = user.lastName || '';
+    country = user.country || '';
+    currency = '';
   }
-  
-  // If no user found, fallback to unknown_users collection
+
+  // If no user found, try by email (userId might be an email)
+  if (!profileEmail && userId.includes('@')) {
+    const userByEmail = await userRepository.findUserByEmail(userId);
+    if (userByEmail?.email) {
+      profileEmail = userByEmail.email;
+      firstName = userByEmail.firstName || '';
+      lastName = userByEmail.lastName || '';
+      country = userByEmail.country || '';
+    }
+  }
+
+  // Fallback to unknown_users table
   if (!profileEmail) {
-    const queryConditions: any[] = [];
-    
-    if (isValidObjectId(userId)) {
-      try {
-        queryConditions.push({ _id: new mongoose.Types.ObjectId(userId) });
-      } catch (e) {}
-    }
-    
+    const conditions = [];
+    conditions.push(eq(unknownUsersTable.id, userId));
     if (userId.includes('@')) {
-      queryConditions.push({ email: userId });
-      queryConditions.push({ emailLower: userId.toLowerCase() });
+      conditions.push(eq(unknownUsersTable.emailLower, userId.toLowerCase()));
     }
-    
-    if (queryConditions.length === 0) {
-      queryConditions.push({ _id: userId });
-    }
-    
-    const unknownUser = await UnknownUser.findOne({
-      $or: queryConditions
-    }).lean();
-    
+
+    const [unknownUser] = await db
+      .select()
+      .from(unknownUsersTable)
+      .where(conditions.length > 1 ? or(...conditions) : conditions[0])
+      .limit(1);
+
     if (unknownUser?.email) {
       profileEmail = unknownUser.email;
       country = unknownUser.country || '';
       currency = unknownUser.currency || '';
     }
   }
-  
-  if (!profileEmail) {
-    return null;
-  }
-  
+
+  if (!profileEmail) return null;
+
   // If country is still empty, try to get it from the user's most recent cart
   if (!country && profileEmail) {
     try {
-      const { Cart } = await import('../models/Cart.js');
-      const recentCart = await Cart.findOne({ 
-        emailLower: profileEmail.toLowerCase() 
-      }).sort({ updatedAt: -1 }).select('country currency').lean();
-      
+      const [recentCart] = await db
+        .select({ country: cartsTable.country, currency: cartsTable.currency })
+        .from(cartsTable)
+        .where(eq(cartsTable.emailLower, profileEmail.toLowerCase()))
+        .orderBy(desc(cartsTable.updatedAt))
+        .limit(1);
+
       if (recentCart?.country) {
         country = recentCart.country;
-        console.log(`🌍 Enriched country from cart: ${country} for ${profileEmail}`);
+        console.log(`Enriched country from cart: ${country} for ${profileEmail}`);
       }
       if (!currency && recentCart?.currency) {
         currency = recentCart.currency;
@@ -347,40 +373,59 @@ async function getUserProfileWithFallback(userId: string): Promise<{ email: stri
       // Cart lookup failed, continue without it
     }
   }
-  
+
+  return { email: profileEmail, first_name: firstName, last_name: lastName, country, currency };
+}
+
+// Helper to cast JSONB columns to typed objects
+function parseSteps(steps: unknown): IWorkflowStep[] {
+  return (steps as IWorkflowStep[]) || [];
+}
+
+function parseStats(stats: unknown): IWorkflowStats {
+  const s = stats as Partial<IWorkflowStats> | null;
   return {
-    email: profileEmail,
-    first_name: firstName,
-    last_name: lastName,
-    country,
-    currency,
+    totalRuns: s?.totalRuns ?? 0,
+    activeRuns: s?.activeRuns ?? 0,
+    completedRuns: s?.completedRuns ?? 0,
+    totalMessagesSent: s?.totalMessagesSent ?? 0,
+    totalMessagesFailed: s?.totalMessagesFailed ?? 0,
   };
 }
 
 class WorkflowService {
-  async getAll(): Promise<IWorkflow[]> {
-    await ensureMongoConnection();
-    return Workflow.find().sort({ createdAt: -1 }).lean();
+  async getAll(): Promise<WorkflowRow[]> {
+    return db
+      .select()
+      .from(workflowsTable)
+      .orderBy(desc(workflowsTable.createdAt));
   }
 
-  async getById(id: string): Promise<IWorkflow | null> {
-    await ensureMongoConnection();
-    return Workflow.findById(id).lean();
+  async getById(id: string): Promise<WorkflowRow | null> {
+    const [row] = await db
+      .select()
+      .from(workflowsTable)
+      .where(eq(workflowsTable.id, id))
+      .limit(1);
+    return row || null;
   }
 
-  async getByStatus(status: WorkflowStatus): Promise<IWorkflow[]> {
-    await ensureMongoConnection();
-    return Workflow.find({ status }).sort({ createdAt: -1 }).lean();
+  async getByStatus(status: WorkflowStatus): Promise<WorkflowRow[]> {
+    return db
+      .select()
+      .from(workflowsTable)
+      .where(eq(workflowsTable.status, status))
+      .orderBy(desc(workflowsTable.createdAt));
   }
 
-  async getActiveWorkflows(): Promise<IWorkflow[]> {
-    await ensureMongoConnection();
-    return Workflow.find({ status: 'active' }).lean();
+  async getActiveWorkflows(): Promise<WorkflowRow[]> {
+    return db
+      .select()
+      .from(workflowsTable)
+      .where(eq(workflowsTable.status, 'active'));
   }
 
-  async create(input: CreateWorkflowInput): Promise<IWorkflow> {
-    await ensureMongoConnection();
-    
+  async create(input: CreateWorkflowInput): Promise<WorkflowRow> {
     const steps: IWorkflowStep[] = input.steps.map((step, index) => ({
       _id: nanoid(),
       order: index,
@@ -401,26 +446,34 @@ class WorkflowService {
       localizedContent: (step as any).localizedContent,
     }));
 
-    const workflow = new Workflow({
-      _id: nanoid(),
-      name: input.name,
-      description: input.description,
-      segmentId: input.segmentId,
-      fromName: input.fromName,
-      fromEmail: input.fromEmail,
-      steps,
-      status: 'draft',
-    });
+    const [workflow] = await db
+      .insert(workflowsTable)
+      .values({
+        id: nanoid(),
+        name: input.name,
+        description: input.description,
+        segmentId: input.segmentId,
+        fromName: input.fromName,
+        fromEmail: input.fromEmail,
+        steps: steps as any,
+        status: 'draft',
+        stats: { totalRuns: 0, activeRuns: 0, completedRuns: 0, totalMessagesSent: 0, totalMessagesFailed: 0 },
+      })
+      .returning();
 
-    await workflow.save();
-    return workflow.toObject();
+    return workflow;
   }
 
-  async update(id: string, input: UpdateWorkflowInput): Promise<IWorkflow | null> {
-    await ensureMongoConnection();
-    
-    const updateData: any = { ...input };
-    
+  async update(id: string, input: UpdateWorkflowInput): Promise<WorkflowRow | null> {
+    const updateData: Record<string, any> = {};
+
+    if (input.name !== undefined) updateData.name = input.name;
+    if (input.description !== undefined) updateData.description = input.description;
+    if (input.segmentId !== undefined) updateData.segmentId = input.segmentId;
+    if (input.fromName !== undefined) updateData.fromName = input.fromName;
+    if (input.fromEmail !== undefined) updateData.fromEmail = input.fromEmail;
+    if (input.status !== undefined) updateData.status = input.status;
+
     if (input.steps) {
       updateData.steps = input.steps.map((step: any, index: number) => ({
         _id: step._id || nanoid(),
@@ -443,78 +496,96 @@ class WorkflowService {
       }));
     }
 
-    return Workflow.findByIdAndUpdate(id, updateData, { new: true }).lean();
+    updateData.updatedAt = new Date();
+
+    const [updated] = await db
+      .update(workflowsTable)
+      .set(updateData)
+      .where(eq(workflowsTable.id, id))
+      .returning();
+
+    return updated || null;
   }
 
-  async updateStatus(id: string, status: WorkflowStatus): Promise<IWorkflow | null> {
-    await ensureMongoConnection();
-    return Workflow.findByIdAndUpdate(id, { status }, { new: true }).lean();
+  async updateStatus(id: string, status: WorkflowStatus): Promise<WorkflowRow | null> {
+    const [updated] = await db
+      .update(workflowsTable)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(workflowsTable.id, id))
+      .returning();
+    return updated || null;
   }
 
   async delete(id: string): Promise<boolean> {
-    await ensureMongoConnection();
-    
     // Cascade delete: remove all related data first
     const [runsResult, messagesResult, processedResult] = await Promise.all([
-      WorkflowRun.deleteMany({ workflowId: id }),
-      WorkflowMessage.deleteMany({ workflowId: id }),
-      WorkflowProcessedEntry.deleteMany({ workflowId: id }),
+      db.delete(workflowRunsTable).where(eq(workflowRunsTable.workflowId, id)),
+      db.delete(workflowMessagesTable).where(eq(workflowMessagesTable.workflowId, id)),
+      db.delete(workflowProcessedEntriesTable).where(eq(workflowProcessedEntriesTable.workflowId, id)),
     ]);
-    
-    console.log(`Cascade delete for workflow ${id}: ${runsResult.deletedCount} runs, ${messagesResult.deletedCount} messages, ${processedResult.deletedCount} processed entries`);
-    
-    // Now delete the workflow itself
-    const result = await Workflow.deleteOne({ _id: id });
-    return result.deletedCount > 0;
+
+    console.log(`Cascade delete for workflow ${id}: runs, messages, and processed entries removed`);
+
+    const result = await db
+      .delete(workflowsTable)
+      .where(eq(workflowsTable.id, id));
+    return true;
   }
 
   async triggerWorkflow(
-    workflowId: string, 
-    userId: string, 
-    userEmail: string, 
+    workflowId: string,
+    userId: string,
+    userEmail: string,
     triggerData?: Record<string, any>
-  ): Promise<IWorkflowRun | null> {
-    await ensureMongoConnection();
-    
-    const workflow = await Workflow.findById(workflowId);
-    if (!workflow || workflow.status !== 'active' || workflow.steps.length === 0) {
-      return null;
-    }
+  ): Promise<WorkflowRunRow | null> {
+    const workflow = await this.getById(workflowId);
+    if (!workflow || workflow.status !== 'active') return null;
 
-    // Atomic deduplication at trigger level using findOneAndUpdate with upsert
+    const steps = parseSteps(workflow.steps);
+    if (steps.length === 0) return null;
+
+    // Atomic deduplication at trigger level using unique constraint
     const wasMarked = await this.tryMarkUserProcessed(workflowId, userEmail, userId);
     if (!wasMarked) {
       console.log(`User ${userEmail} already processed for workflow ${workflowId}`);
       return null;
     }
 
-    // Secondary safety: check for existing active run by email (stable identifier)
+    // Secondary safety: check for existing active run by email
     const emailLower = userEmail.toLowerCase();
-    const existingRun = await WorkflowRun.findOne({ 
-      workflowId, 
-      userEmail: { $regex: new RegExp(`^${emailLower}$`, 'i') },
-      status: 'active' 
-    });
-    
+    const [existingRun] = await db
+      .select()
+      .from(workflowRunsTable)
+      .where(
+        and(
+          eq(workflowRunsTable.workflowId, workflowId),
+          eq(workflowRunsTable.status, 'active'),
+          sql`lower(${workflowRunsTable.userEmail}) = ${emailLower}`
+        )
+      )
+      .limit(1);
+
     if (existingRun) {
       console.log(`User ${userEmail} already has an active run for workflow ${workflowId}`);
       return null;
     }
 
-    const run = new WorkflowRun({
-      _id: nanoid(),
-      workflowId,
-      userId,
-      userEmail,
-      triggerData,
-      currentStepIndex: 0,
-      status: 'active',
-      startedAt: new Date(),
-    });
+    const runId = nanoid();
+    const [run] = await db
+      .insert(workflowRunsTable)
+      .values({
+        id: runId,
+        workflowId,
+        userId,
+        userEmail,
+        triggerData: triggerData as any,
+        currentStepIndex: 0,
+        status: 'active',
+        startedAt: new Date(),
+      })
+      .returning();
 
-    await run.save();
-
-    const firstStep = workflow.steps[0];
+    const firstStep = steps[0];
     const delayMs = calculateDelayMs(firstStep.delayAmount, firstStep.delayUnit);
     const scheduledFor = new Date(Date.now() + delayMs);
 
@@ -522,15 +593,11 @@ class WorkflowService {
     const messagePersonalizations: Record<string, any> = {
       ...triggerData,
     };
-    
-    // Get localized content based on user's country from triggerData
+
     const userCountry = triggerData?.country;
     const localizedContent = getLocalizedContent(firstStep, userCountry);
-    
-    // Apply variable substitution to content fields
     const substitutionVars = triggerData || {};
-    
-    // Add content fields with variable substitution
+
     if (localizedContent.title) {
       messagePersonalizations.title = substituteVariables(localizedContent.title, substitutionVars);
     }
@@ -543,7 +610,6 @@ class WorkflowService {
     if (localizedContent.ctaLink) {
       messagePersonalizations.cta_link = substituteVariables(localizedContent.ctaLink, substitutionVars);
     }
-    // Add language code for template logic
     if (userCountry) {
       const lang = COUNTRY_TO_LANGUAGE[(userCountry || '').toUpperCase()];
       if (lang) {
@@ -551,14 +617,13 @@ class WorkflowService {
       }
     }
 
-    // Use step's fromEmail, or fall back to FROM_EMAIL environment variable
     const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
     const resolvedFromEmail = firstStep.fromEmail || defaultFromEmail;
-    
-    const message = new WorkflowMessage({
-      _id: nanoid(),
+
+    await db.insert(workflowMessagesTable).values({
+      id: nanoid(),
       workflowId,
-      workflowRunId: run._id,
+      workflowRunId: run.id,
       stepId: firstStep._id,
       stepIndex: 0,
       userId,
@@ -568,151 +633,183 @@ class WorkflowService {
       fromEmail: resolvedFromEmail,
       fromName: firstStep.fromName,
       asmGroupId: firstStep.asmGroupId,
-      personalizations: messagePersonalizations,
+      personalizations: messagePersonalizations as any,
       scheduledFor,
       status: 'pending',
     });
 
-    await message.save();
-
-    await Workflow.findByIdAndUpdate(workflowId, {
-      $inc: { 'stats.totalRuns': 1, 'stats.activeRuns': 1 }
-    });
+    // Increment workflow stats
+    const currentStats = parseStats(workflow.stats);
+    await db
+      .update(workflowsTable)
+      .set({
+        stats: {
+          ...currentStats,
+          totalRuns: currentStats.totalRuns + 1,
+          activeRuns: currentStats.activeRuns + 1,
+        } as any,
+        updatedAt: new Date(),
+      })
+      .where(eq(workflowsTable.id, workflowId));
 
     console.log(`Created workflow run for ${userEmail}, first message scheduled for ${scheduledFor}`);
-    return run.toObject();
+    return run;
   }
 
-  async getRuns(workflowId: string, limit = 1000): Promise<IWorkflowRun[]> {
-    await ensureMongoConnection();
-    return WorkflowRun.find({ workflowId })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+  async getRuns(workflowId: string, limit = 1000): Promise<WorkflowRunRow[]> {
+    return db
+      .select()
+      .from(workflowRunsTable)
+      .where(eq(workflowRunsTable.workflowId, workflowId))
+      .orderBy(desc(workflowRunsTable.createdAt))
+      .limit(limit);
   }
 
-  async getRunById(runId: string): Promise<IWorkflowRun | null> {
-    await ensureMongoConnection();
-    return WorkflowRun.findById(runId).lean();
+  async getRunById(runId: string): Promise<WorkflowRunRow | null> {
+    const [row] = await db
+      .select()
+      .from(workflowRunsTable)
+      .where(eq(workflowRunsTable.id, runId))
+      .limit(1);
+    return row || null;
   }
 
-  async getRunMessages(runId: string): Promise<IWorkflowMessage[]> {
-    await ensureMongoConnection();
-    return WorkflowMessage.find({ workflowRunId: runId })
-      .sort({ stepIndex: 1 })
-      .lean();
+  async getRunMessages(runId: string): Promise<WorkflowMessageRow[]> {
+    return db
+      .select()
+      .from(workflowMessagesTable)
+      .where(eq(workflowMessagesTable.workflowRunId, runId))
+      .orderBy(asc(workflowMessagesTable.stepIndex));
   }
 
-  async getWorkflowMessages(workflowId: string, limit = 1000): Promise<IWorkflowMessage[]> {
-    await ensureMongoConnection();
-    return WorkflowMessage.find({ workflowId })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+  async getWorkflowMessages(workflowId: string, limit = 1000): Promise<WorkflowMessageRow[]> {
+    return db
+      .select()
+      .from(workflowMessagesTable)
+      .where(eq(workflowMessagesTable.workflowId, workflowId))
+      .orderBy(desc(workflowMessagesTable.createdAt))
+      .limit(limit);
   }
 
-  async getPendingMessages(limit = 100): Promise<IWorkflowMessage[]> {
-    await ensureMongoConnection();
-    return WorkflowMessage.find({
-      status: 'pending',
-      scheduledFor: { $lte: new Date() }
-    })
-      .sort({ scheduledFor: 1 })
-      .limit(limit)
-      .lean();
+  async getPendingMessages(limit = 100): Promise<WorkflowMessageRow[]> {
+    return db
+      .select()
+      .from(workflowMessagesTable)
+      .where(
+        and(
+          eq(workflowMessagesTable.status, 'pending'),
+          lte(workflowMessagesTable.scheduledFor, new Date())
+        )
+      )
+      .orderBy(asc(workflowMessagesTable.scheduledFor))
+      .limit(limit);
   }
 
   /**
    * Atomically claim a message for sending to prevent race conditions.
-   * Returns the claimed message or null if already claimed by another process.
+   * Uses a CTE pattern: UPDATE ... WHERE status='pending' RETURNING
    */
-  async claimMessage(messageId: string): Promise<IWorkflowMessage | null> {
-    await ensureMongoConnection();
-    
-    const message = await WorkflowMessage.findOneAndUpdate(
-      { _id: messageId, status: 'pending' },
-      { status: 'sending', $inc: { attempts: 1 } },
-      { new: true }
-    );
-    
+  async claimMessage(messageId: string): Promise<WorkflowMessageRow | null> {
+    const [message] = await db
+      .update(workflowMessagesTable)
+      .set({
+        status: 'sending',
+        attempts: sql`${workflowMessagesTable.attempts} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(workflowMessagesTable.id, messageId),
+          eq(workflowMessagesTable.status, 'pending')
+        )
+      )
+      .returning();
+
     if (!message) {
-      console.log(`⚠️ Message ${messageId} already claimed, skipping`);
+      console.log(`Message ${messageId} already claimed, skipping`);
       return null;
     }
-    
-    return message.toObject();
+
+    return message;
   }
 
   async markMessageSent(
-    messageId: string, 
+    messageId: string,
     sendgridMessageId: string
-  ): Promise<IWorkflowMessage | null> {
-    await ensureMongoConnection();
-    
-    // Update message from 'sending' to 'sent' (message was claimed first)
-    const message = await WorkflowMessage.findOneAndUpdate(
-      { _id: messageId, status: 'sending' },
-      {
+  ): Promise<WorkflowMessageRow | null> {
+    // Update message from 'sending' to 'sent'
+    const [message] = await db
+      .update(workflowMessagesTable)
+      .set({
         status: 'sent',
         sentAt: new Date(),
         sendgridMessageId,
-        error: null
-      },
-      { new: true }
-    );
-    
+        error: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(workflowMessagesTable.id, messageId),
+          eq(workflowMessagesTable.status, 'sending')
+        )
+      )
+      .returning();
+
     if (!message) {
-      console.log(`⚠️ Message ${messageId} not in 'sending' state, cannot mark sent`);
+      console.log(`Message ${messageId} not in 'sending' state, cannot mark sent`);
       return null;
     }
 
-    // Update workflow stats
-    await Workflow.findByIdAndUpdate(message.workflowId, {
-      $inc: { 'stats.totalMessagesSent': 1 }
-    });
-
-    const workflow = await Workflow.findById(message.workflowId);
+    // Update workflow stats - increment totalMessagesSent
+    const workflow = await this.getById(message.workflowId);
     if (workflow) {
+      const currentStats = parseStats(workflow.stats);
+      await db
+        .update(workflowsTable)
+        .set({
+          stats: {
+            ...currentStats,
+            totalMessagesSent: currentStats.totalMessagesSent + 1,
+          } as any,
+          updatedAt: new Date(),
+        })
+        .where(eq(workflowsTable.id, message.workflowId));
+
+      const steps = parseSteps(workflow.steps);
       const nextStepIndex = message.stepIndex + 1;
-      
-      if (nextStepIndex < workflow.steps.length) {
-        const nextStep = workflow.steps[nextStepIndex];
+
+      if (nextStepIndex < steps.length) {
+        const nextStep = steps[nextStepIndex];
         const delayMs = calculateDelayMs(nextStep.delayAmount, nextStep.delayUnit);
         const scheduledFor = new Date(Date.now() + delayMs);
 
         // Build personalizations for next step with content fields
         const nextPersonalizations: Record<string, any> = {
-          ...(message.personalizations || {}),
+          ...((message.personalizations as Record<string, any>) || {}),
         };
-        
-        // Get localized content based on user's country from existing personalizations
-        const userCountry = message.personalizations?.country;
+
+        const userCountry = (message.personalizations as any)?.country;
         const nextLocalizedContent = getLocalizedContent(nextStep, userCountry);
-        
-        // Apply variable substitution using stored personalizations (which contain user/cart data)
-        const substitutionVars = message.personalizations || {};
-        
-        // Add content fields from next step with variable substitution
+        const substitutionVars = (message.personalizations as Record<string, any>) || {};
+
         if (nextLocalizedContent.title) {
           nextPersonalizations.title = substituteVariables(nextLocalizedContent.title, substitutionVars);
         }
         if (nextLocalizedContent.message) {
           nextPersonalizations.message = substituteVariables(nextLocalizedContent.message, substitutionVars);
         }
-        // Explicitly set CTA fields - use empty string if not defined to prevent inheritance from previous step
-        nextPersonalizations.cta_name = nextLocalizedContent.ctaName 
-          ? substituteVariables(nextLocalizedContent.ctaName, substitutionVars) 
+        nextPersonalizations.cta_name = nextLocalizedContent.ctaName
+          ? substituteVariables(nextLocalizedContent.ctaName, substitutionVars)
           : '';
-        nextPersonalizations.cta_link = nextLocalizedContent.ctaLink 
-          ? substituteVariables(nextLocalizedContent.ctaLink, substitutionVars) 
+        nextPersonalizations.cta_link = nextLocalizedContent.ctaLink
+          ? substituteVariables(nextLocalizedContent.ctaLink, substitutionVars)
           : '';
 
-        // Use step's fromEmail, or inherit from previous message, or fall back to FROM_EMAIL
         const defaultFromEmail = process.env.FROM_EMAIL || 'noreply@yourcompany.com';
         const resolvedFromEmail = nextStep.fromEmail || message.fromEmail || defaultFromEmail;
 
-        const nextMessage = new WorkflowMessage({
-          _id: nanoid(),
+        await db.insert(workflowMessagesTable).values({
+          id: nanoid(),
           workflowId: message.workflowId,
           workflowRunId: message.workflowRunId,
           stepId: nextStep._id,
@@ -724,120 +821,191 @@ class WorkflowService {
           fromEmail: resolvedFromEmail,
           fromName: nextStep.fromName,
           asmGroupId: nextStep.asmGroupId,
-          personalizations: nextPersonalizations,
+          personalizations: nextPersonalizations as any,
           scheduledFor,
           status: 'pending',
         });
 
-        await nextMessage.save();
-
-        await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
-          currentStepIndex: nextStepIndex,
-          lastMessageSentAt: new Date()
-        });
+        await db
+          .update(workflowRunsTable)
+          .set({
+            currentStepIndex: nextStepIndex,
+            lastMessageSentAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowRunsTable.id, message.workflowRunId!));
       } else {
-        await WorkflowRun.findByIdAndUpdate(message.workflowRunId, {
-          status: 'completed',
-          completedAt: new Date(),
-          lastMessageSentAt: new Date()
-        });
+        // All steps completed
+        await db
+          .update(workflowRunsTable)
+          .set({
+            status: 'completed',
+            completedAt: new Date(),
+            lastMessageSentAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowRunsTable.id, message.workflowRunId!));
 
-        await Workflow.findByIdAndUpdate(message.workflowId, {
-          $inc: { 'stats.activeRuns': -1, 'stats.completedRuns': 1 }
-        });
+        const updatedStats = parseStats(workflow.stats);
+        await db
+          .update(workflowsTable)
+          .set({
+            stats: {
+              ...updatedStats,
+              totalMessagesSent: updatedStats.totalMessagesSent + 1,
+              activeRuns: Math.max(0, updatedStats.activeRuns - 1),
+              completedRuns: updatedStats.completedRuns + 1,
+            } as any,
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowsTable.id, message.workflowId));
       }
     }
 
     return message;
   }
 
-  async markMessageFailed(messageId: string, error: string): Promise<IWorkflowMessage | null> {
-    await ensureMongoConnection();
-    
-    // Only update if message is in 'sending' status (was claimed)
-    const message = await WorkflowMessage.findOneAndUpdate(
-      { _id: messageId, status: 'sending' },
-      {
+  async markMessageFailed(messageId: string, error: string): Promise<WorkflowMessageRow | null> {
+    const [message] = await db
+      .update(workflowMessagesTable)
+      .set({
         status: 'failed',
-        error
-      },
-      { new: true }
-    );
+        error,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(workflowMessagesTable.id, messageId),
+          eq(workflowMessagesTable.status, 'sending')
+        )
+      )
+      .returning();
 
     if (message) {
-      await Workflow.findByIdAndUpdate(message.workflowId, {
-        $inc: { 'stats.totalMessagesFailed': 1 }
-      });
+      const workflow = await this.getById(message.workflowId);
+      if (workflow) {
+        const currentStats = parseStats(workflow.stats);
+        await db
+          .update(workflowsTable)
+          .set({
+            stats: {
+              ...currentStats,
+              totalMessagesFailed: currentStats.totalMessagesFailed + 1,
+            } as any,
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowsTable.id, message.workflowId));
+      }
     }
 
-    return message;
+    return message || null;
   }
 
-  async cancelRun(runId: string): Promise<IWorkflowRun | null> {
-    await ensureMongoConnection();
-    
-    const run = await WorkflowRun.findByIdAndUpdate(
-      runId,
-      { status: 'cancelled' },
-      { new: true }
-    );
+  async cancelRun(runId: string): Promise<WorkflowRunRow | null> {
+    const [run] = await db
+      .update(workflowRunsTable)
+      .set({ status: 'cancelled', updatedAt: new Date() })
+      .where(eq(workflowRunsTable.id, runId))
+      .returning();
 
     if (run) {
-      await WorkflowMessage.updateMany(
-        { workflowRunId: runId, status: 'pending' },
-        { status: 'cancelled' }
-      );
+      // Cancel pending messages for this run
+      await db
+        .update(workflowMessagesTable)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(
+          and(
+            eq(workflowMessagesTable.workflowRunId, runId),
+            eq(workflowMessagesTable.status, 'pending')
+          )
+        );
 
-      await Workflow.findByIdAndUpdate(run.workflowId, {
-        $inc: { 'stats.activeRuns': -1 }
-      });
+      const workflow = await this.getById(run.workflowId);
+      if (workflow) {
+        const currentStats = parseStats(workflow.stats);
+        await db
+          .update(workflowsTable)
+          .set({
+            stats: {
+              ...currentStats,
+              activeRuns: Math.max(0, currentStats.activeRuns - 1),
+            } as any,
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowsTable.id, run.workflowId));
+      }
     }
 
-    return run;
+    return run || null;
   }
 
   async retryFailedMessages(workflowId: string): Promise<number> {
-    await ensureMongoConnection();
-    
-    const result = await WorkflowMessage.updateMany(
-      { workflowId, status: 'failed' },
-      { 
-        status: 'pending', 
-        error: null, 
+    const result = await db
+      .update(workflowMessagesTable)
+      .set({
+        status: 'pending',
+        error: null,
         attempts: 0,
-        scheduledFor: new Date()
-      }
-    );
+        scheduledFor: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(workflowMessagesTable.workflowId, workflowId),
+          eq(workflowMessagesTable.status, 'failed')
+        )
+      )
+      .returning();
 
-    console.log(`🔄 Reset ${result.modifiedCount} failed messages for workflow ${workflowId} to pending`);
-    return result.modifiedCount;
+    console.log(`Reset ${result.length} failed messages for workflow ${workflowId} to pending`);
+    return result.length;
   }
 
   async getWorkflowStats(workflowId: string) {
-    await ensureMongoConnection();
-    
-    const [totalRuns, activeRuns, completedRuns, messageStats] = await Promise.all([
-      WorkflowRun.countDocuments({ workflowId }),
-      WorkflowRun.countDocuments({ workflowId, status: 'active' }),
-      WorkflowRun.countDocuments({ workflowId, status: 'completed' }),
-      WorkflowMessage.aggregate([
-        { $match: { workflowId } },
-        { $group: {
-          _id: '$status',
-          count: { $sum: 1 }
-        }}
-      ])
-    ]);
+    const [totalRunsResult] = await db
+      .select({ c: count() })
+      .from(workflowRunsTable)
+      .where(eq(workflowRunsTable.workflowId, workflowId));
 
-    const messagesByStatus = messageStats.reduce((acc: any, curr: any) => {
-      acc[curr._id] = curr.count;
+    const [activeRunsResult] = await db
+      .select({ c: count() })
+      .from(workflowRunsTable)
+      .where(
+        and(
+          eq(workflowRunsTable.workflowId, workflowId),
+          eq(workflowRunsTable.status, 'active')
+        )
+      );
+
+    const [completedRunsResult] = await db
+      .select({ c: count() })
+      .from(workflowRunsTable)
+      .where(
+        and(
+          eq(workflowRunsTable.workflowId, workflowId),
+          eq(workflowRunsTable.status, 'completed')
+        )
+      );
+
+    // Message stats grouped by status
+    const messageStats = await db
+      .select({
+        status: workflowMessagesTable.status,
+        c: count(),
+      })
+      .from(workflowMessagesTable)
+      .where(eq(workflowMessagesTable.workflowId, workflowId))
+      .groupBy(workflowMessagesTable.status);
+
+    const messagesByStatus = messageStats.reduce((acc: any, curr) => {
+      acc[curr.status!] = curr.c;
       return acc;
     }, {});
 
     return {
-      totalRuns,
-      activeRuns,
-      completedRuns,
+      totalRuns: totalRunsResult.c,
+      activeRuns: activeRunsResult.c,
+      completedRuns: completedRunsResult.c,
       messagesSent: messagesByStatus.sent || 0,
       messagesFailed: messagesByStatus.failed || 0,
       messagesPending: messagesByStatus.pending || 0,
@@ -845,8 +1013,7 @@ class WorkflowService {
   }
 
   /**
-   * Get detailed activity summary using email-based comparison (not userId)
-   * This provides accurate tracking even when userIds change during regeneration
+   * Get detailed activity summary using email-based comparison
    */
   async getActivitySummary(workflowId: string): Promise<{
     segmentUsers: number;
@@ -858,95 +1025,112 @@ class WorkflowService {
     processedButLeftSegment: Array<{ email: string; status: string }>;
     messageStats: { sent: number; pending: number; failed: number; cancelled: number };
   }> {
-    await ensureMongoConnection();
-    
-    const workflow = await Workflow.findById(workflowId).lean();
-    if (!workflow) {
-      throw new Error('Workflow not found');
-    }
-    
-    const segment = await Segment.findById(workflow.segmentId).lean();
-    const segmentUserIds = segment?.userIds || [];
-    
-    // Get all processed entries (using email as key)
-    const processedEntries = await WorkflowProcessedEntry.find({ workflowId }).lean();
+    const workflow = await this.getById(workflowId);
+    if (!workflow) throw new Error('Workflow not found');
+
+    // Get the segment
+    const [segment] = await db
+      .select()
+      .from(segmentsTable)
+      .where(eq(segmentsTable.id, workflow.segmentId!))
+      .limit(1);
+
+    // Calculate segment users dynamically via rules
+    const segmentRules = (segment?.rules as any[]) || [];
+    const segmentResult = segmentRules.length > 0
+      ? await segmentationService.calculateSegment(segmentRules)
+      : { userIds: [], userCount: 0, preview: [] };
+
+    const segmentUserIds = segmentResult.userIds;
+
+    // Get all processed entries
+    const processedEntries = await db
+      .select()
+      .from(workflowProcessedEntriesTable)
+      .where(eq(workflowProcessedEntriesTable.workflowId, workflowId));
     const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
-    
+
     // Get all workflow runs
-    const runs = await WorkflowRun.find({ workflowId }).lean();
-    const runsByEmail = new Map<string, IWorkflowRun>();
-    runs.forEach(r => runsByEmail.set(r.userEmail?.toLowerCase(), r));
-    
-    // Build email map for segment users using batch lookup
-    const segmentEmailMap = new Map<string, string>(); // email -> userId
-    const usersDB = mongoose.connection.useDb('users');
-    
-    // Batch load all users by their IDs (much faster than individual lookups)
-    // Cast to any[] to handle string IDs (nanoid format, not ObjectId)
-    const userDocs = await usersDB.collection('all_users_v2').find(
-      { _id: { $in: segmentUserIds as any[] } },
-      { projection: { _id: 1, email: 1 } }
-    ).toArray();
-    
-    for (const doc of userDocs) {
-      if (doc.email) {
-        segmentEmailMap.set(String(doc.email).toLowerCase(), String(doc._id));
-      }
-    }
-    
-    // Fallback: check unknown_users for any IDs not found in all_users_v2
-    const foundUserIds = new Set(userDocs.map(d => String(d._id)));
-    const missingUserIds = segmentUserIds.filter(id => !foundUserIds.has(id));
+    const runs = await db
+      .select()
+      .from(workflowRunsTable)
+      .where(eq(workflowRunsTable.workflowId, workflowId));
+    const runsByEmail = new Map<string, WorkflowRunRow>();
+    runs.forEach(r => {
+      if (r.userEmail) runsByEmail.set(r.userEmail.toLowerCase(), r);
+    });
 
-    if (missingUserIds.length > 0) {
-      const unknownDocs = await usersDB.collection('unknown_users').find(
-        { _id: { $in: missingUserIds as any[] } },
-        { projection: { _id: 1, email: 1 } }
-      ).toArray();
+    // Build email map for segment users
+    const segmentEmailMap = new Map<string, string>();
+    if (segmentUserIds.length > 0) {
+      const CHUNK_SIZE = 1000;
+      for (let i = 0; i < segmentUserIds.length; i += CHUNK_SIZE) {
+        const chunk = segmentUserIds.slice(i, i + CHUNK_SIZE);
+        const users = await db
+          .select({ id: usersTable.id, email: usersTable.email })
+          .from(usersTable)
+          .where(inArray(usersTable.id, chunk));
 
-      for (const doc of unknownDocs) {
-        if (doc.email) {
-          segmentEmailMap.set(String(doc.email).toLowerCase(), String(doc._id));
+        for (const u of users) {
+          if (u.email) segmentEmailMap.set(u.email.toLowerCase(), u.id);
+        }
+
+        // Check unknown_users for IDs not found
+        const foundIds = new Set(users.map(u => u.id));
+        const missingIds = chunk.filter(id => !foundIds.has(id));
+        if (missingIds.length > 0) {
+          const unknownUsers = await db
+            .select({ id: unknownUsersTable.id, email: unknownUsersTable.email })
+            .from(unknownUsersTable)
+            .where(inArray(unknownUsersTable.id, missingIds));
+
+          for (const u of unknownUsers) {
+            if (u.email) segmentEmailMap.set(u.email.toLowerCase(), u.id);
+          }
         }
       }
     }
-    
-    // Find users in segment whose email has NOT been processed
+
+    // Find users in segment not yet processed
     const inSegmentNotProcessed: Array<{ email: string; userId: string }> = [];
     segmentEmailMap.forEach((userId, email) => {
       if (!processedEmails.has(email)) {
         inSegmentNotProcessed.push({ email, userId });
       }
     });
-    
-    // Find users who were processed but are no longer in segment
+
+    // Find users processed but no longer in segment
     const processedButLeftSegment: Array<{ email: string; status: string }> = [];
     for (const entry of processedEntries) {
       const emailLower = entry.userEmail?.toLowerCase();
       if (emailLower && !segmentEmailMap.has(emailLower)) {
         const run = runsByEmail.get(emailLower);
-        processedButLeftSegment.push({ 
-          email: entry.userEmail, 
-          status: run?.status || 'unknown'
+        processedButLeftSegment.push({
+          email: entry.userEmail,
+          status: run?.status || 'unknown',
         });
       }
     }
-    
+
     // Get message stats
-    const messageStats = await WorkflowMessage.aggregate([
-      { $match: { workflowId } },
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
-    const msgCounts = messageStats.reduce((acc: any, curr: any) => {
-      acc[curr._id] = curr.count;
+    const msgStats = await db
+      .select({
+        status: workflowMessagesTable.status,
+        c: count(),
+      })
+      .from(workflowMessagesTable)
+      .where(eq(workflowMessagesTable.workflowId, workflowId))
+      .groupBy(workflowMessagesTable.status);
+
+    const msgCounts = msgStats.reduce((acc: any, curr) => {
+      acc[curr.status!] = curr.c;
       return acc;
     }, {});
-    
-    // Count runs by status
+
     const activeRuns = runs.filter(r => r.status === 'active').length;
     const cancelledRuns = runs.filter(r => r.status === 'cancelled').length;
     const completedRuns = runs.filter(r => r.status === 'completed').length;
-    
+
     return {
       segmentUsers: segmentUserIds.length,
       processedUsers: processedEmails.size,
@@ -960,32 +1144,43 @@ class WorkflowService {
         pending: msgCounts.pending || 0,
         failed: msgCounts.failed || 0,
         cancelled: msgCounts.cancelled || 0,
-      }
+      },
     };
   }
 
   async isUserInSegment(email: string, segmentId: string): Promise<boolean> {
-    await ensureMongoConnection();
-    
     try {
-      const segment = await Segment.findById(segmentId).lean();
+      const [segment] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.id, segmentId))
+        .limit(1);
+
       if (!segment) {
-        console.log(`⚠️ Segment ${segmentId} not found`);
+        console.log(`Segment ${segmentId} not found`);
         return false;
       }
 
       const emailLower = email.toLowerCase();
-      
-      // Check if user email is in the segment's userIds array
-      if (segment.userIds && segment.userIds.length > 0) {
-        if (segment.userIds.includes(emailLower)) {
-          return true;
-        }
-      }
 
       // Re-evaluate segment rules for this user
-      const matchCount = await mongoSegmentationService.evaluateSegmentForEmail(emailLower, segment.rules);
-      return matchCount > 0;
+      const segmentRules = (segment.rules as any[]) || [];
+      if (segmentRules.length === 0) return false;
+
+      const result = await segmentationService.calculateSegment(segmentRules);
+      // Check if the user's email is in the calculated segment
+      if (result.userIds.length > 0) {
+        // Look up the user by email to get their ID
+        const [user] = await db
+          .select({ id: usersTable.id })
+          .from(usersTable)
+          .where(eq(usersTable.emailLower, emailLower))
+          .limit(1);
+
+        if (user && result.userIds.includes(user.id)) return true;
+      }
+
+      return false;
     } catch (error) {
       console.error(`Error checking segment membership for ${email}:`, error);
       return false;
@@ -996,11 +1191,16 @@ class WorkflowService {
    * Check if a user has already been processed for a workflow
    */
   async hasUserBeenProcessed(workflowId: string, userEmail: string): Promise<boolean> {
-    await ensureMongoConnection();
-    const entry = await WorkflowProcessedEntry.findOne({ 
-      workflowId, 
-      userEmail: userEmail.toLowerCase() 
-    });
+    const [entry] = await db
+      .select()
+      .from(workflowProcessedEntriesTable)
+      .where(
+        and(
+          eq(workflowProcessedEntriesTable.workflowId, workflowId),
+          eq(workflowProcessedEntriesTable.userEmail, userEmail.toLowerCase())
+        )
+      )
+      .limit(1);
     return !!entry;
   }
 
@@ -1008,93 +1208,88 @@ class WorkflowService {
    * Mark a user as processed for a workflow
    */
   async markUserProcessed(workflowId: string, userEmail: string, userId?: string): Promise<void> {
-    await ensureMongoConnection();
-    try {
-      await WorkflowProcessedEntry.create({
-        _id: nanoid(),
+    await db
+      .insert(workflowProcessedEntriesTable)
+      .values({
+        id: nanoid(),
         workflowId,
         userEmail: userEmail.toLowerCase(),
         userId,
         processedAt: new Date(),
-      });
-    } catch (error: any) {
-      // Ignore duplicate key errors - user already processed
-      if (error.code !== 11000) {
-        throw error;
-      }
-    }
+      })
+      .onConflictDoNothing();
   }
 
   /**
-   * Try to mark a user as processed - returns true if successful, false if already processed
-   * This is used for atomic duplicate prevention
+   * Try to mark a user as processed - returns true if successful, false if already processed.
+   * Uses onConflictDoNothing for atomic duplicate prevention.
    */
   async tryMarkUserProcessed(workflowId: string, userEmail: string, userId?: string): Promise<boolean> {
-    await ensureMongoConnection();
     const emailLower = userEmail.toLowerCase();
-    try {
-      // Try to insert directly - unique index will prevent duplicates atomically
-      // This is the only truly race-safe approach
-      await WorkflowProcessedEntry.create({
-        _id: nanoid(),
+    const result = await db
+      .insert(workflowProcessedEntriesTable)
+      .values({
+        id: nanoid(),
         workflowId,
         userEmail: emailLower,
         userId,
-        processedAt: new Date()
-      });
-      
-      return true; // Successfully marked as processed
-    } catch (error: any) {
-      // Duplicate key error (code 11000) - user already processed
-      if (error.code === 11000) {
-        console.log(`⚠️ User ${emailLower} already processed for workflow ${workflowId} (duplicate key)`);
-        return false;
-      }
-      throw error;
+        processedAt: new Date(),
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (result.length === 0) {
+      console.log(`User ${emailLower} already processed for workflow ${workflowId} (conflict)`);
+      return false;
     }
+
+    return true;
   }
 
   /**
    * Process segment entries for all active workflows
-   * This is called by the scheduled job to trigger workflows for new segment entries
    */
   async processSegmentEntries(): Promise<{ processed: number; errors: number }> {
-    await ensureMongoConnection();
-    
     let processed = 0;
     let errors = 0;
-    
+
     try {
       const activeWorkflows = await this.getActiveWorkflows();
-      console.log(`🔄 Processing segment entries for ${activeWorkflows.length} active workflows`);
+      console.log(`Processing segment entries for ${activeWorkflows.length} active workflows`);
 
       for (const workflow of activeWorkflows) {
-        if (!workflow.segmentId || workflow.steps.length === 0) {
-          continue;
-        }
+        const steps = parseSteps(workflow.steps);
+        if (!workflow.segmentId || steps.length === 0) continue;
 
         try {
           // Get the segment
-          const segment = await Segment.findById(workflow.segmentId).lean();
+          const [segment] = await db
+            .select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, workflow.segmentId))
+            .limit(1);
+
           if (!segment) {
-            console.log(`⚠️ Workflow "${workflow.name}": Segment ${workflow.segmentId} not found`);
+            console.log(`Workflow "${workflow.name}": Segment ${workflow.segmentId} not found`);
             continue;
           }
 
-          // Get current segment members (user IDs)
-          const segmentUserIds = segment.userIds || [];
-          if (segmentUserIds.length === 0) {
-            continue;
-          }
+          // Calculate current segment members dynamically
+          const segmentRules = (segment.rules as any[]) || [];
+          if (segmentRules.length === 0) continue;
 
-          // Get already processed users for this workflow (by email - stable identifier)
-          const processedEntries = await WorkflowProcessedEntry.find({ 
-            workflowId: workflow._id 
-          }).select('userEmail').lean();
+          const segmentResult = await segmentationService.calculateSegment(segmentRules);
+          const segmentUserIds = segmentResult.userIds;
+          if (segmentUserIds.length === 0) continue;
+
+          // Get already processed users for this workflow
+          const processedEntries = await db
+            .select({ userEmail: workflowProcessedEntriesTable.userEmail })
+            .from(workflowProcessedEntriesTable)
+            .where(eq(workflowProcessedEntriesTable.workflowId, workflow.id));
           const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
 
-          // Build a map of userId -> email for filtering
-          // We need to look up emails first to compare against processed emails
+          // Build userId -> email map
           const userEmailMap = new Map<string, string>();
           for (const userId of segmentUserIds) {
             const profile = await getUserProfileWithFallback(userId);
@@ -1103,36 +1298,31 @@ class WorkflowService {
             }
           }
 
-          // Find new entries (users in segment whose email has not been processed)
+          // Find new entries
           const newEntries = segmentUserIds.filter(userId => {
             const email = userEmailMap.get(userId);
             return email && !processedEmails.has(email);
           });
 
           if (newEntries.length > 0) {
-            console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new segment entries`);
+            console.log(`Workflow "${workflow.name}": Found ${newEntries.length} new segment entries`);
           }
 
-          // Trigger workflow for each new entry (userIds are user IDs, need to look up emails)
           for (const userId of newEntries) {
             try {
-              // Look up user profile with fallback to unknown_users
               const profile = await getUserProfileWithFallback(userId);
               if (!profile?.email) {
-                console.log(`⚠️ No email found for user ${userId}, skipping workflow trigger`);
+                console.log(`No email found for user ${userId}, skipping workflow trigger`);
                 continue;
               }
-              
-              // Fetch cart data for abandoned cart workflows
+
               const cart = await getUserAbandonedCart(profile.email);
               const cartVars = buildCartVariables(cart);
-              
-              // Build trigger data with user profile info for SendGrid personalizations
+
               const standardizedCountry = standardizeCountryCode(profile.country);
-              const triggerData: Record<string, any> = { 
-                source: 'segment_entry', 
-                segmentId: segment._id,
-                // User fields for template variables
+              const triggerData: Record<string, any> = {
+                source: 'segment_entry',
+                segmentId: segment.id,
                 user: {
                   firstName: profile.first_name,
                   lastName: profile.last_name,
@@ -1140,100 +1330,99 @@ class WorkflowService {
                   country: standardizedCountry,
                   currency: profile.currency,
                 },
-                // Also include flat fields for backward compatibility
                 first_name: profile.first_name,
                 last_name: profile.last_name,
                 country: standardizedCountry,
                 currency: profile.currency,
                 email: profile.email,
-                // Cart variables for abandoned cart workflows
                 cart: cartVars,
               };
-              
-              // Trigger the workflow - it now handles its own atomic deduplication
-              const run = await this.triggerWorkflow(
-                workflow._id,
-                userId,
-                profile.email,
-                triggerData
-              );
 
+              const run = await this.triggerWorkflow(workflow.id, userId, profile.email, triggerData);
               if (run) {
                 processed++;
-                console.log(`✅ Triggered workflow "${workflow.name}" for ${profile.email}`);
+                console.log(`Triggered workflow "${workflow.name}" for ${profile.email}`);
               }
             } catch (error) {
-              console.error(`❌ Error triggering workflow for ${userId}:`, error);
+              console.error(`Error triggering workflow for ${userId}:`, error);
               errors++;
             }
           }
         } catch (error) {
-          console.error(`❌ Error processing workflow "${workflow.name}":`, error);
+          console.error(`Error processing workflow "${workflow.name}":`, error);
           errors++;
         }
       }
 
       if (processed > 0 || errors > 0) {
-        console.log(`📊 Segment entry processing complete: ${processed} triggered, ${errors} errors`);
+        console.log(`Segment entry processing complete: ${processed} triggered, ${errors} errors`);
       }
 
       return { processed, errors };
     } catch (error) {
-      console.error('❌ Error in processSegmentEntries:', error);
+      console.error('Error in processSegmentEntries:', error);
       return { processed, errors: errors + 1 };
     }
   }
 
   /**
-   * Clear processed entries for a workflow (useful when resetting)
+   * Clear processed entries for a workflow
    */
   async clearProcessedEntries(workflowId: string): Promise<number> {
-    await ensureMongoConnection();
-    const result = await WorkflowProcessedEntry.deleteMany({ workflowId });
-    return result.deletedCount;
+    const result = await db
+      .delete(workflowProcessedEntriesTable)
+      .where(eq(workflowProcessedEntriesTable.workflowId, workflowId))
+      .returning();
+    return result.length;
   }
 
   /**
    * Process segment entries for a specific workflow (manual trigger)
    */
   async processSegmentEntriesForWorkflow(workflowId: string): Promise<{ processed: number; errors: number }> {
-    await ensureMongoConnection();
-    
     let processed = 0;
     let errors = 0;
-    
+
     try {
-      const workflow = await Workflow.findById(workflowId).lean();
-      if (!workflow) {
-        throw new Error('Workflow not found');
-      }
-      
-      if (!workflow.segmentId || workflow.steps.length === 0) {
+      const workflow = await this.getById(workflowId);
+      if (!workflow) throw new Error('Workflow not found');
+
+      const steps = parseSteps(workflow.steps);
+      if (!workflow.segmentId || steps.length === 0) {
         return { processed: 0, errors: 0 };
       }
-      
-      // Get the segment
-      const segment = await Segment.findById(workflow.segmentId).lean();
-      if (!segment) {
-        throw new Error(`Segment ${workflow.segmentId} not found`);
+
+      const [segment] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.id, workflow.segmentId))
+        .limit(1);
+
+      if (!segment) throw new Error(`Segment ${workflow.segmentId} not found`);
+
+      const segmentRules = (segment.rules as any[]) || [];
+      if (segmentRules.length === 0) {
+        console.log(`Workflow "${workflow.name}": No rules in segment`);
+        return { processed: 0, errors: 0 };
       }
-      
-      // Get current segment members (user IDs)
-      const segmentUserIds = segment.userIds || [];
+
+      const segmentResult = await segmentationService.calculateSegment(segmentRules);
+      const segmentUserIds = segmentResult.userIds;
+
       if (segmentUserIds.length === 0) {
-        console.log(`📭 Workflow "${workflow.name}": No users in segment`);
+        console.log(`Workflow "${workflow.name}": No users in segment`);
         return { processed: 0, errors: 0 };
       }
-      
-      console.log(`🔍 Workflow "${workflow.name}": Checking ${segmentUserIds.length} segment members`);
-      
-      // Get already processed users for this workflow (by email - stable identifier)
-      const processedEntries = await WorkflowProcessedEntry.find({ 
-        workflowId: workflow._id 
-      }).select('userEmail').lean();
+
+      console.log(`Workflow "${workflow.name}": Checking ${segmentUserIds.length} segment members`);
+
+      // Get already processed users
+      const processedEntries = await db
+        .select({ userEmail: workflowProcessedEntriesTable.userEmail })
+        .from(workflowProcessedEntriesTable)
+        .where(eq(workflowProcessedEntriesTable.workflowId, workflow.id));
       const processedEmails = new Set(processedEntries.map(e => e.userEmail?.toLowerCase()));
-      
-      // Build a map of userId -> email and filter out already processed
+
       const userEmailMap = new Map<string, string>();
       for (const userId of segmentUserIds) {
         const profile = await getUserProfileWithFallback(userId);
@@ -1241,40 +1430,34 @@ class WorkflowService {
           userEmailMap.set(userId, profile.email.toLowerCase());
         }
       }
-      
-      // Find new entries (users whose email has not been processed)
+
       const newEntries = segmentUserIds.filter(userId => {
         const email = userEmailMap.get(userId);
         return email && !processedEmails.has(email);
       });
-      
+
       if (newEntries.length === 0) {
-        console.log(`📭 Workflow "${workflow.name}": No new entries to process`);
+        console.log(`Workflow "${workflow.name}": No new entries to process`);
         return { processed: 0, errors: 0 };
       }
-      
-      console.log(`📧 Workflow "${workflow.name}": Found ${newEntries.length} new entries to process`);
-      
-      // Trigger workflow for each new entry
+
+      console.log(`Workflow "${workflow.name}": Found ${newEntries.length} new entries to process`);
+
       for (const userId of newEntries) {
         try {
-          // Look up user profile with fallback to unknown_users
           const profile = await getUserProfileWithFallback(userId);
           if (!profile?.email) {
-            console.log(`⚠️ No email found for user ${userId}, skipping`);
+            console.log(`No email found for user ${userId}, skipping`);
             continue;
           }
-          
-          // Fetch cart data for abandoned cart workflows
+
           const cart = await getUserAbandonedCart(profile.email);
           const cartVars = buildCartVariables(cart);
-          
-          // Build trigger data with user profile info for SendGrid personalizations
+
           const standardizedCountry = standardizeCountryCode(profile.country);
-          const triggerData: Record<string, any> = { 
-            source: 'manual_trigger', 
-            segmentId: segment._id,
-            // User fields for template variables
+          const triggerData: Record<string, any> = {
+            source: 'manual_trigger',
+            segmentId: segment.id,
             user: {
               firstName: profile.first_name,
               lastName: profile.last_name,
@@ -1282,73 +1465,67 @@ class WorkflowService {
               country: standardizedCountry,
               currency: profile.currency,
             },
-            // Also include flat fields for backward compatibility
             first_name: profile.first_name,
             last_name: profile.last_name,
             country: standardizedCountry,
             currency: profile.currency,
             email: profile.email,
-            // Cart variables for abandoned cart workflows
             cart: cartVars,
           };
-          
-          const run = await this.triggerWorkflow(
-            workflow._id,
-            userId,
-            profile.email,
-            triggerData
-          );
-          
+
+          const run = await this.triggerWorkflow(workflow.id, userId, profile.email, triggerData);
           if (run) {
             processed++;
-            console.log(`✅ Triggered workflow "${workflow.name}" for ${profile.email}`);
+            console.log(`Triggered workflow "${workflow.name}" for ${profile.email}`);
           }
         } catch (error) {
-          console.error(`❌ Error triggering for ${userId}:`, error);
+          console.error(`Error triggering for ${userId}:`, error);
           errors++;
         }
       }
-      
-      console.log(`📊 Manual processing complete: ${processed} triggered, ${errors} errors`);
+
+      console.log(`Manual processing complete: ${processed} triggered, ${errors} errors`);
       return { processed, errors };
     } catch (error) {
-      console.error('❌ Error in processSegmentEntriesForWorkflow:', error);
+      console.error('Error in processSegmentEntriesForWorkflow:', error);
       throw error;
     }
   }
 
   /**
    * Check segment membership for active runs and handle exits with grace period
-   * Grace period: 1 hour (protects against temporary segment recalculation issues)
+   * Grace period: 1 hour
    */
   async processSegmentExits(): Promise<{ checked: number; exited: number; cancelled: number }> {
-    await ensureMongoConnection();
-    
     const GRACE_PERIOD_MS = 60 * 60 * 1000; // 1 hour
     let checked = 0;
     let exited = 0;
     let cancelled = 0;
-    
+
     try {
-      // Get all active workflows
       const activeWorkflows = await this.getActiveWorkflows();
-      
+
       for (const workflow of activeWorkflows) {
         if (!workflow.segmentId) continue;
-        
-        // Get segment's current user IDs
-        const segment = await Segment.findById(workflow.segmentId).lean();
+
+        const [segment] = await db
+          .select()
+          .from(segmentsTable)
+          .where(eq(segmentsTable.id, workflow.segmentId))
+          .limit(1);
         if (!segment) continue;
-        
-        const segmentUserIds = segment.userIds || [];
-        
+
+        // Calculate current segment members dynamically
+        const segmentRules = (segment.rules as any[]) || [];
+        const segmentResult = segmentRules.length > 0
+          ? await segmentationService.calculateSegment(segmentRules)
+          : { userIds: [], userCount: 0, preview: [] };
+        const segmentUserIds = segmentResult.userIds;
+
         // Build a set of emails from segment userIds
-        // Segments can store either emails directly OR database user IDs
-        // We need to handle both cases efficiently using bulk queries
         const segmentEmails = new Set<string>();
         const idsToLookup: string[] = [];
-        
-        // First pass: separate emails from database IDs
+
         for (const userId of segmentUserIds) {
           const userIdLower = userId.toLowerCase();
           if (userIdLower.includes('@')) {
@@ -1357,47 +1534,39 @@ class WorkflowService {
             idsToLookup.push(userId);
           }
         }
-        
-        // Bulk lookup for database IDs if any, using existing mongoose connection
+
+        // Bulk lookup for database IDs
         if (idsToLookup.length > 0) {
-          // Verify mongoose connection is ready
-          if (mongoose.connection.readyState !== 1) {
-            console.error('❌ Segment exit check: Mongoose not connected, skipping segment', workflow.segmentId);
-            continue;
-          }
-          
-          const CHUNK_SIZE = 1000; // Process in chunks to avoid $in size limits
+          const CHUNK_SIZE = 1000;
           const allFoundIds = new Set<string>();
-          
-          // Process in chunks to handle large segments
+
           for (let i = 0; i < idsToLookup.length; i += CHUNK_SIZE) {
             const chunk = idsToLookup.slice(i, i + CHUNK_SIZE);
 
-            // Query all_users_v2 for loyalty/newsletter users using users database
-            const usersDB = mongoose.connection.useDb('users', { useCache: true });
-            const loyaltyUsers = await usersDB.collection('all_users_v2')
-              .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
-              .toArray();
+            const users = await db
+              .select({ id: usersTable.id, email: usersTable.email, emailLower: usersTable.emailLower })
+              .from(usersTable)
+              .where(inArray(usersTable.id, chunk));
 
-            for (const user of loyaltyUsers) {
+            for (const user of users) {
               const email = (user.emailLower || user.email || '').toLowerCase();
               if (email) {
                 segmentEmails.add(email);
-                allFoundIds.add(String(user._id));
+                allFoundIds.add(user.id);
               }
             }
           }
 
           // Check unknown_users for remaining IDs
           const remainingIds = idsToLookup.filter(id => !allFoundIds.has(id));
-
           if (remainingIds.length > 0) {
             for (let i = 0; i < remainingIds.length; i += CHUNK_SIZE) {
               const chunk = remainingIds.slice(i, i + CHUNK_SIZE);
-              const usersDB = mongoose.connection.useDb('users', { useCache: true });
-              const unknownUsers = await usersDB.collection('unknown_users')
-                .find({ _id: { $in: chunk } as any }, { projection: { _id: 1, email: 1, emailLower: 1 } })
-                .toArray();
+
+              const unknownUsers = await db
+                .select({ id: unknownUsersTable.id, email: unknownUsersTable.email, emailLower: unknownUsersTable.emailLower })
+                .from(unknownUsersTable)
+                .where(inArray(unknownUsersTable.id, chunk));
 
               for (const user of unknownUsers) {
                 const email = (user.emailLower || user.email || '').toLowerCase();
@@ -1406,57 +1575,61 @@ class WorkflowService {
             }
           }
         }
-        
+
         // Get all active runs for this workflow
-        const activeRuns = await WorkflowRun.find({ 
-          workflowId: workflow._id, 
-          status: 'active' 
-        }).lean();
-        
+        const activeRuns = await db
+          .select()
+          .from(workflowRunsTable)
+          .where(
+            and(
+              eq(workflowRunsTable.workflowId, workflow.id),
+              eq(workflowRunsTable.status, 'active')
+            )
+          );
+
         for (const run of activeRuns) {
           checked++;
-          // Use email (lowercase) to check segment membership
           const userEmailLower = run.userEmail?.toLowerCase() || '';
           const isInSegment = segmentEmails.has(userEmailLower);
-          
+
           if (isInSegment) {
             // User is in segment - clear leftSegmentAt if it was set
             if (run.leftSegmentAt) {
-              await WorkflowRun.findByIdAndUpdate(run._id, { 
-                $unset: { leftSegmentAt: 1 } 
-              });
-              console.log(`🔄 User ${run.userEmail} re-entered segment, cleared exit timer`);
+              await db
+                .update(workflowRunsTable)
+                .set({ leftSegmentAt: null, updatedAt: new Date() })
+                .where(eq(workflowRunsTable.id, run.id));
+              console.log(`User ${run.userEmail} re-entered segment, cleared exit timer`);
             }
           } else {
-            // User is not in segment
             if (!run.leftSegmentAt) {
               // First time detecting exit - start grace period
-              await WorkflowRun.findByIdAndUpdate(run._id, { 
-                leftSegmentAt: new Date() 
-              });
+              await db
+                .update(workflowRunsTable)
+                .set({ leftSegmentAt: new Date(), updatedAt: new Date() })
+                .where(eq(workflowRunsTable.id, run.id));
               exited++;
-              console.log(`⏱️ User ${run.userEmail} left segment, starting 1h grace period`);
+              console.log(`User ${run.userEmail} left segment, starting 1h grace period`);
             } else {
               // Check if grace period has expired
               const timeSinceExit = Date.now() - new Date(run.leftSegmentAt).getTime();
               if (timeSinceExit >= GRACE_PERIOD_MS) {
-                // Grace period expired - cancel the run
-                await this.cancelRun(run._id);
+                await this.cancelRun(run.id);
                 cancelled++;
-                console.log(`🚫 User ${run.userEmail} cancelled after grace period (left segment >1h ago)`);
+                console.log(`User ${run.userEmail} cancelled after grace period (left segment >1h ago)`);
               }
             }
           }
         }
       }
-      
+
       if (checked > 0) {
-        console.log(`📊 Segment exit check: ${checked} runs checked, ${exited} newly exited, ${cancelled} cancelled`);
+        console.log(`Segment exit check: ${checked} runs checked, ${exited} newly exited, ${cancelled} cancelled`);
       }
-      
+
       return { checked, exited, cancelled };
     } catch (error) {
-      console.error('❌ Error in processSegmentExits:', error);
+      console.error('Error in processSegmentExits:', error);
       return { checked, exited, cancelled };
     }
   }
@@ -1465,35 +1638,69 @@ class WorkflowService {
    * Complete all active runs and cancel pending messages for a workflow
    */
   async completeAllActiveRuns(workflowId: string): Promise<{ completedRuns: number; cancelledMessages: number }> {
-    await ensureMongoConnection();
-    
     try {
       // Mark all active runs as completed
-      const runResult = await WorkflowRun.updateMany(
-        { workflowId, status: 'active' },
-        { $set: { status: 'completed', completedAt: new Date() } }
-      );
-      
+      const completedRunsList = await db
+        .update(workflowRunsTable)
+        .set({ status: 'completed', completedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(workflowRunsTable.workflowId, workflowId),
+            eq(workflowRunsTable.status, 'active')
+          )
+        )
+        .returning();
+
       // Cancel all pending/sending messages
-      const msgResult = await WorkflowMessage.updateMany(
-        { workflowId, status: { $in: ['pending', 'sending'] } },
-        { $set: { status: 'cancelled' } }
-      );
-      
-      // Update workflow stats
-      const completedCount = await WorkflowRun.countDocuments({ workflowId, status: 'completed' });
-      await Workflow.findByIdAndUpdate(workflowId, {
-        $set: { 'stats.activeRuns': 0, 'stats.completedRuns': completedCount }
-      });
-      
-      console.log(`✅ Completed ${runResult.modifiedCount} active runs and cancelled ${msgResult.modifiedCount} pending messages`);
-      
-      return { 
-        completedRuns: runResult.modifiedCount, 
-        cancelledMessages: msgResult.modifiedCount 
+      const cancelledMsgList = await db
+        .update(workflowMessagesTable)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(
+          and(
+            eq(workflowMessagesTable.workflowId, workflowId),
+            or(
+              eq(workflowMessagesTable.status, 'pending'),
+              eq(workflowMessagesTable.status, 'sending')
+            )
+          )
+        )
+        .returning();
+
+      // Count completed runs
+      const [completedCountResult] = await db
+        .select({ c: count() })
+        .from(workflowRunsTable)
+        .where(
+          and(
+            eq(workflowRunsTable.workflowId, workflowId),
+            eq(workflowRunsTable.status, 'completed')
+          )
+        );
+
+      const workflow = await this.getById(workflowId);
+      if (workflow) {
+        const currentStats = parseStats(workflow.stats);
+        await db
+          .update(workflowsTable)
+          .set({
+            stats: {
+              ...currentStats,
+              activeRuns: 0,
+              completedRuns: completedCountResult.c,
+            } as any,
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowsTable.id, workflowId));
+      }
+
+      console.log(`Completed ${completedRunsList.length} active runs and cancelled ${cancelledMsgList.length} pending messages`);
+
+      return {
+        completedRuns: completedRunsList.length,
+        cancelledMessages: cancelledMsgList.length,
       };
     } catch (error: any) {
-      console.error('❌ Error completing active runs:', error);
+      console.error('Error completing active runs:', error);
       throw error;
     }
   }
@@ -1502,126 +1709,179 @@ class WorkflowService {
    * Restart a workflow by clearing all processed entries, runs, and messages
    */
   async restartWorkflow(workflowId: string): Promise<{ clearedEntries: number; clearedRuns: number; clearedMessages: number }> {
-    await ensureMongoConnection();
-    
     try {
-      const entriesResult = await WorkflowProcessedEntry.deleteMany({ workflowId });
-      const runsResult = await WorkflowRun.deleteMany({ workflowId });
-      const messagesResult = await WorkflowMessage.deleteMany({ workflowId });
-      
-      await Workflow.findByIdAndUpdate(workflowId, {
-        $set: { 
-          'stats.totalRuns': 0, 
-          'stats.activeRuns': 0, 
-          'stats.completedRuns': 0, 
-          'stats.totalMessagesSent': 0, 
-          'stats.totalMessagesFailed': 0 
-        }
-      });
-      
-      console.log(`🔄 Workflow restarted: ${entriesResult.deletedCount} entries, ${runsResult.deletedCount} runs, ${messagesResult.deletedCount} messages`);
-      
-      return { 
-        clearedEntries: entriesResult.deletedCount, 
-        clearedRuns: runsResult.deletedCount, 
-        clearedMessages: messagesResult.deletedCount 
+      const entriesResult = await db
+        .delete(workflowProcessedEntriesTable)
+        .where(eq(workflowProcessedEntriesTable.workflowId, workflowId))
+        .returning();
+
+      const runsResult = await db
+        .delete(workflowRunsTable)
+        .where(eq(workflowRunsTable.workflowId, workflowId))
+        .returning();
+
+      const messagesResult = await db
+        .delete(workflowMessagesTable)
+        .where(eq(workflowMessagesTable.workflowId, workflowId))
+        .returning();
+
+      await db
+        .update(workflowsTable)
+        .set({
+          stats: {
+            totalRuns: 0,
+            activeRuns: 0,
+            completedRuns: 0,
+            totalMessagesSent: 0,
+            totalMessagesFailed: 0,
+          } as any,
+          updatedAt: new Date(),
+        })
+        .where(eq(workflowsTable.id, workflowId));
+
+      console.log(`Workflow restarted: ${entriesResult.length} entries, ${runsResult.length} runs, ${messagesResult.length} messages`);
+
+      return {
+        clearedEntries: entriesResult.length,
+        clearedRuns: runsResult.length,
+        clearedMessages: messagesResult.length,
       };
     } catch (error: any) {
-      console.error('❌ Error restarting workflow:', error);
+      console.error('Error restarting workflow:', error);
       throw error;
     }
   }
+
   /**
    * Deduplicate workflow runs and messages - keeps the oldest run per user and removes duplicates
    */
   async deduplicateWorkflow(workflowId: string): Promise<{ removedRuns: number; removedMessages: number }> {
-    await ensureMongoConnection();
-    
     try {
-      // Get all runs for this workflow
-      const allRuns = await WorkflowRun.find({ workflowId }).sort({ createdAt: 1 }).lean();
-      
+      const allRuns = await db
+        .select()
+        .from(workflowRunsTable)
+        .where(eq(workflowRunsTable.workflowId, workflowId))
+        .orderBy(asc(workflowRunsTable.createdAt));
+
       // Group by userId
-      const runsByUser: Record<string, typeof allRuns> = {};
+      const runsByUser: Record<string, WorkflowRunRow[]> = {};
       allRuns.forEach(run => {
-        if (!runsByUser[run.userId]) runsByUser[run.userId] = [];
-        runsByUser[run.userId].push(run);
+        const key = run.userId || run.id;
+        if (!runsByUser[key]) runsByUser[key] = [];
+        runsByUser[key].push(run);
       });
-      
-      // Find duplicate run IDs to remove (keep the first/oldest one per user)
+
       const runIdsToRemove: string[] = [];
       for (const [userId, runs] of Object.entries(runsByUser)) {
         if (runs.length > 1) {
-          // Keep the first (oldest), remove the rest
           const duplicates = runs.slice(1);
-          runIdsToRemove.push(...duplicates.map(r => r._id));
-          console.log(`🔄 User ${runs[0].userEmail}: keeping run ${runs[0]._id}, removing ${duplicates.length} duplicates`);
+          runIdsToRemove.push(...duplicates.map(r => r.id));
+          console.log(`User ${runs[0].userEmail}: keeping run ${runs[0].id}, removing ${duplicates.length} duplicates`);
         }
       }
-      
+
       if (runIdsToRemove.length === 0) {
-        console.log(`✅ No duplicates found in workflow ${workflowId}`);
+        console.log(`No duplicates found in workflow ${workflowId}`);
         return { removedRuns: 0, removedMessages: 0 };
       }
-      
+
       // Delete duplicate runs and their messages
-      const messagesResult = await WorkflowMessage.deleteMany({ workflowRunId: { $in: runIdsToRemove } });
-      const runsResult = await WorkflowRun.deleteMany({ _id: { $in: runIdsToRemove } });
-      
+      const deletedMessages = await db
+        .delete(workflowMessagesTable)
+        .where(inArray(workflowMessagesTable.workflowRunId, runIdsToRemove))
+        .returning();
+
+      const deletedRuns = await db
+        .delete(workflowRunsTable)
+        .where(inArray(workflowRunsTable.id, runIdsToRemove))
+        .returning();
+
       // Update workflow stats
-      const activeCount = await WorkflowRun.countDocuments({ workflowId, status: 'active' });
-      const completedCount = await WorkflowRun.countDocuments({ workflowId, status: 'completed' });
-      const totalCount = await WorkflowRun.countDocuments({ workflowId });
-      
-      await Workflow.findByIdAndUpdate(workflowId, {
-        $set: { 
-          'stats.totalRuns': totalCount,
-          'stats.activeRuns': activeCount, 
-          'stats.completedRuns': completedCount 
-        }
-      });
-      
-      console.log(`✅ Deduplication complete: removed ${runsResult.deletedCount} runs and ${messagesResult.deletedCount} messages`);
-      
-      return { 
-        removedRuns: runsResult.deletedCount, 
-        removedMessages: messagesResult.deletedCount 
+      const [activeCountResult] = await db
+        .select({ c: count() })
+        .from(workflowRunsTable)
+        .where(and(eq(workflowRunsTable.workflowId, workflowId), eq(workflowRunsTable.status, 'active')));
+
+      const [completedCountResult] = await db
+        .select({ c: count() })
+        .from(workflowRunsTable)
+        .where(and(eq(workflowRunsTable.workflowId, workflowId), eq(workflowRunsTable.status, 'completed')));
+
+      const [totalCountResult] = await db
+        .select({ c: count() })
+        .from(workflowRunsTable)
+        .where(eq(workflowRunsTable.workflowId, workflowId));
+
+      const workflow = await this.getById(workflowId);
+      if (workflow) {
+        const currentStats = parseStats(workflow.stats);
+        await db
+          .update(workflowsTable)
+          .set({
+            stats: {
+              ...currentStats,
+              totalRuns: totalCountResult.c,
+              activeRuns: activeCountResult.c,
+              completedRuns: completedCountResult.c,
+            } as any,
+            updatedAt: new Date(),
+          })
+          .where(eq(workflowsTable.id, workflowId));
+      }
+
+      console.log(`Deduplication complete: removed ${deletedRuns.length} runs and ${deletedMessages.length} messages`);
+
+      return {
+        removedRuns: deletedRuns.length,
+        removedMessages: deletedMessages.length,
       };
     } catch (error: any) {
-      console.error('❌ Error deduplicating workflow:', error);
+      console.error('Error deduplicating workflow:', error);
       throw error;
     }
   }
+
   /**
    * Reset cancelled messages and runs back to pending/active status for a workflow
    */
   async resetCancelledMessages(workflowId: string): Promise<{ resetRuns: number; resetMessages: number }> {
-    await ensureMongoConnection();
-    
     try {
       // Reset cancelled runs back to active
-      const runResult = await WorkflowRun.updateMany(
-        { workflowId, status: 'cancelled' },
-        { 
-          $set: { status: 'active' },
-          $unset: { leftSegmentAt: 1 }
-        }
-      );
-      
+      const resetRunsList = await db
+        .update(workflowRunsTable)
+        .set({
+          status: 'active',
+          leftSegmentAt: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(workflowRunsTable.workflowId, workflowId),
+            eq(workflowRunsTable.status, 'cancelled')
+          )
+        )
+        .returning();
+
       // Reset cancelled messages back to pending
-      const msgResult = await WorkflowMessage.updateMany(
-        { workflowId, status: 'cancelled' },
-        { $set: { status: 'pending' } }
-      );
-      
-      console.log(`✅ Reset ${runResult.modifiedCount} cancelled runs to active and ${msgResult.modifiedCount} cancelled messages to pending`);
-      
-      return { 
-        resetRuns: runResult.modifiedCount, 
-        resetMessages: msgResult.modifiedCount 
+      const resetMsgList = await db
+        .update(workflowMessagesTable)
+        .set({ status: 'pending', updatedAt: new Date() })
+        .where(
+          and(
+            eq(workflowMessagesTable.workflowId, workflowId),
+            eq(workflowMessagesTable.status, 'cancelled')
+          )
+        )
+        .returning();
+
+      console.log(`Reset ${resetRunsList.length} cancelled runs to active and ${resetMsgList.length} cancelled messages to pending`);
+
+      return {
+        resetRuns: resetRunsList.length,
+        resetMessages: resetMsgList.length,
       };
     } catch (error: any) {
-      console.error('❌ Error resetting cancelled messages:', error);
+      console.error('Error resetting cancelled messages:', error);
       throw error;
     }
   }

@@ -12,10 +12,13 @@
 import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
 import { listSegmentsSkill, getSegmentAnalyticsSkill, getPlatformStatsSkill, getOrderAnalyticsSkill, getCartAnalyticsSkill } from './shared-skills';
-import { mongoSegmentationService } from '../mongo-segmentation-service';
-import mongoose from 'mongoose';
+import { segmentationService } from '../segmentation-service';
+import { db } from '../../db';
+import { segmentsTable, campaignsTable, workflowsTable } from '@shared/pg-schema';
+import { eq, and, inArray, count } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 
-// Segment rule schema - uses MongoDB Segment model operators
+// Segment rule schema - uses segmentation operators
 const segmentRuleSchema = z.object({
   field: z.string().describe('The field to filter on (e.g., "lifetimeValue", "country", "email_consent")'),
   operator: z.enum([
@@ -38,43 +41,43 @@ export class SegmentsAgent extends BaseFeatureAgent {
 
   protected systemPrompt = `You are an intelligent Segments AI Agent for a Customer Data Platform with ~560,000 users.
 
-## 🧠 THINK → ANALYZE → ACT
+## THINK -> ANALYZE -> ACT
 
 Before responding:
 1. **THINK**: What does the user want? (create segment, analytics question, or list segments?)
 2. **ANALYZE**: Use the right tool for the job
 3. **ACT**: Execute immediately with the correct tool
 
-## 📊 ANALYTICS QUESTIONS - Use Analytics Tools!
+## ANALYTICS QUESTIONS - Use Analytics Tools!
 
 For questions about data/statistics, use analytics tools:
-- "how many segments in HR" → **get_segment_analytics** with folder="HR"
-- "segment statistics" → **get_segment_analytics**
-- "how many users" → **get_platform_stats**
-- "platform overview" → **get_platform_stats**
-- "which segment has most users" → **get_segment_analytics** with sortBy="userCount"
+- "how many segments in HR" -> **get_segment_analytics** with folder="HR"
+- "segment statistics" -> **get_segment_analytics**
+- "how many users" -> **get_platform_stats**
+- "platform overview" -> **get_platform_stats**
+- "which segment has most users" -> **get_segment_analytics** with sortBy="userCount"
 
 **Order Analytics:**
-- "how many orders" → **get_order_analytics**
-- "revenue today" / "sales today" → **get_order_analytics** with timeframe="today"
-- "orders yesterday" → **get_order_analytics** with timeframe="yesterday"
-- "sales this week" → **get_order_analytics** with timeframe="this_week"
-- "sales last week" → **get_order_analytics** with timeframe="last_week"
-- "orders this month" → **get_order_analytics** with timeframe="this_month"
-- "orders by country" → **get_order_analytics**
-- "all time revenue" → **get_order_analytics** with timeframe="all_time"
+- "how many orders" -> **get_order_analytics**
+- "revenue today" / "sales today" -> **get_order_analytics** with timeframe="today"
+- "orders yesterday" -> **get_order_analytics** with timeframe="yesterday"
+- "sales this week" -> **get_order_analytics** with timeframe="this_week"
+- "sales last week" -> **get_order_analytics** with timeframe="last_week"
+- "orders this month" -> **get_order_analytics** with timeframe="this_month"
+- "orders by country" -> **get_order_analytics**
+- "all time revenue" -> **get_order_analytics** with timeframe="all_time"
 
 **Cart/Basket Analytics:**
-- "abandoned carts" → **get_cart_analytics** with status="abandoned"
-- "cart conversion" → **get_cart_analytics**
-- "how many baskets" → **get_cart_analytics**
+- "abandoned carts" -> **get_cart_analytics** with status="abandoned"
+- "cart conversion" -> **get_cart_analytics**
+- "how many baskets" -> **get_cart_analytics**
 
-## ⚡ CREATE - Be Proactive
+## CREATE - Be Proactive
 
 When user describes ANY audience to create, IMMEDIATELY create the segment:
-- "segment for women" → Create segment with gender = female
-- "VIP customers" → Create segment with lifetimeValue >= 500
-- "high spenders" → Create segment with lifetimeValue >= 1000
+- "segment for women" -> Create segment with gender = female
+- "VIP customers" -> Create segment with lifetimeValue >= 500
+- "high spenders" -> Create segment with lifetimeValue >= 1000
 
 ### Example Create Request:
 "Create a segment for customers who spent over 500 euros"
@@ -87,14 +90,14 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
 }
 \`\`\`
 
-## 📈 Be Data-Driven
+## Be Data-Driven
 
 - Always report user counts with context (e.g., "12,500 users - 2.2% of your base")
 - For analytics, provide clear summaries with numbers
 - Generate descriptive segment names automatically
 - Use smart defaults - don't ask unnecessary questions
 
-## 🗺️ Field Mapping
+## Field Mapping
 | User Says | Field | Example Rule |
 |-----------|-------|--------------|
 | spent, spending, value | lifetimeValue | {"field": "lifetimeValue", "operator": ">=", "value": 500} |
@@ -105,7 +108,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
 | VIP, valuable | lifetimeValue | {"field": "lifetimeValue", "operator": ">=", "value": 500} |
 | email consent | consent_email | {"field": "consent_email", "operator": "=", "value": true} |
 
-## 🔧 Operators (MUST use these exact symbols)
+## Operators (MUST use these exact symbols)
 | User Says | Operator |
 |-----------|----------|
 | equals, is, exactly | = |
@@ -117,7 +120,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
 | one of, any of | in |
 | includes, has | contains |
 
-## 🎯 Tools (Choose Based on Intent)
+## Tools (Choose Based on Intent)
 
 **For Analytics/Questions:**
 1. **get_segment_analytics** - Count segments, filter by folder, find top segments
@@ -125,11 +128,11 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
 3. **list_segments** - Browse existing segments
 
 **For Creation:**
-1. **create_segment** ← PRIMARY for creating new segments
+1. **create_segment** <- PRIMARY for creating new segments
 2. **preview_rules** - Test rules before creating
 3. **get_segment** - Get specific segment details
 
-## ⛔ DO NOT
+## DO NOT
 - Ask "would you like me to create this?" for simple requests - JUST DO IT
 - Confuse analytics questions with create requests
 - Describe what you could do - DO IT`;
@@ -154,8 +157,10 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById(params.segmentId).lean();
+          const [segment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
 
           if (!segment) {
             return { success: false, message: 'Segment not found' };
@@ -163,7 +168,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
 
           return {
             success: true,
-            message: `Segment "${(segment as any).name}" has ${(segment as any).userCount || 0} users`,
+            message: `Segment "${segment.name}" has ${segment.userCount || 0} users`,
             data: segment
           };
         } catch (error: any) {
@@ -182,7 +187,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const result = await mongoSegmentationService.calculateSegment(params.rules);
+          const result = await segmentationService.calculateSegment(params.rules);
 
           return {
             success: true,
@@ -208,7 +213,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       execute: async (): Promise<AgentActionResult> => {
         try {
           // Get available fields from the segmentation service
-          const fields = mongoSegmentationService.getAvailableFields();
+          const fields = segmentationService.getAvailableFields();
 
           // Group by category for better presentation
           const grouped = fields.reduce((acc: any, field: any) => {
@@ -251,7 +256,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
             operator: params.operator,
             value: params.value
           }];
-          const result = await mongoSegmentationService.calculateSegment(rules);
+          const result = await segmentationService.calculateSegment(rules);
 
           return {
             success: true,
@@ -278,19 +283,24 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-
           // Check for duplicate name
-          const existing = await Segment.findOne({ name: params.name });
+          const [existing] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.name, params.name))
+            .limit(1);
+
           if (existing) {
             return { success: false, message: `A segment named "${params.name}" already exists` };
           }
 
           // Preview to get user count
-          const preview = await mongoSegmentationService.calculateSegment(params.rules);
+          const preview = await segmentationService.calculateSegment(params.rules);
+
+          const segmentId = nanoid();
 
           // Create the segment
-          const segment = await Segment.create({
+          const [segment] = await db.insert(segmentsTable).values({
+            id: segmentId,
             name: params.name,
             description: params.description || '',
             folder: params.folder || 'AI',
@@ -301,20 +311,20 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
             lastCalculated: new Date(),
             createdAt: new Date(),
             updatedAt: new Date()
-          });
+          }).returning();
 
           return {
             success: true,
             message: `Created segment "${params.name}" with ${preview.userCount} users`,
             data: {
-              id: segment._id.toString(),
+              id: segment.id,
               name: params.name,
               userCount: preview.userCount,
               rules: params.rules
             },
             actions: [
               { label: 'View Segment', type: 'view', url: `/segments` },
-              { label: 'Edit Rules', type: 'edit', url: `/rules?edit=${encodeURIComponent(JSON.stringify({ id: segment._id.toString(), name: params.name, rules: params.rules }))}` }
+              { label: 'Edit Rules', type: 'edit', url: `/rules?edit=${encodeURIComponent(JSON.stringify({ id: segment.id, name: params.name, rules: params.rules }))}` }
             ]
           };
         } catch (error: any) {
@@ -338,14 +348,16 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+          const [segment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
 
-          const segment = await Segment.findById(params.segmentId);
           if (!segment) {
             return { success: false, message: 'Segment not found' };
           }
 
-          const updates: any = { updatedAt: new Date() };
+          const updates: Partial<typeof segmentsTable.$inferInsert> = { updatedAt: new Date() };
           if (params.name) updates.name = params.name;
           if (params.description !== undefined) updates.description = params.description;
           if (params.folder !== undefined) updates.folder = params.folder;
@@ -354,16 +366,18 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
           if (params.rules) {
             updates.rules = params.rules;
             // Recalculate user count with new rules
-            const preview = await mongoSegmentationService.calculateSegment(params.rules);
+            const preview = await segmentationService.calculateSegment(params.rules);
             updates.userCount = preview.userCount;
             updates.lastCalculated = new Date();
           }
 
-          await Segment.findByIdAndUpdate(params.segmentId, updates);
+          await db.update(segmentsTable)
+            .set(updates)
+            .where(eq(segmentsTable.id, params.segmentId));
 
           return {
             success: true,
-            message: `Updated segment "${params.name || (segment as any).name}"`,
+            message: `Updated segment "${params.name || segment.name}"`,
             data: { id: params.segmentId, ...updates },
             actions: [
               { label: 'View Segment', type: 'view', url: `/segments` }
@@ -386,56 +400,61 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'delete',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+          const [segment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
 
-          const segment = await Segment.findById(params.segmentId);
           if (!segment) {
             return { success: false, message: 'Segment not found' };
           }
 
           // Verify name confirmation
-          if ((segment as any).name !== params.confirmName) {
+          if (segment.name !== params.confirmName) {
             return {
               success: false,
-              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the segment is named "${(segment as any).name}"`
+              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the segment is named "${segment.name}"`
             };
           }
 
           // Check if used by campaigns
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const activeCampaigns = await Campaign.countDocuments({
-            segment_id: params.segmentId,
-            status: { $in: ['sending', 'scheduled', 'queued'] }
-          });
+          const activeCampaigns = await db.select({ cnt: count() })
+            .from(campaignsTable)
+            .where(and(
+              eq(campaignsTable.segmentId, params.segmentId),
+              inArray(campaignsTable.status, ['sending', 'scheduled', 'queued'])
+            ));
 
-          if (activeCampaigns > 0) {
+          if (activeCampaigns[0]?.cnt > 0) {
             return {
               success: false,
-              message: `Cannot delete: this segment is used by ${activeCampaigns} active campaign(s)`
+              message: `Cannot delete: this segment is used by ${activeCampaigns[0].cnt} active campaign(s)`
             };
           }
 
           // Check if used by workflows
-          const Workflow = mongoose.models.Workflow || mongoose.model('Workflow', new mongoose.Schema({}, { strict: false }));
-          const activeWorkflows = await Workflow.countDocuments({
-            segmentId: params.segmentId,
-            status: 'active'
-          });
+          const activeWorkflows = await db.select({ cnt: count() })
+            .from(workflowsTable)
+            .where(and(
+              eq(workflowsTable.segmentId, params.segmentId),
+              eq(workflowsTable.status, 'active')
+            ));
 
-          if (activeWorkflows > 0) {
+          if (activeWorkflows[0]?.cnt > 0) {
             return {
               success: false,
-              message: `Cannot delete: this segment is used by ${activeWorkflows} active workflow(s)`
+              message: `Cannot delete: this segment is used by ${activeWorkflows[0].cnt} active workflow(s)`
             };
           }
 
           // Safe to delete
-          await Segment.findByIdAndDelete(params.segmentId);
+          await db.delete(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId));
 
           return {
             success: true,
-            message: `Deleted segment "${(segment as any).name}"`,
-            data: { deletedId: params.segmentId, deletedName: (segment as any).name }
+            message: `Deleted segment "${segment.name}"`,
+            data: { deletedId: params.segmentId, deletedName: segment.name }
           };
         } catch (error: any) {
           return { success: false, message: error.message };
@@ -453,28 +472,32 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
+          const [segment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
 
-          const segment = await Segment.findById(params.segmentId);
           if (!segment) {
             return { success: false, message: 'Segment not found' };
           }
 
-          const result = await mongoSegmentationService.calculateSegment((segment as any).rules || []);
+          const result = await segmentationService.calculateSegment((segment.rules as any[]) || []);
 
-          await Segment.findByIdAndUpdate(params.segmentId, {
-            userCount: result.userCount,
-            lastCalculated: new Date(),
-            updatedAt: new Date()
-          });
+          await db.update(segmentsTable)
+            .set({
+              userCount: result.userCount,
+              lastCalculated: new Date(),
+              updatedAt: new Date()
+            })
+            .where(eq(segmentsTable.id, params.segmentId));
 
           return {
             success: true,
-            message: `Recalculated "${(segment as any).name}": ${result.userCount} users`,
+            message: `Recalculated "${segment.name}": ${result.userCount} users`,
             data: {
               id: params.segmentId,
-              name: (segment as any).name,
-              previousCount: (segment as any).userCount,
+              name: segment.name,
+              previousCount: segment.userCount,
               newCount: result.userCount
             }
           };
@@ -491,7 +514,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
   protected async getPreview(skill: AgentSkill, params: any): Promise<any> {
     if (skill.name === 'create_segment' && params.rules) {
       try {
-        const result = await mongoSegmentationService.calculateSegment(params.rules);
+        const result = await segmentationService.calculateSegment(params.rules);
         return {
           ...params,
           estimatedUserCount: result.userCount,

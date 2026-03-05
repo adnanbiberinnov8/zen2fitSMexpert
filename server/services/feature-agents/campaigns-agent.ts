@@ -18,8 +18,10 @@ import {
   getCampaignAnalyticsSkill,
   getPlatformStatsSkill
 } from './shared-skills';
-import { mongoSegmentationService } from '../mongo-segmentation-service';
-import mongoose from 'mongoose';
+import { segmentationService } from '../segmentation-service';
+import { db } from '../../db';
+import { segmentsTable, campaignsTable, recipientsTable } from '@shared/pg-schema';
+import { eq, and } from 'drizzle-orm';
 
 export class CampaignsAgent extends BaseFeatureAgent {
   protected feature = 'campaigns';
@@ -135,16 +137,17 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-
           // Step 1: Create or find segment
-          let segment = await Segment.findOne({ name: params.segmentName });
+          const [existingSegment] = await db.select().from(segmentsTable)
+            .where(eq(segmentsTable.name, params.segmentName))
+            .limit(1);
+
+          let segment = existingSegment;
           let segmentCreated = false;
 
           if (!segment) {
-            const preview = await mongoSegmentationService.calculateSegment(params.segmentRules);
-            segment = await Segment.create({
+            const preview = await segmentationService.calculateSegment(params.segmentRules);
+            const [newSegment] = await db.insert(segmentsTable).values({
               name: params.segmentName,
               description: `Auto-created for campaign "${params.campaignName}"`,
               folder: 'AI',
@@ -154,20 +157,24 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
               lastCalculated: new Date(),
               createdAt: new Date(),
               updatedAt: new Date()
-            });
+            }).returning();
+            segment = newSegment;
             segmentCreated = true;
           }
 
           // Step 2: Check for existing campaign
-          const existingCampaign = await Campaign.findOne({ name: params.campaignName });
+          const [existingCampaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.name, params.campaignName))
+            .limit(1);
+
           if (existingCampaign) {
             return {
               success: true,
               message: `Campaign "${params.campaignName}" already exists! Using existing campaign.`,
               data: {
-                campaignId: (existingCampaign as any)._id.toString(),
+                campaignId: existingCampaign.id,
                 campaignName: params.campaignName,
-                segmentId: (segment as any)._id.toString(),
+                segmentId: segment.id,
                 segmentName: params.segmentName,
                 alreadyExisted: true
               }
@@ -177,28 +184,26 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
           // Step 3: Create campaign
           const slug = params.campaignName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-          const campaignData: any = {
+          const [campaign] = await db.insert(campaignsTable).values({
             name: params.campaignName,
             slug,
             folder: params.folder || '',
-            segment_id: (segment as any)._id.toString(),
-            sendgrid_template_id: params.templateId || '',
-            from_email: params.fromEmail || 'marketing@company.com',
-            from_name: params.fromName || 'Marketing Team',
-            subject_override: params.subject || '',
+            segmentId: segment.id,
+            sendgridTemplateId: params.templateId || '',
+            fromEmail: params.fromEmail || 'marketing@company.com',
+            fromName: params.fromName || 'Marketing Team',
+            subjectOverride: params.subject || '',
             status: 'draft',
-            recipient_count: (segment as any).userCount || 0,
+            totalEmails: segment.userCount || 0,
             stats: {
               processed: 0, delivered: 0, opens: 0, unique_opens: 0,
               clicks: 0, unique_clicks: 0, bounces: 0, spam: 0, blocks: 0, deferred: 0
             },
-            created_at: new Date(),
-            updated_at: new Date()
-          };
+            createdAt: new Date(),
+            updatedAt: new Date()
+          }).returning();
 
-          const campaign = await Campaign.create(campaignData);
-
-          const userCount = (segment as any).userCount || 0;
+          const userCount = segment.userCount || 0;
           const percentage = userCount > 0 ? ((userCount / 560000) * 100).toFixed(1) : '0';
 
           return {
@@ -211,9 +216,9 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
               `${params.templateId ? '' : '\n⚠️ Note: No email template selected yet. Add one before sending.'}\n\n` +
               `Would you like me to **start** this campaign?`,
             data: {
-              campaignId: campaign._id.toString(),
+              campaignId: campaign.id,
               campaignName: params.campaignName,
-              segmentId: (segment as any)._id.toString(),
+              segmentId: segment.id,
               segmentName: params.segmentName,
               segmentUserCount: userCount,
               segmentCreated,
@@ -221,7 +226,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
             },
             actions: [
               { label: 'Start Campaign', type: 'confirm', actionId: 'start' },
-              { label: 'View Campaign', type: 'view', url: `/campaigns/${campaign._id}` }
+              { label: 'View Campaign', type: 'view', url: `/campaigns/${campaign.id}` }
             ]
           };
         } catch (error: any) {
@@ -240,22 +245,30 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId).lean();
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById((campaign as any).segment_id).lean();
+          let segmentName = 'Unknown';
+          if (campaign.segmentId) {
+            const [segment] = await db.select().from(segmentsTable)
+              .where(eq(segmentsTable.id, campaign.segmentId))
+              .limit(1);
+            if (segment) {
+              segmentName = segment.name;
+            }
+          }
 
           return {
             success: true,
-            message: `Campaign "${(campaign as any).name}" - ${(campaign as any).status}`,
+            message: `Campaign "${campaign.name}" - ${campaign.status}`,
             data: {
               ...campaign,
-              segmentName: (segment as any)?.name || 'Unknown'
+              segmentName
             }
           };
         } catch (error: any) {
@@ -274,22 +287,24 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId).lean();
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          const stats = (campaign as any).stats || {};
+          const stats = (campaign.stats as any) || {};
           const delivered = stats.delivered || 0;
           const uniqueOpens = stats.unique_opens || 0;
           const uniqueClicks = stats.unique_clicks || 0;
+          const recipientCount = campaign.totalEmails || 0;
 
           const analysis = {
-            name: (campaign as any).name,
-            status: (campaign as any).status,
-            recipientCount: (campaign as any).recipient_count || 0,
+            name: campaign.name,
+            status: campaign.status,
+            recipientCount,
             metrics: {
               processed: stats.processed || 0,
               delivered,
@@ -301,10 +316,10 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
               spamReports: stats.spam || 0
             },
             rates: {
-              deliveryRate: (campaign as any).recipient_count > 0 ? Math.round((delivered / (campaign as any).recipient_count) * 100) : 0,
+              deliveryRate: recipientCount > 0 ? Math.round((delivered / recipientCount) * 100) : 0,
               openRate: delivered > 0 ? Math.round((uniqueOpens / delivered) * 100) : 0,
               clickRate: delivered > 0 ? Math.round((uniqueClicks / delivered) * 100) : 0,
-              bounceRate: (campaign as any).recipient_count > 0 ? Math.round((stats.bounces / (campaign as any).recipient_count) * 100) : 0
+              bounceRate: recipientCount > 0 ? Math.round((stats.bounces / recipientCount) * 100) : 0
             }
           };
 
@@ -321,7 +336,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
 
           return {
             success: true,
-            message: assessment || `Stats for "${(campaign as any).name}"`,
+            message: assessment || `Stats for "${campaign.name}"`,
             data: analysis
           };
         } catch (error: any) {
@@ -340,22 +355,23 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId).lean();
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          const recipientCount = (campaign as any).recipient_count || 0;
-          const processed = (campaign as any).stats?.processed || 0;
+          const recipientCount = campaign.totalEmails || 0;
+          const processed = (campaign.stats as any)?.processed || 0;
           const progress = recipientCount > 0 ? Math.round((processed / recipientCount) * 100) : 0;
 
           return {
             success: true,
-            message: `Campaign "${(campaign as any).name}" is ${(campaign as any).status} - ${progress}% complete`,
+            message: `Campaign "${campaign.name}" is ${campaign.status} - ${progress}% complete`,
             data: {
-              status: (campaign as any).status,
+              status: campaign.status,
               recipientCount,
               processed,
               progress
@@ -384,8 +400,10 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById(params.segmentId).lean();
+          const [segment] = await db.select().from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
+
           if (!segment) {
             return {
               success: false,
@@ -393,47 +411,46 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
             };
           }
 
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
           const slug = params.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-          const campaignData: any = {
+          const campaignValues: typeof campaignsTable.$inferInsert = {
             name: params.name,
             slug,
             folder: params.folder || '',
-            segment_id: params.segmentId,
-            sendgrid_template_id: params.templateId,
-            from_email: params.fromEmail,
-            from_name: params.fromName,
-            subject_override: params.subjectOverride || '',
+            segmentId: params.segmentId,
+            sendgridTemplateId: params.templateId,
+            fromEmail: params.fromEmail,
+            fromName: params.fromName,
+            subjectOverride: params.subjectOverride || '',
             status: params.scheduledAt ? 'scheduled' : 'draft',
-            recipient_count: (segment as any).userCount || 0,
+            totalEmails: segment.userCount || 0,
             stats: {
               processed: 0, delivered: 0, opens: 0, unique_opens: 0,
               clicks: 0, unique_clicks: 0, bounces: 0, spam: 0, blocks: 0, deferred: 0
             },
-            created_at: new Date(),
-            updated_at: new Date()
+            createdAt: new Date(),
+            updatedAt: new Date()
           };
 
           if (params.scheduledAt) {
-            campaignData.send_at = new Date(params.scheduledAt).getTime();
+            campaignValues.sendAt = Math.floor(new Date(params.scheduledAt).getTime() / 1000);
           }
 
-          const campaign = await Campaign.create(campaignData);
+          const [campaign] = await db.insert(campaignsTable).values(campaignValues).returning();
 
           return {
             success: true,
-            message: `Created campaign "${params.name}" targeting ${(segment as any).userCount || 0} users in "${(segment as any).name}"`,
+            message: `Created campaign "${params.name}" targeting ${segment.userCount || 0} users in "${segment.name}"`,
             data: {
-              id: campaign._id.toString(),
+              id: campaign.id,
               name: params.name,
-              status: campaignData.status,
-              segmentName: (segment as any).name,
-              recipientCount: (segment as any).userCount || 0
+              status: campaign.status,
+              segmentName: segment.name,
+              recipientCount: segment.userCount || 0
             },
             actions: [
-              { label: 'View Campaign', type: 'view', url: `/campaigns/${campaign._id}` },
-              { label: 'Edit Campaign', type: 'edit', url: `/campaigns/${campaign._id}/edit` }
+              { label: 'View Campaign', type: 'view', url: `/campaigns/${campaign.id}` },
+              { label: 'Edit Campaign', type: 'edit', url: `/campaigns/${campaign.id}/edit` }
             ]
           };
         } catch (error: any) {
@@ -454,47 +471,60 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const original = await Campaign.findById(params.campaignId).lean();
+          const [original] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!original) {
             return { success: false, message: 'Original campaign not found' };
           }
 
           const slug = params.newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          const segmentId = params.newSegmentId || (original as any).segment_id;
+          const segmentId = params.newSegmentId || original.segmentId;
 
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById(segmentId).lean();
+          let userCount = 0;
+          if (segmentId) {
+            const [segment] = await db.select().from(segmentsTable)
+              .where(eq(segmentsTable.id, segmentId))
+              .limit(1);
+            userCount = segment?.userCount || 0;
+          }
 
-          const cloned = await Campaign.create({
-            ...(original as any),
-            _id: undefined,
+          const [cloned] = await db.insert(campaignsTable).values({
             name: params.newName,
             slug,
-            segment_id: segmentId,
+            folder: original.folder,
+            segmentId,
+            sendgridTemplateId: original.sendgridTemplateId,
+            fromEmail: original.fromEmail,
+            fromName: original.fromName,
+            subjectOverride: original.subjectOverride,
+            category: original.category,
+            asmGroupId: original.asmGroupId,
+            ipPool: original.ipPool,
+            templateConfig: original.templateConfig,
             status: 'draft',
-            recipient_count: (segment as any)?.userCount || 0,
+            totalEmails: userCount,
             stats: {
               processed: 0, delivered: 0, opens: 0, unique_opens: 0,
               clicks: 0, unique_clicks: 0, bounces: 0, spam: 0, blocks: 0, deferred: 0
             },
-            send_at: null,
-            created_at: new Date(),
-            updated_at: new Date()
-          });
+            sendAt: undefined,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          }).returning();
 
           return {
             success: true,
             message: `Cloned campaign as "${params.newName}"`,
             data: {
-              id: cloned._id.toString(),
+              id: cloned.id,
               name: params.newName,
-              originalName: (original as any).name,
+              originalName: original.name,
               status: 'draft'
             },
             actions: [
-              { label: 'Edit Campaign', type: 'edit', url: `/campaigns/${cloned._id}/edit` }
+              { label: 'Edit Campaign', type: 'edit', url: `/campaigns/${cloned.id}/edit` }
             ]
           };
         } catch (error: any) {
@@ -513,30 +543,33 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId);
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          if (!['draft', 'paused'].includes((campaign as any).status)) {
-            return { success: false, message: `Cannot start campaign with status "${(campaign as any).status}"` };
+          if (!['draft', 'paused'].includes(campaign.status)) {
+            return { success: false, message: `Cannot start campaign with status "${campaign.status}"` };
           }
 
-          if (!(campaign as any).segment_id || !(campaign as any).sendgrid_template_id || !(campaign as any).from_email) {
+          if (!campaign.segmentId || !campaign.sendgridTemplateId || !campaign.fromEmail) {
             return { success: false, message: 'Campaign is missing required fields (segment, template, or sender email)' };
           }
 
-          await Campaign.findByIdAndUpdate(params.campaignId, {
-            status: 'queued',
-            started_at: new Date(),
-            updated_at: new Date()
-          });
+          await db.update(campaignsTable)
+            .set({
+              status: 'queued',
+              startedAt: new Date(),
+              updatedAt: new Date()
+            })
+            .where(eq(campaignsTable.id, params.campaignId));
 
           return {
             success: true,
-            message: `Started campaign "${(campaign as any).name}". It will begin processing shortly.`,
+            message: `Started campaign "${campaign.name}". It will begin processing shortly.`,
             data: { campaignId: params.campaignId, status: 'queued' }
           };
         } catch (error: any) {
@@ -555,25 +588,28 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId);
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          if (!['sending', 'queued'].includes((campaign as any).status)) {
-            return { success: false, message: `Cannot pause campaign with status "${(campaign as any).status}"` };
+          if (!['sending', 'queued'].includes(campaign.status)) {
+            return { success: false, message: `Cannot pause campaign with status "${campaign.status}"` };
           }
 
-          await Campaign.findByIdAndUpdate(params.campaignId, {
-            status: 'paused',
-            updated_at: new Date()
-          });
+          await db.update(campaignsTable)
+            .set({
+              status: 'paused',
+              updatedAt: new Date()
+            })
+            .where(eq(campaignsTable.id, params.campaignId));
 
           return {
             success: true,
-            message: `Paused campaign "${(campaign as any).name}".`,
+            message: `Paused campaign "${campaign.name}".`,
             data: { campaignId: params.campaignId, status: 'paused' }
           };
         } catch (error: any) {
@@ -592,26 +628,29 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId);
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          if ((campaign as any).status !== 'scheduled') {
-            return { success: false, message: `Only scheduled campaigns can be cancelled. Current status: ${(campaign as any).status}` };
+          if (campaign.status !== 'scheduled') {
+            return { success: false, message: `Only scheduled campaigns can be cancelled. Current status: ${campaign.status}` };
           }
 
-          await Campaign.findByIdAndUpdate(params.campaignId, {
-            status: 'draft',
-            send_at: null,
-            updated_at: new Date()
-          });
+          await db.update(campaignsTable)
+            .set({
+              status: 'draft',
+              sendAt: undefined,
+              updatedAt: new Date()
+            })
+            .where(eq(campaignsTable.id, params.campaignId));
 
           return {
             success: true,
-            message: `Cancelled scheduled campaign "${(campaign as any).name}". It's now a draft.`,
+            message: `Cancelled scheduled campaign "${campaign.name}". It's now a draft.`,
             data: { campaignId: params.campaignId, status: 'draft' }
           };
         } catch (error: any) {
@@ -635,8 +674,9 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
             return { success: false, message: 'Maximum 5 test email addresses allowed' };
           }
 
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId).lean();
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
@@ -649,12 +689,12 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
             try {
               await sendSingleEmail({
                 to: email,
-                templateId: (campaign as any).sendgrid_template_id,
+                templateId: campaign.sendgridTemplateId!,
                 from: {
-                  email: (campaign as any).from_email,
-                  name: (campaign as any).from_name
+                  email: campaign.fromEmail!,
+                  name: campaign.fromName!
                 },
-                subject: (campaign as any).subject_override || undefined,
+                subject: campaign.subjectOverride || undefined,
                 dynamicTemplateData: {
                   firstName: 'Test',
                   lastName: 'User',
@@ -691,32 +731,32 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
       type: 'delete',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Campaign = mongoose.models.Campaign || mongoose.model('Campaign', new mongoose.Schema({}, { strict: false }));
-          const campaign = await Campaign.findById(params.campaignId);
+          const [campaign] = await db.select().from(campaignsTable)
+            .where(eq(campaignsTable.id, params.campaignId))
+            .limit(1);
 
           if (!campaign) {
             return { success: false, message: 'Campaign not found' };
           }
 
-          if ((campaign as any).name !== params.confirmName) {
+          if (campaign.name !== params.confirmName) {
             return {
               success: false,
-              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the campaign is named "${(campaign as any).name}"`
+              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the campaign is named "${campaign.name}"`
             };
           }
 
-          if (['sending', 'queued'].includes((campaign as any).status)) {
+          if (['sending', 'queued'].includes(campaign.status)) {
             return { success: false, message: 'Cannot delete a running campaign. Please pause it first.' };
           }
 
-          const CampaignRecipient = mongoose.models.CampaignRecipient || mongoose.model('CampaignRecipient', new mongoose.Schema({}, { strict: false }));
-          await CampaignRecipient.deleteMany({ campaign_id: params.campaignId });
-          await Campaign.findByIdAndDelete(params.campaignId);
+          await db.delete(recipientsTable).where(eq(recipientsTable.campaignId, params.campaignId));
+          await db.delete(campaignsTable).where(eq(campaignsTable.id, params.campaignId));
 
           return {
             success: true,
-            message: `Deleted campaign "${(campaign as any).name}"`,
-            data: { deletedId: params.campaignId, deletedName: (campaign as any).name }
+            message: `Deleted campaign "${campaign.name}"`,
+            data: { deletedId: params.campaignId, deletedName: campaign.name }
           };
         } catch (error: any) {
           return { success: false, message: error.message };

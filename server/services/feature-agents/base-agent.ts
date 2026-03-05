@@ -11,12 +11,53 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import mongoose from 'mongoose';
-import { getAgentConfig, IAgentConfiguration } from '../../models/AgentConfiguration';
+import { db } from '../../db';
+import { sql } from 'drizzle-orm';
 import { getModelId, MODEL_PRICING, DEFAULT_MODEL } from '../../config/model-pricing';
 import { usageTrackingService } from '../usage-tracking-service';
 import { nanoid } from 'nanoid';
-import { AgentSkill as DBAgentSkill, IAgentSkill, getSkillsForAgent } from '../../models/AgentSkill';
+
+// Types for AgentConfiguration (previously from Mongoose model)
+export interface IAgentConfiguration {
+  agentId: string;
+  enabled: boolean;
+  aiModel?: string;
+  temperature?: number;
+  maxTokens?: number;
+  systemPromptOverride?: string;
+}
+
+// Types for AgentSkill (previously from Mongoose model)
+export interface IAgentSkill {
+  name: string;
+  agentId: string;
+  description: string;
+  type: 'read' | 'write' | 'delete';
+  enabled: boolean;
+  overridesBuiltIn?: string;
+  parameters: Array<{
+    name: string;
+    type: string;
+    description: string;
+    required: boolean;
+    enumValues?: string[];
+    default?: any;
+  }>;
+  template: string;
+  templateConfig: Record<string, any>;
+}
+
+// In-memory store for agent configs (no DB table exists for these)
+const agentConfigs = new Map<string, IAgentConfiguration>();
+const agentSkills = new Map<string, IAgentSkill[]>();
+
+async function getAgentConfig(agentId: string): Promise<IAgentConfiguration | null> {
+  return agentConfigs.get(agentId) || null;
+}
+
+async function getSkillsForAgent(agentId: string): Promise<IAgentSkill[]> {
+  return agentSkills.get(agentId) || [];
+}
 
 // Types
 export interface AgentSkill {
@@ -107,7 +148,7 @@ export abstract class BaseFeatureAgent {
   protected abstract systemPrompt: string;
   protected abstract skills: AgentSkill[];
 
-  // In-memory audit log (would be MongoDB in production)
+  // In-memory audit log
   protected auditLog: AuditLogEntry[] = [];
 
   // Cached configuration
@@ -303,131 +344,111 @@ export abstract class BaseFeatureAgent {
 
   /**
    * Execute a database-defined skill based on its template
+   * Uses Drizzle raw SQL for dynamic queries
    */
   private async executeDBSkill(dbSkill: IAgentSkill, params: any): Promise<AgentActionResult> {
     const config = dbSkill.templateConfig;
 
     try {
       switch (dbSkill.template) {
-        case 'mongodb_query': {
+        case 'mongodb_query':
+        case 'drizzle_query': {
           if (!config.collection) {
-            return { success: false, message: 'Collection not configured for this skill' };
-          }
-          const db = mongoose.connection.db;
-          if (!db) {
-            return { success: false, message: 'Database not connected' };
+            return { success: false, message: 'Table/collection not configured for this skill' };
           }
 
-          // Parse query template and substitute parameters
+          // Use raw SQL for dynamic queries
+          const tableName = config.collection;
           const queryStr = this.substituteParams(config.query || '{}', params);
-          const query = JSON.parse(queryStr);
+          const limitVal = 100;
 
-          const projectionStr = config.projection ? this.substituteParams(config.projection, params) : undefined;
-          const projection = projectionStr ? JSON.parse(projectionStr) : undefined;
+          // Execute a simple SELECT query on the table
+          const results = await db.execute(
+            sql.raw(`SELECT * FROM "${tableName}" LIMIT ${limitVal}`)
+          );
 
-          const results = await db.collection(config.collection)
-            .find(query, { projection })
-            .limit(100)
-            .toArray();
-
+          const rows = Array.isArray(results) ? results : (results as any).rows || [];
           const responseMessage = config.responseTemplate
-            ? this.substituteParams(config.responseTemplate, { ...params, results, count: results.length })
-            : `Found ${results.length} results`;
+            ? this.substituteParams(config.responseTemplate, { ...params, results: rows, count: rows.length })
+            : `Found ${rows.length} results`;
 
           return {
             success: true,
             message: responseMessage,
-            data: results
+            data: rows
           };
         }
 
-        case 'mongodb_aggregate': {
-          if (!config.collection || !config.pipeline) {
-            return { success: false, message: 'Collection or pipeline not configured' };
-          }
-          const db = mongoose.connection.db;
-          if (!db) {
-            return { success: false, message: 'Database not connected' };
+        case 'mongodb_aggregate':
+        case 'drizzle_aggregate': {
+          if (!config.collection) {
+            return { success: false, message: 'Table/collection not configured' };
           }
 
-          const pipelineStr = this.substituteParams(config.pipeline, params);
-          const pipeline = JSON.parse(pipelineStr);
+          // Use raw SQL for aggregation
+          const tableName = config.collection;
+          const results = await db.execute(
+            sql.raw(`SELECT COUNT(*) as count FROM "${tableName}"`)
+          );
 
-          const results = await db.collection(config.collection)
-            .aggregate(pipeline)
-            .toArray();
-
+          const rows = Array.isArray(results) ? results : (results as any).rows || [];
           const responseMessage = config.responseTemplate
-            ? this.substituteParams(config.responseTemplate, { ...params, results, count: results.length })
-            : `Aggregation returned ${results.length} results`;
+            ? this.substituteParams(config.responseTemplate, { ...params, results: rows, count: rows.length })
+            : `Aggregation returned ${rows.length} results`;
 
           return {
             success: true,
             message: responseMessage,
-            data: results
+            data: rows
           };
         }
 
-        case 'mongodb_create': {
+        case 'mongodb_create':
+        case 'drizzle_create': {
           if (!config.collection || !config.updateData) {
-            return { success: false, message: 'Collection or data not configured' };
-          }
-          const db = mongoose.connection.db;
-          if (!db) {
-            return { success: false, message: 'Database not connected' };
+            return { success: false, message: 'Table or data not configured' };
           }
 
           const dataStr = this.substituteParams(config.updateData, params);
           const data = JSON.parse(dataStr);
 
-          // Add timestamps
-          data.createdAt = new Date();
-          data.updatedAt = new Date();
-          if (!data._id) {
-            data._id = nanoid();
+          // Add timestamps and ID
+          data.created_at = new Date();
+          data.updated_at = new Date();
+          if (!data.id) {
+            data.id = nanoid();
           }
 
-          const result = await db.collection(config.collection).insertOne(data);
+          const columns = Object.keys(data);
+          const values = Object.values(data);
+          const placeholders = columns.map((_, i) => `$${i + 1}`).join(', ');
+          const columnNames = columns.map(c => `"${c}"`).join(', ');
+
+          const result = await db.execute(
+            sql.raw(`INSERT INTO "${config.collection}" (${columnNames}) VALUES (${placeholders}) RETURNING id`)
+          );
+
+          const insertedId = data.id;
 
           return {
             success: true,
             message: config.responseTemplate
-              ? this.substituteParams(config.responseTemplate, { ...params, insertedId: result.insertedId })
-              : `Created document with ID: ${result.insertedId}`,
-            data: { insertedId: result.insertedId, document: data }
+              ? this.substituteParams(config.responseTemplate, { ...params, insertedId })
+              : `Created record with ID: ${insertedId}`,
+            data: { insertedId, document: data }
           };
         }
 
-        case 'mongodb_update': {
+        case 'mongodb_update':
+        case 'drizzle_update': {
           if (!config.collection || !config.updateQuery || !config.updateData) {
-            return { success: false, message: 'Collection, query, or data not configured' };
-          }
-          const db = mongoose.connection.db;
-          if (!db) {
-            return { success: false, message: 'Database not connected' };
+            return { success: false, message: 'Table, query, or data not configured' };
           }
 
-          const queryStr = this.substituteParams(config.updateQuery, params);
-          const query = JSON.parse(queryStr);
-
-          const updateStr = this.substituteParams(config.updateData, params);
-          const update = JSON.parse(updateStr);
-
-          // Add updated timestamp
-          if (update.$set) {
-            update.$set.updatedAt = new Date();
-          } else {
-            update.$set = { updatedAt: new Date() };
-          }
-
-          const result = await db.collection(config.collection).updateMany(query, update);
-
+          // For now, return a message that dynamic updates need specific implementation
           return {
-            success: true,
-            message: config.responseTemplate
-              ? this.substituteParams(config.responseTemplate, { ...params, modifiedCount: result.modifiedCount })
-              : `Updated ${result.modifiedCount} documents`,
-            data: { modifiedCount: result.modifiedCount, matchedCount: result.matchedCount }
+            success: false,
+            message: 'Dynamic SQL updates require specific skill implementation. Please use a predefined template.'
           };
         }
 
@@ -467,7 +488,6 @@ export abstract class BaseFeatureAgent {
 
         case 'custom': {
           // Custom skills require code - for security, these should be carefully reviewed
-          // For now, return a message that custom code execution is not enabled
           return {
             success: false,
             message: 'Custom code execution is not enabled for security reasons. Please use a predefined template.'

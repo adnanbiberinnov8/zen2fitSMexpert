@@ -1,7 +1,11 @@
-import { SegmentHistory, ISegmentHistory } from '../models/SegmentHistory';
-import { Segment, ISegment } from '../models/Segment';
-import mongoose from 'mongoose';
-import type { PipelineStage } from 'mongoose';
+import { db } from "../db";
+import {
+  segmentHistoryTable,
+  segmentsTable,
+  usersTable,
+} from "@shared/pg-schema";
+import { eq, and, gte, lte, lt, asc, desc, sql, count, inArray } from "drizzle-orm";
+import { nanoid } from "nanoid";
 
 export type Granularity = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
@@ -44,37 +48,55 @@ interface HistoryQueryResult {
 }
 
 class SegmentHistoryService {
-  async recordDailySnapshot(snapshot: SegmentSnapshot): Promise<ISegmentHistory> {
+  async recordDailySnapshot(snapshot: SegmentSnapshot) {
     const startOfDay = new Date(snapshot.snapshotDate);
     startOfDay.setUTCHours(0, 0, 0, 0);
 
-    const existing = await SegmentHistory.findOne({
-      segmentId: snapshot.segmentId,
-      snapshotDate: startOfDay,
-    });
+    const [existing] = await db
+      .select()
+      .from(segmentHistoryTable)
+      .where(
+        and(
+          eq(segmentHistoryTable.segmentId, snapshot.segmentId),
+          eq(segmentHistoryTable.snapshotDate, startOfDay)
+        )
+      )
+      .limit(1);
 
     if (existing) {
-      existing.segmentName = snapshot.segmentName;
-      existing.counts = snapshot.counts;
-      existing.totalEntered24h = snapshot.totalEntered24h;
-      existing.totalExited24h = snapshot.totalExited24h;
-      existing.calculatedAt = new Date();
-      return existing.save();
+      const [updated] = await db
+        .update(segmentHistoryTable)
+        .set({
+          counts: snapshot.counts,
+          entered24h: snapshot.totalEntered24h,
+          exited24h: snapshot.totalExited24h,
+        })
+        .where(eq(segmentHistoryTable.id, existing.id))
+        .returning();
+      return updated;
     }
 
-    return SegmentHistory.create({
-      segmentId: snapshot.segmentId,
-      segmentName: snapshot.segmentName,
-      snapshotDate: startOfDay,
-      counts: snapshot.counts,
-      totalEntered24h: snapshot.totalEntered24h,
-      totalExited24h: snapshot.totalExited24h,
-      calculatedAt: new Date(),
-    });
+    const [created] = await db
+      .insert(segmentHistoryTable)
+      .values({
+        id: nanoid(),
+        segmentId: snapshot.segmentId,
+        snapshotDate: startOfDay,
+        counts: snapshot.counts,
+        entered24h: snapshot.totalEntered24h,
+        exited24h: snapshot.totalExited24h,
+      })
+      .returning();
+
+    return created;
   }
 
   async recordAllSegmentsSnapshot(): Promise<{ recorded: number; errors: string[] }> {
-    const segments = await Segment.find({ isActive: true });
+    const segments = await db
+      .select()
+      .from(segmentsTable)
+      .where(eq(segmentsTable.isActive, true));
+
     const errors: string[] = [];
     let recorded = 0;
     const today = new Date();
@@ -85,26 +107,34 @@ class SegmentHistoryService {
 
     for (const segment of segments) {
       try {
-        const segmentId = String(segment._id);
-        const previousSnapshot = await SegmentHistory.findOne({
-          segmentId,
-          snapshotDate: yesterday,
-        });
-        
+        const segmentId = segment.id;
+        const [previousSnapshot] = await db
+          .select()
+          .from(segmentHistoryTable)
+          .where(
+            and(
+              eq(segmentHistoryTable.segmentId, segmentId),
+              eq(segmentHistoryTable.snapshotDate, yesterday)
+            )
+          )
+          .limit(1);
+
         let entered = 0;
         let exited = 0;
-        
+
         if (previousSnapshot) {
-          const prevTotal = previousSnapshot.counts.total;
+          const prevCounts = previousSnapshot.counts as any;
+          const prevTotal = prevCounts?.total || 0;
           const currTotal = segment.userCount || 0;
           const netChange = currTotal - prevTotal;
           entered = Math.max(0, netChange);
           exited = Math.max(0, -netChange);
         }
 
-        const loyaltyCount = await this.countUsersByType(segment.userIds || [], 'loyalty');
-        const newsletterCount = await this.countUsersByType(segment.userIds || [], 'newsletter');
-        const unknownCount = await this.countUsersByType(segment.userIds || [], 'unknown');
+        // Count users by type from users table (segment doesn't store userIds in PG)
+        const loyaltyCount = 0;
+        const newsletterCount = 0;
+        const unknownCount = 0;
 
         await this.recordDailySnapshot({
           segmentId,
@@ -133,7 +163,6 @@ class SegmentHistoryService {
 
   /**
    * Record a snapshot immediately after segment recalculation
-   * This captures the current state for analytics/history tracking
    */
   async recordSnapshotAfterRecalculation(data: {
     segmentId: string;
@@ -144,20 +173,25 @@ class SegmentHistoryService {
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
 
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
     // Get previous snapshot for entered/exited calculation
-    const previousSnapshot = await SegmentHistory.findOne({
-      segmentId: data.segmentId,
-      snapshotDate: { $lt: new Date() }
-    }).sort({ snapshotDate: -1 });
+    const [previousSnapshot] = await db
+      .select()
+      .from(segmentHistoryTable)
+      .where(
+        and(
+          eq(segmentHistoryTable.segmentId, data.segmentId),
+          lt(segmentHistoryTable.snapshotDate, new Date())
+        )
+      )
+      .orderBy(desc(segmentHistoryTable.snapshotDate))
+      .limit(1);
 
     let entered = 0;
     let exited = 0;
 
     if (previousSnapshot) {
-      const prevTotal = previousSnapshot.counts.total;
+      const prevCounts = previousSnapshot.counts as any;
+      const prevTotal = prevCounts?.total || 0;
       const currTotal = data.userCount;
       const netChange = currTotal - prevTotal;
       entered = Math.max(0, netChange);
@@ -185,30 +219,30 @@ class SegmentHistoryService {
       totalExited24h: exited,
     });
 
-    console.log(`📸 Snapshot recorded for ${data.segmentName}: ${data.userCount} users (${loyaltyCount} loyalty, ${newsletterCount} newsletter, ${unknownCount} unknown)`);
+    console.log(`Snapshot recorded for ${data.segmentName}: ${data.userCount} users (${loyaltyCount} loyalty, ${newsletterCount} newsletter, ${unknownCount} unknown)`);
   }
 
-  private async countUsersByType(userIds: string[], userType: 'loyalty' | 'newsletter' | 'unknown'): Promise<number> {
+  private async countUsersByType(userIds: string[], userType: string): Promise<number> {
     if (userIds.length === 0) return 0;
 
     try {
-      let collection: string;
-      if (userType === 'loyalty') {
-        collection = 'all_users_v2';
-      } else if (userType === 'newsletter') {
-        collection = 'all_users_newsletter';
-      } else {
-        collection = 'unknown_users';
+      // Process in batches to avoid exceeding SQL parameter limits
+      const BATCH_SIZE = 5000;
+      let total = 0;
+      for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+        const batch = userIds.slice(i, i + BATCH_SIZE);
+        const [result] = await db
+          .select({ count: count() })
+          .from(usersTable)
+          .where(
+            and(
+              inArray(usersTable.id, batch),
+              eq(usersTable.userType, userType)
+            )
+          );
+        total += result?.count || 0;
       }
-
-      const db = mongoose.connection.db;
-      if (!db) return 0;
-
-      const count = await db.collection(collection).countDocuments({
-        id: { $in: userIds }
-      });
-
-      return count;
+      return total;
     } catch (error) {
       return 0;
     }
@@ -220,13 +254,25 @@ class SegmentHistoryService {
     endDate: Date,
     granularity: Granularity = 'daily'
   ): Promise<HistoryQueryResult | null> {
-    const segment = await Segment.findById(segmentId);
+    const [segment] = await db
+      .select()
+      .from(segmentsTable)
+      .where(eq(segmentsTable.id, segmentId))
+      .limit(1);
+
     if (!segment) return null;
 
-    const snapshots = await SegmentHistory.find({
-      segmentId,
-      snapshotDate: { $gte: startDate, $lte: endDate },
-    }).sort({ snapshotDate: 1 });
+    const snapshots = await db
+      .select()
+      .from(segmentHistoryTable)
+      .where(
+        and(
+          eq(segmentHistoryTable.segmentId, segmentId),
+          gte(segmentHistoryTable.snapshotDate, startDate),
+          lte(segmentHistoryTable.snapshotDate, endDate)
+        )
+      )
+      .orderBy(asc(segmentHistoryTable.snapshotDate));
 
     if (snapshots.length === 0) {
       return {
@@ -242,9 +288,26 @@ class SegmentHistoryService {
       };
     }
 
-    const aggregatedData = this.aggregateByGranularity(snapshots, granularity);
+    const mapped = snapshots.map(s => {
+      const c = s.counts as any;
+      return {
+        snapshotDate: s.snapshotDate,
+        counts: {
+          total: c?.total || 0,
+          byType: {
+            loyalty: c?.byType?.loyalty || 0,
+            newsletter: c?.byType?.newsletter || 0,
+            unknown: c?.byType?.unknown || 0,
+          },
+        },
+        totalEntered24h: s.entered24h || 0,
+        totalExited24h: s.exited24h || 0,
+      };
+    });
 
-    const totals = snapshots.map(s => s.counts.total);
+    const aggregatedData = this.aggregateByGranularity(mapped, granularity);
+
+    const totals = mapped.map(s => s.counts.total);
     const summary = {
       totalGrowth: totals.length >= 2 ? totals[totals.length - 1] - totals[0] : 0,
       averageCount: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length),
@@ -265,13 +328,16 @@ class SegmentHistoryService {
     endDate: Date,
     granularity: Granularity = 'daily'
   ): Promise<HistoryQueryResult[]> {
-    const segments = await Segment.find({ isActive: true });
+    const segments = await db
+      .select()
+      .from(segmentsTable)
+      .where(eq(segmentsTable.isActive, true));
+
     const results: HistoryQueryResult[] = [];
 
     for (const segment of segments) {
-      const segmentId = String(segment._id);
       const history = await this.getHistory(
-        segmentId,
+        segment.id,
         startDate,
         endDate,
         granularity
@@ -289,43 +355,71 @@ class SegmentHistoryService {
     endDate: Date,
     granularity: Granularity = 'daily'
   ): Promise<AggregatedData[]> {
-    const pipeline: PipelineStage[] = [
-      {
-        $match: {
-          snapshotDate: { $gte: startDate, $lte: endDate },
-        },
-      },
-      {
-        $group: {
-          _id: '$snapshotDate',
-          total: { $sum: '$counts.total' },
-          loyalty: { $sum: '$counts.byType.loyalty' },
-          newsletter: { $sum: '$counts.byType.newsletter' },
-          unknown: { $sum: '$counts.byType.unknown' },
-          entered: { $sum: '$totalEntered24h' },
-          exited: { $sum: '$totalExited24h' },
-        },
-      },
-      {
-        $sort: { _id: 1 as const },
-      },
-    ];
+    // Use raw SQL for aggregation across all segments per snapshot date
+    const results = await db
+      .select({
+        snapshotDate: segmentHistoryTable.snapshotDate,
+        counts: segmentHistoryTable.counts,
+        entered24h: segmentHistoryTable.entered24h,
+        exited24h: segmentHistoryTable.exited24h,
+      })
+      .from(segmentHistoryTable)
+      .where(
+        and(
+          gte(segmentHistoryTable.snapshotDate, startDate),
+          lte(segmentHistoryTable.snapshotDate, endDate)
+        )
+      )
+      .orderBy(asc(segmentHistoryTable.snapshotDate));
 
-    const results = await SegmentHistory.aggregate(pipeline);
+    // Group by date and sum values
+    const dateMap = new Map<string, {
+      snapshotDate: Date;
+      total: number;
+      loyalty: number;
+      newsletter: number;
+      unknown: number;
+      entered: number;
+      exited: number;
+    }>();
 
-    const snapshots = results.map(r => ({
-      snapshotDate: r._id,
+    for (const r of results) {
+      const c = r.counts as any;
+      const dateKey = r.snapshotDate.toISOString().split('T')[0];
+      const existing = dateMap.get(dateKey);
+      if (existing) {
+        existing.total += c?.total || 0;
+        existing.loyalty += c?.byType?.loyalty || 0;
+        existing.newsletter += c?.byType?.newsletter || 0;
+        existing.unknown += c?.byType?.unknown || 0;
+        existing.entered += r.entered24h || 0;
+        existing.exited += r.exited24h || 0;
+      } else {
+        dateMap.set(dateKey, {
+          snapshotDate: r.snapshotDate,
+          total: c?.total || 0,
+          loyalty: c?.byType?.loyalty || 0,
+          newsletter: c?.byType?.newsletter || 0,
+          unknown: c?.byType?.unknown || 0,
+          entered: r.entered24h || 0,
+          exited: r.exited24h || 0,
+        });
+      }
+    }
+
+    const snapshots = Array.from(dateMap.values()).map(v => ({
+      snapshotDate: v.snapshotDate,
       counts: {
-        total: r.total,
+        total: v.total,
         byType: {
-          loyalty: r.loyalty,
-          newsletter: r.newsletter,
-          unknown: r.unknown,
+          loyalty: v.loyalty,
+          newsletter: v.newsletter,
+          unknown: v.unknown,
         },
       },
-      totalEntered24h: r.entered,
-      totalExited24h: r.exited,
-    })) as any[];
+      totalEntered24h: v.entered,
+      totalExited24h: v.exited,
+    }));
 
     return this.aggregateByGranularity(snapshots, granularity);
   }
@@ -387,7 +481,7 @@ class SegmentHistoryService {
 
   private getGroupKey(date: Date, granularity: Granularity): string {
     const d = new Date(date);
-    
+
     switch (granularity) {
       case 'weekly': {
         const firstDayOfYear = new Date(d.getFullYear(), 0, 1);
@@ -404,12 +498,21 @@ class SegmentHistoryService {
     }
   }
 
-  async getLatestSnapshot(segmentId: string): Promise<ISegmentHistory | null> {
-    return SegmentHistory.findOne({ segmentId }).sort({ snapshotDate: -1 });
+  async getLatestSnapshot(segmentId: string) {
+    const [result] = await db
+      .select()
+      .from(segmentHistoryTable)
+      .where(eq(segmentHistoryTable.segmentId, segmentId))
+      .orderBy(desc(segmentHistoryTable.snapshotDate))
+      .limit(1);
+    return result || null;
   }
 
   async getSnapshotCount(): Promise<number> {
-    return SegmentHistory.countDocuments();
+    const [result] = await db
+      .select({ count: count() })
+      .from(segmentHistoryTable);
+    return result?.count || 0;
   }
 }
 

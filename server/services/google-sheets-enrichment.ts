@@ -1,4 +1,4 @@
-import { PostgresUserService } from "./postgres-user-service";
+import { userRepository } from "./user-repository";
 
 export interface EnrichmentResult {
   enrichedCount: number;
@@ -10,11 +10,6 @@ export interface EnrichmentResult {
 }
 
 export class GoogleSheetsEnrichmentService {
-  private postgresUserService: PostgresUserService;
-
-  constructor() {
-    this.postgresUserService = new PostgresUserService();
-  }
 
   async enrichUsers(csvData: string, overrideExisting: boolean = false): Promise<EnrichmentResult> {
     const result: EnrichmentResult = {
@@ -78,7 +73,7 @@ export class GoogleSheetsEnrichmentService {
           const isUnsubscribed = unsubscribedIndex >= 0 ? row[unsubscribedIndex] : null;
 
           // Find user by email in PostgreSQL
-          const existingUser = await this.postgresUserService.findUserByEmail(email);
+          const existingUser = await userRepository.findUserByEmail(email);
           
           if (existingUser) {
             let updated = false;
@@ -92,11 +87,8 @@ export class GoogleSheetsEnrichmentService {
             }
 
             // Update country if available and (user doesn't have one OR override mode)
-            if (country && country !== '' && (!existingUser.address?.country || overrideExisting)) {
-              updateData.address = {
-                ...existingUser.address,
-                country: country
-              };
+            if (country && country !== '' && (!existingUser.country || overrideExisting)) {
+              updateData.country = country;
               result.countryEnrichedCount++;
               updated = true;
             }
@@ -112,46 +104,40 @@ export class GoogleSheetsEnrichmentService {
               updated = true;
             }
 
-            // Update interest if available
+            // Update interest if available (stored in tags JSONB array)
             if (interest && interest !== '' && interest !== 'null') {
-              if (!existingUser.interests || overrideExisting) {
-                updateData.interests = overrideExisting ? [interest] : [interest];
-                result.interestEnrichedCount++;
-                updated = true;
-              } else if (!existingUser.interests.includes(interest)) {
-                updateData.interests = [...existingUser.interests, interest];
+              const currentTags = (existingUser.tags as string[]) || [];
+              if (!currentTags.includes(interest) || overrideExisting) {
+                updateData.tags = overrideExisting ? [interest] : [...currentTags, interest];
                 result.interestEnrichedCount++;
                 updated = true;
               }
             }
 
-            // Update consent preferences if available
-            const currentPrefs = existingUser.preferences || {};
+            // Update consent preferences if available (flat boolean columns)
             let prefsUpdated = false;
 
             if (smsConsent && smsConsent !== '' && smsConsent !== 'null') {
               const smsConsentBool = smsConsent.toLowerCase() === 'true' || smsConsent === '1' || smsConsent.toLowerCase() === 'yes';
-              if (currentPrefs.sms !== smsConsentBool || overrideExisting) {
-                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
-                updateData.preferences.sms = smsConsentBool;
+              if (existingUser.consentSms !== smsConsentBool || overrideExisting) {
+                updateData.consentSms = smsConsentBool;
                 prefsUpdated = true;
               }
             }
 
             if (gdprConsent && gdprConsent !== '' && gdprConsent !== 'null') {
               const gdprConsentBool = gdprConsent.toLowerCase() === 'true' || gdprConsent === '1' || gdprConsent.toLowerCase() === 'yes';
-              if (currentPrefs.marketing !== gdprConsentBool || overrideExisting) {
-                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
-                updateData.preferences.marketing = gdprConsentBool;
+              if (existingUser.consent !== gdprConsentBool || overrideExisting) {
+                updateData.consent = gdprConsentBool;
                 prefsUpdated = true;
               }
             }
 
             if (isUnsubscribed && isUnsubscribed !== '' && isUnsubscribed !== 'null') {
               const unsubscribedBool = isUnsubscribed.toLowerCase() === 'true' || isUnsubscribed === '1' || isUnsubscribed.toLowerCase() === 'yes';
-              if (currentPrefs.newsletter === unsubscribedBool || overrideExisting) { // If unsubscribed = true, newsletter should be false
-                if (!updateData.preferences) updateData.preferences = { ...currentPrefs };
-                updateData.preferences.newsletter = !unsubscribedBool;
+              if (unsubscribedBool) {
+                updateData.consentEmail = false;
+                updateData.status = 'unsubscribed';
                 prefsUpdated = true;
               }
             }
@@ -163,16 +149,16 @@ export class GoogleSheetsEnrichmentService {
 
             // Perform update if we have data to update
             if (updated) {
-              await this.postgresUserService.updateUser(existingUser.id, updateData);
+              await userRepository.updateUser(existingUser.id, updateData);
               result.enrichedCount++;
               
               console.log(`✅ ${overrideExisting ? 'Overrode' : 'Enriched'} user ${email} with:`, {
                 phone: updateData.phone || 'unchanged',
-                country: updateData.address?.country || 'unchanged',
+                country: updateData.country || 'unchanged',
                 firstName: updateData.firstName || 'unchanged',
                 lastName: updateData.lastName || 'unchanged',
-                interests: updateData.interests || 'unchanged',
-                preferences: updateData.preferences || 'unchanged'
+                tags: updateData.tags || 'unchanged',
+                consent: updateData.consent ?? 'unchanged'
               });
             }
           }

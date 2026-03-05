@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { SystemJob } from '../models/SystemJob';
+import { db } from '../db';
+import { systemJobsTable } from '@shared/pg-schema';
+import { eq, desc, and, sql, inArray, count } from 'drizzle-orm';
 import { scheduledJobsService } from '../services/scheduled-jobs-service';
-import { mongoDBIndexService } from '../services/mongodb-index-service';
 
 const router = Router();
 
@@ -11,37 +12,47 @@ const router = Router();
  */
 router.get('/', async (req, res) => {
   try {
-    const { 
-      status, 
-      jobType, 
-      limit = 50, 
+    const {
+      status,
+      jobType,
+      limit = 50,
       offset = 0,
-      includeFrequent = 'false' // By default, exclude 5-minute and hourly scheduled jobs
+      includeFrequent = 'false'
     } = req.query;
 
-    const query: any = {};
-    
+    const conditions: any[] = [];
+
     if (status) {
-      query.status = status;
+      conditions.push(eq(systemJobsTable.status, status as string));
     }
-    
+
     if (jobType) {
-      query.jobType = jobType;
+      conditions.push(eq(systemJobsTable.jobType, jobType as string));
     }
-    
-    // Exclude 5-minute and hourly interval jobs unless explicitly requested
+
+    // Filter out frequent jobs (5min/1hour interval) unless explicitly requested
     if (includeFrequent !== 'true') {
-      // Exclude jobs with metadata.interval of '5min' or '1hour'
-      query['metadata.interval'] = { $nin: ['5min', '1hour'] };
+      conditions.push(
+        sql`NOT (${systemJobsTable.metadata}->>'interval' IN ('5min', '1hour'))`
+      );
     }
 
-    const jobs = await SystemJob.find(query)
-      .sort({ createdAt: -1 })
-      .limit(Number(limit))
-      .skip(Number(offset))
-      .lean();
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const total = await SystemJob.countDocuments(query);
+    const jobs = await db
+      .select()
+      .from(systemJobsTable)
+      .where(whereClause)
+      .orderBy(desc(systemJobsTable.createdAt))
+      .limit(Number(limit))
+      .offset(Number(offset));
+
+    const [totalResult] = await db
+      .select({ c: count() })
+      .from(systemJobsTable)
+      .where(whereClause);
+
+    const total = totalResult.c;
 
     res.json({
       success: true,
@@ -65,57 +76,6 @@ router.get('/', async (req, res) => {
 });
 
 /**
- * POST /api/jobs/system/indexes/create
- * Create MongoDB indexes for user collections to improve query performance
- */
-router.post('/indexes/create', async (req, res) => {
-  try {
-    console.log('🔧 Starting index creation for user collections...');
-    
-    const results = await mongoDBIndexService.createUserCollectionIndexes();
-    
-    const created = results.filter(r => r.status === 'created').length;
-    const exists = results.filter(r => r.status === 'exists').length;
-    const failed = results.filter(r => r.status === 'failed').length;
-    
-    console.log(`✅ Index creation complete: ${created} created, ${exists} existing, ${failed} failed`);
-    
-    res.json({
-      success: true,
-      message: `Index creation complete: ${created} created, ${exists} existing, ${failed} failed`,
-      data: results
-    });
-  } catch (error: any) {
-    console.error('Error creating indexes:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
- * GET /api/jobs/system/indexes
- * Get current index stats for user collections
- */
-router.get('/indexes', async (req, res) => {
-  try {
-    const stats = await mongoDBIndexService.getIndexStats();
-    
-    res.json({
-      success: true,
-      data: stats
-    });
-  } catch (error: any) {
-    console.error('Error getting index stats:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
  * GET /api/jobs/system/:id
  * Get system job details by ID
  */
@@ -123,7 +83,11 @@ router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id).lean();
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -153,7 +117,11 @@ router.get('/:id/logs', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id).select('logs').lean();
+    const [job] = await db
+      .select({ logs: systemJobsTable.logs })
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -165,7 +133,7 @@ router.get('/:id/logs', async (req, res) => {
     res.json({
       success: true,
       data: {
-        logs: job.logs || []
+        logs: (job.logs as any[]) || []
       }
     });
   } catch (error: any) {
@@ -192,15 +160,9 @@ router.post('/trigger', async (req, res) => {
       });
     }
 
-    // Validate jobType against allowed values
     const allowedJobTypes = [
       'segment_recalculation',
-      'generate_users',
-      'generate_loyalty_users',
-      'generate_newsletter_users',
-      'generate_sitefinity_newsletter',
-      'rebuild_profile_cache',
-      'newsletter_order_enrichment'
+      'excel_import'
     ];
     if (!allowedJobTypes.includes(jobType)) {
       return res.status(400).json({
@@ -209,22 +171,9 @@ router.post('/trigger', async (req, res) => {
       });
     }
 
-    // Trigger the appropriate job based on type
     let jobId: string;
     if (jobType === 'segment_recalculation') {
       jobId = await scheduledJobsService.runSegmentRecalculation('manual');
-    } else if (jobType === 'generate_users') {
-      jobId = await scheduledJobsService.runGenerateUsers('manual');
-    } else if (jobType === 'generate_loyalty_users') {
-      jobId = await scheduledJobsService.runGenerateLoyaltyUsers('manual');
-    } else if (jobType === 'generate_newsletter_users') {
-      jobId = await scheduledJobsService.runGenerateNewsletterUsers('manual');
-    } else if (jobType === 'generate_sitefinity_newsletter') {
-      jobId = await scheduledJobsService.runGenerateSitefinityNewsletterUsers('manual');
-    } else if (jobType === 'rebuild_profile_cache') {
-      jobId = await scheduledJobsService.runRebuildProfileCache('manual');
-    } else if (jobType === 'newsletter_order_enrichment') {
-      jobId = await scheduledJobsService.runNewsletterOrderEnrichment('manual');
     } else {
       return res.status(400).json({
         success: false,
@@ -256,9 +205,16 @@ router.get('/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id)
-      .select('status progress currentPhase result error')
-      .lean();
+    const [job] = await db
+      .select({
+        status: systemJobsTable.status,
+        progress: systemJobsTable.progress,
+        result: systemJobsTable.result,
+        error: systemJobsTable.error,
+      })
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -288,7 +244,11 @@ router.post('/:id/pause', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id);
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -304,14 +264,20 @@ router.post('/:id/pause', async (req, res) => {
       });
     }
 
-    job.status = 'paused';
-    job.pausedAt = new Date();
-    job.logs.push({
-      timestamp: new Date(),
+    const currentLogs = ((job.logs as any[]) || []).slice();
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
       level: 'warning',
-      message: '⏸️ Job paused by user'
+      message: 'Job paused by user'
     });
-    await job.save();
+
+    await db.update(systemJobsTable)
+      .set({
+        status: 'paused',
+        logs: currentLogs,
+        updatedAt: new Date(),
+      })
+      .where(eq(systemJobsTable.id, id));
 
     res.json({
       success: true,
@@ -334,7 +300,11 @@ router.post('/:id/resume', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id);
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -350,40 +320,25 @@ router.post('/:id/resume', async (req, res) => {
       });
     }
 
-    job.status = 'processing';
-    job.pausedAt = undefined;
-    job.logs.push({
-      timestamp: new Date(),
+    const currentLogs = ((job.logs as any[]) || []).slice();
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
       level: 'info',
-      message: '▶️ Job resumed by user'
+      message: 'Job resumed by user'
     });
-    await job.save();
 
-    // Re-trigger the job execution from checkpoint
-    // Note: For now, resume will start from beginning. TODO: Implement checkpoint-based resume
+    await db.update(systemJobsTable)
+      .set({
+        status: 'processing',
+        logs: currentLogs,
+        updatedAt: new Date(),
+      })
+      .where(eq(systemJobsTable.id, id));
+
+    // Re-trigger the job execution
     if (job.jobType === 'segment_recalculation') {
       scheduledJobsService.runSegmentRecalculation('manual').catch((err: any) => {
         console.error('Error resuming segment recalculation:', err);
-      });
-    } else if (job.jobType === 'generate_users') {
-      scheduledJobsService.runGenerateUsers('manual').catch((err: any) => {
-        console.error('Error resuming generate users:', err);
-      });
-    } else if (job.jobType === 'generate_loyalty_users') {
-      scheduledJobsService.runGenerateLoyaltyUsers('manual').catch((err: any) => {
-        console.error('Error resuming loyalty users:', err);
-      });
-    } else if (job.jobType === 'generate_newsletter_users') {
-      scheduledJobsService.runGenerateNewsletterUsers('manual').catch((err: any) => {
-        console.error('Error resuming newsletter users:', err);
-      });
-    } else if (job.jobType === 'rebuild_profile_cache') {
-      scheduledJobsService.runRebuildProfileCache('manual').catch((err: any) => {
-        console.error('Error resuming profile cache rebuild:', err);
-      });
-    } else if (job.jobType === 'newsletter_order_enrichment') {
-      scheduledJobsService.runNewsletterOrderEnrichment('manual').catch((err: any) => {
-        console.error('Error resuming newsletter order enrichment:', err);
       });
     }
 
@@ -408,7 +363,11 @@ router.post('/:id/cancel', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id);
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -424,15 +383,21 @@ router.post('/:id/cancel', async (req, res) => {
       });
     }
 
-    job.status = 'cancelled';
-    job.cancelledAt = new Date();
-    job.completedAt = new Date();
-    job.logs.push({
-      timestamp: new Date(),
+    const currentLogs = ((job.logs as any[]) || []).slice();
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
       level: 'warning',
-      message: '🛑 Job cancelled by user'
+      message: 'Job cancelled by user'
     });
-    await job.save();
+
+    await db.update(systemJobsTable)
+      .set({
+        status: 'cancelled',
+        completedAt: new Date(),
+        logs: currentLogs,
+        updatedAt: new Date(),
+      })
+      .where(eq(systemJobsTable.id, id));
 
     res.json({
       success: true,
@@ -455,7 +420,11 @@ router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const job = await SystemJob.findById(id);
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, id))
+      .limit(1);
 
     if (!job) {
       return res.status(404).json({
@@ -464,7 +433,6 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    // Only allow deletion of completed, cancelled, or failed jobs
     if (job.status === 'processing' || job.status === 'pending' || job.status === 'paused') {
       return res.status(400).json({
         success: false,
@@ -472,7 +440,7 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    await SystemJob.findByIdAndDelete(id);
+    await db.delete(systemJobsTable).where(eq(systemJobsTable.id, id));
 
     res.json({
       success: true,
@@ -488,7 +456,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 /**
- * DELETE /api/jobs/system/batch
+ * DELETE /api/jobs/system/batch/by-type
  * Delete multiple system jobs by job type
  */
 router.delete('/batch/by-type', async (req, res) => {
@@ -502,16 +470,18 @@ router.delete('/batch/by-type', async (req, res) => {
       });
     }
 
-    // Only allow deletion of completed, cancelled, or failed jobs
-    const result = await SystemJob.deleteMany({
-      jobType,
-      status: { $in: ['completed', 'cancelled', 'failed'] }
-    });
+    const result = await db
+      .delete(systemJobsTable)
+      .where(and(
+        eq(systemJobsTable.jobType, jobType),
+        inArray(systemJobsTable.status, ['completed', 'cancelled', 'failed'])
+      ))
+      .returning({ id: systemJobsTable.id });
 
     res.json({
       success: true,
-      message: `Deleted ${result.deletedCount} jobs`,
-      deletedCount: result.deletedCount
+      message: `Deleted ${result.length} jobs`,
+      deletedCount: result.length
     });
   } catch (error: any) {
     console.error('Error batch deleting system jobs:', error);
@@ -523,45 +493,15 @@ router.delete('/batch/by-type', async (req, res) => {
 });
 
 /**
- * POST /api/jobs/system/newsletter-order-enrichment/backfill
- * Run full backfill of order data for ALL newsletter users
- * Use this for initial setup or to reprocess all users
- */
-router.post('/newsletter-order-enrichment/backfill', async (req, res) => {
-  try {
-    console.log('📦 Full newsletter order enrichment backfill triggered...');
-
-    const { newsletterOrderEnrichmentService } = await import('../services/newsletter-order-enrichment-service.js');
-    const batchSize = req.body.batchSize || 500;
-
-    // Run in background since this can take a long time
-    const result = await newsletterOrderEnrichmentService.enrichAllNewsletterUsers(batchSize);
-
-    res.json({
-      success: true,
-      message: `Newsletter order enrichment backfill completed`,
-      data: result
-    });
-  } catch (error: any) {
-    console.error('Error running newsletter order enrichment backfill:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
-
-/**
  * POST /api/jobs/system/abandoned-cart-check
  * Manually trigger abandoned cart detection
- * Marks carts as 'abandoned' if they've been 'active' for over 1 hour
  */
 router.post('/abandoned-cart-check', async (req, res) => {
   try {
-    console.log('🛒 Manual abandoned cart check triggered...');
-    
+    console.log('Manual abandoned cart check triggered...');
+
     const result = await scheduledJobsService.runAbandonedCartCheck();
-    
+
     res.json({
       success: true,
       message: `Marked ${result.markedAbandoned} carts as abandoned`,

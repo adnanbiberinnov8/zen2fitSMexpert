@@ -1,11 +1,11 @@
 import type { Express } from "express";
-import { mongoSegmentationService } from "../services/mongo-segmentation-service";
+import { segmentationService } from "../services/segmentation-service";
 
 export function registerSegmentFieldsRoutes(app: Express) {
   // Get available fields for rule engine
   app.get("/api/segments/fields", async (req, res) => {
     try {
-      const fields = mongoSegmentationService.getAvailableFields();
+      const fields = segmentationService.getAvailableFields();
       res.json({ 
         success: true, 
         data: fields,

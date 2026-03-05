@@ -31,6 +31,7 @@ import EmailTemplateEditor from "@/pages/EmailTemplateEditor";
 import EmailStyles from "@/pages/EmailStyles";
 import ModuleLibrary from "@/pages/ModuleLibrary";
 import ImageLibrary from "@/pages/ImageLibrary";
+import ImportUsers from "@/pages/ImportUsers";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
 function Router() {
@@ -74,6 +75,7 @@ function Router() {
           <Route path="/optouts" component={OptOuts} />
           <Route path="/orders" component={Orders} />
           <Route path="/carts" component={Carts} />
+          <Route path="/import" component={ImportUsers} />
           <Route path="/customers" component={CustomersDashboard} />
           <Route path="/email-builder" component={EmailBuilder} />
           <Route path="/email-builder/images" component={ImageLibrary} />

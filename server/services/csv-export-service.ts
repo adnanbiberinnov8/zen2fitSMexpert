@@ -1,8 +1,9 @@
-import { CsvExportJob, ICsvExportJob } from '../models/CsvExportJob';
-import { Segment } from '../models/Segment';
-import { mongoSegmentationService } from './mongo-segmentation-service';
-import { enhancedUserAggregationService } from './enhanced-user-aggregation-service';
+import { db } from '../db';
+import { csvExportJobsTable, segmentsTable, usersTable, CsvExportJobRecord } from '@shared/pg-schema';
+import { eq, desc, lt, inArray, sql, and } from 'drizzle-orm';
+import { segmentationService } from './segmentation-service.js';
 import { validateAndFormatPhone } from './phone-validator';
+import { nanoid } from 'nanoid';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -12,65 +13,78 @@ if (!fs.existsSync(EXPORT_DIR)) {
   fs.mkdirSync(EXPORT_DIR, { recursive: true });
 }
 
+type LogEntry = {
+  timestamp: Date;
+  level: 'info' | 'success' | 'warning' | 'error';
+  message: string;
+};
+
 class CsvExportService {
-  private addLog(job: ICsvExportJob, level: 'info' | 'success' | 'warning' | 'error', message: string) {
-    job.logs.push({
-      timestamp: new Date(),
-      level,
-      message
-    });
+  private addLog(logs: LogEntry[], level: 'info' | 'success' | 'warning' | 'error', message: string): LogEntry[] {
+    return [...logs, { timestamp: new Date(), level, message }];
   }
 
-  async startSegmentExport(segmentId: string): Promise<ICsvExportJob> {
-    const segment = await Segment.findById(segmentId);
+  private async updateJob(jobId: string, updates: Partial<typeof csvExportJobsTable.$inferInsert>) {
+    await db.update(csvExportJobsTable)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(csvExportJobsTable.id, jobId));
+  }
+
+  private async getJobById(jobId: string): Promise<CsvExportJobRecord | null> {
+    const rows = await db.select().from(csvExportJobsTable).where(eq(csvExportJobsTable.id, jobId));
+    return rows[0] || null;
+  }
+
+  async startSegmentExport(segmentId: string): Promise<CsvExportJobRecord> {
+    const segments = await db.select().from(segmentsTable).where(eq(segmentsTable.id, segmentId));
+    const segment = segments[0];
     if (!segment) {
       throw new Error('Segment not found');
     }
 
-    const job = new CsvExportJob({
-      jobType: 'segment_csv',
-      segmentId: segment._id.toString(),
+    const jobId = nanoid();
+    const logs: LogEntry[] = [{
+      timestamp: new Date(),
+      level: 'info',
+      message: `CSV export job created for segment "${segment.name}"`
+    }];
+
+    const [job] = await db.insert(csvExportJobsTable).values({
+      id: jobId,
+      segmentId: segment.id,
       segmentName: segment.name,
       status: 'pending',
       totalUsers: 0,
       processedUsers: 0,
       progress: 0,
-      logs: [{
-        timestamp: new Date(),
-        level: 'info',
-        message: `CSV export job created for segment "${segment.name}"`
-      }],
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
-    });
+      logs: logs as any,
+    }).returning();
 
-    await job.save();
-
-    this.processSegmentExport(job._id.toString()).catch(err => {
+    this.processSegmentExport(job.id).catch(err => {
       console.error('Background CSV export failed:', err);
     });
 
     return job;
   }
 
-  async startUsersExport(filters?: Record<string, any>): Promise<ICsvExportJob> {
-    const job = new CsvExportJob({
-      jobType: 'users_csv',
-      filters,
+  async startUsersExport(filters?: Record<string, any>): Promise<CsvExportJobRecord> {
+    const jobId = nanoid();
+    const logs: LogEntry[] = [{
+      timestamp: new Date(),
+      level: 'info',
+      message: 'CSV export job created for users'
+    }];
+
+    const [job] = await db.insert(csvExportJobsTable).values({
+      id: jobId,
       status: 'pending',
       totalUsers: 0,
       processedUsers: 0,
       progress: 0,
-      logs: [{
-        timestamp: new Date(),
-        level: 'info',
-        message: 'CSV export job created for users'
-      }],
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
-    });
+      logs: logs as any,
+    }).returning();
 
-    await job.save();
-
-    this.processUsersExport(job._id.toString()).catch(err => {
+    this.processUsersExport(job.id, filters).catch(err => {
       console.error('Background CSV export failed:', err);
     });
 
@@ -78,139 +92,168 @@ class CsvExportService {
   }
 
   private async processSegmentExport(jobId: string): Promise<void> {
-    const job = await CsvExportJob.findById(jobId);
-    if (!job) return;
+    let logs: LogEntry[] = [];
 
     try {
-      job.status = 'processing';
-      job.startedAt = new Date();
-      this.addLog(job, 'info', 'Starting CSV generation...');
-      await job.save();
+      const job = await this.getJobById(jobId);
+      if (!job) return;
+      logs = (job.logs as LogEntry[]) || [];
 
-      const segment = await Segment.findById(job.segmentId);
-      if (!segment) {
-        throw new Error('Segment not found');
-      }
+      logs = this.addLog(logs, 'info', 'Starting CSV generation...');
+      await this.updateJob(jobId, { status: 'processing', startedAt: new Date(), logs: logs as any });
 
-      this.addLog(job, 'info', 'Recalculating segment to get latest users...');
-      await job.save();
+      if (!job.segmentId) throw new Error('Segment ID not set on job');
 
-      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
-      
+      const segments = await db.select().from(segmentsTable).where(eq(segmentsTable.id, job.segmentId));
+      const segment = segments[0];
+      if (!segment) throw new Error('Segment not found');
+
+      logs = this.addLog(logs, 'info', 'Recalculating segment to get latest users...');
+      await this.updateJob(jobId, { logs: logs as any });
+
+      const segmentResult = await segmentationService.calculateSegment(segment.rules as any[] || []);
+
       if (segmentResult.userIds.length === 0) {
         throw new Error('No users found in segment');
       }
 
-      job.totalUsers = segmentResult.userIds.length;
-      this.addLog(job, 'info', `Found ${segmentResult.userIds.length} users in segment`);
-      await job.save();
+      logs = this.addLog(logs, 'info', `Found ${segmentResult.userIds.length} users in segment`);
+      await this.updateJob(jobId, { totalUsers: segmentResult.userIds.length, logs: logs as any });
 
-      const users = await enhancedUserAggregationService.getAggregatedUsers(
-        0,
-        segmentResult.userIds.length,
-        '',
-        { userIds: segmentResult.userIds },
-        'email',
-        'asc'
-      );
+      // Fetch users directly from usersTable
+      const users = await this.fetchUsersByIds(segmentResult.userIds);
 
-      const enrichedUsers = users.users;
-      this.addLog(job, 'info', `Fetched ${enrichedUsers.length} enriched user records`);
-      await job.save();
+      logs = this.addLog(logs, 'info', `Fetched ${users.length} enriched user records`);
+      await this.updateJob(jobId, { logs: logs as any });
 
-      const fileName = `${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.csv`;
+      const segmentName = segment.name || 'segment';
+      const fileName = `${segmentName.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.csv`;
       const filePath = path.join(EXPORT_DIR, fileName);
-      
-      await this.generateCsvToFile(enrichedUsers, job, filePath);
-      
-      const stats = fs.statSync(filePath);
-      
-      job.filePath = filePath;
-      job.fileName = fileName;
-      job.fileSize = stats.size;
-      job.status = 'completed';
-      job.completedAt = new Date();
-      job.progress = 100;
-      job.processedUsers = enrichedUsers.length;
-      this.addLog(job, 'success', `Export completed! ${enrichedUsers.length} users exported to CSV (${(stats.size / 1024).toFixed(2)} KB)`);
-      await job.save();
 
-      console.log(`✅ CSV export job ${jobId} completed: ${fileName}`);
+      await this.generateCsvToFile(users, jobId, logs, filePath);
+
+      const stats = fs.statSync(filePath);
+
+      logs = this.addLog(logs, 'success', `Export completed! ${users.length} users exported to CSV (${(stats.size / 1024).toFixed(2)} KB)`);
+      await this.updateJob(jobId, {
+        fileUrl: filePath,
+        fileName,
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        processedUsers: users.length,
+        logs: logs as any,
+      });
+
+      console.log(`CSV export job ${jobId} completed: ${fileName}`);
 
     } catch (error: any) {
-      job.status = 'failed';
-      job.error = error.message;
-      this.addLog(job, 'error', `Export failed: ${error.message}`);
-      await job.save();
-      console.error(`❌ CSV export job ${jobId} failed:`, error);
+      logs = this.addLog(logs, 'error', `Export failed: ${error.message}`);
+      await this.updateJob(jobId, {
+        status: 'failed',
+        error: error.message,
+        logs: logs as any,
+      });
+      console.error(`CSV export job ${jobId} failed:`, error);
     }
   }
 
-  private async processUsersExport(jobId: string): Promise<void> {
-    const job = await CsvExportJob.findById(jobId);
-    if (!job) return;
+  private async processUsersExport(jobId: string, filters?: Record<string, any>): Promise<void> {
+    let logs: LogEntry[] = [];
 
     try {
-      job.status = 'processing';
-      job.startedAt = new Date();
-      this.addLog(job, 'info', 'Starting CSV generation for all users...');
-      await job.save();
+      const job = await this.getJobById(jobId);
+      if (!job) return;
+      logs = (job.logs as LogEntry[]) || [];
 
-      const filters = job.filters || {};
-      
-      const countResult = await enhancedUserAggregationService.getAggregatedUsers(
-        0, 1, '', filters, 'email', 'asc'
-      );
-      
-      job.totalUsers = countResult.total;
-      this.addLog(job, 'info', `Found ${countResult.total} users to export`);
-      await job.save();
+      logs = this.addLog(logs, 'info', 'Starting CSV generation for all users...');
+      await this.updateJob(jobId, { status: 'processing', startedAt: new Date(), logs: logs as any });
 
-      const users = await enhancedUserAggregationService.getAggregatedUsers(
-        0,
-        countResult.total,
-        '',
-        filters,
-        'email',
-        'asc'
-      );
+      // Build query conditions based on filters
+      const conditions: any[] = [];
+      if (filters?.source && filters.source !== 'all') {
+        conditions.push(eq(usersTable.source, filters.source));
+      }
+      if (filters?.userType) {
+        conditions.push(eq(usersTable.userType, filters.userType));
+      }
+      if (filters?.country) {
+        conditions.push(eq(usersTable.country, filters.country));
+      }
 
-      const enrichedUsers = users.users;
-      this.addLog(job, 'info', `Fetched ${enrichedUsers.length} enriched user records`);
-      await job.save();
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+      // Get total count
+      const [countResult] = await db.select({ count: sql<number>`count(*)` })
+        .from(usersTable)
+        .where(whereClause);
+      const total = Number(countResult.count);
+
+      logs = this.addLog(logs, 'info', `Found ${total} users to export`);
+      await this.updateJob(jobId, { totalUsers: total, logs: logs as any });
+
+      // Fetch all matching users
+      const users = await db.select()
+        .from(usersTable)
+        .where(whereClause)
+        .orderBy(usersTable.email);
+
+      logs = this.addLog(logs, 'info', `Fetched ${users.length} enriched user records`);
+      await this.updateJob(jobId, { logs: logs as any });
 
       const sourceLabel = filters?.source && filters.source !== 'all' ? `-${filters.source}` : '';
       const fileName = `users-export${sourceLabel}_${Date.now()}.csv`;
       const filePath = path.join(EXPORT_DIR, fileName);
-      
-      await this.generateCsvToFile(enrichedUsers, job, filePath);
-      
-      const stats = fs.statSync(filePath);
-      
-      job.filePath = filePath;
-      job.fileName = fileName;
-      job.fileSize = stats.size;
-      job.status = 'completed';
-      job.completedAt = new Date();
-      job.progress = 100;
-      job.processedUsers = enrichedUsers.length;
-      this.addLog(job, 'success', `Export completed! ${enrichedUsers.length} users exported to CSV (${(stats.size / 1024).toFixed(2)} KB)`);
-      await job.save();
 
-      console.log(`✅ CSV export job ${jobId} completed: ${fileName}`);
+      await this.generateCsvToFile(users, jobId, logs, filePath);
+
+      const stats = fs.statSync(filePath);
+
+      logs = this.addLog(logs, 'success', `Export completed! ${users.length} users exported to CSV (${(stats.size / 1024).toFixed(2)} KB)`);
+      await this.updateJob(jobId, {
+        fileUrl: filePath,
+        fileName,
+        status: 'completed',
+        completedAt: new Date(),
+        progress: 100,
+        processedUsers: users.length,
+        logs: logs as any,
+      });
+
+      console.log(`CSV export job ${jobId} completed: ${fileName}`);
 
     } catch (error: any) {
-      job.status = 'failed';
-      job.error = error.message;
-      this.addLog(job, 'error', `Export failed: ${error.message}`);
-      await job.save();
-      console.error(`❌ CSV export job ${jobId} failed:`, error);
+      logs = this.addLog(logs, 'error', `Export failed: ${error.message}`);
+      await this.updateJob(jobId, {
+        status: 'failed',
+        error: error.message,
+        logs: logs as any,
+      });
+      console.error(`CSV export job ${jobId} failed:`, error);
     }
   }
 
-  private async generateCsvToFile(users: any[], job: ICsvExportJob, filePath: string): Promise<void> {
+  private async fetchUsersByIds(userIds: string[]): Promise<any[]> {
+    if (userIds.length === 0) return [];
+
+    // Batch fetch to avoid exceeding parameter limits
+    const BATCH_SIZE = 5000;
+    const allUsers: any[] = [];
+
+    for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+      const batch = userIds.slice(i, i + BATCH_SIZE);
+      const users = await db.select()
+        .from(usersTable)
+        .where(inArray(usersTable.id, batch));
+      allUsers.push(...users);
+    }
+
+    return allUsers;
+  }
+
+  private async generateCsvToFile(users: any[], jobId: string, logs: LogEntry[], filePath: string): Promise<void> {
     const csvHeaders = 'Email,First Name,Last Name,Phone,Language (Country),GDPR Consent,SMS Consent,Interest';
-    
+
     const escapeCSV = (value: any) => {
       const str = String(value || '');
       if (str.includes(',') || str.includes('"') || str.includes('\n')) {
@@ -220,44 +263,45 @@ class CsvExportService {
     };
 
     const writeStream = fs.createWriteStream(filePath, { encoding: 'utf-8' });
-    
+
     writeStream.write(csvHeaders + '\n');
-    
+
     for (let index = 0; index < users.length; index++) {
       const user = users[index];
-      
+
       if (index % 1000 === 0) {
-        job.processedUsers = index;
-        job.progress = Math.round((index / users.length) * 90);
+        const progress = Math.round((index / users.length) * 90);
         if (index % 5000 === 0) {
-          await job.save();
+          await this.updateJob(jobId, { processedUsers: index, progress });
         }
       }
 
-      const profile = user.profile || {};
-      const metadata = user.metadata || {};
-      const customFields = metadata.customFields || {};
-      const rawSFData = user.rawSFData || {};
+      const profile = (user.profile as any) || {};
+      const metadata = (user.metadata as any) || {};
+      const customFields = (user.customFields as any) || metadata.customFields || {};
+      const rawSFData = (user.rawSFData as any) || {};
       const sitefinityProfile = rawSFData.sitefinityProfile || {};
       const profileData = sitefinityProfile.profileData || {};
-      const address = user.address || {};
-      const preferences = user.preferences || {};
-      const consents = user.consents || {};
-      
-      // Country: check multiple paths including newsletter user path (address.country)
-      const country = address.country || customFields.country || sitefinityProfile.country || profileData.country || profile.country;
-      
-      // Consent: check newsletter path (consents.consent_email) first
-      const consent = consents.consent_email !== undefined ? consents.consent_email : 
-        (customFields.consent !== undefined ? customFields.consent : 
-        (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent));
-      const consentSms = consents.consent_sms !== undefined ? consents.consent_sms :
-        (customFields.consent_sms !== undefined ? customFields.consent_sms : 
-        (sitefinityProfile.consent_sms || profileData.consent_sms));
-      
-      // Interests: check newsletter path (preferences.interests) first
+      const address = (user.address as any) || {};
+      const preferences = (user.preferences as any) || {};
+      const consentsDetailed = (user.consentsDetailed as any) || {};
+
+      // Country: check multiple paths
+      const country = user.country || address.country || customFields.country || sitefinityProfile.country || profileData.country || profile.country;
+
+      // Consent: check flat fields first, then nested paths
+      const consent = user.consentEmail !== undefined ? user.consentEmail :
+        (consentsDetailed.consent_email !== undefined ? consentsDetailed.consent_email :
+        (customFields.consent !== undefined ? customFields.consent :
+        (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent)));
+      const consentSms = user.consentSms !== undefined ? user.consentSms :
+        (consentsDetailed.consent_sms !== undefined ? consentsDetailed.consent_sms :
+        (customFields.consent_sms !== undefined ? customFields.consent_sms :
+        (sitefinityProfile.consent_sms || profileData.consent_sms)));
+
+      // Interests: check multiple paths
       const interests = preferences.interests || customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests;
-      
+
       // Map interest values to readable format
       let interestValue = '';
       if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
@@ -267,7 +311,6 @@ class CsvExportService {
       } else if (interests === '3' || interests === 3) {
         interestValue = 'Men';
       } else if (typeof interests === 'string' && interests.length > 0) {
-        // Handle ttWomanInterest, ttManInterest format from newsletter forms
         if (interests.includes('ttWomanInterest') && interests.includes('ttManInterest')) {
           interestValue = 'Both (Women & Men)';
         } else if (interests.includes('ttWomanInterest')) {
@@ -278,22 +321,20 @@ class CsvExportService {
           interestValue = interests;
         }
       }
-      
+
       const email = user.email || '';
       const firstName = profile.firstName || user.firstName || '';
       const lastName = profile.lastName || user.lastName || '';
-      
+
       const userCountry = country || '';
-      const contactPhone = user.contact?.phone;
-      const userPhone = user.phone;
-      const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
+      const rawPhone = (user.phone && user.phone.trim()) ? user.phone : '';
       const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
       const phone = phoneValidation?.valid ? phoneValidation.formatted : '';
-      
+
       const language = (country || '').toLowerCase();
       const gdprConsent = (consent === '1' || consent === 1 || consent === true) ? 'Yes' : 'No';
-      const smsConsent = (consentSms === '1' || consentSms === 1 || consentSms === true) ? 'Yes' : 'No';
-      
+      const smsConsentVal = (consentSms === '1' || consentSms === 1 || consentSms === true) ? 'Yes' : 'No';
+
       const row = [
         escapeCSV(email),
         escapeCSV(firstName),
@@ -301,13 +342,13 @@ class CsvExportService {
         escapeCSV(phone),
         escapeCSV(language),
         escapeCSV(gdprConsent),
-        escapeCSV(smsConsent),
+        escapeCSV(smsConsentVal),
         escapeCSV(interestValue)
       ].join(',');
-      
+
       writeStream.write(row + '\n');
     }
-    
+
     return new Promise((resolve, reject) => {
       writeStream.end();
       writeStream.on('finish', resolve);
@@ -315,88 +356,94 @@ class CsvExportService {
     });
   }
 
-  async getJob(jobId: string): Promise<ICsvExportJob | null> {
-    return CsvExportJob.findById(jobId);
+  async getJob(jobId: string): Promise<CsvExportJobRecord | null> {
+    return this.getJobById(jobId);
   }
 
-  async getJobs(options: { limit?: number; offset?: number; status?: string } = {}): Promise<{ jobs: ICsvExportJob[]; total: number }> {
+  async getJobs(options: { limit?: number; offset?: number; status?: string } = {}): Promise<{ jobs: CsvExportJobRecord[]; total: number }> {
     const { limit = 50, offset = 0, status } = options;
-    
-    const query: any = {};
+
+    const conditions: any[] = [];
     if (status) {
-      query.status = status;
+      conditions.push(eq(csvExportJobsTable.status, status));
     }
 
-    const jobs = await CsvExportJob.find(query)
-      .sort({ createdAt: -1 })
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const jobs = await db.select()
+      .from(csvExportJobsTable)
+      .where(whereClause)
+      .orderBy(desc(csvExportJobsTable.createdAt))
       .limit(limit)
-      .skip(offset)
-      .lean();
+      .offset(offset);
 
-    const total = await CsvExportJob.countDocuments(query);
+    const [countResult] = await db.select({ count: sql<number>`count(*)` })
+      .from(csvExportJobsTable)
+      .where(whereClause);
 
-    return { jobs: jobs as ICsvExportJob[], total };
+    return { jobs, total: Number(countResult.count) };
   }
 
-  getFilePath(job: ICsvExportJob): string | null {
-    if (job.status !== 'completed' || !job.filePath) {
+  getFilePath(job: CsvExportJobRecord): string | null {
+    if (job.status !== 'completed' || !job.fileUrl) {
       return null;
     }
-    
-    if (!fs.existsSync(job.filePath)) {
+
+    if (!fs.existsSync(job.fileUrl)) {
       return null;
     }
-    
-    return job.filePath;
+
+    return job.fileUrl;
   }
 
   async deleteJob(jobId: string): Promise<boolean> {
-    const job = await CsvExportJob.findById(jobId);
+    const job = await this.getJobById(jobId);
     if (!job) return false;
 
-    if (job.filePath && fs.existsSync(job.filePath)) {
-      fs.unlinkSync(job.filePath);
+    if (job.fileUrl && fs.existsSync(job.fileUrl)) {
+      fs.unlinkSync(job.fileUrl);
     }
 
-    await CsvExportJob.findByIdAndDelete(jobId);
+    await db.delete(csvExportJobsTable).where(eq(csvExportJobsTable.id, jobId));
     return true;
   }
 
-  async cancelJob(jobId: string): Promise<ICsvExportJob | null> {
-    const job = await CsvExportJob.findById(jobId);
+  async cancelJob(jobId: string): Promise<CsvExportJobRecord | null> {
+    const job = await this.getJobById(jobId);
     if (!job) return null;
 
     if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
       return job;
     }
 
-    job.status = 'cancelled';
-    this.addLog(job, 'warning', 'Job cancelled by user');
-    await job.save();
+    const logs = this.addLog((job.logs as LogEntry[]) || [], 'warning', 'Job cancelled by user');
+    await this.updateJob(jobId, { status: 'cancelled', logs: logs as any });
 
-    if (job.filePath && fs.existsSync(job.filePath)) {
-      fs.unlinkSync(job.filePath);
+    if (job.fileUrl && fs.existsSync(job.fileUrl)) {
+      fs.unlinkSync(job.fileUrl);
     }
 
-    return job;
+    return (await this.getJobById(jobId))!;
   }
 
   async cleanupExpiredJobs(): Promise<number> {
-    const expiredJobs = await CsvExportJob.find({
-      expiresAt: { $lt: new Date() }
-    });
+    // Clean up jobs older than 24 hours
+    const expiryDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const expiredJobs = await db.select()
+      .from(csvExportJobsTable)
+      .where(lt(csvExportJobsTable.createdAt, expiryDate));
 
     let deleted = 0;
     for (const job of expiredJobs) {
-      if (job.filePath && fs.existsSync(job.filePath)) {
-        fs.unlinkSync(job.filePath);
+      if (job.fileUrl && fs.existsSync(job.fileUrl)) {
+        fs.unlinkSync(job.fileUrl);
       }
-      await CsvExportJob.findByIdAndDelete(job._id);
+      await db.delete(csvExportJobsTable).where(eq(csvExportJobsTable.id, job.id));
       deleted++;
     }
 
     if (deleted > 0) {
-      console.log(`🧹 Cleaned up ${deleted} expired CSV export jobs`);
+      console.log(`Cleaned up ${deleted} expired CSV export jobs`);
     }
 
     return deleted;

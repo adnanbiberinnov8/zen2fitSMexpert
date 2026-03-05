@@ -3,7 +3,7 @@ import pg from 'pg';
 import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import ws from "ws";
-import * as schema from "../shared/schema";
+import * as schema from "../shared/pg-schema";
 
 console.log('🔧 Initializing database connection...');
 

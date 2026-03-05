@@ -1,17 +1,13 @@
 /**
- * Usage Tracking Service
+ * Usage Tracking Service - In-Memory Stub
  *
- * Central service for tracking AI agent usage:
- * - Records token usage and costs
- * - Calculates CDP tokens
- * - Provides usage analytics
- * - Integrates with AgentUsage model
+ * This is a stub implementation since agent usage data
+ * does not have corresponding PostgreSQL tables.
+ * All data is held in memory and will not persist across restarts.
  */
 
 import { nanoid } from 'nanoid';
-import { AgentUsage, IAgentUsage, getUsageSummary, getUsageByAgent, getDailyUsage, getRecentUsage } from '../models/AgentUsage';
 import { calculateCostCents, calculateCdpTokens, getModelId } from '../config/model-pricing';
-import { updateMetrics } from '../models/AgentConversation';
 
 export interface UsageRecord {
   agentId: string;
@@ -32,9 +28,22 @@ export interface UsageTrackerResult {
   cdpTokens: number;
 }
 
+interface StoredUsageRecord extends UsageRecord {
+  id: string;
+  aiModel: string;
+  requestTimestamp: Date;
+  totalTokens: number;
+  inputCostCents: number;
+  outputCostCents: number;
+  totalCostCents: number;
+  cdpTokens: number;
+}
+
 class UsageTrackingService {
+  private records: StoredUsageRecord[] = [];
+
   /**
-   * Record a usage event
+   * Record a usage event (in-memory)
    */
   async recordUsage(record: UsageRecord): Promise<UsageTrackerResult> {
     const { inputCostCents, outputCostCents, totalCostCents } = calculateCostCents(
@@ -45,30 +54,21 @@ class UsageTrackingService {
 
     const cdpTokens = calculateCdpTokens(totalCostCents);
     const totalTokens = record.inputTokens + record.outputTokens;
+    const id = nanoid();
 
-    const usage = await AgentUsage.create({
-      _id: nanoid(),
-      agentId: record.agentId,
-      sessionId: record.sessionId,
-      conversationId: record.conversationId,
+    const stored: StoredUsageRecord = {
+      ...record,
+      id,
       aiModel: getModelId(record.modelKey),
       requestTimestamp: new Date(),
-      inputTokens: record.inputTokens,
-      outputTokens: record.outputTokens,
       totalTokens,
       inputCostCents,
       outputCostCents,
       totalCostCents,
       cdpTokens,
-      latencyMs: record.latencyMs,
-      skillsUsed: record.skillsUsed,
-      errorType: record.errorType
-    });
+    };
 
-    // Update conversation metrics if conversationId provided
-    if (record.conversationId) {
-      await updateMetrics(record.conversationId, totalTokens, cdpTokens, totalCostCents);
-    }
+    this.records.push(stored);
 
     console.log(
       `[UsageTracking] ${record.agentId}: ${totalTokens} tokens, ` +
@@ -76,7 +76,7 @@ class UsageTrackingService {
     );
 
     return {
-      usageId: usage._id,
+      usageId: id,
       totalTokens,
       totalCostCents,
       cdpTokens
@@ -87,53 +87,76 @@ class UsageTrackingService {
    * Get usage summary for a date range
    */
   async getSummary(startDate: Date, endDate: Date) {
-    return getUsageSummary(startDate, endDate);
+    const filtered = this.filterByDate(startDate, endDate);
+    return {
+      totalRequests: filtered.length,
+      totalTokens: filtered.reduce((s, r) => s + r.totalTokens, 0),
+      totalCostCents: filtered.reduce((s, r) => s + r.totalCostCents, 0),
+      totalCdpTokens: filtered.reduce((s, r) => s + r.cdpTokens, 0),
+    };
   }
 
   /**
    * Get usage breakdown by agent
    */
   async getByAgent(startDate: Date, endDate: Date) {
-    return getUsageByAgent(startDate, endDate);
+    const filtered = this.filterByDate(startDate, endDate);
+    const map = new Map<string, { requests: number; tokens: number; costCents: number }>();
+    for (const r of filtered) {
+      const existing = map.get(r.agentId) || { requests: 0, tokens: 0, costCents: 0 };
+      existing.requests++;
+      existing.tokens += r.totalTokens;
+      existing.costCents += r.totalCostCents;
+      map.set(r.agentId, existing);
+    }
+    return Array.from(map.entries()).map(([agentId, data]) => ({ agentId, ...data }));
   }
 
   /**
    * Get daily usage for charts
    */
   async getDailyUsage(startDate: Date, endDate: Date) {
-    return getDailyUsage(startDate, endDate);
+    const filtered = this.filterByDate(startDate, endDate);
+    const map = new Map<string, { requests: number; tokens: number; costCents: number }>();
+    for (const r of filtered) {
+      const day = r.requestTimestamp.toISOString().split('T')[0];
+      const existing = map.get(day) || { requests: 0, tokens: 0, costCents: 0 };
+      existing.requests++;
+      existing.tokens += r.totalTokens;
+      existing.costCents += r.totalCostCents;
+      map.set(day, existing);
+    }
+    return Array.from(map.entries())
+      .map(([date, data]) => ({ date, ...data }))
+      .sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /**
    * Get recent usage for debugging
    */
   async getRecent(limit: number = 50) {
-    return getRecentUsage(limit);
+    return this.records
+      .slice()
+      .sort((a, b) => b.requestTimestamp.getTime() - a.requestTimestamp.getTime())
+      .slice(0, limit);
   }
 
   /**
    * Get usage for a specific session
    */
-  async getSessionUsage(sessionId: string): Promise<IAgentUsage[]> {
-    return AgentUsage.find({ sessionId })
-      .sort({ requestTimestamp: -1 })
-      .lean();
+  async getSessionUsage(sessionId: string) {
+    return this.records
+      .filter(r => r.sessionId === sessionId)
+      .sort((a, b) => b.requestTimestamp.getTime() - a.requestTimestamp.getTime());
   }
 
   /**
    * Get usage for a specific conversation
    */
-  async getConversationUsage(conversationId: string): Promise<{
-    records: IAgentUsage[];
-    totals: {
-      totalTokens: number;
-      totalCostCents: number;
-      totalCdpTokens: number;
-    };
-  }> {
-    const records = await AgentUsage.find({ conversationId })
-      .sort({ requestTimestamp: 1 })
-      .lean();
+  async getConversationUsage(conversationId: string) {
+    const records = this.records
+      .filter(r => r.conversationId === conversationId)
+      .sort((a, b) => a.requestTimestamp.getTime() - b.requestTimestamp.getTime());
 
     const totals = records.reduce(
       (acc, record) => ({
@@ -150,146 +173,95 @@ class UsageTrackingService {
   /**
    * Get monthly cost breakdown for billing overview
    */
-  async getMonthlyBreakdown(year: number, month: number): Promise<{
-    byModel: Array<{ model: string; requests: number; tokens: number; costCents: number }>;
-    byAgent: Array<{ agentId: string; requests: number; tokens: number; costCents: number }>;
-    total: { requests: number; tokens: number; costCents: number; cdpTokens: number };
-  }> {
+  async getMonthlyBreakdown(year: number, month: number) {
     const startDate = new Date(year, month - 1, 1);
     const endDate = new Date(year, month, 0, 23, 59, 59);
+    const filtered = this.filterByDate(startDate, endDate);
 
-    const [byModel, byAgent, totalAgg] = await Promise.all([
-      AgentUsage.aggregate([
-        { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: '$aiModel',
-            requests: { $sum: 1 },
-            tokens: { $sum: '$totalTokens' },
-            costCents: { $sum: '$totalCostCents' }
-          }
-        },
-        { $project: { _id: 0, aiModel: '$_id', requests: 1, tokens: 1, costCents: 1 } },
-        { $sort: { costCents: -1 } }
-      ]),
-      AgentUsage.aggregate([
-        { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: '$agentId',
-            requests: { $sum: 1 },
-            tokens: { $sum: '$totalTokens' },
-            costCents: { $sum: '$totalCostCents' }
-          }
-        },
-        { $project: { _id: 0, agentId: '$_id', requests: 1, tokens: 1, costCents: 1 } },
-        { $sort: { costCents: -1 } }
-      ]),
-      AgentUsage.aggregate([
-        { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-        {
-          $group: {
-            _id: null,
-            requests: { $sum: 1 },
-            tokens: { $sum: '$totalTokens' },
-            costCents: { $sum: '$totalCostCents' },
-            cdpTokens: { $sum: '$cdpTokens' }
-          }
-        }
-      ])
-    ]);
+    const byModelMap = new Map<string, { requests: number; tokens: number; costCents: number }>();
+    const byAgentMap = new Map<string, { requests: number; tokens: number; costCents: number }>();
+    let totalRequests = 0, totalTokens = 0, totalCostCents = 0, totalCdpTokens = 0;
 
-    const total = totalAgg[0] || { requests: 0, tokens: 0, costCents: 0, cdpTokens: 0 };
-    delete total._id;
+    for (const r of filtered) {
+      // By model
+      const m = byModelMap.get(r.aiModel) || { requests: 0, tokens: 0, costCents: 0 };
+      m.requests++; m.tokens += r.totalTokens; m.costCents += r.totalCostCents;
+      byModelMap.set(r.aiModel, m);
 
-    return { byModel, byAgent, total };
+      // By agent
+      const a = byAgentMap.get(r.agentId) || { requests: 0, tokens: 0, costCents: 0 };
+      a.requests++; a.tokens += r.totalTokens; a.costCents += r.totalCostCents;
+      byAgentMap.set(r.agentId, a);
+
+      totalRequests++; totalTokens += r.totalTokens;
+      totalCostCents += r.totalCostCents; totalCdpTokens += r.cdpTokens;
+    }
+
+    return {
+      byModel: Array.from(byModelMap.entries()).map(([model, d]) => ({ model, ...d })),
+      byAgent: Array.from(byAgentMap.entries()).map(([agentId, d]) => ({ agentId, ...d })),
+      total: { requests: totalRequests, tokens: totalTokens, costCents: totalCostCents, cdpTokens: totalCdpTokens },
+    };
   }
 
   /**
    * Get average response metrics
    */
-  async getAverageMetrics(startDate: Date, endDate: Date): Promise<{
-    avgInputTokens: number;
-    avgOutputTokens: number;
-    avgLatencyMs: number;
-    avgCostCents: number;
-  }> {
-    const result = await AgentUsage.aggregate([
-      { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-      {
-        $group: {
-          _id: null,
-          avgInputTokens: { $avg: '$inputTokens' },
-          avgOutputTokens: { $avg: '$outputTokens' },
-          avgLatencyMs: { $avg: '$latencyMs' },
-          avgCostCents: { $avg: '$totalCostCents' }
-        }
-      }
-    ]);
-
-    return result[0] || {
-      avgInputTokens: 0,
-      avgOutputTokens: 0,
-      avgLatencyMs: 0,
-      avgCostCents: 0
+  async getAverageMetrics(startDate: Date, endDate: Date) {
+    const filtered = this.filterByDate(startDate, endDate);
+    if (filtered.length === 0) {
+      return { avgInputTokens: 0, avgOutputTokens: 0, avgLatencyMs: 0, avgCostCents: 0 };
+    }
+    const n = filtered.length;
+    return {
+      avgInputTokens: filtered.reduce((s, r) => s + r.inputTokens, 0) / n,
+      avgOutputTokens: filtered.reduce((s, r) => s + r.outputTokens, 0) / n,
+      avgLatencyMs: filtered.reduce((s, r) => s + r.latencyMs, 0) / n,
+      avgCostCents: filtered.reduce((s, r) => s + r.totalCostCents, 0) / n,
     };
   }
 
   /**
    * Get most used skills
    */
-  async getMostUsedSkills(startDate: Date, endDate: Date, limit: number = 10): Promise<Array<{
-    skill: string;
-    count: number;
-  }>> {
-    return AgentUsage.aggregate([
-      { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-      { $unwind: '$skillsUsed' },
-      {
-        $group: {
-          _id: '$skillsUsed',
-          count: { $sum: 1 }
-        }
-      },
-      { $project: { _id: 0, skill: '$_id', count: 1 } },
-      { $sort: { count: -1 } },
-      { $limit: limit }
-    ]);
+  async getMostUsedSkills(startDate: Date, endDate: Date, limit: number = 10) {
+    const filtered = this.filterByDate(startDate, endDate);
+    const map = new Map<string, number>();
+    for (const r of filtered) {
+      for (const skill of r.skillsUsed) {
+        map.set(skill, (map.get(skill) || 0) + 1);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([skill, count]) => ({ skill, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
   }
 
   /**
    * Get error rate by agent
    */
-  async getErrorRates(startDate: Date, endDate: Date): Promise<Array<{
-    agentId: string;
-    totalRequests: number;
-    errorCount: number;
-    errorRate: number;
-  }>> {
-    return AgentUsage.aggregate([
-      { $match: { requestTimestamp: { $gte: startDate, $lte: endDate } } },
-      {
-        $group: {
-          _id: '$agentId',
-          totalRequests: { $sum: 1 },
-          errorCount: {
-            $sum: { $cond: [{ $ne: ['$errorType', null] }, 1, 0] }
-          }
-        }
-      },
-      {
-        $project: {
-          _id: 0,
-          agentId: '$_id',
-          totalRequests: 1,
-          errorCount: 1,
-          errorRate: {
-            $round: [{ $multiply: [{ $divide: ['$errorCount', '$totalRequests'] }, 100] }, 2]
-          }
-        }
-      },
-      { $sort: { errorRate: -1 } }
-    ]);
+  async getErrorRates(startDate: Date, endDate: Date) {
+    const filtered = this.filterByDate(startDate, endDate);
+    const map = new Map<string, { totalRequests: number; errorCount: number }>();
+    for (const r of filtered) {
+      const existing = map.get(r.agentId) || { totalRequests: 0, errorCount: 0 };
+      existing.totalRequests++;
+      if (r.errorType) existing.errorCount++;
+      map.set(r.agentId, existing);
+    }
+    return Array.from(map.entries()).map(([agentId, d]) => ({
+      agentId,
+      totalRequests: d.totalRequests,
+      errorCount: d.errorCount,
+      errorRate: d.totalRequests > 0 ? Math.round((d.errorCount / d.totalRequests) * 10000) / 100 : 0,
+    }));
+  }
+
+  private filterByDate(startDate: Date, endDate: Date): StoredUsageRecord[] {
+    return this.records.filter(
+      r => r.requestTimestamp >= startDate && r.requestTimestamp <= endDate
+    );
   }
 }
 

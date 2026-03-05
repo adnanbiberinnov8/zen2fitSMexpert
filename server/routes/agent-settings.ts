@@ -1,104 +1,48 @@
 /**
- * Agent Settings Routes
+ * Agent Settings Routes (STUB)
  *
- * API endpoints for managing AI agent settings, including
- * database mode switching between production and test collections.
+ * Stubbed - returns empty data.
+ * Stubbed to return default/empty data until Drizzle tables are created.
  */
 
 import { Router } from 'express';
-import { AgentSettings, getAgentSettings } from '../models/AgentSettings';
 
 const router = Router();
 
-/**
- * GET /api/agent-settings
- * Get current agent settings
- */
-router.get('/', async (req, res) => {
-  try {
-    const settings = await getAgentSettings();
-    res.json({
-      success: true,
-      data: {
-        databaseMode: settings.databaseMode,
-        testCollections: settings.testCollections,
-        updatedAt: settings.updatedAt,
-        updatedBy: settings.updatedBy
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-/**
- * PUT /api/agent-settings/database-mode
- * Switch database mode between production and test
- */
-router.put('/database-mode', async (req, res) => {
-  try {
-    const { mode } = req.body;
-
-    if (!mode || !['production', 'test'].includes(mode)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid mode. Must be "production" or "test"'
-      });
+// GET /api/agent-settings
+router.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      databaseMode: 'production',
+      testCollections: {},
+      updatedAt: null,
+      updatedBy: null
     }
-
-    const settings = await AgentSettings.findOneAndUpdate(
-      { key: 'default' },
-      {
-        databaseMode: mode,
-        updatedAt: new Date(),
-        updatedBy: 'api'
-      },
-      { upsert: true, new: true }
-    );
-
-    res.json({
-      success: true,
-      message: `Switched to ${mode} mode`,
-      data: {
-        databaseMode: settings.databaseMode,
-        testCollections: settings.testCollections
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+  });
 });
 
-/**
- * PUT /api/agent-settings/test-collections
- * Update test collection names
- */
-router.put('/test-collections', async (req, res) => {
-  try {
-    const { segments, workflows, campaigns, templates } = req.body;
+// PUT /api/agent-settings/database-mode
+router.put('/database-mode', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'Database mode switching is not available (stub)',
+    data: {
+      databaseMode: 'production',
+      testCollections: {}
+    }
+  });
+});
 
-    const updateObj: any = { updatedAt: new Date(), updatedBy: 'api' };
-    if (segments) updateObj['testCollections.segments'] = segments;
-    if (workflows) updateObj['testCollections.workflows'] = workflows;
-    if (campaigns) updateObj['testCollections.campaigns'] = campaigns;
-    if (templates) updateObj['testCollections.templates'] = templates;
-
-    const settings = await AgentSettings.findOneAndUpdate(
-      { key: 'default' },
-      { $set: updateObj },
-      { upsert: true, new: true }
-    );
-
-    res.json({
-      success: true,
-      message: 'Test collection names updated',
-      data: {
-        testCollections: settings.testCollections
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+// PUT /api/agent-settings/test-collections
+router.put('/test-collections', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'Test collection names update is not available (stub)',
+    data: {
+      testCollections: {}
+    }
+  });
 });
 
 export default router;

@@ -1,29 +1,41 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
-import { segmentationService } from "./services/segmentation";
-import { mongoSegmentationService } from "./services/mongo-segmentation-service";
+import { db } from "./db";
+import { userRepository } from "./services/user-repository";
+import { segmentationService } from "./services/segmentation-service";
 import { registerSegmentFieldsRoutes } from "./routes/segment-fields";
 import { createContactList, getContactLists, testConnection } from "./services/sendgrid";
-import { seedDatabase } from "./seed-data";
 import {
-  insertUserSchema,
-  insertEventSchema,
-  insertPurchaseSchema,
-  insertProductSchema,
+  usersTable,
+  segmentsTable,
+  campaignsTable,
+  ordersTable,
+  optOutsTable,
+  unknownUsersTable,
+  segmentHistoryTable,
+  profileHistoryTable,
+  systemJobsTable,
+  systemSettingsTable,
+  cartsTable,
+} from "@shared/pg-schema";
+import {
+  eq,
+  and,
+  or,
+  desc,
+  asc,
+  count,
+  sql,
+  inArray,
+  ilike,
+} from "drizzle-orm";
+import { nanoid } from "nanoid";
+import { z } from "zod";
+import {
   insertSegmentSchema,
 } from "@shared/schema";
-import { z } from "zod";
-import { enhancedMongoUserService } from "./services/enhanced-mongo-user-service";
-import { progressiveSyncService } from "./services/progressive-sync";
 import { GoogleSheetsEnrichmentService } from "./services/google-sheets-enrichment.js";
-import { MongoClient } from "mongodb";
 import { registerCampaignRoutes } from "./routes/campaigns.js";
-import newsletterUsersRouter from "./routes/newsletter-users";
-import { connectToMongoDB, ensureMongoConnection, isMongoConnected } from "./services/mongodb";
-import mongoose from 'mongoose';
-import { enhancedUserAggregationService } from "./services/enhanced-user-aggregation-service";
-import { unifiedBuilderService } from "./services/unified-builder-service";
 import { validateAndFormatPhone } from "./services/phone-validator";
 import { setupActiveCampaignExportRoutes } from "./routes/activecampaign-export";
 import systemJobsRouter from "./routes/system-jobs";
@@ -42,6 +54,7 @@ import agentUsageRouter from "./routes/agent-usage";
 import agentOrchestrationRouter from "./routes/agent-orchestration";
 import agentTestRouter from "./routes/agent-test";
 import agentSkillsRouter from "./routes/agent-skills";
+import excelImportRouter from "./routes/excel-import";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -57,15 +70,15 @@ const API_KEY = process.env.CDP_API_KEY || process.env.API_KEY || "default_key";
 function getDateRange(range: string): { startDate: Date; endDate: Date } {
   const endDate = new Date();
   endDate.setUTCHours(23, 59, 59, 999);
-  
+
   const startDate = new Date();
   startDate.setUTCHours(0, 0, 0, 0);
-  
+
   const match = range.match(/^(\d+)(d|w|m|y)$/);
   if (match) {
     const value = parseInt(match[1]);
     const unit = match[2];
-    
+
     switch (unit) {
       case 'd':
         startDate.setDate(startDate.getDate() - value);
@@ -84,15 +97,13 @@ function getDateRange(range: string): { startDate: Date; endDate: Date } {
     // Default to 30 days
     startDate.setDate(startDate.getDate() - 30);
   }
-  
+
   return { startDate, endDate };
 }
 
 // Simple in-memory cache for dashboard stats
 let statsCache: { data: any; timestamp: number } | null = null;
 const STATS_CACHE_TTL = 30000; // 30 seconds cache
-
-// MongoDB-only approach - no PostgreSQL dependency
 
 // Middleware to check API key for webhook endpoints
 function requireApiKey(req: any, res: any, next: any) {
@@ -104,50 +115,26 @@ function requireApiKey(req: any, res: any, next: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // CRITICAL: Connect to MongoDB BEFORE registering any routes
-  // This ensures the connection is ready when route handlers execute
-  await connectToMongoDB();
-  console.log('✅ MongoDB connection established before route registration');
-  
   // Setup Replit Auth (BEFORE registering other routes)
   await setupAuth(app);
   registerAuthRoutes(app);
-  console.log('✅ Replit Auth setup complete');
-  
+  console.log('Auth setup complete');
+
   // Setup Object Storage routes
   registerObjectStorageRoutes(app);
-  console.log('✅ Object Storage routes registered');
-  
-  // Middleware to ensure MongoDB is connected before processing API requests
-  // This handles cold start scenarios in production
-  app.use('/api', async (req, res, next) => {
-    if (!isMongoConnected()) {
-      try {
-        console.log('⏳ Waiting for MongoDB connection on API request...');
-        await ensureMongoConnection();
-        console.log('✅ MongoDB connection restored');
-      } catch (error) {
-        console.error('❌ MongoDB connection failed:', error);
-        return res.status(503).json({ 
-          success: false, 
-          error: 'Database temporarily unavailable. Please retry.' 
-        });
-      }
-    }
-    next();
-  });
-  
+  console.log('Object Storage routes registered');
+
   // Countdown timer image generator (replaces Sendtric)
   app.get("/api/countdown", async (req, res) => {
     try {
       const { to, bg, fg, lc, boxBg, day, hour, min, sec, showDays } = req.query;
-      
+
       if (!to) {
         return res.status(400).json({ error: 'Missing "to" parameter (Unix timestamp)' });
       }
-      
+
       const endDate = new Date(parseInt(to as string) * 1000);
-      
+
       const imageBuffer = generateCountdownImage({
         endDate,
         bgColor: bg ? `#${bg}` : undefined,
@@ -160,205 +147,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
         secLabel: sec as string || undefined,
         showDays: showDays !== '0'
       });
-      
+
       res.set({
         'Content-Type': 'image/png',
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
         'Expires': '0'
       });
-      
+
       res.send(imageBuffer);
     } catch (error) {
       console.error('Error generating countdown image:', error);
       res.status(500).json({ error: 'Failed to generate countdown image' });
     }
   });
-  
-  // Dashboard stats endpoint (MongoDB primary)
+
+  // Dashboard stats endpoint (PostgreSQL via Drizzle)
   app.get("/api/dashboard/stats", async (req, res) => {
     try {
       // Check cache first
       const now = Date.now();
       if (statsCache && (now - statsCache.timestamp) < STATS_CACHE_TTL) {
-        console.log('📊 Serving cached dashboard stats');
         return res.json({ success: true, data: statsCache.data });
       }
 
-      console.log('📊 Fetching fresh dashboard stats');
-      
-      // First, ensure indexes exist for performance
-      await enhancedUserAggregationService.createAllUsersIndexes();
-      
-      // Use optimized single aggregation query for all stats
-      const optimizedStats = await enhancedUserAggregationService.getOptimizedDashboardStats();
-      
-      // If MongoDB has users, show MongoDB-based stats with enriched data
-      if (optimizedStats.totalUsers > 0) {
-        
-        // Get additional stats from MongoDB for segments, events, etc.
-        try {
-          const mongoStats = await storage.getDashboardStats();
-          const stats = {
-            totalUsers: optimizedStats.totalUsers,
-            loyaltyUsers: optimizedStats.sfUsers || optimizedStats.loyaltyUsers || 0,
-            newsletterUsers: optimizedStats.newsletterUsers || 0,
-            totalEvents: mongoStats.totalEvents || 0,
-            totalPurchases: mongoStats.totalPurchases || 0,
-            totalRevenue: mongoStats.totalRevenue || 0,
-            activeSegments: mongoStats.activeSegments || 0,
-            userGrowth: mongoStats.userGrowth || 0,
-            purchaseGrowth: mongoStats.purchaseGrowth || 0,
-            revenueGrowth: mongoStats.revenueGrowth || 0,
-            // Use optimized stats
-            usersWithPhone: optimizedStats.usersWithPhone,
-            emailConsentCount: optimizedStats.emailConsentCount,
-            smsConsentCount: optimizedStats.smsConsentCount,
-            // Calculate percentages
-            phoneCoverage: Math.round((optimizedStats.usersWithPhone / Math.max(optimizedStats.totalUsers, 1)) * 100),
-            nameCoverage: 85 // Placeholder until we add name coverage to optimized stats
-          };
-          
-          // Cache the stats
-          statsCache = { data: stats, timestamp: now };
-          res.json({ success: true, data: stats });
-        } catch (mongoError) {
-          // If MongoDB stats fail, return optimized stats only
-          const stats = {
-            totalUsers: optimizedStats.totalUsers,
-            loyaltyUsers: optimizedStats.sfUsers || optimizedStats.loyaltyUsers || 0,
-            newsletterUsers: optimizedStats.newsletterUsers || 0,
-            totalEvents: 0,
-            totalPurchases: 0,
-            totalRevenue: 0,
-            activeSegments: 0,
-            userGrowth: 0,
-            purchaseGrowth: 0,
-            revenueGrowth: 0,
-            usersWithPhone: optimizedStats.usersWithPhone,
-            emailConsentCount: optimizedStats.emailConsentCount,
-            smsConsentCount: optimizedStats.smsConsentCount,
-            phoneCoverage: Math.round((optimizedStats.usersWithPhone / Math.max(optimizedStats.totalUsers, 1)) * 100),
-            nameCoverage: 85
-          };
-          
-          // Cache the stats for fallback case too
-          statsCache = { data: stats, timestamp: now };
-          res.json({ success: true, data: stats });
-        }
-      } else {
-        // If no users found, return empty stats
-        const stats = await storage.getDashboardStats();
-        res.json({ success: true, data: stats });
-      }
+      // Get user stats from repository
+      const userStats = await userRepository.getUserStats();
+
+      // Get segment count
+      const segmentCountResult = await db
+        .select({ c: count() })
+        .from(segmentsTable)
+        .where(eq(segmentsTable.isActive, true));
+      const activeSegments = segmentCountResult[0]?.c ?? 0;
+
+      // Get campaign count
+      const campaignCountResult = await db
+        .select({ c: count() })
+        .from(campaignsTable);
+      const totalCampaigns = campaignCountResult[0]?.c ?? 0;
+
+      // Get order count and revenue
+      const orderStatsResult = await db
+        .select({
+          c: count(),
+          revenue: sql<number>`COALESCE(SUM(${ordersTable.totalAmount}), 0)`,
+        })
+        .from(ordersTable);
+      const totalOrders = orderStatsResult[0]?.c ?? 0;
+      const totalRevenue = orderStatsResult[0]?.revenue ?? 0;
+
+      // Get consent counts
+      const consentResult = await db
+        .select({
+          emailConsent: count(sql`CASE WHEN ${usersTable.consentEmail} = true THEN 1 END`),
+          smsConsent: count(sql`CASE WHEN ${usersTable.consentSms} = true THEN 1 END`),
+          withPhone: count(sql`CASE WHEN ${usersTable.phone} IS NOT NULL AND ${usersTable.phone} != '' THEN 1 END`),
+        })
+        .from(usersTable);
+
+      const emailConsentCount = consentResult[0]?.emailConsent ?? 0;
+      const smsConsentCount = consentResult[0]?.smsConsent ?? 0;
+      const usersWithPhone = consentResult[0]?.withPhone ?? 0;
+
+      const stats = {
+        totalUsers: userStats.total,
+        loyaltyUsers: userStats.loyalty,
+        newsletterUsers: userStats.newsletter,
+        totalEvents: 0,
+        totalPurchases: totalOrders,
+        totalRevenue,
+        activeSegments,
+        totalCampaigns,
+        userGrowth: 0,
+        purchaseGrowth: 0,
+        revenueGrowth: 0,
+        usersWithPhone,
+        emailConsentCount,
+        smsConsentCount,
+        phoneCoverage: Math.round((usersWithPhone / Math.max(userStats.total, 1)) * 100),
+        nameCoverage: 0,
+      };
+
+      // Cache the stats
+      statsCache = { data: stats, timestamp: now };
+      res.json({ success: true, data: stats });
     } catch (error) {
+      console.error("Error fetching dashboard stats:", error);
       res.status(500).json({ success: false, error: "Failed to fetch dashboard stats" });
     }
   });
 
   // Dashboard activities endpoint
-  app.get("/api/dashboard/activities", async (req, res) => {
+  app.get("/api/dashboard/activities", async (_req, res) => {
     try {
-      const activities = await storage.getRecentActivities();
-      res.json({ success: true, data: activities });
+      // Return empty activities - can be enriched later with an activity log table
+      res.json({ success: true, data: [] });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to fetch activities" });
     }
   });
 
   // Dashboard top segments endpoint
-  app.get("/api/dashboard/top-segments", async (req, res) => {
+  app.get("/api/dashboard/top-segments", async (_req, res) => {
     try {
-      const segments = await storage.getTopPerformingSegments();
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.isActive, true))
+        .orderBy(desc(segmentsTable.userCount))
+        .limit(5);
       res.json({ success: true, data: segments });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to fetch top segments" });
     }
   });
 
-  // MongoDB-only approach - this endpoint is no longer needed
-  app.delete("/api/users/clear", async (req, res) => {
-    res.json({ 
-      success: true, 
-      message: "MongoDB-only approach - no clearing needed" 
-    });
-  });
-
-  // MongoDB-only approach - sync not needed
-  app.post("/api/users/sync", async (req, res) => {
-    try {
-      // With MongoDB-only approach, data is already in the primary database
-      const totalUsers = await enhancedMongoUserService.getUserCount();
-      
-      res.json({ 
-        success: true, 
-        data: { synced: 0, skipped: totalUsers, errors: 0 },
-        message: `MongoDB-only: ${totalUsers} users already available - no sync needed`
-      });
-    } catch (error) {
-      console.error("Error in MongoDB user count:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get user count from MongoDB",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
-  });
-
-  // Progressive sync endpoints
-  app.post("/api/users/progressive-sync/start", async (req, res) => {
-    try {
-      const batchSize = parseInt(req.body.batchSize) || 10;
-      const result = await progressiveSyncService.startProgressiveSync(batchSize);
-      res.json(result);
-    } catch (error) {
-      console.error("Error starting progressive sync:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to start progressive sync",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
-  });
-
-  app.get("/api/users/progressive-sync/progress", async (req, res) => {
-    try {
-      const progress = progressiveSyncService.getProgress();
-      res.json({ success: true, data: progress });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to get sync progress" });
-    }
-  });
-
-  app.post("/api/users/progressive-sync/stop", async (req, res) => {
-    try {
-      await progressiveSyncService.stopSync();
-      res.json({ success: true, message: "Progressive sync stopped" });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to stop sync" });
-    }
-  });
-
-  // Get sync status (MongoDB-only)
-  app.get("/api/users/sync-status", async (req, res) => {
-    try {
-      const userCount = await enhancedMongoUserService.getUserCount();
-      
-      res.json({
-        success: true,
-        data: {
-          lastSyncTime: new Date().toISOString(),
-          mongoCount: userCount,
-          needsSync: false // No sync needed with MongoDB-only approach
-        }
-      });
-    } catch (error) {
-      console.error("Error getting sync status:", error);
-      res.status(500).json({ success: false, error: "Failed to get sync status" });
-    }
-  });
-
-  // User endpoints (MongoDB primary)
+  // User endpoints (PostgreSQL via Drizzle)
 
   app.get("/api/users", async (req, res) => {
     try {
@@ -367,71 +272,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const search = req.query.search as string || "";
       const sortBy = req.query.sortBy as string || "createdAt";
       const sortOrder = req.query.sortOrder as "asc" | "desc" || "desc";
-      
-      // Build filter object from query parameters
-      const filters: any = {};
-      
-      // Phone filter
-      if (req.query.hasPhone === "true") filters.hasPhone = true;
-      else if (req.query.hasPhone === "false") filters.hasPhone = false;
-      
-      // Name filter
-      if (req.query.hasName === "true") filters.hasName = true;
-      else if (req.query.hasName === "false") filters.hasName = false;
-      
-      // Email consent filter
-      if (req.query.emailConsent === "true") filters.emailConsent = true;
-      else if (req.query.emailConsent === "false") filters.emailConsent = false;
-      
-      // SMS consent filter
-      if (req.query.smsConsent === "true") filters.smsConsent = true;
-      else if (req.query.smsConsent === "false") filters.smsConsent = false;
-      
-      // Date range filter
-      if (req.query.dateRange && req.query.dateRange !== "all") {
-        filters.dateRange = req.query.dateRange as string;
-      }
-      
+
+      // Build params for userRepository
+      const params: any = {
+        limit,
+        offset: page * limit,
+        search: search || undefined,
+        sortBy,
+        sortOrder,
+      };
+
       // Source filter
       if (req.query.source && req.query.source !== "all") {
-        filters.source = req.query.source as string;
+        params.source = req.query.source as string;
       }
-      
+
       // Country filter
       if (req.query.country && req.query.country !== "all") {
-        filters.country = req.query.country as string;
+        params.country = req.query.country as string;
       }
-      
-      // Interest filters
-      if (req.query.hasInterests === "true") filters.hasInterests = true;
-      if (req.query.interest && req.query.interest !== "all") {
-        filters.interest = req.query.interest as string;
+
+      // Email consent filter
+      if (req.query.emailConsent === "true") params.consentEmail = true;
+      else if (req.query.emailConsent === "false") params.consentEmail = false;
+
+      // SMS consent filter
+      if (req.query.smsConsent === "true") params.consentSms = true;
+      else if (req.query.smsConsent === "false") params.consentSms = false;
+
+      // User type filter (mapped from source)
+      if (req.query.userType && req.query.userType !== "all") {
+        params.userType = req.query.userType as string;
       }
-      
-      console.log(`📋 Unified Users API: page=${page}, limit=${limit}, search="${search}", filters:`, JSON.stringify(filters, null, 2));
-      
-      // Use unified aggregation service for filtering (includes SF users + newsletter users)
-      const result = await enhancedUserAggregationService.getAggregatedUsers(
-        page, 
-        limit, 
-        search, 
-        filters as any,
-        sortBy, 
-        sortOrder
-      );
-      
-      console.log(`✅ Unified Users API result: ${result.users.length} users, total: ${result.pagination.total}`);
-      
+
+      const result = await userRepository.findUsers(params);
+
       res.json({
         success: true,
         data: result.users,
-        pagination: result.pagination
+        pagination: {
+          page,
+          limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        }
       });
     } catch (error) {
-      console.error("Error getting users with filtering:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get users with filtering",
+      console.error("Error getting users:", error);
+      res.status(500).json({
+        success: false,
+        error: "Failed to get users",
         details: error instanceof Error ? error.message : String(error)
       });
     }
@@ -443,11 +333,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!query) {
         return res.status(400).json({ success: false, error: "Search query required" });
       }
-      
-      // Use MongoDB for search
-      const users = await enhancedMongoUserService.searchUsers(query, 50);
-      
-      res.json({ success: true, data: users });
+
+      const result = await userRepository.findUsers({ search: query, limit: 50 });
+      res.json({ success: true, data: result.users });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to search users" });
     }
@@ -455,61 +343,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Legacy flattened endpoint - redirect to unified endpoint
   app.get("/api/users/flattened", async (req, res) => {
-    // Convert skip-based pagination to page-based
     const skip = parseInt(req.query.skip as string) || 0;
     const limit = parseInt(req.query.limit as string) || 20;
     const page = Math.floor(skip / limit);
-    
-    // Build new query string for unified endpoint
+
     const newQuery = new URLSearchParams();
     newQuery.set('page', page.toString());
     newQuery.set('limit', limit.toString());
-    
-    // Copy other query parameters
+
     Object.entries(req.query).forEach(([key, value]) => {
       if (key !== 'skip' && value) {
         newQuery.set(key, value as string);
       }
     });
-    
-    console.log(`🔄 Redirecting flattened request to unified endpoint: /api/users?${newQuery.toString()}`);
-    
-    // Redirect to the unified endpoint
+
     res.redirect(302, `/api/users?${newQuery.toString()}`);
   });
 
   app.get("/api/users/:id", async (req, res) => {
     try {
-      console.log('🔍 Fetching user by ID:', req.params.id);
-      // Use unified user aggregation service to support both SF and newsletter users
-      const user = await enhancedUserAggregationService.getUserById(req.params.id);
-      
+      const user = await userRepository.findUserById(req.params.id);
+
       if (!user) {
-        console.log('❌ User not found:', req.params.id);
         return res.status(404).json({ success: false, error: "User not found" });
       }
-      console.log('✅ User found successfully:', user._id);
       res.json({ success: true, data: user });
     } catch (error) {
-      console.error('❌ Error in /api/users/:id route:', error);
-      console.error('Stack trace:', error instanceof Error ? error.stack : 'No stack trace');
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to fetch user", 
-        details: error instanceof Error ? error.message : String(error) 
+      console.error('Error in /api/users/:id route:', error);
+      res.status(500).json({
+        success: false,
+        error: "Failed to fetch user",
+        details: error instanceof Error ? error.message : String(error)
       });
     }
   });
 
   app.post("/api/users", async (req, res) => {
     try {
-      const userData = insertUserSchema.parse(req.body);
-      const user = await storage.createUser(userData);
+      const data = req.body;
+      const user = await userRepository.createUser({
+        id: nanoid(),
+        email: data.email,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone,
+        userType: data.userType || 'unknown',
+        status: data.status || 'active',
+        country: data.country,
+        city: data.city,
+        language: data.language,
+        source: data.source || 'manual',
+        consentEmail: data.consentEmail ?? false,
+        consentSms: data.consentSms ?? false,
+      });
       res.json({ success: true, data: user });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ success: false, error: "Invalid user data", details: error.errors });
-      }
+      console.error("Error creating user:", error);
       res.status(500).json({ success: false, error: "Failed to create user" });
     }
   });
@@ -517,7 +406,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/users/:id", async (req, res) => {
     try {
       const updates = req.body;
-      const user = await storage.updateUser(req.params.id, updates);
+      const user = await userRepository.updateUser(req.params.id, updates);
       if (!user) {
         return res.status(404).json({ success: false, error: "User not found" });
       }
@@ -527,91 +416,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/users/create-aggregation", async (req, res) => {
+  app.delete("/api/users/:id", async (req, res) => {
     try {
-      console.log('🔄 Starting aggregation script to create all_users collection');
-      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
-      
-      console.log('✅ Aggregation completed successfully:', result);
-      res.json({ 
-        success: true, 
-        data: result,
-        message: `Successfully created 'all_users' collection with ${result.processedUsers} users` 
-      });
+      const success = await userRepository.deleteUser(req.params.id);
+      if (!success) {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      res.json({ success: true });
     } catch (error) {
-      console.error('❌ Error creating aggregation:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to create aggregation", 
-        details: error instanceof Error ? error.message : String(error) 
-      });
-    }
-  });
-
-  app.post("/api/users/recreate-aggregation", async (req, res) => {
-    try {
-      console.log('🔄 Starting aggregation recreation (drop and recreate)...');
-      
-      // Drop existing collection and recreate
-      const result = await enhancedMongoUserService.createFlattenedUsersCollection();
-      
-      console.log(`✅ Aggregation recreation completed: ${result.processedUsers} users processed`);
-      
-      res.json({
-        success: true,
-        data: {
-          processedUsers: result.processedUsers,
-          message: "Aggregation recreated successfully"
-        }
-      });
-    } catch (error) {
-      console.error("Error recreating aggregation:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to recreate aggregation",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
-  });
-
-  app.get("/api/aggregation/stats", async (req, res) => {
-    try {
-      console.log('🔍 Fetching aggregation statistics');
-      const stats = await enhancedMongoUserService.getAggregationStats();
-      
-      res.json({ 
-        success: true, 
-        data: stats
-      });
-    } catch (error) {
-      console.error('❌ Error fetching aggregation stats:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to fetch aggregation stats", 
-        details: error instanceof Error ? error.message : String(error) 
-      });
-    }
-  });
-
-  app.post("/api/aggregation/batch-process", async (req, res) => {
-    try {
-      const { batchSize, startFrom } = req.body;
-      console.log(`🔄 Starting batch processing: ${batchSize} users from ${startFrom}`);
-      
-      const result = await enhancedMongoUserService.processBatch(batchSize, startFrom);
-      
-      console.log('✅ Batch processing completed:', result);
-      res.json({ 
-        success: true, 
-        data: result
-      });
-    } catch (error) {
-      console.error('❌ Error in batch processing:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to process batch", 
-        details: error instanceof Error ? error.message : String(error) 
-      });
+      res.status(500).json({ success: false, error: "Failed to delete user" });
     }
   });
 
@@ -619,58 +432,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/users/:id/history", async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 100;
-      const history = await storage.getUserProfileHistory(req.params.id, limit);
+      const history = await db
+        .select()
+        .from(profileHistoryTable)
+        .where(eq(profileHistoryTable.userId, req.params.id))
+        .orderBy(desc(profileHistoryTable.timestamp))
+        .limit(limit);
       res.json({ success: true, data: history });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to fetch user history" });
-    }
-  });
-
-  // Event endpoints
-  app.post("/api/events", requireApiKey, async (req, res) => {
-    try {
-      const eventData = insertEventSchema.parse(req.body);
-      const event = await storage.createEvent(eventData);
-      res.json({ success: true, data: event });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ success: false, error: "Invalid event data", details: error.errors });
-      }
-      res.status(500).json({ success: false, error: "Failed to create event" });
-    }
-  });
-
-  app.get("/api/users/:id/events", async (req, res) => {
-    try {
-      const limit = parseInt(req.query.limit as string) || 50;
-      const events = await storage.getUserEvents(req.params.id, limit);
-      res.json({ success: true, data: events });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to fetch user events" });
-    }
-  });
-
-  // Purchase endpoints
-  app.post("/api/purchases", requireApiKey, async (req, res) => {
-    try {
-      const purchaseData = insertPurchaseSchema.parse(req.body);
-      const purchase = await storage.createPurchase(purchaseData);
-      res.json({ success: true, data: purchase });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ success: false, error: "Invalid purchase data", details: error.errors });
-      }
-      res.status(500).json({ success: false, error: "Failed to create purchase" });
-    }
-  });
-
-  app.get("/api/users/:id/purchases", async (req, res) => {
-    try {
-      const limit = parseInt(req.query.limit as string) || 50;
-      const purchases = await storage.getUserPurchases(req.params.id, limit);
-      res.json({ success: true, data: purchases });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to fetch user purchases" });
     }
   });
 
@@ -678,47 +448,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/users/:id/email-interactions", async (req, res) => {
     try {
       const userId = req.params.id;
-      
-      // First get the user to find their email
-      const user = await enhancedUserAggregationService.getUserById(userId);
+
+      const user = await userRepository.findUserById(userId);
       if (!user) {
         return res.status(404).json({ success: false, error: "User not found" });
       }
-      
-      const email = user.email || user.Email;
+
+      const email = user.email;
       if (!email) {
-        return res.json({ 
-          success: true, 
+        return res.json({
+          success: true,
           data: null,
           message: "User has no email address"
         });
       }
-      
+
       const interaction = await userEmailInteractionService.getInteractionByEmail(email);
       res.json({ success: true, data: interaction });
     } catch (error) {
       console.error('Error fetching user email interactions:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch email interactions",
         details: error instanceof Error ? error.message : String(error)
       });
     }
   });
-  
-  app.get("/api/email-interactions/stats", async (req, res) => {
+
+  app.get("/api/email-interactions/stats", async (_req, res) => {
     try {
       const stats = await userEmailInteractionService.getInteractionStats();
       res.json({ success: true, data: stats });
     } catch (error) {
       console.error('Error fetching email interaction stats:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch email interaction stats"
       });
     }
   });
-  
+
   app.get("/api/email-interactions/top-engaged", async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 50;
@@ -726,98 +495,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ success: true, data: users });
     } catch (error) {
       console.error('Error fetching top engaged users:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch top engaged users"
       });
     }
   });
-  
-  app.get("/api/email-interactions/bounced", async (req, res) => {
+
+  app.get("/api/email-interactions/bounced", async (_req, res) => {
     try {
       const users = await userEmailInteractionService.getBouncedUsers();
       res.json({ success: true, data: users });
     } catch (error) {
       console.error('Error fetching bounced users:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch bounced users"
       });
     }
   });
-  
-  app.get("/api/email-interactions/spam-reporters", async (req, res) => {
+
+  app.get("/api/email-interactions/spam-reporters", async (_req, res) => {
     try {
       const users = await userEmailInteractionService.getSpamReporters();
       res.json({ success: true, data: users });
     } catch (error) {
       console.error('Error fetching spam reporters:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch spam reporters"
       });
     }
   });
-  
+
   app.get("/api/email-interactions/lookup", async (req, res) => {
     try {
       const email = req.query.email as string;
       if (!email) {
         return res.status(400).json({ success: false, error: "Email parameter required" });
       }
-      
+
       const interaction = await userEmailInteractionService.getInteractionByEmail(email);
       res.json({ success: true, data: interaction });
     } catch (error) {
       console.error('Error looking up email interactions:', error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to lookup email interactions"
       });
     }
   });
 
-  // Product endpoints
-  app.post("/api/products", requireApiKey, async (req, res) => {
-    try {
-      const productData = insertProductSchema.parse(req.body);
-      const product = await storage.createProduct(productData);
-      res.json({ success: true, data: product });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ success: false, error: "Invalid product data", details: error.errors });
-      }
-      res.status(500).json({ success: false, error: "Failed to create product" });
-    }
-  });
-
-  app.get("/api/products", async (req, res) => {
-    try {
-      const limit = parseInt(req.query.limit as string) || 100;
-      const skip = parseInt(req.query.skip as string) || 0;
-      const products = await storage.getAllProducts(limit, skip);
-      res.json({ success: true, data: products });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to fetch products" });
-    }
-  });
-
-  // Financial data endpoint
-  app.get("/api/users/:id/financial", async (req, res) => {
-    try {
-      const financial = await storage.getFinancial(req.params.id);
-      res.json({ success: true, data: financial });
-    } catch (error) {
-      res.status(500).json({ success: false, error: "Failed to fetch financial data" });
-    }
-  });
-
-  // Segment endpoints
+  // Segment endpoints (PostgreSQL via Drizzle)
   app.get("/api/segments", async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 100;
       const skip = parseInt(req.query.skip as string) || 0;
-      const segments = await storage.getAllSegments(limit, skip);
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .orderBy(desc(segmentsTable.createdAt))
+        .limit(limit)
+        .offset(skip);
       res.json({ success: true, data: segments });
     } catch (error) {
       res.status(500).json({ success: false, error: "Failed to fetch segments" });
@@ -827,32 +566,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/segments", async (req, res) => {
     try {
       const segmentData = insertSegmentSchema.parse(req.body);
-      const segment = await storage.createSegment(segmentData);
-      
-      // Calculate segment users using MongoDB with enriched data
-      console.log(`🔍 Calculating users for new segment with ${segmentData.rules?.length || 0} rules`);
-      const result = await mongoSegmentationService.calculateSegment(segmentData.rules || []);
-      
-      await storage.updateSegment(segment._id!, {
-        userIds: result.userIds,
-        userCount: result.userCount,
-        lastCalculated: new Date()
-      });
-      
-      // Fetch updated segment
-      const updatedSegment = await storage.getSegment(segment._id!);
-      res.json({ success: true, data: updatedSegment });
+
+      const id = nanoid();
+      const rules = segmentData.rules || [];
+
+      // Calculate segment users
+      console.log(`Calculating users for new segment with ${rules.length} rules`);
+      const result = await segmentationService.calculateSegment(rules);
+
+      const [segment] = await db
+        .insert(segmentsTable)
+        .values({
+          id,
+          name: segmentData.name,
+          description: segmentData.description || null,
+          rules: rules as any,
+          userIds: result.userIds,
+          userCount: result.userCount,
+          isActive: true,
+          folderId: (segmentData as any).folderId || null,
+          lastCalculated: new Date(),
+        })
+        .returning();
+
+      res.json({ success: true, data: segment });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ success: false, error: "Invalid segment data", details: error.errors });
       }
+      console.error("Error creating segment:", error);
       res.status(500).json({ success: false, error: "Failed to create segment" });
     }
   });
 
   app.get("/api/segments/:id", async (req, res) => {
     try {
-      const segment = await storage.getSegment(req.params.id);
+      const [segment] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.id, req.params.id))
+        .limit(1);
       if (!segment) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
@@ -865,36 +618,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/segments/:id", async (req, res) => {
     try {
       const updates = req.body;
-      const segment = await storage.updateSegment(req.params.id, updates);
+
+      // Build update object
+      const updateData: any = { updatedAt: new Date() };
+      if (updates.name !== undefined) updateData.name = updates.name;
+      if (updates.description !== undefined) updateData.description = updates.description;
+      if (updates.isActive !== undefined) updateData.isActive = updates.isActive;
+      if (updates.folderId !== undefined) updateData.folderId = updates.folderId;
+      if (updates.rules !== undefined) updateData.rules = updates.rules;
+
+      // Recalculate if rules changed
+      if (updates.rules) {
+        console.log(`Recalculating segment ${req.params.id}`);
+        const result = await segmentationService.calculateSegment(updates.rules);
+        updateData.userIds = result.userIds;
+        updateData.userCount = result.userCount;
+        updateData.lastCalculated = new Date();
+      }
+
+      const [segment] = await db
+        .update(segmentsTable)
+        .set(updateData)
+        .where(eq(segmentsTable.id, req.params.id))
+        .returning();
+
       if (!segment) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
-      
-      // Recalculate segment users if rules changed - now uses MongoDB
-      if (updates.rules) {
-        console.log(`♻️ Recalculating segment ${req.params.id} with enriched data`);
-        const result = await mongoSegmentationService.calculateSegment(updates.rules);
-        
-        await storage.updateSegment(req.params.id, {
-          userIds: result.userIds,
-          userCount: result.userCount,
-          lastCalculated: new Date()
-        });
-        
-        const updatedSegment = await storage.getSegment(req.params.id);
-        res.json({ success: true, data: updatedSegment });
-      } else {
-        res.json({ success: true, data: segment });
-      }
+
+      res.json({ success: true, data: segment });
     } catch (error) {
+      console.error("Error updating segment:", error);
       res.status(500).json({ success: false, error: "Failed to update segment" });
     }
   });
 
   app.delete("/api/segments/:id", async (req, res) => {
     try {
-      const success = await storage.deleteSegment(req.params.id);
-      if (!success) {
+      const [deleted] = await db
+        .delete(segmentsTable)
+        .where(eq(segmentsTable.id, req.params.id))
+        .returning({ id: segmentsTable.id });
+
+      if (!deleted) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
       res.json({ success: true });
@@ -908,23 +674,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const range = (req.query.range as string) || '30d';
       const granularity = (req.query.granularity as Granularity) || 'daily';
-      
+
       const { startDate, endDate } = getDateRange(range);
-      
+
       const allSegmentsHistory = await segmentHistoryService.getAllSegmentsHistory(
         startDate,
         endDate,
         granularity
       );
-      
+
       const totalUsersHistory = await segmentHistoryService.getTotalUsersHistory(
         startDate,
         endDate,
         granularity
       );
-      
-      res.json({ 
-        success: true, 
+
+      res.json({
+        success: true,
         data: {
           segments: allSegmentsHistory,
           totalUsers: totalUsersHistory,
@@ -943,20 +709,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { segmentId } = req.params;
       const range = (req.query.range as string) || '30d';
       const granularity = (req.query.granularity as Granularity) || 'daily';
-      
+
       const { startDate, endDate } = getDateRange(range);
-      
+
       const history = await segmentHistoryService.getHistory(
         segmentId,
         startDate,
         endDate,
         granularity
       );
-      
+
       if (!history) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
-      
+
       res.json({ success: true, data: history });
     } catch (error: any) {
       console.error('Error fetching segment history:', error);
@@ -964,11 +730,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/segments/history/snapshot", async (req, res) => {
+  app.post("/api/segments/history/snapshot", async (_req, res) => {
     try {
       const result = await segmentHistoryService.recordAllSegmentsSnapshot();
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         data: {
           recorded: result.recorded,
           errors: result.errors,
@@ -981,76 +747,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Dashboard settings endpoints
-  const { DashboardSettings } = await import("./models/DashboardSettings");
-  
-  app.get("/api/dashboard/settings/analytics", async (req, res) => {
-    try {
-      const settings = await DashboardSettings.findOne({ key: "analytics" });
-      res.json({ 
-        success: true, 
-        data: {
-          selectedSegments: settings?.analyticsSelectedSegments || []
-        }
-      });
-    } catch (error: any) {
-      console.error('Error fetching dashboard settings:', error);
-      res.status(500).json({ success: false, error: error.message || "Failed to fetch settings" });
-    }
-  });
-
-  app.post("/api/dashboard/settings/analytics/segments", async (req, res) => {
-    try {
-      const { segmentIds } = req.body;
-      if (!Array.isArray(segmentIds)) {
-        return res.status(400).json({ success: false, error: "segmentIds must be an array" });
-      }
-      
-      await DashboardSettings.findOneAndUpdate(
-        { key: "analytics" },
-        { 
-          key: "analytics",
-          analyticsSelectedSegments: segmentIds,
-          updatedAt: new Date()
-        },
-        { upsert: true, new: true }
-      );
-      
-      res.json({ success: true, data: { segmentIds } });
-    } catch (error: any) {
-      console.error('Error saving dashboard settings:', error);
-      res.status(500).json({ success: false, error: error.message || "Failed to save settings" });
-    }
-  });
-
-  // Segment preview endpoint - now uses MongoDB with enriched data
+  // Segment preview endpoint
   app.post("/api/segments/preview", async (req, res) => {
     try {
       const { rules } = req.body;
       if (!rules || !Array.isArray(rules)) {
         return res.status(400).json({ success: false, error: "Rules array is required" });
       }
-      
-      console.log(`🔍 Previewing segment with ${rules.length} rules using enriched MongoDB data`);
-      
-      // Use MongoDB segmentation service with enriched profile data
-      const result = await mongoSegmentationService.calculateSegment(rules);
-      
-      // Format response for frontend
-      res.json({ 
-        success: true, 
+
+      console.log(`Previewing segment with ${rules.length} rules`);
+
+      const result = await segmentationService.calculateSegment(rules);
+
+      res.json({
+        success: true,
         data: {
           users: result.preview || [],
-          count: result.userCount, // Use 'count' for consistency with frontend
-          userIds: result.userIds.slice(0, 10), // Preview first 10 IDs
-          message: `Found ${result.userCount} users matching criteria using enriched profile data`
+          count: result.userCount,
+          userIds: result.userIds.slice(0, 10),
+          message: `Found ${result.userCount} users matching criteria`
         }
       });
     } catch (error) {
       console.error("Segment preview error:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to preview segment with enriched data",
+      res.status(500).json({
+        success: false,
+        error: "Failed to preview segment",
         details: error instanceof Error ? error.message : String(error)
       });
     }
@@ -1060,88 +782,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/segments/:id/recalculate", async (req, res) => {
     try {
       const { id } = req.params;
-      console.log(`🔄 Recalculating segment ${id} with enriched MongoDB data`);
-      
-      // Get segment via storage layer
-      const segment = await storage.getSegment(id);
-      
+      console.log(`Recalculating segment ${id}`);
+
+      const [segment] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.id, id))
+        .limit(1);
+
       if (!segment) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Segment not found" 
-        });
+        return res.status(404).json({ success: false, error: "Segment not found" });
       }
-      
-      if (!segment.rules || segment.rules.length === 0) {
-        return res.status(400).json({ 
-          success: false, 
-          error: "Segment has no rules to calculate" 
-        });
+
+      const rules = (segment.rules as any[]) || [];
+      if (rules.length === 0) {
+        return res.status(400).json({ success: false, error: "Segment has no rules to calculate" });
       }
-      
+
       const startTime = Date.now();
-      const result = await mongoSegmentationService.calculateSegment(segment.rules);
+      const result = await segmentationService.calculateSegment(rules);
       const executionTime = Date.now() - startTime;
-      
-      // Update via storage layer to ensure consistency
-      const updatedSegment = await storage.updateSegment(id, {
-        userIds: result.userIds,
-        userCount: result.userCount,
-        lastCalculated: new Date()
-      });
-      
-      console.log(`✅ Recalculated segment "${segment.name}" - ${result.userCount} users in ${executionTime}ms`);
-      
-      res.json({ 
-        success: true, 
+
+      await db
+        .update(segmentsTable)
+        .set({
+          userIds: result.userIds,
+          userCount: result.userCount,
+          lastCalculated: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(segmentsTable.id, id));
+
+      console.log(`Recalculated segment "${segment.name}" - ${result.userCount} users in ${executionTime}ms`);
+
+      res.json({
+        success: true,
         message: `Recalculated segment "${segment.name}"`,
         data: {
           segmentId: id,
           segmentName: segment.name,
           userCount: result.userCount,
           executionTime,
-          lastCalculated: updatedSegment?.lastCalculated || new Date()
+          lastCalculated: new Date()
         }
       });
     } catch (error) {
       console.error("Segment recalculation error:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to recalculate segment",
         details: error instanceof Error ? error.message : String(error)
       });
     }
   });
 
-  // Recalculate all segments endpoint - now uses MongoDB with enriched data  
-  app.post("/api/segments/recalculate", async (req, res) => {
+  // Recalculate all segments endpoint
+  app.post("/api/segments/recalculate", async (_req, res) => {
     try {
-      console.log("🔄 Recalculating all segments with enriched MongoDB data");
-      
-      const segments = await storage.getAllSegments();
+      console.log("Recalculating all segments");
+
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.isActive, true));
+
       let recalculated = 0;
-      
+
       for (const segment of segments) {
-        if (segment.rules && segment.rules.length > 0) {
-          const result = await mongoSegmentationService.calculateSegment(segment.rules);
-          await storage.updateSegment(segment._id, {
-            userIds: result.userIds,
-            userCount: result.userCount,
-            lastCalculated: new Date()
-          });
+        const rules = (segment.rules as any[]) || [];
+        if (rules.length > 0) {
+          const result = await segmentationService.calculateSegment(rules);
+          await db
+            .update(segmentsTable)
+            .set({
+              userIds: result.userIds,
+              userCount: result.userCount,
+              lastCalculated: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(segmentsTable.id, segment.id));
           recalculated++;
         }
       }
-      
-      res.json({ 
-        success: true, 
-        message: `Recalculated ${recalculated} segments using enriched profile data`,
-        recalculatedCount: recalculated 
+
+      res.json({
+        success: true,
+        message: `Recalculated ${recalculated} segments`,
+        recalculatedCount: recalculated
       });
     } catch (error) {
       console.error("Segment recalculation error:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to recalculate segments",
         details: error instanceof Error ? error.message : String(error)
       });
@@ -1151,13 +883,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Google Sheets contact enrichment with configurable URL
   app.post("/api/users/enrich-from-sheets", async (req, res) => {
     try {
-      console.log("🔍 Starting Google Sheets contact enrichment...");
-      
-      // Get sheet URL and override setting from request body or use defaults
+      console.log("Starting Google Sheets contact enrichment...");
+
       const { sheetUrl, overrideExisting } = req.body || {};
       let csvUrl = "https://docs.google.com/spreadsheets/d/1AkepERIzbe9S_gjx4HHVo6QwpiCeqb9QTwxBzrlLYSo/export?format=csv&gid=2094426874";
-      
-      // Convert Google Sheets URL to CSV export URL if provided
+
       if (sheetUrl) {
         try {
           const url = new URL(sheetUrl);
@@ -1166,33 +896,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const gidMatch = url.hash.match(/gid=(\d+)/);
           const gid = gidMatch ? gidMatch[1] : '0';
           csvUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=${gid}`;
-          console.log(`📊 Using custom sheet URL: ${csvUrl}`);
+          console.log(`Using custom sheet URL: ${csvUrl}`);
         } catch (urlError) {
           console.warn("Invalid sheet URL provided, using default:", urlError);
         }
       }
-      
-      // Fetch data from Google Sheets
+
       const response = await fetch(csvUrl);
-      
+
       if (!response.ok) {
         throw new Error(`Failed to fetch Google Sheets data: ${response.statusText}`);
       }
-      
+
       const csvData = await response.text();
-      
-      // Initialize enrichment service
+
       const enrichmentService = new GoogleSheetsEnrichmentService();
-      
-      // Perform enrichment with override setting
       const result = await enrichmentService.enrichUsers(csvData, overrideExisting || false);
-      
-      console.log("✅ Google Sheets enrichment completed successfully");
+
+      console.log("Google Sheets enrichment completed successfully");
       res.json({ success: true, message: "Contact enrichment completed", data: result });
     } catch (error) {
       console.error("Error enriching contacts from Google Sheets:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         message: "Failed to enrich contacts from Google Sheets",
         error: error instanceof Error ? error.message : 'Unknown error'
       });
@@ -1200,7 +926,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // SendGrid integration endpoints
-  app.get("/api/sendgrid/status", async (req, res) => {
+  app.get("/api/sendgrid/status", async (_req, res) => {
     try {
       const result = await testConnection();
       res.json(result);
@@ -1209,7 +935,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/sendgrid/lists", async (req, res) => {
+  app.get("/api/sendgrid/lists", async (_req, res) => {
     try {
       const result = await getContactLists();
       res.json(result);
@@ -1224,21 +950,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!name) {
         return res.status(400).json({ success: false, error: "List name is required" });
       }
-      
-      let users = [];
+
+      let users: any[] = [];
       if (segmentId) {
-        const segment = await storage.getSegment(segmentId);
-        if (!segment || !segment.userIds) {
+        const [segment] = await db
+          .select()
+          .from(segmentsTable)
+          .where(eq(segmentsTable.id, segmentId))
+          .limit(1);
+
+        if (!segment || !segment.userIds || (segment.userIds as string[]).length === 0) {
           return res.status(404).json({ success: false, error: "Segment not found or empty" });
         }
-        
-        // Fetch users in segment
-        users = await Promise.all(
-          segment.userIds.map((userId: string) => storage.getUser(userId))
-        );
-        users = users.filter(Boolean); // Remove undefined users
+
+        const userIds = segment.userIds as string[];
+        // Fetch users in batches
+        const BATCH_SIZE = 500;
+        for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+          const batch = userIds.slice(i, i + BATCH_SIZE);
+          const batchUsers = await db
+            .select()
+            .from(usersTable)
+            .where(inArray(usersTable.id, batch));
+          users.push(...batchUsers);
+        }
       }
-      
+
       const result = await createContactList({ name, users, segmentId });
       res.json(result);
     } catch (error) {
@@ -1250,15 +987,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/export/users", async (req, res) => {
     try {
       const format = req.query.format as string || 'json';
-      const users = await storage.getAllUsers(10000); // Large limit for export
-      
+      const result = await userRepository.findUsers({ limit: 10000 });
+      const users = result.users;
+
       if (format === 'csv') {
-        const fields = ['_id', 'username', 'email', 'firstName', 'lastName', 'phone'];
-        const csvData = users.map(user => 
+        const fields = ['id', 'email', 'firstName', 'lastName', 'phone'];
+        const csvData = users.map(user =>
           fields.map(field => (user as any)[field] || '').join(',')
         );
         const csv = [fields.join(','), ...csvData].join('\n');
-        
+
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename=users.csv');
         res.send(csv);
@@ -1271,103 +1009,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ success: false, error: "Failed to export users" });
     }
   });
-  
+
   // Export users with filters support (POST endpoint for UserProfiles page)
   app.post("/api/users/export", async (req, res) => {
     try {
       const { search, filters } = req.body;
-      console.log(`📋 Exporting users with search="${search || ''}", filters:`, JSON.stringify(filters || {}, null, 2));
-      
-      // Build filter object for aggregation service
-      const queryFilters: any = {};
-      
+
+      const params: any = {
+        limit: 50000,
+        offset: 0,
+        search: search || undefined,
+        sortBy: 'email',
+        sortOrder: 'asc' as const,
+      };
+
       if (filters?.source && filters.source !== "all") {
-        queryFilters.source = filters.source;
+        params.source = filters.source;
       }
-      
       if (filters?.emailConsent !== null && filters?.emailConsent !== undefined) {
-        queryFilters.emailConsent = filters.emailConsent;
+        params.consentEmail = filters.emailConsent;
       }
-      
       if (filters?.smsConsent !== null && filters?.smsConsent !== undefined) {
-        queryFilters.smsConsent = filters.smsConsent;
+        params.consentSms = filters.smsConsent;
       }
-      
       if (filters?.country && filters.country !== "all") {
-        queryFilters.country = filters.country;
+        params.country = filters.country;
       }
-      
-      if (filters?.hasPhone !== null && filters?.hasPhone !== undefined) {
-        queryFilters.hasPhone = filters.hasPhone;
-      }
-      
-      if (filters?.hasName !== null && filters?.hasName !== undefined) {
-        queryFilters.hasName = filters.hasName;
-      }
-      
-      // Fetch users with filters (large limit for export)
-      const result = await enhancedUserAggregationService.getAggregatedUsers(
-        0, // page
-        50000, // limit (max export)
-        search || '',
-        queryFilters,
-        'email',
-        'asc'
-      );
-      
+
+      const result = await userRepository.findUsers(params);
       const users = result.users;
-      console.log(`📊 Exporting ${users.length} users matching filters`);
-      
-      // Generate CSV
-      const csvHeaders = 'Email,First Name,Last Name,Phone,Country,Source,Email Consent,SMS Consent,Interest';
-      
+      console.log(`Exporting ${users.length} users matching filters`);
+
+      const csvHeaders = 'Email,First Name,Last Name,Phone,Country,Source,Email Consent,SMS Consent';
+
       const csvData = users.map(user => {
-        const profile = (user as any).profile || {};
-        const metadata = (user as any).metadata || {};
-        const customFields = metadata.customFields || {};
-        const rawSFData = (user as any).rawSFData || {};
-        const sitefinityProfile = rawSFData.sitefinityProfile || {};
-        const profileData = sitefinityProfile.profileData || {};
-        
-        const email = user.email || '';
-        const firstName = profile.firstName || user.firstName || '';
-        const lastName = profile.lastName || user.lastName || '';
-        const phone = (user as any).contact?.phone || user.phone || '';
-        const country = customFields.country || sitefinityProfile.country || profileData.country || profile.country || '';
-        const source = user._source || user.userType || 'unknown';
-        const emailConsent = customFields.consent !== undefined ? customFields.consent : 
-                            (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : 
-                            (profileData.consent !== undefined ? profileData.consent : ''));
-        const smsConsent = customFields.consent_sms !== undefined ? customFields.consent_sms :
-                          (sitefinityProfile.consent_sms || profileData.consent_sms || '');
-        const interests = customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests || '';
-        
-        // Escape CSV values
         const escape = (v: any) => `"${String(v || '').replace(/"/g, '""')}"`;
-        
+
         return [
-          escape(email),
-          escape(firstName),
-          escape(lastName),
-          escape(phone),
-          escape(country),
-          escape(source),
-          escape(emailConsent),
-          escape(smsConsent),
-          escape(interests)
+          escape(user.email),
+          escape(user.firstName),
+          escape(user.lastName),
+          escape(user.phone),
+          escape(user.country),
+          escape(user.source || user.userType || 'unknown'),
+          escape(user.consentEmail ? 'Yes' : 'No'),
+          escape(user.consentSms ? 'Yes' : 'No'),
         ].join(',');
       });
-      
+
       const csv = [csvHeaders, ...csvData].join('\n');
-      
-      // Include source in filename if filtered
+
       const sourceLabel = filters?.source && filters.source !== 'all' ? `-${filters.source}` : '';
       const filename = `users-export${sourceLabel}-${new Date().toISOString().split('T')[0]}.csv`;
-      
+
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
       res.send(csv);
-      
+
     } catch (error) {
       console.error("Error exporting users:", error);
       res.status(500).json({ success: false, error: "Failed to export users" });
@@ -1377,89 +1075,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/export/segments/:id", async (req, res) => {
     try {
       const format = req.query.format as string || 'json';
-      const segment = await storage.getSegment(req.params.id);
-      
+
+      const [segment] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.id, req.params.id))
+        .limit(1);
+
       if (!segment) {
         return res.status(404).json({ success: false, error: "Segment not found" });
       }
-      
-      // Recalculate segment dynamically using MongoDB segmentation service
-      console.log(`🔍 Recalculating segment "${segment.name}" for export`);
-      const segmentResult = await mongoSegmentationService.calculateSegment(segment.rules || []);
-      
+
+      // Recalculate segment dynamically
+      const rules = (segment.rules as any[]) || [];
+      console.log(`Recalculating segment "${segment.name}" for export`);
+      const segmentResult = await segmentationService.calculateSegment(rules);
+
       if (segmentResult.userIds.length === 0) {
         return res.status(404).json({ success: false, error: "No users found in segment" });
       }
-      
-      // Fetch all enriched users from MongoDB (no limit - export full segment)
-      const exportLimit = segmentResult.userIds.length;
-      
-      // Get enriched user data using same method as ActiveCampaign export
-      const users = await enhancedUserAggregationService.getAggregatedUsers(
-        0, // page (first page)
-        exportLimit, // limit (full segment)
-        '', // searchTerm
-        {
-          userIds: segmentResult.userIds // Filter by segment user IDs (all)
-        },
-        'email', // sortBy
-        'asc' // sortOrder
-      );
-      
-      const enrichedUsers = users.users;
-      console.log(`📊 Exporting ${enrichedUsers.length} users with enriched data`);
-      
+
+      // Fetch all users in segment
+      const userIds = segmentResult.userIds;
+      const BATCH_SIZE = 500;
+      let enrichedUsers: any[] = [];
+
+      for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+        const batch = userIds.slice(i, i + BATCH_SIZE);
+        const batchUsers = await db
+          .select()
+          .from(usersTable)
+          .where(inArray(usersTable.id, batch));
+        enrichedUsers.push(...batchUsers);
+      }
+
+      console.log(`Exporting ${enrichedUsers.length} users`);
+
       if (format === 'csv') {
-        // Include all fields sent to ActiveCampaign
-        const csvHeaders = 'Email,First Name,Last Name,Phone,Language (Country),GDPR Consent,SMS Consent,Interest';
-        
+        const csvHeaders = 'Email,First Name,Last Name,Phone,Country,GDPR Consent,SMS Consent';
+
         const csvData = enrichedUsers.map(user => {
-          // Extract data from enriched structure (metadata.customFields.* or rawSFData.sitefinityProfile.*)
-          const profile = (user as any).profile || {};
-          const metadata = (user as any).metadata || {};
-          const customFields = metadata.customFields || {};
-          const rawSFData = (user as any).rawSFData || {};
-          const sitefinityProfile = rawSFData.sitefinityProfile || {};
-          const profileData = sitefinityProfile.profileData || {};
-          
-          // Get data from either customFields (new structure) or sitefinityProfile (old structure)
-          const country = customFields.country || sitefinityProfile.country || profileData.country;
-          const consent = customFields.consent !== undefined ? customFields.consent : (sitefinityProfile.consent !== undefined ? sitefinityProfile.consent : profileData.consent);
-          const consentSms = customFields.consent_sms !== undefined ? customFields.consent_sms : (sitefinityProfile.consent_sms || profileData.consent_sms);
-          const interests = customFields.Interests || sitefinityProfile.Interests || profileData.Interests || profile.Interests;
-          
-          // Map Interest field (0 & 1 = both, 2 = women, 3 = men)
-          let interestValue = '';
-          if (interests === '0' || interests === 0 || interests === '1' || interests === 1) {
-            interestValue = 'Both (Women & Men)';
-          } else if (interests === '2' || interests === 2) {
-            interestValue = 'Women';
-          } else if (interests === '3' || interests === 3) {
-            interestValue = 'Men';
-          }
-          
-          // Extract fields
-          const email = user.email || '';
-          const firstName = profile.firstName || user.firstName || '';
-          const lastName = profile.lastName || user.lastName || '';
-          
-          // Validate and format phone number (handle empty string fallback correctly)
-          const userCountry = country || profile.country;
-          const contactPhone = (user as any).contact?.phone;
-          const userPhone = user.phone;
-          const rawPhone = (contactPhone && contactPhone.trim()) ? contactPhone : (userPhone || '');
-          const phoneValidation = validateAndFormatPhone(rawPhone, userCountry);
+          const rawPhone = user.phone || '';
+          const phoneValidation = validateAndFormatPhone(rawPhone, user.country);
           const phone = phoneValidation?.valid ? phoneValidation.formatted : '';
-          
-          const language = (country || '').toLowerCase();
-          
-          // GDPR Consent - normalize to proper boolean check (handle string '0' vs '1')
-          const gdprConsent = (consent === '1' || consent === 1 || consent === true) ? 'Yes' : 'No';
-          
-          // SMS Consent - check multiple sources with proper boolean normalization
-          const smsConsent = (consentSms === '1' || consentSms === 1 || consentSms === true) ? 'Yes' : 'No';
-          
-          // Build CSV row
+
+          const gdprConsent = user.consentEmail ? 'Yes' : 'No';
+          const smsConsent = user.consentSms ? 'Yes' : 'No';
+
           const escapeCSV = (value: any) => {
             const str = String(value || '');
             if (str.includes(',') || str.includes('"') || str.includes('\n')) {
@@ -1467,33 +1129,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
             return str;
           };
-          
+
           return [
-            escapeCSV(email),
-            escapeCSV(firstName),
-            escapeCSV(lastName),
+            escapeCSV(user.email),
+            escapeCSV(user.firstName),
+            escapeCSV(user.lastName),
             escapeCSV(phone),
-            escapeCSV(language),
+            escapeCSV(user.country),
             escapeCSV(gdprConsent),
             escapeCSV(smsConsent),
-            escapeCSV(interestValue)
           ].join(',');
         });
-        
+
         const csv = [csvHeaders, ...csvData].join('\n');
-        
+
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_export.csv`);
         res.send(csv);
       } else {
-        // JSON export with full enriched data
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Content-Disposition', `attachment; filename=${segment.name.replace(/[^a-zA-Z0-9]/g, '_')}_export.json`);
-        res.json({ 
-          success: true, 
+        res.json({
+          success: true,
           data: {
             segment: {
-              id: segment._id,
+              id: segment.id,
               name: segment.name,
               description: segment.description,
               totalUsers: segmentResult.userCount,
@@ -1509,66 +1169,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Optimized database sync routes
-  // MongoDB-only approach - sync no longer needed
-  app.post('/api/sync/sf-users', async (req, res) => {
+  // Country stats endpoint
+  app.get("/api/users/countries", async (_req, res) => {
     try {
-      const userCount = await enhancedMongoUserService.getUserCount();
-      
-      res.json({ 
-        success: true, 
-        message: `MongoDB-only: ${userCount} users already available - no sync needed`,
-        data: {
-          synced: 0,
-          skipped: userCount,
-          errors: 0
-        }
-      });
-    } catch (error) {
-      console.error('Error getting MongoDB user count:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: `Failed to get user count: ${error instanceof Error ? error.message : 'Unknown error'}` 
-      });
-    }
-  });
+      const result = await db
+        .select({
+          country: usersTable.country,
+          c: count(),
+        })
+        .from(usersTable)
+        .groupBy(usersTable.country)
+        .orderBy(desc(count()));
 
-  // MongoDB-only approach - sync status not needed
-  app.get('/api/sync/status', async (req, res) => {
-    try {
-      const userCount = await enhancedMongoUserService.getUserCount();
-      
-      res.json({
-        success: true,
-        data: {
-          isRunning: false,
-          lastSyncTime: new Date().toISOString(),
-          mongoCount: userCount,
-          needsSync: false
-        }
-      });
+      res.json({ success: true, data: result });
     } catch (error) {
-      console.error('Error getting user count:', error);
-      res.status(500).json({ success: false, error: 'Failed to get user count' });
-    }
-  });
-
-  // Seed database endpoint (for testing)
-  app.post("/api/seed", async (req, res) => {
-    try {
-      const result = await seedDatabase();
-      res.json({ 
-        success: true, 
-        message: "Database seeded successfully", 
-        data: result 
-      });
-    } catch (error) {
-      console.error("Seed error:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to seed database",
-        details: error instanceof Error ? error.message : "Unknown error"
-      });
+      res.status(500).json({ success: false, error: "Failed to fetch country stats" });
     }
   });
 
@@ -1580,22 +1195,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Register ActiveCampaign export routes
   setupActiveCampaignExportRoutes(app);
-  
+
   // System jobs routes
   app.use('/api/jobs/system', systemJobsRouter);
-
-  // Register newsletter users routes
-  app.use('/api/newsletter-users', newsletterUsersRouter);
 
   // Register opt-outs routes
   app.use('/api/optouts', optoutsRouter);
 
   // Register pixel/order tracking routes
   app.use('/api/pixel', pixelRouter);
-  
+
   // Register CSV export routes
   app.use('/api/csv-export', csvExportRouter);
-  
+
   // Register workflow routes
   app.use('/api/workflows', workflowsRouter);
 
@@ -1603,7 +1215,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use('/api/email-builder', emailBuilderRouter);
   app.use('/api/module-styles', moduleStylesRouter);
   app.use('/api/image-library', imageLibraryRouter);
-  
+
   // Test email chunks (saved test email groups)
   app.use('/api/test-email-chunks', testEmailChunksRouter);
 
@@ -1618,13 +1230,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use('/api/agents', agentOrchestrationRouter);
   app.use('/api/agent-test', agentTestRouter);
 
+  // Excel import routes
+  app.use('/api/excel-import', excelImportRouter);
+
   // Seed default email modules on startup
-  emailBuilderService.seedDefaultModules().catch(err => 
+  emailBuilderService.seedDefaultModules().catch(err =>
     console.error('Failed to seed default email modules:', err)
   );
-  
+
+  // System settings API
+  app.get('/api/settings/:key', isAuthenticated, async (req, res) => {
+    try {
+      const [row] = await db
+        .select()
+        .from(systemSettingsTable)
+        .where(eq(systemSettingsTable.key, req.params.key))
+        .limit(1);
+      res.json({ key: req.params.key, value: row?.value ?? null });
+    } catch (error) {
+      console.error('Error fetching setting:', error);
+      res.status(500).json({ error: 'Failed to fetch setting' });
+    }
+  });
+
+  app.put('/api/settings/:key', isAuthenticated, async (req, res) => {
+    try {
+      const { value } = req.body;
+      await db
+        .insert(systemSettingsTable)
+        .values({ key: req.params.key, value, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: systemSettingsTable.key,
+          set: { value, updatedAt: new Date() },
+        });
+      res.json({ success: true, key: req.params.key, value });
+    } catch (error) {
+      console.error('Error saving setting:', error);
+      res.status(500).json({ error: 'Failed to save setting' });
+    }
+  });
+
+  // Disable pixel: delete all orders, carts, pixel_queue, unknown_users
+  app.post('/api/settings/pixel/disable', isAuthenticated, async (req, res) => {
+    try {
+      await db.execute(sql`DELETE FROM orders`);
+      await db.execute(sql`DELETE FROM carts`);
+      await db.execute(sql`DELETE FROM pixel_queue`);
+      await db.execute(sql`DELETE FROM unknown_users`);
+
+      await db
+        .insert(systemSettingsTable)
+        .values({ key: 'pixel_enabled', value: false, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: systemSettingsTable.key,
+          set: { value: false, updatedAt: new Date() },
+        });
+
+      console.log('Pixel disabled - cleared orders, carts, pixel_queue, unknown_users');
+      res.json({ success: true, message: 'Pixel disabled and all tracking data removed' });
+    } catch (error) {
+      console.error('Error disabling pixel:', error);
+      res.status(500).json({ error: 'Failed to disable pixel' });
+    }
+  });
+
   // Serve pixel.js script for e-commerce tracking
-  app.get('/pixel.js', (req, res) => {
+  app.get('/pixel.js', (_req, res) => {
     const pixelPath = path.resolve(process.cwd(), 'public', 'pixel.js');
     if (fs.existsSync(pixelPath)) {
       res.setHeader('Content-Type', 'application/javascript');
@@ -1632,468 +1303,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.sendFile(pixelPath);
     } else {
       res.status(404).send('// Pixel script not found');
-    }
-  });
-
-  // Debug collections endpoint
-  app.get('/api/debug/collections', requireApiKey, async (req, res) => {
-    try {
-      console.log('🧪 Hitting debug/collections endpoint (main routes)');
-      const result = await enhancedUserAggregationService.debugCollections();
-      console.log('🧪 debug result keys:', Object.keys(result));
-      console.log('🧪 collections found:', result.allCollections?.length || 'none');
-      res.json({ success: true, data: result });
-    } catch (error: any) {
-      console.error('❌ Debug collections failed:', error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Create enhanced unified all_users collection with complete profile data
-  app.post('/api/aggregation/create-enhanced', requireApiKey, async (req, res) => {
-    try {
-      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
-      console.log('🚀 Starting enhanced 3-stage aggregation pipeline job...');
-      const result = await unifiedCollectionJobManager.startEnhancedUnifiedCollectionJob();
-      
-      res.json({
-        success: true,
-        data: result,
-        message: result.message
-      });
-    } catch (error: any) {
-      console.error('❌ Enhanced aggregation job failed to start:', error);
-      res.status(500).json({
-        success: false,
-        error: error.message || 'Failed to start enhanced unified collection job'
-      });
-    }
-  });
-
-  // Create unified all_users collection endpoint (background job - Legacy)
-  app.post('/api/aggregation/create-unified', async (req, res) => {
-    try {
-      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
-      console.log('🔄 Starting unified all_users collection creation job...');
-      const result = await unifiedCollectionJobManager.startUnifiedCollectionJob();
-      
-      res.json({
-        success: true,
-        data: result,
-        message: result.message
-      });
-    } catch (error) {
-      console.error('Error starting unified collection job:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to start unified collection job',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
-
-  // Get unified collection job status
-  app.get('/api/aggregation/job-status/:jobId?', async (req, res) => {
-    try {
-      const { unifiedCollectionJobManager } = await import('./services/unified-collection-job');
-      const { jobId } = req.params;
-      
-      if (jobId) {
-        const job = unifiedCollectionJobManager.getJobStatus(jobId);
-        if (!job) {
-          return res.status(404).json({
-            success: false,
-            error: 'Job not found'
-          });
-        }
-        res.json({
-          success: true,
-          data: job
-        });
-      } else {
-        // Get current running job
-        const currentJob = unifiedCollectionJobManager.getCurrentJob();
-        res.json({
-          success: true,
-          data: currentJob
-        });
-      }
-    } catch (error) {
-      console.error('Error getting job status:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to get job status',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
-
-  // Create indexes for manual_raw_contacts collection endpoint
-  app.post('/api/aggregation/create-newsletter-indexes', async (req, res) => {
-    try {
-      console.log('🔄 Creating indexes for manual_raw_contacts collection...');
-      const result = await enhancedUserAggregationService.createManualContactsIndexes();
-      
-      res.json({
-        success: true,
-        data: result,
-        message: result.message
-      });
-    } catch (error) {
-      console.error('Error creating newsletter indexes:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to create newsletter indexes',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
-
-  // Create indexes for activity fields (for segmentation performance)
-  app.post('/api/aggregation/create-activity-indexes', async (req, res) => {
-    try {
-      console.log('🔄 Creating indexes for activity fields on all_users_v2...');
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const db = client.db('users');
-      const collection = db.collection('all_users_v2');
-      
-      const indexResults: string[] = [];
-      
-      const activityIndexes = [
-        'activity.totalPurchases',
-        'activity.totalSpent',
-        'activity.totalSpentEur',
-        'activity.orders30Days',
-        'activity.orders90Days',
-        'activity.spent30Days',
-        'activity.spent90Days',
-        'activity.spent365Days',
-        'activity.lastOrderDaysAgo',
-        'activity.usedCoupon'
-      ];
-      
-      for (const field of activityIndexes) {
-        try {
-          await collection.createIndex({ [field]: 1 });
-          indexResults.push(`✓ ${field}`);
-        } catch (e) {
-          indexResults.push(`⚠ ${field} (may already exist)`);
-        }
-      }
-      
-      await client.close();
-      
-      res.json({
-        success: true,
-        message: 'Activity field indexes created',
-        indexes: indexResults
-      });
-    } catch (error) {
-      console.error('Error creating activity indexes:', error);
-      res.status(500).json({
-        success: false,
-        error: 'Failed to create activity indexes',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
-
-  // Debug endpoint to check newsletter data structure
-  app.get('/api/debug/newsletter-raw', async (req, res) => {
-    try {
-      const collection = mongoose.connection.db.collection('manual_raw_contacts');
-      
-      // Get a few sample records to understand the structure
-      const samples = await collection.find({}).limit(5).toArray();
-      
-      // Get total count
-      const total = await collection.countDocuments();
-      
-      // Analyze field structure
-      const fieldAnalysis = {};
-      samples.forEach(record => {
-        Object.keys(record).forEach(key => {
-          if (!fieldAnalysis[key]) {
-            fieldAnalysis[key] = {
-              type: typeof record[key],
-              sampleValues: new Set()
-            };
-          }
-          const value = record[key];
-          if (value !== null && value !== undefined) {
-            fieldAnalysis[key].sampleValues.add(String(value).substring(0, 100));
-          }
-        });
-      });
-      
-      // Convert Sets to arrays for JSON serialization
-      Object.keys(fieldAnalysis).forEach(key => {
-        fieldAnalysis[key].sampleValues = Array.from(fieldAnalysis[key].sampleValues).slice(0, 5);
-      });
-      
-      res.json({
-        success: true,
-        data: {
-          totalRecords: total,
-          sampleRecords: samples,
-          fieldAnalysis
-        }
-      });
-    } catch (error) {
-      console.error('Error fetching debug newsletter data:', error);
-      res.status(500).json({ success: false, error: 'Failed to fetch data' });
-    }
-  });
-
-  // Debug endpoint to check SF collection structure
-  app.post("/api/debug/sf-structure", async (req, res) => {
-    try {
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      // Check if SF collections exist
-      const collections = await usersDB.listCollections().toArray();
-      const sfCollections = collections.filter(c => c.name.includes('sf'));
-      
-      console.log('📊 Available SF collections:', sfCollections.map(c => c.name));
-      
-      // Get count and sample from main SF collection
-      const sfCount = await usersDB.collection('airbyte_raw_sf_users').countDocuments();
-      console.log(`📊 Total SF users: ${sfCount}`);
-      
-      const sample = await usersDB.collection('airbyte_raw_sf_users').findOne();
-      console.log('📋 Sample SF user:', JSON.stringify(sample, null, 2));
-      
-      await client.close();
-      
-      res.json({ 
-        success: true, 
-        collections: sfCollections.map(c => c.name),
-        sfCount,
-        sample 
-      });
-    } catch (error) {
-      console.error('Debug SF structure error:', error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Debug endpoint to check form collection fields (actual form data with consent)
-  app.get('/api/debug/form-fields', async (req, res) => {
-    try {
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      const formCollections = [
-        'airbyte_raw_sf_fm_sf_subscribeshopstest',
-        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
-        'airbyte_raw_sf_fm_sf_newslettersubscription',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionro'
-      ];
-      
-      const results: any[] = [];
-      
-      for (const colName of formCollections) {
-        const sample = await usersDB.collection(colName).findOne({});
-        const count = await usersDB.collection(colName).countDocuments();
-        const fields = sample?._airbyte_data ? Object.keys(sample._airbyte_data) : [];
-        results.push({
-          collection: colName,
-          count,
-          fields,
-          sampleData: sample?._airbyte_data
-        });
-      }
-      
-      await client.close();
-      
-      res.json({ 
-        success: true, 
-        formCollections: results
-      });
-    } catch (error: any) {
-      console.error('Debug form fields error:', error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Debug endpoint to check what newsletter users look like in database
-  app.get('/api/debug/newsletter-user', async (req, res) => {
-    try {
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      // Get a sample newsletter user
-      const sample = await usersDB.collection('all_users_newsletter').findOne({});
-      const count = await usersDB.collection('all_users_newsletter').countDocuments();
-      
-      // Check how many have these fields with actual values (not null)
-      const withConsentsTrue = await usersDB.collection('all_users_newsletter').countDocuments({
-        'consents.consent_email': true
-      });
-      const withConsentsFalse = await usersDB.collection('all_users_newsletter').countDocuments({
-        'consents.consent_email': false
-      });
-      const withPreferencesNotNull = await usersDB.collection('all_users_newsletter').countDocuments({
-        'preferences.interests': { $ne: null, $exists: true }
-      });
-      const withPreferencesNull = await usersDB.collection('all_users_newsletter').countDocuments({
-        'preferences.interests': null
-      });
-      const withAddress = await usersDB.collection('all_users_newsletter').countDocuments({
-        'address.country': { $exists: true, $ne: null }
-      });
-      
-      await client.close();
-      
-      res.json({ 
-        success: true, 
-        collection: 'all_users_newsletter',
-        totalCount: count,
-        consentsTrue: withConsentsTrue,
-        consentsFalse: withConsentsFalse,
-        preferencesNotNull: withPreferencesNotNull,
-        preferencesNull: withPreferencesNull,
-        withAddressCount: withAddress,
-        sampleUser: sample
-      });
-    } catch (error: any) {
-      console.error('Debug newsletter user error:', error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-  
-  // Debug endpoint to check raw form data fields for consent/interests
-  app.get('/api/debug/form-fields-sample', async (req, res) => {
-    try {
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      const formCollections = [
-        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl',
-        'airbyte_raw_sf_fm_sf_newslettersubscription',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl',
-        'airbyte_raw_sf_fm_sf_subscribeshopstest',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg',
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionro'
-      ];
-      
-      // Form field mappings (same as in sitefinity-newsletter-service.ts)
-      const FORM_FIELD_MAPPINGS: Record<string, { consentField: string; interestsField: string }> = {
-        'airbyte_raw_sf_fm_sf_newnewslettersubscriptionsl': {
-          consentField: 'checkboxes_field_controller_2',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_newslettersubscription': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionnoecomshopssl': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionshopssl': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_subscribeshopstest': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionbg': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        },
-        'airbyte_raw_sf_fm_sf_newslettersubscriptionro': {
-          consentField: 'chckboxes_field_controller_2_0',
-          interestsField: 'checkboxes_field_controller'
-        }
-      };
-      
-      const results: any = {};
-      
-      for (const col of formCollections) {
-        try {
-          const sample = await usersDB.collection(col).findOne({});
-          if (sample?._airbyte_data) {
-            const data = sample._airbyte_data;
-            const mapping = FORM_FIELD_MAPPINGS[col] || { consentField: 'checkboxes_field_controller', interestsField: 'checkboxes_field_controller_0' };
-            
-            // Find all checkbox fields
-            const checkboxFields: Record<string, any> = {};
-            for (const [key, value] of Object.entries(data)) {
-              if (key.includes('checkbox') || key.includes('chckbox')) {
-                checkboxFields[key] = value;
-              }
-            }
-            
-            // Show what the mapping would extract
-            const extractedConsent = data[mapping.consentField];
-            const extractedInterests = data[mapping.interestsField];
-            
-            results[col] = {
-              allFields: Object.keys(data),
-              checkboxFields,
-              email: data.email_text_field_controller_0,
-              mapping: mapping,
-              extractedConsent: extractedConsent,
-              extractedConsentType: typeof extractedConsent,
-              extractedInterests: extractedInterests,
-              extractedInterestsType: typeof extractedInterests,
-              wouldConsentBeTrue: extractedConsent === 1 || extractedConsent === '1' || extractedConsent === true
-            };
-          }
-        } catch (e) {
-          results[col] = { error: 'Collection not found' };
-        }
-      }
-      
-      await client.close();
-      
-      res.json({ success: true, formData: results });
-    } catch (error: any) {
-      console.error('Debug form fields error:', error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Debug endpoint to check form_entry collection (for language/country data)
-  app.get('/api/debug/form-entry', async (req, res) => {
-    try {
-      const client = new MongoClient(process.env.MONGODB_URI!);
-      await client.connect();
-      const usersDB = client.db('users');
-      
-      // Get sample from form_entry collection
-      const sample = await usersDB.collection('airbyte_raw_sf_form_entry').findOne({});
-      const count = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments();
-      const fields = sample?._airbyte_data ? Object.keys(sample._airbyte_data) : [];
-      
-      // Check how many have lnguage field
-      const withLanguage = await usersDB.collection('airbyte_raw_sf_form_entry').countDocuments({
-        '_airbyte_data.lnguage': { $exists: true, $ne: null, $ne: '' }
-      });
-      
-      await client.close();
-      
-      res.json({ 
-        success: true, 
-        collection: 'airbyte_raw_sf_form_entry',
-        totalCount: count,
-        withLanguageCount: withLanguage,
-        fields,
-        sampleData: sample?._airbyte_data
-      });
-    } catch (error: any) {
-      console.error('Debug form entry error:', error);
-      res.status(500).json({ success: false, error: error.message });
     }
   });
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Customer Data Platform (CDP) Admin - a full-stack application for managing ~560,000 customer profiles from Sitefinity CRM and Newsletter subscriptions. Provides rule-based segmentation, email campaign orchestration via SendGrid, and ActiveCampaign CRM export.
+Customer Data Platform (CDP) Admin - a full-stack application for managing customer profiles imported from Excel or created manually (loyalty, newsletter, cold). Provides rule-based segmentation, email campaign orchestration via SendGrid, and ActiveCampaign CRM export.
 
 ## Commands
 
@@ -27,8 +27,8 @@ npm run db:push      # Apply Drizzle migrations to PostgreSQL
 
 ### Stack
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Radix UI/shadcn, TanStack Query v5, Wouter
-- **Backend**: Express.js, TypeScript, Mongoose ODM
-- **Database**: MongoDB (primary), PostgreSQL (optional via Drizzle)
+- **Backend**: Express.js, TypeScript, Drizzle ORM
+- **Database**: PostgreSQL (via Drizzle ORM)
 - **Integrations**: SendGrid, ActiveCampaign, AWS S3, Google Cloud Storage
 
 ### Key Directories
@@ -40,35 +40,27 @@ client/src/
 └── lib/             # Utilities (queryClient, utils)
 
 server/
-├── routes.ts        # Main route registration (~2000 lines)
+├── routes.ts        # Main route registration
 ├── routes/          # Modular API routes (14+ files)
 ├── services/        # Business logic (40+ services)
-├── models/          # Mongoose models
+├── db.ts            # PostgreSQL connection (Drizzle + Neon)
 └── index.ts         # Express entry point
 
 shared/
+├── pg-schema.ts     # Drizzle pgTable definitions (all tables)
 ├── schema.ts        # Zod schemas shared between client/server
 ├── campaign-schema.ts
 └── email-builder-schema.ts
 ```
 
-### Dual-Collection User Architecture
-Users are split across two MongoDB collections for performance:
-- `all_users_v2` - Loyalty/Sitefinity users (optimized with compound indexes)
-- `all_users_newsletter` - Newsletter subscribers
-
-A unified query layer handles deduplication with loyalty user priority. Both collections share the same schema but have specialized indexes.
-
-### MongoDB Index Strategy
-129 indexes using a hybrid approach:
-- Critical compound indexes (Performance Advisor recommended) for Sitefinity/segmentation queries
-- Single-field indexes for index intersection on dynamic segment rules
-- Compound indexes use `userType` as leading field for covered query plans
+### User Architecture
+Single `users` table in PostgreSQL with a `userType` column (`loyalty`, `newsletter`, `cold`). Users are imported via Excel upload or created manually. The `emailLower` column has a unique index for deduplication.
 
 ### Key Services
-- `mongo-segmentation-service.ts` - Rule-based segmentation engine with AND/OR logic
+- `user-repository.ts` - User CRUD, bulk upsert, filtering with Drizzle
+- `segmentation-service.ts` - Rule-based segmentation engine with AND/OR logic (Drizzle SQL)
 - `campaign-service.ts`, `campaign-scheduler.ts`, `campaign-worker.ts` - Email orchestration
-- `enhanced-user-aggregation-service.ts` - User data aggregation and enrichment
+- `excel-import-service.ts` - Excel (.xlsx) import with column mapping and batch processing
 - `email-builder-service.ts` - Modular WYSIWYG email template builder
 - `scheduled-jobs-service.ts` - Daily data refreshes and segment recalculation
 - `activecampaign-service.ts` - CRM export with batch processing
@@ -86,18 +78,18 @@ Supports complex rule combinations:
 - Drag-and-drop reordering
 - Detachable language versions (independent content per language)
 - UTM parameter configuration (global + per-link)
-- Styles stored in MongoDB `ModuleStyle` collection
+- Styles stored in PostgreSQL `module_styles` table
 
 ## Code Conventions
 
 ### IDs
-All entities use string-based nanoid IDs, not MongoDB ObjectIds.
+All entities use string-based nanoid IDs via `text('id').primaryKey().$defaultFn(() => nanoid())`.
 
 ### API Patterns
 - RESTful endpoints under `/api/`
 - JSON request/response format
 - Zod validation for request bodies (schemas in `shared/`)
-- Express sessions with MongoDB store
+- Express sessions with PostgreSQL store (connect-pg-simple)
 
 ### Frontend Patterns
 - TanStack Query for server state (mutations invalidate related queries)
@@ -114,7 +106,7 @@ Premium Navy theme with dark mode support. Key tokens:
 ## Environment Variables
 
 Required:
-- `MONGODB_URI` - MongoDB connection string
+- `DATABASE_URL` - PostgreSQL connection string
 - `PORT` - Server port (default 5000)
 - `NODE_ENV` - development/production
 
@@ -130,17 +122,17 @@ This project includes 10 specialized AI agents for interactive development in `/
 ### CDP Domain Experts
 | Command | Agent | Purpose |
 |---------|-------|---------|
-| `/segment` | segmentation-expert | Rule logic, AND/OR operators, MongoDB queries |
+| `/segment` | segmentation-expert | Rule logic, AND/OR operators, Drizzle queries |
 | `/campaign` | campaign-expert | Campaign lifecycle, SendGrid, recipients |
 | `/workflow` | workflow-expert | Automation triggers, 60-min grace period |
 | `/email-builder` | email-builder-expert | Template modules, styles, UTM parameters |
-| `/pipeline` | data-pipeline-expert | User generation, Sitefinity sync, enrichment |
+| `/pipeline` | data-pipeline-expert | Excel import, data enrichment |
 | `/design` | design-expert | Premium Navy theme, shadcn/ui, Tailwind |
 
 ### Development Agents
 | Command | Agent | Purpose |
 |---------|-------|---------|
-| `/backend` | backend-agent | Express routes, Mongoose models, services |
+| `/backend` | backend-agent | Express routes, Drizzle ORM, services |
 | `/frontend` | frontend-agent | React components, TanStack Query, UI |
 | `/dev` | developer-agent | Full-stack features, debugging, code quality |
 | `/devops` | devops-agent | Deployment, environment config, jobs |

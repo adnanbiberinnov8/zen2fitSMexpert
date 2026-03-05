@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { OptOut } from '../models/OptOut';
-import { SystemJob } from '../models/SystemJob';
+import { db } from '../db';
+import { optOutsTable, systemJobsTable } from '@shared/pg-schema';
+import { eq, desc, like, and, sql, inArray } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
 const router = Router();
@@ -20,28 +22,43 @@ router.get('/', async (req: Request, res: Response) => {
     const country = req.query.country as string || '';
     const source = req.query.source as string || '';
 
-    const filter: any = {};
+    const conditions: any[] = [];
     if (search) {
-      // Use emailLower for case-insensitive search - prefix match uses index efficiently
       const searchLower = search.toLowerCase().trim();
-      filter.emailLower = { $regex: `^${searchLower}` };
+      conditions.push(like(optOutsTable.emailLower, `${searchLower}%`));
     }
     if (country) {
-      filter.country = country;
+      conditions.push(eq(optOutsTable.country, country));
     }
     if (source) {
-      filter.source = source;
+      conditions.push(eq(optOutsTable.source, source));
     }
 
-    const total = await OptOut.countDocuments(filter);
-    const optOuts = await OptOut.find(filter)
-      .sort({ optedOutAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean();
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const sources = await OptOut.distinct('source');
-    const countries = await OptOut.distinct('country');
+    const [totalResult] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(optOutsTable)
+      .where(whereClause);
+    const total = totalResult.count;
+
+    const optOuts = await db
+      .select()
+      .from(optOutsTable)
+      .where(whereClause)
+      .orderBy(desc(optOutsTable.optedOutAt))
+      .offset((page - 1) * limit)
+      .limit(limit);
+
+    const sourcesResult = await db
+      .selectDistinct({ source: optOutsTable.source })
+      .from(optOutsTable);
+    const sources = sourcesResult.map(r => r.source).filter(Boolean);
+
+    const countriesResult = await db
+      .selectDistinct({ country: optOutsTable.country })
+      .from(optOutsTable);
+    const countries = countriesResult.map(r => r.country).filter(Boolean);
 
     res.json({
       success: true,
@@ -54,7 +71,7 @@ router.get('/', async (req: Request, res: Response) => {
       },
       filters: {
         sources,
-        countries: countries.filter(c => c),
+        countries,
       }
     });
   } catch (error: any) {
@@ -66,17 +83,24 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const parsed = optOutSchema.parse(req.body);
-    const optOut = new OptOut({
-      email: parsed.email.toLowerCase().trim(),
-      country: parsed.country,
-      source: parsed.source,
-      optedOutAt: parsed.optedOutAt ? new Date(parsed.optedOutAt) : new Date(),
-    });
+    const emailLower = parsed.email.toLowerCase().trim();
 
-    await optOut.save();
+    const [optOut] = await db
+      .insert(optOutsTable)
+      .values({
+        id: nanoid(),
+        email: emailLower,
+        emailLower,
+        country: parsed.country || '',
+        source: parsed.source,
+        optedOutAt: parsed.optedOutAt ? new Date(parsed.optedOutAt) : new Date(),
+      })
+      .returning();
+
     res.json({ success: true, data: optOut });
   } catch (error: any) {
-    if (error.code === 11000) {
+    // Handle unique constraint violation
+    if (error.code === '23505') {
       res.status(400).json({ success: false, error: 'Email already exists in opt-outs' });
     } else {
       console.error('Error creating opt-out:', error);
@@ -88,7 +112,7 @@ router.post('/', async (req: Request, res: Response) => {
 router.post('/import', async (req: Request, res: Response) => {
   try {
     const { records } = req.body;
-    
+
     if (!Array.isArray(records) || records.length === 0) {
       return res.status(400).json({ success: false, error: 'No records provided' });
     }
@@ -105,21 +129,21 @@ router.post('/import', async (req: Request, res: Response) => {
           continue;
         }
 
-        await OptOut.updateOne(
-          { email },
-          {
-            $setOnInsert: {
-              email,
-              country: record.country || '',
-              source: record.source || 'import',
-              optedOutAt: record.optedOutAt ? new Date(record.optedOutAt) : new Date(),
-            }
-          },
-          { upsert: true }
-        );
+        await db
+          .insert(optOutsTable)
+          .values({
+            id: nanoid(),
+            email,
+            emailLower: email,
+            country: record.country || '',
+            source: record.source || 'import',
+            optedOutAt: record.optedOutAt ? new Date(record.optedOutAt) : new Date(),
+          })
+          .onConflictDoNothing({ target: optOutsTable.emailLower });
+
         imported++;
       } catch (err: any) {
-        if (err.code !== 11000) {
+        if (err.code !== '23505') {
           errors.push(`${record.email}: ${err.message}`);
         }
         skipped++;
@@ -141,16 +165,17 @@ router.post('/import', async (req: Request, res: Response) => {
 
 router.get('/export', async (req: Request, res: Response) => {
   try {
-    const optOuts = await OptOut.find({})
-      .sort({ optedOutAt: -1 })
-      .lean();
+    const optOuts = await db
+      .select()
+      .from(optOutsTable)
+      .orderBy(desc(optOutsTable.optedOutAt));
 
     const csvRows = [
       ['email', 'country', 'source', 'optedOutAt'].join(','),
       ...optOuts.map(o => [
         o.email,
         o.country || '',
-        o.source,
+        o.source || '',
         o.optedOutAt ? new Date(o.optedOutAt).toISOString() : '',
       ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
     ];
@@ -169,7 +194,7 @@ router.get('/export', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await OptOut.findByIdAndDelete(id);
+    await db.delete(optOutsTable).where(eq(optOutsTable.id, id));
     res.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting opt-out:', error);
@@ -181,32 +206,33 @@ router.delete('/:id', async (req: Request, res: Response) => {
 router.post('/import-csv-job', async (req: Request, res: Response) => {
   try {
     const { files, source } = req.body;
-    
+
     if (!Array.isArray(files) || files.length === 0) {
       return res.status(400).json({ success: false, error: 'No files provided' });
     }
 
     // Create the import job
-    const job = new SystemJob({
-      jobType: 'optout_csv_import',
-      status: 'pending',
-      triggeredBy: 'manual',
-      progress: 0,
-      logs: [],
-      checkpoint: {
-        files,
-        source: source || 'csv_import',
-        totalFiles: files.length,
-        processedFiles: 0,
-        totalEmails: 0,
-        importedEmails: 0,
-        skippedEmails: 0,
-        duplicateEmails: 0,
-      }
-    });
-
-    await job.save();
-    const jobId = (job._id as any).toString();
+    const jobId = nanoid();
+    const [job] = await db
+      .insert(systemJobsTable)
+      .values({
+        id: jobId,
+        jobType: 'optout_csv_import',
+        status: 'pending',
+        progress: 0,
+        logs: [],
+        result: {
+          files,
+          source: source || 'csv_import',
+          totalFiles: files.length,
+          processedFiles: 0,
+          totalEmails: 0,
+          importedEmails: 0,
+          skippedEmails: 0,
+          duplicateEmails: 0,
+        },
+      })
+      .returning();
 
     // Start processing in background
     processOptoutCsvImportJob(jobId).catch(error => {
@@ -224,22 +250,28 @@ router.post('/import-csv-job', async (req: Request, res: Response) => {
 router.get('/import-job/:jobId', async (req: Request, res: Response) => {
   try {
     const { jobId } = req.params;
-    const job = await SystemJob.findById(jobId).lean();
-    
+    const [job] = await db
+      .select()
+      .from(systemJobsTable)
+      .where(eq(systemJobsTable.id, jobId));
+
     if (!job) {
       return res.status(404).json({ success: false, error: 'Job not found' });
     }
 
+    const logs = (job.logs as any[]) || [];
+    const result = job.result as any;
+
     res.json({
       success: true,
       job: {
-        id: job._id,
+        id: job.id,
         status: job.status,
         progress: job.progress,
-        logs: job.logs.slice(-20), // Last 20 logs
-        result: job.result,
+        logs: logs.slice(-20),
+        result: result,
         error: job.error,
-        checkpoint: job.checkpoint,
+        checkpoint: result, // checkpoint data is stored in result
         createdAt: job.createdAt,
         completedAt: job.completedAt,
       }
@@ -252,12 +284,10 @@ router.get('/import-job/:jobId', async (req: Request, res: Response) => {
 
 // Detect CSV delimiter (comma, semicolon, or tab)
 function detectDelimiter(headerLine: string): string {
-  // Count occurrences of each potential delimiter
   const tabCount = (headerLine.match(/\t/g) || []).length;
   const semicolonCount = (headerLine.match(/;/g) || []).length;
   const commaCount = (headerLine.match(/,/g) || []).length;
 
-  // Return the delimiter with the most occurrences
   if (tabCount > semicolonCount && tabCount > commaCount) return '\t';
   if (semicolonCount > commaCount) return ';';
   return ',';
@@ -265,33 +295,38 @@ function detectDelimiter(headerLine: string): string {
 
 // Remove BOM and clean header
 function cleanHeader(header: string): string {
-  // Remove UTF-8 BOM (EF BB BF)
   let cleaned = header.replace(/^\uFEFF/, '');
-  // Remove UTF-16 BOM
   cleaned = cleaned.replace(/^\uFFFE/, '');
   cleaned = cleaned.replace(/^\uFEFF/, '');
-  // Remove any other invisible characters at the start
   cleaned = cleaned.replace(/^[\x00-\x1F]+/, '');
   return cleaned;
 }
 
 // Background job processor for CSV import
 async function processOptoutCsvImportJob(jobId: string) {
-  const job = await SystemJob.findById(jobId);
+  const [job] = await db.select().from(systemJobsTable).where(eq(systemJobsTable.id, jobId));
   if (!job) return;
 
   try {
-    job.status = 'processing';
-    job.startedAt = new Date();
-    job.logs.push({
-      timestamp: new Date(),
-      level: 'info',
-      message: `Starting opt-out CSV import with ${job.checkpoint?.totalFiles || 0} file(s)`,
-    });
-    await job.save();
+    const currentResult = (job.result as any) || {};
+    const currentLogs = ((job.logs as any[]) || []).slice();
 
-    const files = job.checkpoint?.files || [];
-    const source = job.checkpoint?.source || 'csv_import';
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      message: `Starting opt-out CSV import with ${currentResult.totalFiles || 0} file(s)`,
+    });
+
+    await db.update(systemJobsTable)
+      .set({
+        status: 'processing',
+        startedAt: new Date(),
+        logs: currentLogs,
+      })
+      .where(eq(systemJobsTable.id, jobId));
+
+    const files = currentResult.files || [];
+    const source = currentResult.source || 'csv_import';
     let totalEmails = 0;
     let importedEmails = 0;
     let skippedEmails = 0;
@@ -300,24 +335,24 @@ async function processOptoutCsvImportJob(jobId: string) {
 
     for (const file of files) {
       try {
-        job.logs.push({
-          timestamp: new Date(),
+        currentLogs.push({
+          timestamp: new Date().toISOString(),
           level: 'info',
           message: `Processing file: ${file.name}`,
         });
-        await job.save();
+        await db.update(systemJobsTable)
+          .set({ logs: currentLogs })
+          .where(eq(systemJobsTable.id, jobId));
 
         // Decode base64 content
         let csvContent = Buffer.from(file.content, 'base64').toString('utf-8');
-        
-        // Clean BOM from start of file
         csvContent = cleanHeader(csvContent);
-        
-        const lines = csvContent.split(/\r?\n/).filter(line => line.trim());
-        
+
+        const lines = csvContent.split(/\r?\n/).filter((line: string) => line.trim());
+
         if (lines.length === 0) {
-          job.logs.push({
-            timestamp: new Date(),
+          currentLogs.push({
+            timestamp: new Date().toISOString(),
             level: 'warning',
             message: `File ${file.name} is empty`,
           });
@@ -325,47 +360,42 @@ async function processOptoutCsvImportJob(jobId: string) {
           continue;
         }
 
-        // Detect delimiter from first line
         const delimiter = detectDelimiter(lines[0]);
-        
-        // Parse header with detected delimiter
         const headerLine = cleanHeader(lines[0]);
-        const header = headerLine.split(delimiter).map(h => 
+        const header = headerLine.split(delimiter).map((h: string) =>
           h.trim().replace(/^["']|["']$/g, '').toLowerCase()
         );
-        
-        // Log detected columns for debugging
+
         console.log(`File ${file.name}: Detected delimiter "${delimiter === '\t' ? 'TAB' : delimiter}", columns: ${header.slice(0, 5).join(', ')}...`);
-        
-        // Find Email column - check for exact match or contains 'email'
-        let emailIndex = header.findIndex(h => h === 'email');
+
+        let emailIndex = header.findIndex((h: string) => h === 'email');
         if (emailIndex === -1) {
-          emailIndex = header.findIndex(h => h.includes('email'));
+          emailIndex = header.findIndex((h: string) => h.includes('email'));
         }
 
         if (emailIndex === -1) {
-          job.logs.push({
-            timestamp: new Date(),
+          currentLogs.push({
+            timestamp: new Date().toISOString(),
             level: 'warning',
             message: `File ${file.name}: No "Email" column found. Detected columns: ${header.slice(0, 5).join(', ')}...`,
           });
           processedFiles++;
           continue;
         }
-        
-        job.logs.push({
-          timestamp: new Date(),
+
+        currentLogs.push({
+          timestamp: new Date().toISOString(),
           level: 'info',
           message: `Found Email column at index ${emailIndex} (delimiter: ${delimiter === '\t' ? 'TAB' : delimiter})`,
         });
-        await job.save();
+        await db.update(systemJobsTable)
+          .set({ logs: currentLogs })
+          .where(eq(systemJobsTable.id, jobId));
 
-        // Process data rows
         const dataRows = lines.slice(1);
         totalEmails += dataRows.length;
 
         for (const row of dataRows) {
-          // Parse CSV row (handle quoted values) with detected delimiter
           const values = parseCSVRow(row, delimiter);
           const email = (values[emailIndex] || '').toLowerCase().trim();
 
@@ -375,26 +405,26 @@ async function processOptoutCsvImportJob(jobId: string) {
           }
 
           try {
-            const result = await OptOut.updateOne(
-              { email },
-              {
-                $setOnInsert: {
-                  email,
-                  country: '',
-                  source,
-                  optedOutAt: new Date(),
-                }
-              },
-              { upsert: true }
-            );
+            const result = await db
+              .insert(optOutsTable)
+              .values({
+                id: nanoid(),
+                email,
+                emailLower: email,
+                country: '',
+                source,
+                optedOutAt: new Date(),
+              })
+              .onConflictDoNothing({ target: optOutsTable.emailLower })
+              .returning();
 
-            if (result.upsertedCount > 0) {
+            if (result.length > 0) {
               importedEmails++;
             } else {
               duplicateEmails++;
             }
           } catch (err: any) {
-            if (err.code === 11000) {
+            if (err.code === '23505') {
               duplicateEmails++;
             } else {
               skippedEmails++;
@@ -403,62 +433,81 @@ async function processOptoutCsvImportJob(jobId: string) {
         }
 
         processedFiles++;
-        job.checkpoint = {
-          ...job.checkpoint,
+        const progress = Math.round((processedFiles / files.length) * 100);
+
+        currentLogs.push({
+          timestamp: new Date().toISOString(),
+          level: 'success',
+          message: `Completed file ${file.name}: ${dataRows.length} rows processed`,
+        });
+
+        await db.update(systemJobsTable)
+          .set({
+            progress,
+            logs: currentLogs,
+            result: {
+              ...currentResult,
+              processedFiles,
+              totalEmails,
+              importedEmails,
+              skippedEmails,
+              duplicateEmails,
+            },
+          })
+          .where(eq(systemJobsTable.id, jobId));
+
+      } catch (fileError: any) {
+        currentLogs.push({
+          timestamp: new Date().toISOString(),
+          level: 'error',
+          message: `Error processing file ${file.name}: ${fileError.message}`,
+        });
+        processedFiles++;
+        await db.update(systemJobsTable)
+          .set({ logs: currentLogs })
+          .where(eq(systemJobsTable.id, jobId));
+      }
+    }
+
+    // Complete the job
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
+      level: 'success',
+      message: `Import complete: ${importedEmails} new, ${duplicateEmails} duplicates, ${skippedEmails} skipped`,
+    });
+
+    await db.update(systemJobsTable)
+      .set({
+        status: 'completed',
+        progress: 100,
+        completedAt: new Date(),
+        logs: currentLogs,
+        result: {
+          totalFiles: files.length,
           processedFiles,
           totalEmails,
           importedEmails,
           skippedEmails,
           duplicateEmails,
-        };
-        job.progress = Math.round((processedFiles / files.length) * 100);
-
-        job.logs.push({
-          timestamp: new Date(),
-          level: 'success',
-          message: `Completed file ${file.name}: ${dataRows.length} rows processed`,
-        });
-        await job.save();
-
-      } catch (fileError: any) {
-        job.logs.push({
-          timestamp: new Date(),
-          level: 'error',
-          message: `Error processing file ${file.name}: ${fileError.message}`,
-        });
-        processedFiles++;
-        await job.save();
-      }
-    }
-
-    // Complete the job
-    job.status = 'completed';
-    job.progress = 100;
-    job.completedAt = new Date();
-    job.result = {
-      totalFiles: files.length,
-      processedFiles,
-      totalEmails,
-      importedEmails,
-      skippedEmails,
-      duplicateEmails,
-    };
-    job.logs.push({
-      timestamp: new Date(),
-      level: 'success',
-      message: `Import complete: ${importedEmails} new, ${duplicateEmails} duplicates, ${skippedEmails} skipped`,
-    });
-    await job.save();
+        },
+      })
+      .where(eq(systemJobsTable.id, jobId));
 
   } catch (error: any) {
-    job.status = 'failed';
-    job.error = error.message;
-    job.logs.push({
-      timestamp: new Date(),
+    const currentLogs = ((job.logs as any[]) || []).slice();
+    currentLogs.push({
+      timestamp: new Date().toISOString(),
       level: 'error',
       message: `Job failed: ${error.message}`,
     });
-    await job.save();
+
+    await db.update(systemJobsTable)
+      .set({
+        status: 'failed',
+        error: error.message,
+        logs: currentLogs,
+      })
+      .where(eq(systemJobsTable.id, jobId));
   }
 }
 
@@ -470,7 +519,7 @@ function parseCSVRow(row: string, delimiter: string = ','): string[] {
 
   for (let i = 0; i < row.length; i++) {
     const char = row[i];
-    
+
     if (char === '"' && (i === 0 || row[i-1] !== '\\')) {
       inQuotes = !inQuotes;
     } else if (char === delimiter && !inQuotes) {
@@ -480,7 +529,7 @@ function parseCSVRow(row: string, delimiter: string = ','): string[] {
       current += char;
     }
   }
-  
+
   result.push(current.trim().replace(/^["']|["']$/g, ''));
   return result;
 }

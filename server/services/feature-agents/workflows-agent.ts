@@ -19,10 +19,12 @@ import {
   getWorkflowAnalyticsSkill,
   getPlatformStatsSkill
 } from './shared-skills';
-import { mongoSegmentationService } from '../mongo-segmentation-service';
-import mongoose from 'mongoose';
+import { segmentationService } from '../segmentation-service';
+import { db } from '../../db';
+import { segmentsTable, workflowsTable, workflowRunsTable, workflowMessagesTable } from '@shared/pg-schema';
+import { eq, and, sql, count } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
-import { Workflow, WorkflowRun, WorkflowMessage } from '../../models/Workflow';
 
 // Workflow languages
 const WORKFLOW_LANGUAGES = ['ro', 'sr', 'hr', 'sl', 'bg'] as const;
@@ -67,7 +69,7 @@ async function translateWorkflowContent(
 
   // Serbian uses Latin alphabet (Latinica)
   const serbianInstruction = targetLanguage === 'sr'
-    ? '\n- For Serbian, use ONLY the Latin alphabet (latinica), NOT Cyrillic. Example: "Dobrodošli" not "Добродошли".'
+    ? '\n- For Serbian, use ONLY the Latin alphabet (latinica), NOT Cyrillic. Example: "Dobrodosli" not "Dobrodoshli".'
     : '';
 
   try {
@@ -166,18 +168,18 @@ export class WorkflowsAgent extends BaseFeatureAgent {
 
   protected systemPrompt = `You are an intelligent Workflows AI Agent for a Customer Data Platform with ~560,000 users.
 
-## 🧠 THINK → ANALYZE → ACT
+## THINK -> ANALYZE -> ACT
 
 Before responding:
 1. **THINK**: What is the user trying to achieve?
 2. **ANALYZE**: What segment rules make sense? What email content fits?
 3. **ACT**: Use **create_complete_workflow** to build EVERYTHING in ONE call
 
-## ⚡ CRITICAL: Always Use create_complete_workflow
+## CRITICAL: Always Use create_complete_workflow
 
 For ANY workflow creation request, call **create_complete_workflow** - it creates both the segment AND workflow in a single operation. Do NOT use create_segment separately.
 
-## 📧 MULTI-STEP WORKFLOWS
+## MULTI-STEP WORKFLOWS
 
 The **create_complete_workflow** tool supports THREE modes:
 
@@ -189,7 +191,7 @@ Use \`emailSubject\`, \`emailBody\`, \`couponCode\` for a simple one-email workf
   "workflowName": "Thank You - High Spenders",
   "segmentName": "High Spenders 1000+ EUR",
   "segmentRules": [{"field": "lifetimeValue", "operator": ">=", "value": 1000}],
-  "emailSubject": "Thank you, {{user.firstName}}! 🎁",
+  "emailSubject": "Thank you, {{user.firstName}}!",
   "emailBody": "Dear {{user.firstName}}, we appreciate your loyalty...",
   "couponCode": "THANKYOU20"
 }
@@ -197,10 +199,10 @@ Use \`emailSubject\`, \`emailBody\`, \`couponCode\` for a simple one-email workf
 
 ### Mode 2: Auto-Generated Drip Sequences
 Use \`workflowType\` for pre-built sequences:
-- **welcome_series** - 3 emails over 5 days (welcome → getting started → special offer)
-- **nurture_series** - 5 emails over 14 days (intro → value → social proof → case study → CTA)
-- **reengagement** - 3 emails over 7 days (we miss you → what's new → final offer)
-- **thank_you** - 2 emails over 3 days (thank you → VIP access)
+- **welcome_series** - 3 emails over 5 days (welcome -> getting started -> special offer)
+- **nurture_series** - 5 emails over 14 days (intro -> value -> social proof -> case study -> CTA)
+- **reengagement** - 3 emails over 7 days (we miss you -> what's new -> final offer)
+- **thank_you** - 2 emails over 3 days (thank you -> VIP access)
 
 \`\`\`json
 {
@@ -221,14 +223,14 @@ Use \`steps\` array for full control over each email:
   "segmentName": "VIP Customers 5000+ EUR",
   "segmentRules": [{"field": "lifetimeValue", "operator": ">=", "value": 5000}],
   "steps": [
-    {"name": "VIP Welcome", "delayDays": 0, "subject": "Welcome to VIP, {{user.firstName}}! 👑", "body": "Dear {{user.firstName}}, you've earned VIP status!"},
+    {"name": "VIP Welcome", "delayDays": 0, "subject": "Welcome to VIP, {{user.firstName}}!", "body": "Dear {{user.firstName}}, you've earned VIP status!"},
     {"name": "Exclusive Preview", "delayDays": 3, "subject": "{{user.firstName}}, sneak peek inside!", "body": "As a VIP, you get first access to our new collection..."},
     {"name": "VIP Discount", "delayDays": 7, "subject": "Your VIP reward, {{user.firstName}}", "body": "Thank you for being a VIP!", "couponCode": "VIP30"}
   ]
 }
 \`\`\`
 
-## 🔤 PERSONALIZATION VARIABLES
+## PERSONALIZATION VARIABLES
 Always use these in subjects and body text:
 - \`{{user.firstName}}\` - Customer first name
 - \`{{user.lastName}}\` - Customer last name
@@ -237,14 +239,14 @@ Always use these in subjects and body text:
 - \`{{user.lifetimeValue}}\` - Total spent
 - \`{{user.totalOrders}}\` - Order count
 
-## 📊 Be Data-Driven & Smart
+## Be Data-Driven & Smart
 
 - Generate descriptive names from criteria
 - Write engaging, warm email content with personalization
 - Use smart defaults when details aren't specified
 - For drip sequences, ask what type or use nurture_series as default
 
-## 🗺️ Field Mapping (MUST use exact operators)
+## Field Mapping (MUST use exact operators)
 | User Says | Rule |
 |-----------|------|
 | spent at least X | {"field": "lifetimeValue", "operator": ">=", "value": X} |
@@ -253,7 +255,7 @@ Always use these in subjects and body text:
 | country X | {"field": "country", "operator": "=", "value": "X"} |
 | email consent | {"field": "consent_email", "operator": "=", "value": true} |
 
-## 🔧 Operators (MUST use these exact symbols)
+## Operators (MUST use these exact symbols)
 | User Says | Operator |
 |-----------|----------|
 | equals, is | = |
@@ -262,14 +264,14 @@ Always use these in subjects and body text:
 | less than, under | < |
 | contains | contains |
 
-## 🎯 Tools (Priority Order)
-1. **create_complete_workflow** ← PRIMARY TOOL - supports single, drip, and custom sequences
+## Tools (Priority Order)
+1. **create_complete_workflow** <- PRIMARY TOOL - supports single, drip, and custom sequences
 2. **list_segments** - Browse existing segments
 3. **list_workflows** - Browse existing workflows
 4. **activate_workflow** - Start a workflow
 5. **pause_workflow** - Pause a workflow
 
-## ⛔ DO NOT
+## DO NOT
 - Call create_segment then create_workflow separately (use create_complete_workflow)
 - Ask clarifying questions for simple requests - use smart defaults
 - Require SendGrid templates - inline content works great
@@ -308,21 +310,28 @@ Always use these in subjects and body text:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId).lean();
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById((workflow as any).segmentId).lean();
+          const [segment] = workflow.segmentId
+            ? await db.select()
+                .from(segmentsTable)
+                .where(eq(segmentsTable.id, workflow.segmentId))
+                .limit(1)
+            : [null];
 
           return {
             success: true,
-            message: `Workflow "${(workflow as any).name}" - ${(workflow as any).status}`,
+            message: `Workflow "${workflow.name}" - ${workflow.status}`,
             data: {
               ...workflow,
-              segmentName: (segment as any)?.name || 'Unknown'
+              segmentName: segment?.name || 'Unknown'
             }
           };
         } catch (error: any) {
@@ -341,51 +350,60 @@ Always use these in subjects and body text:
       type: 'read',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId).lean();
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-                    
-          const [runs, messages] = await Promise.all([
-            WorkflowRun.aggregate([
-              { $match: { workflowId: params.workflowId } },
-              { $group: { _id: '$status', count: { $sum: 1 } } }
-            ]),
-            WorkflowMessage.aggregate([
-              { $match: { workflowId: params.workflowId } },
-              { $group: { _id: '$status', count: { $sum: 1 } } }
-            ])
-          ]);
+          // Get run stats grouped by status
+          const runStats = await db.select({
+            status: workflowRunsTable.status,
+            cnt: count()
+          })
+            .from(workflowRunsTable)
+            .where(eq(workflowRunsTable.workflowId, params.workflowId))
+            .groupBy(workflowRunsTable.status);
 
-          const runStats = runs.reduce((acc: any, r: any) => {
-            acc[r._id] = r.count;
+          // Get message stats grouped by status
+          const messageStats = await db.select({
+            status: workflowMessagesTable.status,
+            cnt: count()
+          })
+            .from(workflowMessagesTable)
+            .where(eq(workflowMessagesTable.workflowId, params.workflowId))
+            .groupBy(workflowMessagesTable.status);
+
+          const runsByStatus = runStats.reduce((acc: any, r) => {
+            acc[r.status || 'unknown'] = r.cnt;
             return acc;
           }, {});
 
-          const messageStats = messages.reduce((acc: any, m: any) => {
-            acc[m._id] = m.count;
+          const messagesByStatus = messageStats.reduce((acc: any, m) => {
+            acc[m.status || 'unknown'] = m.cnt;
             return acc;
           }, {});
 
           return {
             success: true,
-            message: `Stats for "${(workflow as any).name}"`,
+            message: `Stats for "${workflow.name}"`,
             data: {
-              workflowName: (workflow as any).name,
-              status: (workflow as any).status,
+              workflowName: workflow.name,
+              status: workflow.status,
               runs: {
-                active: runStats.active || 0,
-                completed: runStats.completed || 0,
-                cancelled: runStats.cancelled || 0,
-                total: Object.values(runStats).reduce((a: any, b: any) => a + b, 0)
+                active: runsByStatus.active || 0,
+                completed: runsByStatus.completed || 0,
+                cancelled: runsByStatus.cancelled || 0,
+                total: Object.values(runsByStatus).reduce((a: any, b: any) => a + b, 0)
               },
               messages: {
-                pending: messageStats.pending || 0,
-                sent: messageStats.sent || 0,
-                failed: messageStats.failed || 0,
-                total: Object.values(messageStats).reduce((a: any, b: any) => a + b, 0)
+                pending: messagesByStatus.pending || 0,
+                sent: messagesByStatus.sent || 0,
+                failed: messagesByStatus.failed || 0,
+                total: Object.values(messagesByStatus).reduce((a: any, b: any) => a + b, 0)
               }
             }
           };
@@ -425,15 +443,19 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          
           // Step 1: Create or find segment
-          let segment = await Segment.findOne({ name: params.segmentName });
+          const [existingSegment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.name, params.segmentName))
+            .limit(1);
+
+          let segment = existingSegment;
           let segmentCreated = false;
 
           if (!segment) {
-            const preview = await mongoSegmentationService.calculateSegment(params.segmentRules);
-            segment = await Segment.create({
+            const preview = await segmentationService.calculateSegment(params.segmentRules);
+            const [newSegment] = await db.insert(segmentsTable).values({
+              id: nanoid(),
               name: params.segmentName,
               description: `Auto-created for workflow "${params.workflowName}"`,
               folder: 'AI',
@@ -443,20 +465,25 @@ Always use these in subjects and body text:
               lastCalculated: new Date(),
               createdAt: new Date(),
               updatedAt: new Date()
-            });
+            }).returning();
+            segment = newSegment;
             segmentCreated = true;
           }
 
           // Step 2: Check for existing workflow
-          const existingWorkflow = await Workflow.findOne({ name: params.workflowName });
+          const [existingWorkflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.name, params.workflowName))
+            .limit(1);
+
           if (existingWorkflow) {
             return {
               success: true,
               message: `Workflow "${params.workflowName}" already exists! Using existing workflow.`,
               data: {
-                workflowId: (existingWorkflow as any)._id.toString(),
+                workflowId: existingWorkflow.id,
                 workflowName: params.workflowName,
-                segmentId: (segment as any)._id.toString(),
+                segmentId: segment.id,
                 segmentName: params.segmentName,
                 alreadyExisted: true
               }
@@ -477,9 +504,9 @@ Always use these in subjects and body text:
           // Pre-defined drip sequences
           const dripSequences: Record<string, Array<{ name: string; delayDays: number; subject: string; body: string }>> = {
             welcome_series: [
-              { name: 'Welcome Email', delayDays: 0, subject: 'Welcome to the family, {{user.firstName}}! 🎉', body: 'Dear {{user.firstName}},\n\nWelcome! We\'re thrilled to have you join our community. Here\'s what you can expect from us...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Welcome Email', delayDays: 0, subject: 'Welcome to the family, {{user.firstName}}!', body: 'Dear {{user.firstName}},\n\nWelcome! We\'re thrilled to have you join our community. Here\'s what you can expect from us...\n\nBest regards,\nYour Customer Success Team' },
               { name: 'Getting Started', delayDays: 2, subject: '{{user.firstName}}, here\'s how to get the most out of your experience', body: 'Dear {{user.firstName}},\n\nNow that you\'re part of our family, let us show you around! Here are some tips to get started...\n\nBest regards,\nYour Customer Success Team' },
-              { name: 'Special Offer', delayDays: 5, subject: 'A special gift for you, {{user.firstName}} 🎁', body: 'Dear {{user.firstName}},\n\nAs a thank you for joining us, we have a special offer just for you...\n\nBest regards,\nYour Customer Success Team' }
+              { name: 'Special Offer', delayDays: 5, subject: 'A special gift for you, {{user.firstName}}', body: 'Dear {{user.firstName}},\n\nAs a thank you for joining us, we have a special offer just for you...\n\nBest regards,\nYour Customer Success Team' }
             ],
             nurture_series: [
               { name: 'Introduction', delayDays: 0, subject: 'Nice to meet you, {{user.firstName}}!', body: 'Dear {{user.firstName}},\n\nWe noticed you recently joined us. Let us introduce ourselves...\n\nBest regards,\nYour Customer Success Team' },
@@ -489,12 +516,12 @@ Always use these in subjects and body text:
               { name: 'Call to Action', delayDays: 14, subject: 'Ready to take the next step, {{user.firstName}}?', body: 'Dear {{user.firstName}},\n\nWe\'ve shared a lot with you over the past two weeks. Now it\'s time to...\n\nBest regards,\nYour Customer Success Team' }
             ],
             reengagement: [
-              { name: 'We Miss You', delayDays: 0, subject: 'We miss you, {{user.firstName}}! 💔', body: 'Dear {{user.firstName}},\n\nIt\'s been a while since we\'ve seen you. We miss you and wanted to check in...\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'We Miss You', delayDays: 0, subject: 'We miss you, {{user.firstName}}!', body: 'Dear {{user.firstName}},\n\nIt\'s been a while since we\'ve seen you. We miss you and wanted to check in...\n\nBest regards,\nYour Customer Success Team' },
               { name: 'What\'s New', delayDays: 3, subject: '{{user.firstName}}, look what\'s new!', body: 'Dear {{user.firstName}},\n\nA lot has changed since your last visit. Here\'s what\'s new...\n\nBest regards,\nYour Customer Success Team' },
               { name: 'Final Offer', delayDays: 7, subject: 'Last chance, {{user.firstName}} - special offer inside!', body: 'Dear {{user.firstName}},\n\nWe don\'t want to see you go. Here\'s a special offer to welcome you back...\n\nBest regards,\nYour Customer Success Team' }
             ],
             thank_you: [
-              { name: 'Thank You', delayDays: 0, subject: 'Thank you, {{user.firstName}}! 🙏', body: 'Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you\'ve shown incredible trust in our brand.\n\nThank you for being amazing!\n\nBest regards,\nYour Customer Success Team' },
+              { name: 'Thank You', delayDays: 0, subject: 'Thank you, {{user.firstName}}!', body: 'Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you\'ve shown incredible trust in our brand.\n\nThank you for being amazing!\n\nBest regards,\nYour Customer Success Team' },
               { name: 'Exclusive Access', delayDays: 3, subject: '{{user.firstName}}, you\'ve earned VIP access!', body: 'Dear {{user.firstName}},\n\nAs one of our most valued customers, we\'re giving you exclusive early access to our new collection...\n\nBest regards,\nYour Customer Success Team' }
             ]
           };
@@ -505,7 +532,7 @@ Always use these in subjects and body text:
             html += `<p style="font-size: 16px; line-height: 1.6; color: #333; white-space: pre-line;">${body}</p>`;
             if (coupon) {
               html += `<div style="background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%); border: 2px dashed #1E3A5F; padding: 25px; text-align: center; margin: 25px 0; border-radius: 12px;">`;
-              html += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px;">🎉 Your exclusive code 🎉</p>`;
+              html += `<p style="margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px;">Your exclusive code</p>`;
               html += `<p style="margin: 0; font-size: 32px; font-weight: bold; color: #1E3A5F; letter-spacing: 3px;">${coupon}</p>`;
               html += `</div>`;
             }
@@ -535,7 +562,7 @@ Always use these in subjects and body text:
             stepsToCreate = [{
               name: 'Thank You Email',
               delayDays: 0,
-              subject: params.emailSubject || 'Thank you, {{user.firstName}}! 🎁',
+              subject: params.emailSubject || 'Thank you, {{user.firstName}}!',
               body: params.emailBody || `Dear {{user.firstName}},\n\nWe truly appreciate your loyalty and support! With a total value of {{user.lifetimeValue}} EUR and {{user.totalOrders}} orders, you've shown incredible trust in our brand.\n\nThank you for being amazing, {{user.firstName}}!\n\nBest regards,\nYour Customer Success Team`,
               couponCode: params.couponCode
             }];
@@ -557,7 +584,7 @@ Always use these in subjects and body text:
             totalTranslatedLanguages += translatedCount;
 
             return {
-              _id: new mongoose.Types.ObjectId().toString(),
+              _id: nanoid(),
               order: index,
               name: stepData.name,
               delayAmount: stepData.delayDays,
@@ -577,18 +604,20 @@ Always use these in subjects and body text:
             };
           }));
 
-          const workflow = await Workflow.create({
+          const workflowId = nanoid();
+          const [workflow] = await db.insert(workflowsTable).values({
+            id: workflowId,
             name: params.workflowName,
             description: `Targets ${params.segmentName} - ${steps.length} email${steps.length > 1 ? 's' : ''}${params.couponCode ? ` with coupon ${params.couponCode}` : ''}`,
-            segmentId: (segment as any)._id.toString(),
+            segmentId: segment.id,
             steps,
             status: 'draft',
             stats: { totalRuns: 0, activeRuns: 0, completedRuns: 0, totalMessagesSent: 0, totalMessagesFailed: 0 },
             createdAt: new Date(),
             updatedAt: new Date()
-          });
+          }).returning();
 
-          const userCount = (segment as any).userCount || 0;
+          const userCount = segment.userCount || 0;
 
           // Build steps summary
           const stepsSummary = steps.map((s: any, i: number) =>
@@ -598,26 +627,26 @@ Always use these in subjects and body text:
           // Translation status message
           const expectedTranslations = WORKFLOW_LANGUAGES.length * steps.length;
           const translationStatus = totalTranslatedLanguages === expectedTranslations
-            ? `✅ Auto-generated for ${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')}`
+            ? `Auto-generated for ${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')}`
             : totalTranslatedLanguages > 0
-              ? `⚠️ Partial: ${totalTranslatedLanguages}/${expectedTranslations} translations (${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')})`
-              : `⚠️ Using English fallback (translation API not configured)`;
+              ? `Partial: ${totalTranslatedLanguages}/${expectedTranslations} translations (${WORKFLOW_LANGUAGES.map(l => LANGUAGE_LABELS[l]).join(', ')})`
+              : `Using English fallback (translation API not configured)`;
 
           return {
             success: true,
-            message: `✅ **Workflow Created Successfully!**\n\n` +
-              `📊 **Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${userCount.toLocaleString()} users)\n` +
-              `📧 **Workflow:** "${params.workflowName}" (draft)\n` +
-              `📬 **Emails:** ${steps.length} message${steps.length > 1 ? 's' : ''}\n` +
-              `🎟️ **Coupon:** ${params.couponCode || 'None'}\n` +
-              `🌐 **Translations:** ${translationStatus}\n\n` +
+            message: `**Workflow Created Successfully!**\n\n` +
+              `**Segment:** ${segmentCreated ? 'Created' : 'Using existing'} "${params.segmentName}" (${userCount.toLocaleString()} users)\n` +
+              `**Workflow:** "${params.workflowName}" (draft)\n` +
+              `**Emails:** ${steps.length} message${steps.length > 1 ? 's' : ''}\n` +
+              `**Coupon:** ${params.couponCode || 'None'}\n` +
+              `**Translations:** ${translationStatus}\n\n` +
               `**Email Sequence:**\n${stepsSummary}\n\n` +
               `**Personalization:** All emails use {{user.firstName}}, {{user.lifetimeValue}}, etc.\n\n` +
               `Would you like me to **activate** this workflow?`,
             data: {
-              workflowId: workflow._id.toString(),
+              workflowId: workflow.id,
               workflowName: params.workflowName,
-              segmentId: (segment as any)._id.toString(),
+              segmentId: segment.id,
               segmentName: params.segmentName,
               segmentUserCount: userCount,
               segmentCreated,
@@ -649,15 +678,21 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const Segment = mongoose.models.Segment || mongoose.model('Segment', new mongoose.Schema({}, { strict: false }));
-          const segment = await Segment.findById(params.segmentId).lean();
+          const [segment] = await db.select()
+            .from(segmentsTable)
+            .where(eq(segmentsTable.id, params.segmentId))
+            .limit(1);
+
           if (!segment) {
             return { success: false, message: `Segment not found. Use create_complete_workflow to create both segment and workflow.` };
           }
 
-          
           // Check for duplicate name
-          const existing = await Workflow.findOne({ name: params.name });
+          const [existing] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.name, params.name))
+            .limit(1);
+
           if (existing) {
             return { success: false, message: `A workflow named "${params.name}" already exists` };
           }
@@ -665,7 +700,7 @@ Always use these in subjects and body text:
           // Process steps - generate email HTML and translations if inline content provided
           const steps = await Promise.all((params.steps || []).map(async (step: any, index: number) => {
             const processedStep: any = {
-              _id: new mongoose.Types.ObjectId().toString(),
+              _id: nanoid(),
               order: index,
               name: step.name,
               delayAmount: step.delayAmount || 0,
@@ -713,7 +748,9 @@ Always use these in subjects and body text:
             return processedStep;
           }));
 
-          const workflow = await Workflow.create({
+          const workflowId = nanoid();
+          const [workflow] = await db.insert(workflowsTable).values({
+            id: workflowId,
             name: params.name,
             description: params.description || '',
             segmentId: params.segmentId,
@@ -728,7 +765,7 @@ Always use these in subjects and body text:
             },
             createdAt: new Date(),
             updatedAt: new Date()
-          });
+          }).returning();
 
           // Build summary of steps
           const stepsSummary = steps.map((s: any, i: number) =>
@@ -737,18 +774,18 @@ Always use these in subjects and body text:
 
           return {
             success: true,
-            message: `✅ Created workflow "${params.name}" (draft)\n📊 Targeting: "${(segment as any).name}" (${(segment as any).userCount || 0} users)\n📧 Steps:\n${stepsSummary}\n\nWould you like me to activate this workflow?`,
+            message: `Created workflow "${params.name}" (draft)\nTargeting: "${segment.name}" (${segment.userCount || 0} users)\nSteps:\n${stepsSummary}\n\nWould you like me to activate this workflow?`,
             data: {
-              id: workflow._id.toString(),
+              id: workflow.id,
               name: params.name,
-              segmentName: (segment as any).name,
-              segmentUserCount: (segment as any).userCount || 0,
+              segmentName: segment.name,
+              segmentUserCount: segment.userCount || 0,
               steps: steps.map((s: any) => ({ name: s.name, couponCode: s.couponCode, delay: `${s.delayAmount} ${s.delayUnit}` })),
               status: 'draft'
             },
             actions: [
               { label: 'Activate Workflow', type: 'confirm', actionId: 'activate' },
-              { label: 'Edit Workflow', type: 'edit', url: `/workflows/${workflow._id}/edit` }
+              { label: 'Edit Workflow', type: 'edit', url: `/workflows/${workflow.id}/edit` }
             ]
           };
         } catch (error: any) {
@@ -768,20 +805,23 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId);
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          if ((workflow as any).status === 'active') {
+          if (workflow.status === 'active') {
             return { success: false, message: 'Cannot modify steps on an active workflow. Please pause it first.' };
           }
 
-          const steps = (workflow as any).steps || [];
+          const existingSteps = (workflow.steps as any[]) || [];
           const newStep: any = {
-            _id: new mongoose.Types.ObjectId().toString(),
-            order: steps.length,
+            _id: nanoid(),
+            order: existingSteps.length,
             ...params.step
           };
 
@@ -804,18 +844,22 @@ Always use these in subjects and body text:
             }
           }
 
-          await Workflow.findByIdAndUpdate(params.workflowId, {
-            $push: { steps: newStep },
-            updatedAt: new Date()
-          });
+          const updatedSteps = [...existingSteps, newStep];
+
+          await db.update(workflowsTable)
+            .set({
+              steps: updatedSteps,
+              updatedAt: new Date()
+            })
+            .where(eq(workflowsTable.id, params.workflowId));
 
           return {
             success: true,
-            message: `Added step "${params.step.name}" to workflow "${(workflow as any).name}" with translations for 5 languages`,
+            message: `Added step "${params.step.name}" to workflow "${workflow.name}" with translations for 5 languages`,
             data: {
               workflowId: params.workflowId,
               newStep,
-              totalSteps: steps.length + 1,
+              totalSteps: existingSteps.length + 1,
               translatedLanguages: ['ro', 'sr', 'hr', 'sl', 'bg']
             }
           };
@@ -835,13 +879,16 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId);
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          const steps = (workflow as any).steps || [];
+          const steps = (workflow.steps as any[]) || [];
           if (steps.length === 0) {
             return { success: false, message: 'Cannot activate: workflow has no steps. Add at least one step first.' };
           }
@@ -852,14 +899,16 @@ Always use these in subjects and body text:
             return { success: false, message: `Cannot activate: step "${invalidStep.name}" has no email content. Add a template or inline content.` };
           }
 
-          await Workflow.findByIdAndUpdate(params.workflowId, {
-            status: 'active',
-            updatedAt: new Date()
-          });
+          await db.update(workflowsTable)
+            .set({
+              status: 'active',
+              updatedAt: new Date()
+            })
+            .where(eq(workflowsTable.id, params.workflowId));
 
           return {
             success: true,
-            message: `Activated workflow "${(workflow as any).name}". It will now process users entering the target segment.`,
+            message: `Activated workflow "${workflow.name}". It will now process users entering the target segment.`,
             data: { workflowId: params.workflowId, status: 'active' }
           };
         } catch (error: any) {
@@ -878,24 +927,29 @@ Always use these in subjects and body text:
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId);
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          if ((workflow as any).status !== 'active') {
-            return { success: false, message: `Workflow is not active (current status: ${(workflow as any).status})` };
+          if (workflow.status !== 'active') {
+            return { success: false, message: `Workflow is not active (current status: ${workflow.status})` };
           }
 
-          await Workflow.findByIdAndUpdate(params.workflowId, {
-            status: 'paused',
-            updatedAt: new Date()
-          });
+          await db.update(workflowsTable)
+            .set({
+              status: 'paused',
+              updatedAt: new Date()
+            })
+            .where(eq(workflowsTable.id, params.workflowId));
 
           return {
             success: true,
-            message: `Paused workflow "${(workflow as any).name}". Active runs will continue but no new runs will start.`,
+            message: `Paused workflow "${workflow.name}". Active runs will continue but no new runs will start.`,
             data: { workflowId: params.workflowId, status: 'paused' }
           };
         } catch (error: any) {
@@ -915,34 +969,36 @@ Always use these in subjects and body text:
       type: 'delete',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-                    const workflow = await Workflow.findById(params.workflowId);
+          const [workflow] = await db.select()
+            .from(workflowsTable)
+            .where(eq(workflowsTable.id, params.workflowId))
+            .limit(1);
 
           if (!workflow) {
             return { success: false, message: 'Workflow not found' };
           }
 
-          if ((workflow as any).name !== params.confirmName) {
+          if (workflow.name !== params.confirmName) {
             return {
               success: false,
-              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the workflow is named "${(workflow as any).name}"`
+              message: `Name confirmation doesn't match. You typed "${params.confirmName}" but the workflow is named "${workflow.name}"`
             };
           }
 
-          if ((workflow as any).status === 'active') {
+          if (workflow.status === 'active') {
             return { success: false, message: 'Cannot delete an active workflow. Please pause it first.' };
           }
 
-                    
           await Promise.all([
-            WorkflowRun.deleteMany({ workflowId: params.workflowId }),
-            WorkflowMessage.deleteMany({ workflowId: params.workflowId }),
-            Workflow.findByIdAndDelete(params.workflowId)
+            db.delete(workflowRunsTable).where(eq(workflowRunsTable.workflowId, params.workflowId)),
+            db.delete(workflowMessagesTable).where(eq(workflowMessagesTable.workflowId, params.workflowId)),
+            db.delete(workflowsTable).where(eq(workflowsTable.id, params.workflowId))
           ]);
 
           return {
             success: true,
-            message: `Deleted workflow "${(workflow as any).name}" and all associated data`,
-            data: { deletedId: params.workflowId, deletedName: (workflow as any).name }
+            message: `Deleted workflow "${workflow.name}" and all associated data`,
+            data: { deletedId: params.workflowId, deletedName: workflow.name }
           };
         } catch (error: any) {
           return { success: false, message: error.message };

@@ -6,10 +6,22 @@
  */
 
 import { z } from 'zod';
-import mongoose from 'mongoose';
+import { eq, desc, asc, sql, count, and, or, ilike, inArray, gte, lte, ne, isNotNull, lt } from 'drizzle-orm';
+import { db } from '../../db';
+import {
+  segmentsTable,
+  workflowsTable,
+  campaignsTable,
+  emailTemplatesTable,
+  usersTable,
+  ordersTable,
+  optOutsTable,
+  recipientsTable,
+  campaignEventsTable,
+  cartsTable
+} from '@shared/pg-schema';
 import type { AgentSkill, AgentActionResult } from './base-agent';
-import { mongoSegmentationService } from '../mongo-segmentation-service';
-import { getCollectionName, isTestMode, getAgentSettings } from '../../models/AgentSettings';
+import { segmentationService } from '../segmentation-service';
 import { sendGridService } from '../sendgrid-service';
 
 // ============================================================================
@@ -116,26 +128,6 @@ const COUNTRY_NAME_TO_CODE: Record<string, string> = {
 function normalizeCountryForQuery(input: string): string {
   const lower = input.toLowerCase().trim();
   return COUNTRY_NAME_TO_CODE[lower] || input.toUpperCase();
-}
-
-// ============================================================================
-// Dynamic Collection Access
-// ============================================================================
-
-/**
- * Get Mongoose model for a collection, supporting test/production mode switching
- */
-async function getModel(baseName: 'segments' | 'workflows' | 'campaigns' | 'templates'): Promise<mongoose.Model<any>> {
-  const collectionName = await getCollectionName(baseName);
-  const modelName = `Agent_${collectionName}`; // Unique model name to avoid conflicts
-
-  // Check if model already exists
-  if (mongoose.models[modelName]) {
-    return mongoose.models[modelName];
-  }
-
-  // Create a flexible schema for the collection
-  return mongoose.model(modelName, new mongoose.Schema({}, { strict: false }), collectionName);
 }
 
 // ============================================================================
@@ -411,7 +403,7 @@ export function scoreSegmentMatch(segment: any, parsedIntent: { fields: string[]
   return score;
 }
 
-// Segment rule schema for creating segments - uses MongoDB Segment model operators
+// Segment rule schema for creating segments
 const segmentRuleSchema = z.object({
   field: z.string().describe('The field to filter on (e.g., "lifetimeValue", "country", "email_consent")'),
   operator: z.enum([
@@ -442,44 +434,40 @@ export const listSegmentsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = await getModel('segments');
-      const testMode = await isTestMode();
-      let query: any = { isActive: { $ne: false } };
+      const conditions = [ne(segmentsTable.isActive, false)];
 
       if (params.search) {
-        query.name = { $regex: params.search, $options: 'i' };
+        conditions.push(ilike(segmentsTable.name, `%${params.search}%`));
       }
 
-      const segments = await Segment.find(query)
-        .sort({ name: 1 })
-        .limit(params.limit || 30)
-        .lean();
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .where(and(...conditions))
+        .orderBy(asc(segmentsTable.name))
+        .limit(params.limit || 30);
 
-      const formatted = segments.map((s: any) => ({
-        id: s._id.toString(),
+      const formatted = segments.map((s) => ({
+        id: s.id,
         name: s.name,
         description: s.description || '',
         folder: s.folder || '',
         userCount: s.userCount || 0,
-        rulesCount: s.rules?.length || 0
+        rulesCount: (s.rules as any[])?.length || 0
       }));
-
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
 
       if (formatted.length === 0) {
         return {
           success: true,
-          message: `No segments found${modeLabel}. ASK THE USER if they would like you to create a segment for them. Do not create one automatically.`,
-          data: [],
-          metadata: { testMode }
+          message: `No segments found. ASK THE USER if they would like you to create a segment for them. Do not create one automatically.`,
+          data: []
         };
       }
 
       return {
         success: true,
-        message: `Found ${formatted.length} segment(s)${modeLabel}. Use the 'id' field when creating workflows or campaigns.`,
-        data: formatted,
-        metadata: { testMode }
+        message: `Found ${formatted.length} segment(s). Use the 'id' field when creating workflows or campaigns.`,
+        data: formatted
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -504,25 +492,21 @@ export const searchSegmentsByIntentSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = await getModel('segments');
-      const testMode = await isTestMode();
-
       // Get all active segments with their rules
-      const segments = await Segment.find({ isActive: { $ne: false } })
-        .sort({ userCount: -1 })
-        .lean();
-
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .where(ne(segmentsTable.isActive, false))
+        .orderBy(desc(segmentsTable.userCount));
 
       if (segments.length === 0) {
         return {
           success: true,
-          message: `No segments found${modeLabel}. You can create one using create_segment.`,
+          message: `No segments found. You can create one using create_segment.`,
           data: {
             matches: [],
             parsedIntent: parseIntent(params.intent),
-            suggestion: 'Create a new segment with the rules matching user intent',
-            testMode
+            suggestion: 'Create a new segment with the rules matching user intent'
           }
         };
       }
@@ -544,13 +528,13 @@ export const searchSegmentsByIntentSkill: AgentSkill = {
       }
 
       // Score each segment
-      const scoredSegments = segments.map((seg: any) => ({
-        id: seg._id.toString(),
+      const scoredSegments = segments.map((seg) => ({
+        id: seg.id,
         name: seg.name,
         description: seg.description || '',
         userCount: seg.userCount || 0,
-        rules: seg.rules || [],
-        ruleSummary: generateRuleSummary(seg.rules || []),
+        rules: (seg.rules as any[]) || [],
+        ruleSummary: generateRuleSummary((seg.rules as any[]) || []),
         score: scoreSegmentMatch(seg, parsedIntent),
         folder: seg.folder || ''
       }));
@@ -566,11 +550,11 @@ export const searchSegmentsByIntentSkill: AgentSkill = {
       // Build response
       let message = '';
       if (exactMatches.length > 0) {
-        message = `Found ${exactMatches.length} segment(s) that closely match "${params.intent}"${modeLabel}.`;
+        message = `Found ${exactMatches.length} segment(s) that closely match "${params.intent}".`;
       } else if (closeMatches.length > 0) {
-        message = `Found ${closeMatches.length} segment(s) that partially match "${params.intent}"${modeLabel}.`;
+        message = `Found ${closeMatches.length} segment(s) that partially match "${params.intent}".`;
       } else {
-        message = `No segments match "${params.intent}"${modeLabel}. Consider creating a new segment.`;
+        message = `No segments match "${params.intent}". Consider creating a new segment.`;
       }
 
       // Build suggested rules if no exact match
@@ -587,7 +571,6 @@ export const searchSegmentsByIntentSkill: AgentSkill = {
         success: true,
         message,
         data: {
-          testMode,
           parsedIntent: {
             fields: parsedIntent.fields,
             operator: parsedIntent.operator,
@@ -688,42 +671,45 @@ export const listWorkflowsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Workflow = await getModel('workflows');
-      const Segment = await getModel('segments');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
-      const query: any = {};
+      const conditions = [];
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(workflowsTable.status, params.status));
       }
 
-      const workflows = await Workflow.find(query)
-        .sort({ updatedAt: -1 })
-        .limit(params.limit || 20)
-        .lean();
+      const workflows = await db
+        .select()
+        .from(workflowsTable)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(workflowsTable.updatedAt))
+        .limit(params.limit || 20);
 
-      // Get segment names
-      const segmentIds = workflows.map((w: any) => w.segmentId).filter(Boolean);
-      const segments = await Segment.find({ _id: { $in: segmentIds } }).lean();
-      const segmentMap = new Map(segments.map((s: any) => [s._id.toString(), s.name]));
+      // Get segment names for referenced segments
+      const segmentIds = workflows.map((w) => w.segmentId).filter(Boolean) as string[];
+      let segmentMap = new Map<string, string>();
 
-      const formatted = workflows.map((w: any) => ({
-        id: w._id.toString(),
+      if (segmentIds.length > 0) {
+        const segments = await db
+          .select({ id: segmentsTable.id, name: segmentsTable.name })
+          .from(segmentsTable)
+          .where(inArray(segmentsTable.id, segmentIds));
+        segmentMap = new Map(segments.map((s) => [s.id, s.name]));
+      }
+
+      const formatted = workflows.map((w) => ({
+        id: w.id,
         name: w.name,
         description: w.description,
         status: w.status,
         segmentId: w.segmentId,
-        segmentName: segmentMap.get(w.segmentId) || 'Unknown',
-        stepsCount: w.steps?.length || 0,
-        totalRuns: w.stats?.totalRuns || 0
+        segmentName: w.segmentId ? segmentMap.get(w.segmentId) || 'Unknown' : 'Unknown',
+        stepsCount: (w.steps as any[])?.length || 0,
+        totalRuns: (w.stats as any)?.totalRuns || 0
       }));
 
       return {
         success: true,
-        message: `Found ${formatted.length} workflow(s)${modeLabel}`,
-        data: formatted,
-        metadata: { testMode }
+        message: `Found ${formatted.length} workflow(s)`,
+        data: formatted
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -745,35 +731,35 @@ export const listCampaignsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Campaign = await getModel('campaigns');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
-      const query: any = {};
+      const conditions = [];
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(campaignsTable.status, params.status));
       }
 
-      const campaigns = await Campaign.find(query)
-        .sort({ updated_at: -1 })
-        .limit(params.limit || 20)
-        .lean();
+      const campaigns = await db
+        .select()
+        .from(campaignsTable)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(campaignsTable.updatedAt))
+        .limit(params.limit || 20);
 
-      const formatted = campaigns.map((c: any) => ({
-        id: c._id.toString(),
-        name: c.name,
-        status: c.status,
-        segmentId: c.segment_id,
-        recipientCount: c.recipient_count || 0,
-        delivered: c.stats?.delivered || 0,
-        openRate: c.stats?.delivered > 0 ? Math.round((c.stats.unique_opens / c.stats.delivered) * 100) : 0
-      }));
+      const formatted = campaigns.map((c) => {
+        const stats = c.stats as any;
+        return {
+          id: c.id,
+          name: c.name,
+          status: c.status,
+          segmentId: c.segmentId,
+          recipientCount: c.totalEmails || 0,
+          delivered: stats?.delivered || 0,
+          openRate: stats?.delivered > 0 ? Math.round((stats.unique_opens / stats.delivered) * 100) : 0
+        };
+      });
 
       return {
         success: true,
-        message: `Found ${formatted.length} campaign(s)${modeLabel}`,
-        data: formatted,
-        metadata: { testMode }
+        message: `Found ${formatted.length} campaign(s)`,
+        data: formatted
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -826,7 +812,7 @@ export const previewSegmentRulesSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const result = await mongoSegmentationService.calculateSegment(params.rules);
+      const result = await segmentationService.calculateSegment(params.rules);
 
       return {
         success: true,
@@ -854,7 +840,7 @@ export const getSegmentFieldsSkill: AgentSkill = {
   type: 'read',
   execute: async (): Promise<AgentActionResult> => {
     try {
-      const fields = mongoSegmentationService.getAvailableFields();
+      const fields = segmentationService.getAvailableFields();
 
       // Group by category for better presentation
       const grouped = fields.reduce((acc: any, field: any) => {
@@ -898,58 +884,59 @@ export const createSegmentSkill: AgentSkill = {
   type: 'write',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = await getModel('segments');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
       // Check for existing segment with same name - USE IT instead of failing
-      const existing = await Segment.findOne({ name: params.name });
+      const [existing] = await db
+        .select()
+        .from(segmentsTable)
+        .where(eq(segmentsTable.name, params.name))
+        .limit(1);
+
       if (existing) {
         return {
           success: true,
-          message: `Using existing segment "${params.name}" with ${(existing as any).userCount || 0} users${modeLabel}`,
+          message: `Using existing segment "${params.name}" with ${existing.userCount || 0} users`,
           data: {
-            id: (existing as any)._id.toString(),
+            id: existing.id,
             name: params.name,
-            userCount: (existing as any).userCount || 0,
-            rules: (existing as any).rules || params.rules,
-            alreadyExisted: true,
-            testMode
+            userCount: existing.userCount || 0,
+            rules: (existing.rules as any[]) || params.rules,
+            alreadyExisted: true
           }
         };
       }
 
       // Preview to get user count
-      const preview = await mongoSegmentationService.calculateSegment(params.rules);
+      const preview = await segmentationService.calculateSegment(params.rules);
 
       // Create the segment
-      const segment = await Segment.create({
-        name: params.name,
-        description: params.description || '',
-        folder: params.folder || 'AI',
-        rules: params.rules,
-        refreshInterval: params.refreshInterval || 'daily',
-        userCount: preview.userCount,
-        isActive: true,
-        lastCalculated: new Date(),
-        createdAt: new Date(),
-        updatedAt: new Date()
-      });
+      const [segment] = await db
+        .insert(segmentsTable)
+        .values({
+          name: params.name,
+          description: params.description || '',
+          folder: params.folder || 'AI',
+          rules: params.rules,
+          refreshInterval: params.refreshInterval || 'daily',
+          userCount: preview.userCount,
+          isActive: true,
+          lastCalculated: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date()
+        })
+        .returning();
 
       return {
         success: true,
-        message: `Created segment "${params.name}" with ${preview.userCount} users${modeLabel}`,
+        message: `Created segment "${params.name}" with ${preview.userCount} users`,
         data: {
-          id: segment._id.toString(),
+          id: segment.id,
           name: params.name,
           userCount: preview.userCount,
-          rules: params.rules,
-          testMode
+          rules: params.rules
         },
         actions: [
           { label: 'View Segment', type: 'view', url: `/segments` }
-        ],
-        metadata: { testMode }
+        ]
       };
     } catch (error: any) {
       return { success: false, message: error.message };
@@ -968,14 +955,13 @@ export const getAgentSettingsSkill: AgentSkill = {
   type: 'read',
   execute: async (): Promise<AgentActionResult> => {
     try {
-      const settings = await getAgentSettings();
       return {
         success: true,
-        message: `Agent is in ${settings.databaseMode.toUpperCase()} mode`,
+        message: `Agent is in PRODUCTION mode`,
         data: {
-          databaseMode: settings.databaseMode,
-          testCollections: settings.testCollections,
-          updatedAt: settings.updatedAt
+          databaseMode: 'production',
+          testCollections: {},
+          updatedAt: new Date()
         }
       };
     } catch (error: any) {
@@ -987,32 +973,31 @@ export const getAgentSettingsSkill: AgentSkill = {
 /**
  * Shared skill: Set agent database mode
  * Used by: all agents
+ * Note: With Drizzle/PostgreSQL, test mode switching is not supported.
+ * All queries use the same tables.
  */
 export const setAgentDatabaseModeSkill: AgentSkill = {
   name: 'set_agent_database_mode',
-  description: 'Switch between production and test database mode. In test mode, agents use test_ prefixed collections. REQUIRES CONFIRMATION.',
+  description: 'Switch between production and test database mode. Note: test mode is not currently supported with PostgreSQL.',
   parameters: z.object({
     mode: z.enum(['production', 'test']).describe('Database mode: "production" for real data, "test" for test collections')
   }),
   type: 'write',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const { AgentSettings } = await import('../../models/AgentSettings');
-      const settings = await AgentSettings.findOneAndUpdate(
-        { key: 'default' },
-        {
-          databaseMode: params.mode,
-          updatedAt: new Date()
-        },
-        { upsert: true, new: true }
-      );
+      if (params.mode === 'test') {
+        return {
+          success: false,
+          message: 'Test mode is not supported with the current PostgreSQL database. All queries use production tables.'
+        };
+      }
 
       return {
         success: true,
-        message: `Switched to ${params.mode.toUpperCase()} mode. ${params.mode === 'test' ? 'Agents will now use test collections (test_segments, test_workflows, etc.).' : 'Agents will now use production collections.'}`,
+        message: `Agent is in PRODUCTION mode. All queries use production tables.`,
         data: {
-          databaseMode: settings.databaseMode,
-          testCollections: settings.testCollections
+          databaseMode: 'production',
+          testCollections: {}
         }
       };
     } catch (error: any) {
@@ -1039,64 +1024,81 @@ export const getSegmentAnalyticsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Segment = await getModel('segments');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
-      // Build query
-      const query: any = { isActive: { $ne: false } };
+      // Build conditions for filtered query
+      const conditions = [ne(segmentsTable.isActive, false)];
 
       if (params.folder) {
-        query.folder = { $regex: params.folder, $options: 'i' };
+        conditions.push(ilike(segmentsTable.folder, `%${params.folder}%`));
+      }
+      if (params.minUserCount !== undefined) {
+        conditions.push(gte(segmentsTable.userCount, params.minUserCount));
+      }
+      if (params.maxUserCount !== undefined) {
+        conditions.push(lte(segmentsTable.userCount, params.maxUserCount));
       }
 
-      if (params.minUserCount !== undefined || params.maxUserCount !== undefined) {
-        query.userCount = {};
-        if (params.minUserCount !== undefined) query.userCount.$gte = params.minUserCount;
-        if (params.maxUserCount !== undefined) query.userCount.$lte = params.maxUserCount;
-      }
+      // Determine sort
+      const sortField = params.sortBy || 'userCount';
+      const sortDir = params.sortOrder === 'asc' ? asc : desc;
+
+      const sortColumnMap: Record<string, any> = {
+        userCount: segmentsTable.userCount,
+        name: segmentsTable.name,
+        createdAt: segmentsTable.createdAt,
+        updatedAt: segmentsTable.updatedAt
+      };
 
       // Get filtered segments
-      const sortField = params.sortBy || 'userCount';
-      const sortOrder = params.sortOrder === 'asc' ? 1 : -1;
-
-      const segments = await Segment.find(query)
-        .sort({ [sortField]: sortOrder })
-        .limit(params.limit || 10)
-        .lean();
+      const segments = await db
+        .select()
+        .from(segmentsTable)
+        .where(and(...conditions))
+        .orderBy(sortDir(sortColumnMap[sortField]))
+        .limit(params.limit || 10);
 
       // Get total count for the filter
-      const totalCount = await Segment.countDocuments(query);
+      const [countResult] = await db
+        .select({ total: count() })
+        .from(segmentsTable)
+        .where(and(...conditions));
+      const totalCount = countResult?.total || 0;
 
-      // Get all segments for overall stats
-      const allSegments = await Segment.find({ isActive: { $ne: false } }).lean();
+      // Get all active segments for overall stats
+      const allSegments = await db
+        .select({
+          id: segmentsTable.id,
+          folder: segmentsTable.folder,
+          userCount: segmentsTable.userCount
+        })
+        .from(segmentsTable)
+        .where(ne(segmentsTable.isActive, false));
 
       // Calculate folder distribution
       const folderCounts: Record<string, number> = {};
       let totalUsers = 0;
 
       for (const seg of allSegments) {
-        const folder = (seg as any).folder || 'Uncategorized';
+        const folder = seg.folder || 'Uncategorized';
         folderCounts[folder] = (folderCounts[folder] || 0) + 1;
-        totalUsers += (seg as any).userCount || 0;
+        totalUsers += seg.userCount || 0;
       }
 
       // Format results
-      const formatted = segments.map((s: any) => ({
-        id: s._id.toString(),
+      const formatted = segments.map((s) => ({
+        id: s.id,
         name: s.name,
         folder: s.folder || 'Uncategorized',
         userCount: s.userCount || 0,
-        rulesCount: s.rules?.length || 0,
+        rulesCount: (s.rules as any[])?.length || 0,
         lastCalculated: s.lastCalculated
       }));
 
       // Build message based on query
       let message = '';
       if (params.folder) {
-        message = `Found ${totalCount} segment(s) in folder matching "${params.folder}"${modeLabel}`;
+        message = `Found ${totalCount} segment(s) in folder matching "${params.folder}"`;
       } else {
-        message = `Total: ${allSegments.length} segments with ${totalUsers.toLocaleString()} total users${modeLabel}`;
+        message = `Total: ${allSegments.length} segments with ${totalUsers.toLocaleString()} total users`;
       }
 
       return {
@@ -1110,8 +1112,7 @@ export const getSegmentAnalyticsSkill: AgentSkill = {
             totalUsersAcrossSegments: totalUsers,
             folderDistribution: folderCounts,
             avgUsersPerSegment: allSegments.length > 0 ? Math.round(totalUsers / allSegments.length) : 0
-          },
-          testMode
+          }
         }
       };
     } catch (error: any) {
@@ -1131,84 +1132,81 @@ export const getPlatformStatsSkill: AgentSkill = {
   type: 'read',
   execute: async (): Promise<AgentActionResult> => {
     try {
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
+      // Get user counts by type
+      const userCountsByType = await db
+        .select({
+          userType: usersTable.userType,
+          total: count()
+        })
+        .from(usersTable)
+        .groupBy(usersTable.userType);
 
-      // Get models
-      const Segment = await getModel('segments');
-      const Workflow = await getModel('workflows');
-      const Campaign = await getModel('campaigns');
-
-      // Get user counts from the actual user collections
-      const db = mongoose.connection.db;
       let loyaltyCount = 0;
       let newsletterCount = 0;
-
-      try {
-        loyaltyCount = await db!.collection('all_users_v2').countDocuments();
-        newsletterCount = await db!.collection('all_users_newsletter').countDocuments();
-      } catch {
-        // Collections might not exist
+      let totalUserCount = 0;
+      for (const row of userCountsByType) {
+        totalUserCount += row.total;
+        if (row.userType === 'loyalty') loyaltyCount = row.total;
+        if (row.userType === 'newsletter') newsletterCount = row.total;
       }
 
       // Get segment stats
-      const segmentStats = await Segment.aggregate([
-        { $match: { isActive: { $ne: false } } },
-        { $group: {
-          _id: null,
-          count: { $sum: 1 },
-          totalUsers: { $sum: '$userCount' },
-          avgUsers: { $avg: '$userCount' }
-        }}
-      ]);
+      const [segStats] = await db
+        .select({
+          total: count(),
+          totalUsers: sql<number>`coalesce(sum(${segmentsTable.userCount}), 0)`,
+          avgUsers: sql<number>`coalesce(avg(${segmentsTable.userCount}), 0)`
+        })
+        .from(segmentsTable)
+        .where(ne(segmentsTable.isActive, false));
 
-      // Get workflow stats
-      const workflowStats = await Workflow.aggregate([
-        { $group: {
-          _id: '$status',
-          count: { $sum: 1 }
-        }}
-      ]);
+      // Get workflow stats by status
+      const workflowStats = await db
+        .select({
+          status: workflowsTable.status,
+          total: count()
+        })
+        .from(workflowsTable)
+        .groupBy(workflowsTable.status);
 
-      // Get campaign stats
-      const campaignStats = await Campaign.aggregate([
-        { $group: {
-          _id: '$status',
-          count: { $sum: 1 },
-          totalDelivered: { $sum: '$stats.delivered' },
-          totalOpens: { $sum: '$stats.unique_opens' }
-        }}
-      ]);
+      // Get campaign stats by status
+      const campaignStats = await db
+        .select({
+          status: campaignsTable.status,
+          total: count(),
+          totalDelivered: sql<number>`coalesce(sum((${campaignsTable.stats}->>'delivered')::int), 0)`,
+          totalOpens: sql<number>`coalesce(sum((${campaignsTable.stats}->>'unique_opens')::int), 0)`
+        })
+        .from(campaignsTable)
+        .groupBy(campaignsTable.status);
 
       const workflowByStatus: Record<string, number> = {};
       for (const w of workflowStats) {
-        workflowByStatus[w._id || 'unknown'] = w.count;
+        workflowByStatus[w.status || 'unknown'] = w.total;
       }
 
       const campaignByStatus: Record<string, number> = {};
       let totalDelivered = 0;
       let totalOpens = 0;
       for (const c of campaignStats) {
-        campaignByStatus[c._id || 'unknown'] = c.count;
+        campaignByStatus[c.status || 'unknown'] = c.total;
         totalDelivered += c.totalDelivered || 0;
         totalOpens += c.totalOpens || 0;
       }
 
-      const segStats = segmentStats[0] || { count: 0, totalUsers: 0, avgUsers: 0 };
-
       return {
         success: true,
-        message: `Platform has ${(loyaltyCount + newsletterCount).toLocaleString()} users, ${segStats.count} segments, ${Object.values(workflowByStatus).reduce((a, b) => a + b, 0)} workflows, and ${Object.values(campaignByStatus).reduce((a, b) => a + b, 0)} campaigns${modeLabel}`,
+        message: `Platform has ${totalUserCount.toLocaleString()} users, ${segStats?.total || 0} segments, ${Object.values(workflowByStatus).reduce((a, b) => a + b, 0)} workflows, and ${Object.values(campaignByStatus).reduce((a, b) => a + b, 0)} campaigns`,
         data: {
           users: {
-            total: loyaltyCount + newsletterCount,
+            total: totalUserCount,
             loyalty: loyaltyCount,
             newsletter: newsletterCount
           },
           segments: {
-            count: segStats.count,
-            totalUsersInSegments: segStats.totalUsers,
-            avgUsersPerSegment: Math.round(segStats.avgUsers || 0)
+            count: segStats?.total || 0,
+            totalUsersInSegments: segStats?.totalUsers || 0,
+            avgUsersPerSegment: Math.round(segStats?.avgUsers || 0)
           },
           workflows: {
             total: Object.values(workflowByStatus).reduce((a, b) => a + b, 0),
@@ -1220,8 +1218,7 @@ export const getPlatformStatsSkill: AgentSkill = {
             totalDelivered,
             totalOpens,
             overallOpenRate: totalDelivered > 0 ? Math.round((totalOpens / totalDelivered) * 100) : 0
-          },
-          testMode
+          }
         }
       };
     } catch (error: any) {
@@ -1242,16 +1239,15 @@ export const getWorkflowAnalyticsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Workflow = await getModel('workflows');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
-      const query: any = {};
+      const conditions = [];
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(workflowsTable.status, params.status));
       }
 
-      const workflows = await Workflow.find(query).lean();
+      const workflows = await db
+        .select()
+        .from(workflowsTable)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
 
       // Aggregate stats
       const byStatus: Record<string, number> = {};
@@ -1259,22 +1255,21 @@ export const getWorkflowAnalyticsSkill: AgentSkill = {
       let totalSteps = 0;
 
       for (const w of workflows) {
-        const status = (w as any).status || 'unknown';
+        const status = w.status || 'unknown';
         byStatus[status] = (byStatus[status] || 0) + 1;
-        totalRuns += (w as any).stats?.totalRuns || 0;
-        totalSteps += (w as any).steps?.length || 0;
+        totalRuns += (w.stats as any)?.totalRuns || 0;
+        totalSteps += (w.steps as any[])?.length || 0;
       }
 
       return {
         success: true,
-        message: `Found ${workflows.length} workflow(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}${modeLabel}`,
+        message: `Found ${workflows.length} workflow(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}`,
         data: {
           count: workflows.length,
           byStatus,
           totalRuns,
           totalSteps,
-          avgStepsPerWorkflow: workflows.length > 0 ? Math.round(totalSteps / workflows.length) : 0,
-          testMode
+          avgStepsPerWorkflow: workflows.length > 0 ? Math.round(totalSteps / workflows.length) : 0
         }
       };
     } catch (error: any) {
@@ -1296,21 +1291,20 @@ export const getCampaignAnalyticsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const Campaign = await getModel('campaigns');
-      const testMode = await isTestMode();
-      const modeLabel = testMode ? ' [TEST MODE]' : '';
-
-      const query: any = {};
+      const conditions = [];
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(campaignsTable.status, params.status));
       }
       if (params.days) {
         const since = new Date();
         since.setDate(since.getDate() - params.days);
-        query.created_at = { $gte: since };
+        conditions.push(gte(campaignsTable.createdAt, since));
       }
 
-      const campaigns = await Campaign.find(query).lean();
+      const campaigns = await db
+        .select()
+        .from(campaignsTable)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
 
       // Aggregate stats
       const byStatus: Record<string, number> = {};
@@ -1320,17 +1314,18 @@ export const getCampaignAnalyticsSkill: AgentSkill = {
       let totalRecipients = 0;
 
       for (const c of campaigns) {
-        const status = (c as any).status || 'unknown';
+        const status = c.status || 'unknown';
+        const stats = c.stats as any;
         byStatus[status] = (byStatus[status] || 0) + 1;
-        totalDelivered += (c as any).stats?.delivered || 0;
-        totalOpens += (c as any).stats?.unique_opens || 0;
-        totalClicks += (c as any).stats?.clicks || 0;
-        totalRecipients += (c as any).recipient_count || 0;
+        totalDelivered += stats?.delivered || 0;
+        totalOpens += stats?.unique_opens || 0;
+        totalClicks += stats?.clicks || 0;
+        totalRecipients += c.totalEmails || 0;
       }
 
       return {
         success: true,
-        message: `Found ${campaigns.length} campaign(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}${params.days ? ` from last ${params.days} days` : ''}${modeLabel}`,
+        message: `Found ${campaigns.length} campaign(s)${params.status !== 'all' ? ` with status "${params.status}"` : ''}${params.days ? ` from last ${params.days} days` : ''}`,
         data: {
           count: campaigns.length,
           byStatus,
@@ -1340,8 +1335,7 @@ export const getCampaignAnalyticsSkill: AgentSkill = {
           totalClicks,
           deliveryRate: totalRecipients > 0 ? Math.round((totalDelivered / totalRecipients) * 100) : 0,
           openRate: totalDelivered > 0 ? Math.round((totalOpens / totalDelivered) * 100) : 0,
-          clickRate: totalOpens > 0 ? Math.round((totalClicks / totalOpens) * 100) : 0,
-          testMode
+          clickRate: totalOpens > 0 ? Math.round((totalClicks / totalOpens) * 100) : 0
         }
       };
     } catch (error: any) {
@@ -1367,15 +1361,8 @@ export const getOrderAnalyticsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const db = mongoose.connection.db;
-      if (!db) {
-        return { success: false, message: 'Database not connected' };
-      }
-
-      const ordersCollection = db.collection('orders');
-
-      // Build query
-      const query: any = {};
+      // Build conditions
+      const conditions = [];
 
       // Convert timeframe to date range
       // Use UTC for consistent date boundaries regardless of server timezone
@@ -1446,10 +1433,11 @@ export const getOrderAnalyticsSkill: AgentSkill = {
             break;
         }
 
-        if (startDate && endDate) {
-          query.dateTime = { $gte: startDate, $lt: endDate };
-        } else if (startDate) {
-          query.dateTime = { $gte: startDate };
+        if (startDate) {
+          conditions.push(gte(ordersTable.dateTime, startDate));
+        }
+        if (endDate) {
+          conditions.push(lt(ordersTable.dateTime, endDate));
         }
       }
 
@@ -1461,96 +1449,90 @@ export const getOrderAnalyticsSkill: AgentSkill = {
         const utcDay = now.getUTCDate();
         const startDate = new Date(Date.UTC(utcYear, utcMonth, utcDay - params.days + 1, 0, 0, 0, 0));
         const endDate = new Date(Date.UTC(utcYear, utcMonth, utcDay + 1, 0, 0, 0, 0));
-        query.dateTime = { $gte: startDate, $lt: endDate };
+        conditions.push(gte(ordersTable.dateTime, startDate));
+        conditions.push(lt(ordersTable.dateTime, endDate));
         timeframeLabel = `last ${params.days} day${params.days === 1 ? '' : 's'}`;
       }
       if (params.country) {
-        query.country = normalizeCountryForQuery(params.country);
+        conditions.push(eq(ordersTable.country, normalizeCountryForQuery(params.country)));
       }
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(ordersTable.status, params.status));
       }
       if (params.orderType && params.orderType !== 'all') {
-        query.orderType = params.orderType;
+        conditions.push(eq(ordersTable.orderType, params.orderType));
       }
 
-      // Aggregate stats
-      const stats = await ordersCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: null,
-            totalOrders: { $sum: 1 },
-            totalRevenue: { $sum: '$totalPrice' },
-            totalItems: { $sum: '$quantity' },
-            avgOrderValue: { $avg: '$totalPrice' },
-            totalDiscount: { $sum: '$discount' }
-          }
-        }
-      ]).toArray();
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-      // By country
-      const byCountry = await ordersCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: '$country',
-            count: { $sum: 1 },
-            revenue: { $sum: '$totalPrice' }
-          }
-        },
-        { $sort: { revenue: -1 } },
-        { $limit: 10 }
-      ]).toArray();
+      // Aggregate overall stats
+      const [orderStats] = await db
+        .select({
+          totalOrders: count(),
+          totalRevenue: sql<number>`coalesce(sum(${ordersTable.totalPrice}), 0)`,
+          avgOrderValue: sql<number>`coalesce(avg(${ordersTable.totalPrice}), 0)`
+        })
+        .from(ordersTable)
+        .where(whereClause);
+
+      // By country (top 10)
+      const byCountry = await db
+        .select({
+          country: ordersTable.country,
+          orderCount: count(),
+          revenue: sql<number>`coalesce(sum(${ordersTable.totalPrice}), 0)`
+        })
+        .from(ordersTable)
+        .where(whereClause)
+        .groupBy(ordersTable.country)
+        .orderBy(desc(sql`sum(${ordersTable.totalPrice})`))
+        .limit(10);
 
       // By status
-      const byStatus = await ordersCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: '$status',
-            count: { $sum: 1 }
-          }
-        }
-      ]).toArray();
+      const byStatus = await db
+        .select({
+          status: ordersTable.status,
+          orderCount: count()
+        })
+        .from(ordersTable)
+        .where(whereClause)
+        .groupBy(ordersTable.status);
 
       // By order type (orders vs returns)
-      const byType = await ordersCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: '$orderType',
-            count: { $sum: 1 },
-            total: { $sum: '$totalPrice' }
-          }
-        }
-      ]).toArray();
+      const byType = await db
+        .select({
+          orderType: ordersTable.orderType,
+          orderCount: count(),
+          total: sql<number>`coalesce(sum(${ordersTable.totalPrice}), 0)`
+        })
+        .from(ordersTable)
+        .where(whereClause)
+        .groupBy(ordersTable.orderType);
 
-      // Recent orders (last 7 days trend)
+      // Daily trend (last 7 days)
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-      const dailyTrend = await ordersCollection.aggregate([
-        { $match: { ...query, dateTime: { $gte: sevenDaysAgo } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: '%Y-%m-%d', date: '$dateTime' } },
-            orders: { $sum: 1 },
-            revenue: { $sum: '$totalPrice' }
-          }
-        },
-        { $sort: { _id: 1 } }
-      ]).toArray();
+      const trendConditions = [...conditions, gte(ordersTable.dateTime, sevenDaysAgo)];
 
-      const orderStats = stats[0] || { totalOrders: 0, totalRevenue: 0, totalItems: 0, avgOrderValue: 0, totalDiscount: 0 };
+      const dailyTrend = await db
+        .select({
+          date: sql<string>`to_char(${ordersTable.dateTime}, 'YYYY-MM-DD')`,
+          orders: count(),
+          revenue: sql<number>`coalesce(sum(${ordersTable.totalPrice}), 0)`
+        })
+        .from(ordersTable)
+        .where(and(...trendConditions))
+        .groupBy(sql`to_char(${ordersTable.dateTime}, 'YYYY-MM-DD')`)
+        .orderBy(asc(sql`to_char(${ordersTable.dateTime}, 'YYYY-MM-DD')`));
 
       const statusMap: Record<string, number> = {};
       for (const s of byStatus) {
-        statusMap[s._id || 'unknown'] = s.count;
+        statusMap[s.status || 'unknown'] = s.orderCount;
       }
 
       const typeMap: Record<string, { count: number; total: number }> = {};
       for (const t of byType) {
-        typeMap[t._id || 'unknown'] = { count: t.count, total: t.total };
+        typeMap[t.orderType || 'unknown'] = { count: t.orderCount, total: t.total };
       }
 
       const timeframeSuffix = timeframeLabel ? ` (${timeframeLabel})` : '';
@@ -1558,22 +1540,22 @@ export const getOrderAnalyticsSkill: AgentSkill = {
 
       return {
         success: true,
-        message: `${orderStats.totalOrders.toLocaleString()} orders with €${orderStats.totalRevenue.toLocaleString()} revenue${timeframeSuffix}${countryLabel}`,
+        message: `${(orderStats?.totalOrders || 0).toLocaleString()} orders with \u20AC${(orderStats?.totalRevenue || 0).toLocaleString()} revenue${timeframeSuffix}${countryLabel}`,
         data: {
-          totalOrders: orderStats.totalOrders,
-          totalRevenue: Math.round(orderStats.totalRevenue * 100) / 100,
-          totalItems: orderStats.totalItems,
-          avgOrderValue: Math.round(orderStats.avgOrderValue * 100) / 100,
-          totalDiscount: Math.round(orderStats.totalDiscount * 100) / 100,
+          totalOrders: orderStats?.totalOrders || 0,
+          totalRevenue: Math.round((orderStats?.totalRevenue || 0) * 100) / 100,
+          totalItems: 0,
+          avgOrderValue: Math.round((orderStats?.avgOrderValue || 0) * 100) / 100,
+          totalDiscount: 0,
           byCountry: byCountry.map(c => ({
-            country: c._id,
-            orders: c.count,
+            country: c.country,
+            orders: c.orderCount,
             revenue: Math.round(c.revenue * 100) / 100
           })),
           byStatus: statusMap,
           byType: typeMap,
           dailyTrend: dailyTrend.map(d => ({
-            date: d._id,
+            date: d.date,
             orders: d.orders,
             revenue: Math.round(d.revenue * 100) / 100
           }))
@@ -1600,66 +1582,62 @@ export const getCartAnalyticsSkill: AgentSkill = {
   type: 'read',
   execute: async (params): Promise<AgentActionResult> => {
     try {
-      const db = mongoose.connection.db;
-      if (!db) {
-        return { success: false, message: 'Database not connected' };
-      }
-
-      const cartsCollection = db.collection('carts');
-
-      // Build query
-      const query: any = {};
+      // Build conditions for main query
+      const conditions = [];
       if (params.days) {
         const since = new Date();
         since.setDate(since.getDate() - params.days);
-        query.createdAt = { $gte: since };
+        conditions.push(gte(cartsTable.createdAt, since));
       }
       if (params.country) {
-        query.country = normalizeCountryForQuery(params.country);
+        conditions.push(eq(cartsTable.country, normalizeCountryForQuery(params.country)));
       }
       if (params.status && params.status !== 'all') {
-        query.status = params.status;
+        conditions.push(eq(cartsTable.status, params.status));
       }
 
-      // Aggregate stats
-      const stats = await cartsCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: null,
-            totalCarts: { $sum: 1 },
-            totalValue: { $sum: '$cartTotal' },
-            avgCartValue: { $avg: '$cartTotal' },
-            totalItems: { $sum: { $size: { $ifNull: ['$items', []] } } }
-          }
-        }
-      ]).toArray();
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-      // By status
-      const byStatus = await cartsCollection.aggregate([
-        { $match: params.days ? { createdAt: query.createdAt } : {} },
-        {
-          $group: {
-            _id: '$status',
-            count: { $sum: 1 },
-            value: { $sum: '$cartTotal' }
-          }
-        }
-      ]).toArray();
+      // Aggregate stats
+      const [cartStats] = await db
+        .select({
+          totalCarts: count(),
+          totalValue: sql<number>`coalesce(sum(${cartsTable.cartTotal}), 0)`,
+          avgCartValue: sql<number>`coalesce(avg(${cartsTable.cartTotal}), 0)`
+        })
+        .from(cartsTable)
+        .where(whereClause);
+
+      // By status (use broader time filter, ignore status filter for this)
+      const statusConditions = [];
+      if (params.days) {
+        const since = new Date();
+        since.setDate(since.getDate() - params.days);
+        statusConditions.push(gte(cartsTable.createdAt, since));
+      }
+
+      const byStatus = await db
+        .select({
+          status: cartsTable.status,
+          statusCount: count(),
+          value: sql<number>`coalesce(sum(${cartsTable.cartTotal}), 0)`
+        })
+        .from(cartsTable)
+        .where(statusConditions.length > 0 ? and(...statusConditions) : undefined)
+        .groupBy(cartsTable.status);
 
       // By country (top 10)
-      const byCountry = await cartsCollection.aggregate([
-        { $match: query },
-        {
-          $group: {
-            _id: '$country',
-            count: { $sum: 1 },
-            value: { $sum: '$cartTotal' }
-          }
-        },
-        { $sort: { value: -1 } },
-        { $limit: 10 }
-      ]).toArray();
+      const byCountry = await db
+        .select({
+          country: cartsTable.country,
+          cartCount: count(),
+          value: sql<number>`coalesce(sum(${cartsTable.cartTotal}), 0)`
+        })
+        .from(cartsTable)
+        .where(whereClause)
+        .groupBy(cartsTable.country)
+        .orderBy(desc(sql`sum(${cartsTable.cartTotal})`))
+        .limit(10);
 
       // Calculate conversion rate
       const statusMap: Record<string, { count: number; value: number }> = {};
@@ -1669,11 +1647,11 @@ export const getCartAnalyticsSkill: AgentSkill = {
       let abandonedValue = 0;
 
       for (const s of byStatus) {
-        statusMap[s._id || 'unknown'] = { count: s.count, value: Math.round(s.value * 100) / 100 };
-        totalCarts += s.count;
-        if (s._id === 'converted') convertedCarts = s.count;
-        if (s._id === 'abandoned') {
-          abandonedCarts = s.count;
+        statusMap[s.status || 'unknown'] = { count: s.statusCount, value: Math.round(s.value * 100) / 100 };
+        totalCarts += s.statusCount;
+        if (s.status === 'converted') convertedCarts = s.statusCount;
+        if (s.status === 'abandoned') {
+          abandonedCarts = s.statusCount;
           abandonedValue = s.value;
         }
       }
@@ -1681,23 +1659,21 @@ export const getCartAnalyticsSkill: AgentSkill = {
       const conversionRate = totalCarts > 0 ? Math.round((convertedCarts / totalCarts) * 100) : 0;
       const abandonmentRate = totalCarts > 0 ? Math.round((abandonedCarts / totalCarts) * 100) : 0;
 
-      const cartStats = stats[0] || { totalCarts: 0, totalValue: 0, avgCartValue: 0, totalItems: 0 };
-
       const timeframeLabel = params.days ? ` (last ${params.days} days)` : '';
       const statusLabel = params.status !== 'all' ? ` with status "${params.status}"` : '';
 
       return {
         success: true,
-        message: `${cartStats.totalCarts.toLocaleString()} carts${statusLabel}${timeframeLabel}. ${abandonedCarts} abandoned (€${Math.round(abandonedValue).toLocaleString()} potential revenue). ${conversionRate}% conversion rate.`,
+        message: `${(cartStats?.totalCarts || 0).toLocaleString()} carts${statusLabel}${timeframeLabel}. ${abandonedCarts} abandoned (\u20AC${Math.round(abandonedValue).toLocaleString()} potential revenue). ${conversionRate}% conversion rate.`,
         data: {
-          totalCarts: cartStats.totalCarts,
-          totalValue: Math.round(cartStats.totalValue * 100) / 100,
-          avgCartValue: Math.round(cartStats.avgCartValue * 100) / 100,
-          totalItems: cartStats.totalItems,
+          totalCarts: cartStats?.totalCarts || 0,
+          totalValue: Math.round((cartStats?.totalValue || 0) * 100) / 100,
+          avgCartValue: Math.round((cartStats?.avgCartValue || 0) * 100) / 100,
+          totalItems: 0,
           byStatus: statusMap,
           byCountry: byCountry.map(c => ({
-            country: c._id || 'Unknown',
-            carts: c.count,
+            country: c.country || 'Unknown',
+            carts: c.cartCount,
             value: Math.round(c.value * 100) / 100
           })),
           metrics: {

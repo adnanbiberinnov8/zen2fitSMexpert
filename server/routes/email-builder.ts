@@ -1,7 +1,9 @@
 import { Router, Request, Response } from "express";
 import { emailBuilderService } from "../services/email-builder-service.js";
 import { insertEmailModuleSchema, insertEmailTemplateSchema, SupportedLanguage, supportedLanguages } from "../../shared/email-builder-schema.js";
-import { EmailImageModel } from "../models/EmailImage.js";
+import { db } from "../db.js";
+import { libraryImagesTable } from "../../shared/pg-schema.js";
+import { eq, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { pimService } from "../services/pim-service.js";
 import { translateHtmlTemplate, translateToMultipleLanguages } from "../services/translation-service.js";
@@ -287,19 +289,19 @@ router.post("/images/upload", async (req: Request, res: Response) => {
     }
 
     const imageId = nanoid();
-    const image = await EmailImageModel.create({
-      _id: imageId,
-      filename: filename || `image-${imageId}`,
+    const [image] = await db.insert(libraryImagesTable).values({
+      id: imageId,
+      fileName: filename || `image-${imageId}`,
       mimeType,
-      data,
-      size
-    });
+      fileSize: size,
+      cdnUrl: data, // Store base64 data URI in cdnUrl
+    }).returning();
 
-    res.status(201).json({ 
-      id: image._id,
-      url: `/api/email-builder/images/${image._id}`,
-      filename: image.filename,
-      size: image.size
+    res.status(201).json({
+      id: image.id,
+      url: `/api/email-builder/images/${image.id}`,
+      filename: image.fileName,
+      size: image.fileSize
     });
   } catch (error: any) {
     console.error("Error uploading image:", error);
@@ -309,14 +311,14 @@ router.post("/images/upload", async (req: Request, res: Response) => {
 
 router.get("/images/:id", async (req: Request, res: Response) => {
   try {
-    const image = await EmailImageModel.findById(req.params.id);
+    const [image] = await db.select().from(libraryImagesTable).where(eq(libraryImagesTable.id, req.params.id)).limit(1);
     if (!image) {
       return res.status(404).json({ error: "Image not found" });
     }
 
-    const base64Data = image.data.replace(/^data:image\/\w+;base64,/, '');
+    const base64Data = (image.cdnUrl || '').replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
-    
+
     res.set({
       'Content-Type': image.mimeType,
       'Content-Length': buffer.length,
@@ -331,12 +333,20 @@ router.get("/images/:id", async (req: Request, res: Response) => {
 
 router.get("/images", async (_req: Request, res: Response) => {
   try {
-    const images = await EmailImageModel.find({}, { data: 0 }).sort({ createdAt: -1 }).limit(50);
+    const images = await db.select({
+      id: libraryImagesTable.id,
+      fileName: libraryImagesTable.fileName,
+      fileSize: libraryImagesTable.fileSize,
+      createdAt: libraryImagesTable.createdAt,
+    }).from(libraryImagesTable)
+      .orderBy(desc(libraryImagesTable.createdAt))
+      .limit(50);
+
     res.json(images.map(img => ({
-      id: img._id,
-      url: `/api/email-builder/images/${img._id}`,
-      filename: img.filename,
-      size: img.size,
+      id: img.id,
+      url: `/api/email-builder/images/${img.id}`,
+      filename: img.fileName,
+      size: img.fileSize,
       createdAt: img.createdAt
     })));
   } catch (error: any) {
@@ -347,7 +357,7 @@ router.get("/images", async (_req: Request, res: Response) => {
 
 router.delete("/images/:id", async (req: Request, res: Response) => {
   try {
-    const result = await EmailImageModel.findByIdAndDelete(req.params.id);
+    const [result] = await db.delete(libraryImagesTable).where(eq(libraryImagesTable.id, req.params.id)).returning();
     if (!result) {
       return res.status(404).json({ error: "Image not found" });
     }

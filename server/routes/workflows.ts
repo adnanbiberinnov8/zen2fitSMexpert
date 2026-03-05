@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { workflowService, CreateWorkflowInput, UpdateWorkflowInput } from '../services/workflow-service.js';
-import { WorkflowStatus } from '../models/Workflow.js';
+import { workflowService, CreateWorkflowInput, UpdateWorkflowInput, WorkflowStatus } from '../services/workflow-service.js';
 import { sendTemplateEmail } from '../services/sendgrid.js';
 import { z } from 'zod';
 
@@ -20,7 +19,7 @@ const LocalizedContentSchema = z.object({
 });
 
 const WorkflowStepSchema = z.object({
-  _id: z.string().optional(),
+  id: z.string().optional(),
   name: z.string().min(1),
   delayAmount: z.number().min(0),
   delayUnit: z.enum(['hours', 'days', 'weeks']),

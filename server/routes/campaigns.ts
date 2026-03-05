@@ -6,10 +6,9 @@ import { campaignScheduler } from "../services/campaign-scheduler.js";
 import { startCampaignJob, pauseCampaignJob, resumeCampaignJob, getCampaignJobStatus, getActiveCampaignJobs } from "../services/campaign-worker.js";
 import { CampaignCreateSchema, CampaignCloneSchema } from "../../shared/campaign-schema.js";
 import { ZodError } from "zod";
-import { ensureMongoConnection } from "../services/mongodb.js";
 
 export function registerCampaignRoutes(app: Express) {
-  
+
   // Get SendGrid templates
   app.get("/api/sendgrid/templates", async (req, res) => {
     try {
@@ -17,10 +16,10 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, data: templates });
     } catch (error: any) {
       console.error("Error fetching templates:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch templates",
-        message: error.message 
+        message: error.message
       });
     }
   });
@@ -33,10 +32,10 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, data: result });
     } catch (error: any) {
       console.error("Error fetching template variables:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch template variables",
-        message: error.message 
+        message: error.message
       });
     }
   });
@@ -70,8 +69,8 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, data: userFields });
     } catch (error: any) {
       console.error("Error fetching user fields:", error);
-      res.status(500).json({ 
-        success: false, 
+      res.status(500).json({
+        success: false,
         error: "Failed to fetch user fields"
       });
     }
@@ -89,8 +88,8 @@ export function registerCampaignRoutes(app: Express) {
       };
 
       const result = await campaignService.getCampaigns(filters);
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         data: result.campaigns,
         pagination: {
           page: filters.page,
@@ -101,9 +100,9 @@ export function registerCampaignRoutes(app: Express) {
       });
     } catch (error: any) {
       console.error("Error listing campaigns:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to list campaigns" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to list campaigns"
       });
     }
   });
@@ -116,18 +115,18 @@ export function registerCampaignRoutes(app: Express) {
       res.status(201).json({ success: true, data: campaign });
     } catch (error: any) {
       console.error("Error creating campaign:", error);
-      
+
       if (error instanceof ZodError) {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: "Validation failed",
-          details: error.errors 
+          details: error.errors
         });
       }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to create campaign" 
+
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to create campaign"
       });
     }
   });
@@ -137,30 +136,30 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const overrides = CampaignCloneSchema.parse(req.body);
-      
+
       const clonedCampaign = await campaignService.cloneCampaign(campaignId, overrides);
       res.status(201).json({ success: true, data: clonedCampaign });
     } catch (error: any) {
       console.error("Error cloning campaign:", error);
-      
+
       if (error instanceof ZodError) {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: "Validation failed",
-          details: error.errors 
+          details: error.errors
         });
       }
-      
+
       if (error.message === 'Parent campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Parent campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Parent campaign not found"
         });
       }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to clone campaign" 
+
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to clone campaign"
       });
     }
   });
@@ -171,21 +170,21 @@ export function registerCampaignRoutes(app: Express) {
       const campaignId = req.params.id;
       await startCampaignJob(campaignId);
       const status = await getCampaignJobStatus(campaignId);
-      
+
       res.json({ success: true, data: status });
     } catch (error: any) {
       console.error("Error starting campaign job:", error);
-      
+
       if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
-      res.status(400).json({ 
-        success: false, 
-        error: error.message 
+
+      res.status(400).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -196,21 +195,21 @@ export function registerCampaignRoutes(app: Express) {
       const campaignId = req.params.id;
       await pauseCampaignJob(campaignId);
       const status = await getCampaignJobStatus(campaignId);
-      
+
       res.json({ success: true, data: status });
     } catch (error: any) {
       console.error("Error pausing campaign job:", error);
-      
+
       if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
-      res.status(400).json({ 
-        success: false, 
-        error: error.message 
+
+      res.status(400).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -221,21 +220,21 @@ export function registerCampaignRoutes(app: Express) {
       const campaignId = req.params.id;
       await resumeCampaignJob(campaignId);
       const status = await getCampaignJobStatus(campaignId);
-      
+
       res.json({ success: true, data: status });
     } catch (error: any) {
       console.error("Error resuming campaign job:", error);
-      
+
       if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
-      res.status(400).json({ 
-        success: false, 
-        error: error.message 
+
+      res.status(400).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -244,41 +243,41 @@ export function registerCampaignRoutes(app: Express) {
   app.post("/api/campaigns/:id/cancel", async (req, res) => {
     try {
       const campaignId = req.params.id;
-      
+
       // Get campaign and verify it's scheduled
       const campaign = await campaignService.getCampaign(campaignId);
       if (!campaign) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
+
       if (campaign.status !== 'scheduled') {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: `Cannot cancel campaign with status '${campaign.status}'. Only scheduled campaigns can be cancelled.`
         });
       }
-      
+
       // Update campaign status to draft
-      await campaignService.updateCampaign(campaignId, { 
+      await campaignService.updateCampaign(campaignId, {
         status: 'draft',
-        send_at: null 
+        send_at: null
       });
-      
-      console.log(`📅 Cancelled scheduled campaign: ${campaign.name} (${campaignId})`);
-      
-      res.json({ 
-        success: true, 
+
+      console.log(`Cancelled scheduled campaign: ${campaign.name} (${campaignId})`);
+
+      res.json({
+        success: true,
         message: "Campaign cancelled and returned to draft status",
         data: { status: 'draft' }
       });
     } catch (error: any) {
       console.error("Error cancelling campaign:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      res.status(500).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -288,21 +287,21 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const status = await getCampaignJobStatus(campaignId);
-      
+
       res.json({ success: true, data: status });
     } catch (error: any) {
       console.error("Error getting campaign job status:", error);
-      
+
       if (error.message === 'Campaign not found') {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+
+      res.status(500).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -314,9 +313,9 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, data: { activeJobs } });
     } catch (error: any) {
       console.error("Error getting active campaign jobs:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      res.status(500).json({
+        success: false,
+        error: error.message
       });
     }
   });
@@ -326,20 +325,20 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const campaign = await campaignService.updateCampaign(campaignId, req.body);
-      
+
       if (!campaign) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
+
       res.json({ success: true, data: campaign });
     } catch (error: any) {
       console.error("Error updating campaign:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to update campaign" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to update campaign"
       });
     }
   });
@@ -349,20 +348,20 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const deleted = await campaignService.deleteCampaign(campaignId);
-      
+
       if (!deleted) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
+
       res.json({ success: true, message: "Campaign deleted successfully" });
     } catch (error: any) {
       console.error("Error deleting campaign:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to delete campaign" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to delete campaign"
       });
     }
   });
@@ -372,20 +371,20 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const campaign = await campaignService.getCampaign(campaignId);
-      
+
       if (!campaign) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
-      
+
       res.json({ success: true, data: campaign });
     } catch (error: any) {
       console.error("Error getting campaign:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get campaign" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to get campaign"
       });
     }
   });
@@ -410,26 +409,26 @@ export function registerCampaignRoutes(app: Express) {
     try {
       const campaignId = req.params.id;
       const format = req.query.format as string;
-      
+
       const [campaign, metrics] = await Promise.all([
         campaignService.getCampaign(campaignId),
         campaignService.getCampaignMetrics(campaignId)
       ]);
-      
+
       if (!campaign) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
 
       const reportData = {
         campaign: {
-          id: campaign._id,
+          id: campaign.id,
           name: campaign.name,
           status: campaign.status,
-          created_at: campaign.created_at,
-          updated_at: campaign.updated_at,
+          created_at: campaign.createdAt,
+          updated_at: campaign.updatedAt,
           recipient_count: (campaign as any).recipient_count || 0
         },
         stats: campaign.stats,
@@ -450,31 +449,32 @@ export function registerCampaignRoutes(app: Express) {
           'Bounces', 'Spam', 'Blocks', 'Deferred',
           'Open Rate (%)', 'Unique Open Rate (%)', 'CTR (%)', 'Unique CTR (%)', 'Bounce Rate (%)'
         ].join(',');
-        
+
+        const stats = campaign.stats as any;
         const csvRow = [
-          campaign._id, `"${campaign.name}"`, campaign.status, campaign.created_at, (campaign as any).recipient_count || 0,
-          campaign.stats.processed, campaign.stats.delivered, 
-          campaign.stats.opens, campaign.stats.unique_opens,
-          campaign.stats.clicks, campaign.stats.unique_clicks,
-          campaign.stats.bounces, campaign.stats.spam, campaign.stats.blocks, campaign.stats.deferred,
+          campaign.id, `"${campaign.name}"`, campaign.status, campaign.createdAt, (campaign as any).recipient_count || 0,
+          stats.processed, stats.delivered,
+          stats.opens, stats.unique_opens,
+          stats.clicks, stats.unique_clicks,
+          stats.bounces, stats.spam, stats.blocks, stats.deferred,
           reportData.metrics.open_rate, reportData.metrics.unique_open_rate,
           reportData.metrics.ctr, reportData.metrics.unique_ctr, reportData.metrics.bounce_rate
         ].join(',');
-        
+
         const csv = `${csvHeaders}\n${csvRow}`;
-        
+
         res.setHeader('Content-Type', 'text/csv');
-        res.setHeader('Content-Disposition', `attachment; filename="campaign-${campaign._id}-report.csv"`);
+        res.setHeader('Content-Disposition', `attachment; filename="campaign-${campaign.id}-report.csv"`);
         res.send(csv);
       } else {
         res.json({ success: true, data: reportData });
       }
-      
+
     } catch (error: any) {
       console.error("Error generating campaign report:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to generate campaign report" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to generate campaign report"
       });
     }
   });
@@ -482,28 +482,25 @@ export function registerCampaignRoutes(app: Express) {
   // SendGrid webhook - this endpoint receives email events from SendGrid
   app.post("/webhooks/sendgrid", async (req, res) => {
     try {
-      // Ensure MongoDB is connected before processing (prevents race condition on startup)
-      await ensureMongoConnection();
-      
       const signature = req.headers['x-twilio-email-event-webhook-signature'] as string;
       const timestamp = req.headers['x-twilio-email-event-webhook-timestamp'] as string;
       const payload = JSON.stringify(req.body);
 
-      console.log('📧 Received SendGrid webhook with', Array.isArray(req.body) ? req.body.length : 1, 'events');
+      console.log('Received SendGrid webhook with', Array.isArray(req.body) ? req.body.length : 1, 'events');
 
       // Skip signature verification to allow events through while we fix the Ed25519 format
-      console.log('⚠️  Webhook signature verification temporarily disabled - processing all events');
+      console.log('Webhook signature verification temporarily disabled - processing all events');
 
       // Process events
       const events = Array.isArray(req.body) ? req.body : [req.body];
-      console.log('🔄 Processing events:', events.map(e => `${e.event} for ${e.email}`).join(', '));
-      
+      console.log('Processing events:', events.map((e: any) => `${e.event} for ${e.email}`).join(', '));
+
       await campaignService.processWebhookEvent(events);
-      
-      console.log('✅ Successfully processed', events.length, 'webhook events');
+
+      console.log('Successfully processed', events.length, 'webhook events');
       res.status(200).json({ success: true });
     } catch (error: any) {
-      console.error("❌ Error processing SendGrid webhook:", error);
+      console.error("Error processing SendGrid webhook:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -515,9 +512,9 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, data: status });
     } catch (error: any) {
       console.error("Error getting scheduler status:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to get scheduler status" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to get scheduler status"
       });
     }
   });
@@ -529,9 +526,9 @@ export function registerCampaignRoutes(app: Express) {
       res.json({ success: true, message: "Scheduler check triggered" });
     } catch (error: any) {
       console.error("Error triggering scheduler check:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: "Failed to trigger scheduler check" 
+      res.status(500).json({
+        success: false,
+        error: "Failed to trigger scheduler check"
       });
     }
   });
@@ -543,9 +540,9 @@ export function registerCampaignRoutes(app: Express) {
       const { emails } = req.body;
 
       if (!emails || !Array.isArray(emails) || emails.length === 0) {
-        return res.status(400).json({ 
-          success: false, 
-          error: "Please provide at least one email address" 
+        return res.status(400).json({
+          success: false,
+          error: "Please provide at least one email address"
         });
       }
 
@@ -553,32 +550,33 @@ export function registerCampaignRoutes(app: Express) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       const invalidEmails = emails.filter((e: string) => !emailRegex.test(e.trim()));
       if (invalidEmails.length > 0) {
-        return res.status(400).json({ 
-          success: false, 
-          error: `Invalid email format: ${invalidEmails.join(', ')}` 
+        return res.status(400).json({
+          success: false,
+          error: `Invalid email format: ${invalidEmails.join(', ')}`
         });
       }
 
       // Get campaign details
       const campaign = await campaignService.getCampaign(campaignId);
       if (!campaign) {
-        return res.status(404).json({ 
-          success: false, 
-          error: "Campaign not found" 
+        return res.status(404).json({
+          success: false,
+          error: "Campaign not found"
         });
       }
 
       // Build dynamic template data from template_config
       const dynamicTemplateData: Record<string, any> = {};
-      if (campaign.template_config?.variableMappings) {
-        for (const mapping of campaign.template_config.variableMappings) {
+      const templateConfig = campaign.templateConfig as any;
+      if (templateConfig?.variableMappings) {
+        for (const mapping of templateConfig.variableMappings) {
           // Use fallback value for test emails since we don't have real user data
           dynamicTemplateData[mapping.variable] = mapping.fallback || `[${mapping.variable}]`;
         }
       }
       // Add default data
-      if (campaign.template_config?.defaultData) {
-        Object.assign(dynamicTemplateData, campaign.template_config.defaultData);
+      if (templateConfig?.defaultData) {
+        Object.assign(dynamicTemplateData, templateConfig.defaultData);
       }
 
       // Send test emails
@@ -588,11 +586,11 @@ export function registerCampaignRoutes(app: Express) {
           try {
             const result = await sendTemplateEmail({
               to: trimmedEmail,
-              templateId: campaign.sendgrid_template_id,
+              templateId: campaign.sendgridTemplateId!,
               dynamicTemplateData,
-              from: { 
-                email: campaign.from_email, 
-                name: campaign.from_name 
+              from: {
+                email: campaign.fromEmail!,
+                name: campaign.fromName!
               }
             });
             return { email: trimmedEmail, success: result.success, error: result.error };
@@ -605,8 +603,8 @@ export function registerCampaignRoutes(app: Express) {
       const successCount = results.filter(r => r.success).length;
       const failedResults = results.filter(r => !r.success);
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         data: {
           sent: successCount,
           failed: failedResults.length,
@@ -615,9 +613,9 @@ export function registerCampaignRoutes(app: Express) {
       });
     } catch (error: any) {
       console.error("Error sending test emails:", error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message || "Failed to send test emails" 
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to send test emails"
       });
     }
   });

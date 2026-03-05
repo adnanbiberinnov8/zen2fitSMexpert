@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AgentConfigCard, TokenUsageDashboard, AgentTestPanel } from "@/components/agent-settings";
@@ -402,8 +403,52 @@ function UserManagementSection() {
 
 function PixelIntegrationSection() {
   const [copied, setCopied] = useState<string | null>(null);
+  const [showDisableDialog, setShowDisableDialog] = useState(false);
+  const { toast } = useToast();
   const baseUrl = window.location.origin;
-  
+
+  const { data: pixelSetting } = useQuery<{ key: string; value: boolean | null }>({
+    queryKey: ['/api/settings/pixel_enabled'],
+  });
+
+  const pixelEnabled = pixelSetting?.value !== false;
+
+  const enablePixelMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/settings/pixel_enabled', 'PUT', { value: true });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settings/pixel_enabled'] });
+      toast({ title: "Pixel enabled", description: "E-commerce tracking is now active" });
+    },
+  });
+
+  const disablePixelMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/settings/pixel/disable', 'POST', {});
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settings/pixel_enabled'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pixel/orders'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/pixel/carts'] });
+      setShowDisableDialog(false);
+      toast({ title: "Pixel disabled", description: "All orders, carts, and tracking data have been removed", variant: "destructive" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to disable pixel", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleToggle = (checked: boolean) => {
+    if (checked) {
+      enablePixelMutation.mutate();
+    } else {
+      setShowDisableDialog(true);
+    }
+  };
+
   const embedCode = `<!-- E-commerce Tracking Pixel -->
 <script src="${baseUrl}/pixel.js" data-api-key="YOUR_API_KEY"></script>
 <script>
@@ -431,27 +476,72 @@ function PixelIntegrationSection() {
   };
 
   return (
+    <>
+    <AlertDialog open={showDisableDialog} onOpenChange={setShowDisableDialog}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Disable Pixel Tracking?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will permanently delete all orders, carts, pixel queue items, and unknown users data. This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => disablePixelMutation.mutate()}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {disablePixelMutation.isPending ? "Deleting..." : "Disable & Delete Data"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
     <Card className="material-shadow-1 mb-6">
       <CardHeader>
-        <CardTitle className="flex items-center">
-          <ShoppingCart className="h-5 w-5 mr-2" />
-          E-commerce Pixel Integration
+        <CardTitle className="flex items-center justify-between">
+          <span className="flex items-center">
+            <ShoppingCart className="h-5 w-5 mr-2" />
+            E-commerce Pixel Integration
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-normal text-muted-foreground">
+              {pixelEnabled ? "Enabled" : "Disabled"}
+            </span>
+            <Switch
+              checked={pixelEnabled}
+              onCheckedChange={handleToggle}
+              disabled={enablePixelMutation.isPending || disablePixelMutation.isPending}
+            />
+          </div>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!pixelEnabled && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+            <h4 className="font-medium text-amber-800 mb-1">Pixel Tracking Disabled</h4>
+            <p className="text-sm text-amber-700">
+              E-commerce tracking is currently off. Enable it to start collecting order and cart data from your website.
+            </p>
+          </div>
+        )}
+
+        {pixelEnabled && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
           <h4 className="font-medium text-blue-800 mb-2">What is the Tracking Pixel?</h4>
           <p className="text-sm text-blue-700">
-            The tracking pixel collects order data from your e-commerce website and automatically 
+            The tracking pixel collects order data from your e-commerce website and automatically
             maps orders to loyalty customers using email as the unique identifier.
           </p>
         </div>
+        )}
 
+        {pixelEnabled && (<>
         <div>
           <h4 className="font-medium mb-2">Step 1: Set Up API Key</h4>
           <p className="text-sm text-gray-600 mb-2">
-            Add a secret called <code className="bg-gray-100 px-1 rounded">PIXEL_API_KEY</code> in 
-            Replit's Secrets tab. Generate a random string (e.g., 32 characters) for security.
+            Add a secret called <code className="bg-gray-100 px-1 rounded">PIXEL_API_KEY</code> in
+            your environment variables. Generate a random string (e.g., 32 characters) for security.
           </p>
           <div className="bg-gray-100 p-3 rounded-lg">
             <code className="text-sm">PIXEL_API_KEY=your-secret-key-here</code>
@@ -476,7 +566,7 @@ function PixelIntegrationSection() {
         <div>
           <h4 className="font-medium mb-2">Step 3: Embed Code</h4>
           <p className="text-sm text-gray-600 mb-2">
-            Add this code to your order confirmation page. Replace <code className="bg-gray-100 px-1 rounded">YOUR_API_KEY</code> with 
+            Add this code to your order confirmation page. Replace <code className="bg-gray-100 px-1 rounded">YOUR_API_KEY</code> with
             your actual API key and populate the order data dynamically.
           </p>
           <div className="relative">
@@ -544,8 +634,10 @@ function PixelIntegrationSection() {
             Include <code className="bg-gray-100 px-1 rounded">X-API-Key: YOUR_API_KEY</code> header for authentication.
           </p>
         </div>
+        </>)}
       </CardContent>
     </Card>
+    </>
   );
 }
 
@@ -905,16 +997,16 @@ export default function Settings() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label htmlFor="mongoUri">MongoDB Connection URI</Label>
+              <Label htmlFor="dbUrl">PostgreSQL Connection URL</Label>
               <Input
-                id="mongoUri"
+                id="dbUrl"
                 type="password"
-                placeholder="mongodb+srv://..."
+                placeholder="postgresql://..."
                 value={settings.mongoUri}
                 onChange={(e) => updateSetting('mongoUri', e.target.value)}
               />
               <p className="text-xs text-gray-500 mt-1">
-                Your MongoDB Atlas connection string with credentials
+                Your PostgreSQL connection string (DATABASE_URL)
               </p>
             </div>
             <div className="flex items-center justify-between">
@@ -1129,7 +1221,7 @@ export default function Settings() {
               </div>
               <div>
                 <Label>Database</Label>
-                <p className="text-sm font-medium">MongoDB Atlas</p>
+                <p className="text-sm font-medium">PostgreSQL (Drizzle ORM)</p>
               </div>
               <div>
                 <Label>Last Updated</Label>
