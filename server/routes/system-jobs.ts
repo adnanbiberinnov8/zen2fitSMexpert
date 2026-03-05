@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
     // Filter out frequent jobs (5min/1hour interval) unless explicitly requested
     if (includeFrequent !== 'true') {
       conditions.push(
-        sql`NOT (${systemJobsTable.metadata}->>'interval' IN ('5min', '1hour'))`
+        sql`(${systemJobsTable.metadata} IS NULL OR NOT (${systemJobsTable.metadata}->>'interval' IN ('5min', '1hour')))`
       );
     }
 

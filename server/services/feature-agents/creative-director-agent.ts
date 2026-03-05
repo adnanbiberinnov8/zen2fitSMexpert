@@ -172,7 +172,7 @@ Every email you build uses this proven structure:
               buttonText: contentPlan.ctaText,
               buttonUrl: contentPlan.ctaUrl,
               backgroundColor: brandColors.primary,
-              textColor: '#FFFFFF',
+              textColor: brandColors.background,
             };
 
             if (heroImageUrl) {
@@ -215,7 +215,7 @@ Every email you build uses this proven structure:
               config: {
                 content: contentPlan.secondaryBodyHtml,
                 style: 'featured',
-                backgroundColor: '#F5F5F5',
+                backgroundColor: brandColors.background,
                 textColor: brandColors.text,
                 paddingTop: 25,
                 paddingBottom: 25,
@@ -235,7 +235,7 @@ Every email you build uses this proven structure:
                 text: contentPlan.ctaText,
                 url: contentPlan.ctaUrl,
                 buttonColor: brandColors.primary,
-                textColor: '#FFFFFF',
+                textColor: brandColors.background,
                 borderRadius: 6,
                 fullWidth: false,
                 paddingTop: 20,

@@ -16,6 +16,23 @@ import { brandbookService } from '../brandbook-service';
 import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
 
+async function getBrandColors() {
+  const bb = await brandbookService.getActiveBrandbook();
+  const colors = (bb?.colors as any) || {};
+  return {
+    primary: colors.primary || '#1E3A5F',
+    secondary: colors.secondary || '#2A4A70',
+    accent: colors.accent || '#3D5A80',
+    background: colors.background || '#ffffff',
+    text: colors.text || '#333333',
+  };
+}
+
+async function getBrandFont() {
+  const bb = await brandbookService.getActiveBrandbook();
+  return (bb?.fonts as any)?.body || 'Arial, sans-serif';
+}
+
 // Supported languages for email templates
 const EMAIL_LANGUAGES = ['sl', 'hr', 'sr', 'ro', 'bg', 'mk', 'bs', 'hu'] as const;
 type EmailLanguage = typeof EMAIL_LANGUAGES[number];
@@ -281,12 +298,16 @@ Templates are auto-translated to all languages when created!
         countdownEndDate: z.string().optional().describe('End date for countdown (ISO format)'),
         ctaButtonText: z.string().optional().describe('Secondary CTA button text'),
         ctaButtonUrl: z.string().optional().describe('Secondary CTA button URL'),
-        backgroundColor: z.string().optional().default('#ffffff').describe('Email background color'),
+        backgroundColor: z.string().optional().describe('Email background color (defaults to brandbook background)'),
         autoTranslate: z.boolean().optional().default(true).describe('Auto-translate to all languages')
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
+          // Get brandbook colors for template
+          const brandColors = await getBrandColors();
+          const brandFont = await getBrandFont();
+
           // Get default modules for header and footer
           const allModules = await emailBuilderService.getModules();
           const headerModule = allModules.find((m: any) => m.type === 'header' && m.isDefault);
@@ -322,8 +343,8 @@ Templates are auto-translated to all languages when created!
               showButton: !!params.heroButtonText,
               buttonText: params.heroButtonText || 'Shop Now',
               buttonUrl: params.heroButtonUrl || '#',
-              backgroundColor: '#1E3A5F',
-              textColor: '#FFFFFF'
+              backgroundColor: brandColors.primary,
+              textColor: brandColors.background
             };
 
             if (params.heroImage) {
@@ -353,8 +374,8 @@ Templates are auto-translated to all languages when created!
               config: {
                 content: params.mainContent,
                 style: 'simple',
-                backgroundColor: params.backgroundColor || '#ffffff',
-                textColor: '#333333',
+                backgroundColor: params.backgroundColor || brandColors.background,
+                textColor: brandColors.text,
                 paddingTop: 30,
                 paddingBottom: 30,
                 paddingLeft: 20,
@@ -376,7 +397,7 @@ Templates are auto-translated to all languages when created!
                 showPrice: true,
                 showSalePrice: true,
                 buttonText: 'View Product',
-                backgroundColor: '#f5f5f5',
+                backgroundColor: brandColors.background,
                 productGap: 20
               },
               order: order++
@@ -388,7 +409,7 @@ Templates are auto-translated to all languages when created!
             templateModules.push({
               moduleId: spacerModule.id,
               instanceId: nanoid(),
-              config: { height: '30px', backgroundColor: params.backgroundColor || '#ffffff' },
+              config: { height: '30px', backgroundColor: params.backgroundColor || brandColors.background },
               order: order++
             });
           }
@@ -401,8 +422,8 @@ Templates are auto-translated to all languages when created!
               config: {
                 text: params.ctaButtonText,
                 url: params.ctaButtonUrl || '#',
-                buttonColor: '#1E3A5F',
-                textColor: '#FFFFFF',
+                buttonColor: brandColors.primary,
+                textColor: brandColors.background,
                 borderRadius: 6,
                 fullWidth: false,
                 paddingTop: 20,
@@ -421,8 +442,8 @@ Templates are auto-translated to all languages when created!
                 targetTime: params.countdownEndDate,
                 width: 500,
                 height: 80,
-                bgColor: '#1E3A5F',
-                textColor: '#FFFFFF',
+                bgColor: brandColors.primary,
+                textColor: brandColors.background,
                 showDays: true,
                 showHours: true,
                 showMinutes: true,
@@ -450,9 +471,9 @@ Templates are auto-translated to all languages when created!
             preheader: params.preheader || '',
             modules: templateModules,
             globalConfig: {
-              backgroundColor: params.backgroundColor || '#ffffff',
+              backgroundColor: params.backgroundColor || brandColors.background,
               contentWidth: '600px',
-              fontFamily: 'Arial, sans-serif'
+              fontFamily: brandFont
             },
             utmConfig: {
               enabled: true,

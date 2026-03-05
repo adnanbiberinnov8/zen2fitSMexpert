@@ -13,6 +13,60 @@ import {
   LinkUtmConfig
 } from "../../shared/email-builder-schema.js";
 import { generateCountdownUrl } from "./countdown-service.js";
+import { brandbookService } from "./brandbook-service.js";
+
+// Cached brand colors from brandbook - refreshed on each render call
+interface BrandColors {
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  text: string;
+  success: string;
+  warning: string;
+  error: string;
+}
+
+let brandColorsCache: BrandColors = {
+  primary: '#1E3A5F',
+  secondary: '#2A4A70',
+  accent: '#3D5A80',
+  background: '#ffffff',
+  text: '#333333',
+  success: '#10B981',
+  warning: '#F59E0B',
+  error: '#EF4444',
+};
+let brandFontCache: string = 'Arial, sans-serif';
+let brandColorsCacheTs = 0;
+const BRAND_COLORS_TTL = 60_000;
+
+async function refreshBrandColors(): Promise<void> {
+  if (Date.now() - brandColorsCacheTs < BRAND_COLORS_TTL) return;
+  try {
+    const bb = await brandbookService.getActiveBrandbook();
+    if (bb) {
+      const c = bb.colors as any;
+      if (c) {
+        if (c.primary) brandColorsCache.primary = c.primary;
+        if (c.secondary) brandColorsCache.secondary = c.secondary;
+        if (c.accent) brandColorsCache.accent = c.accent;
+        if (c.background) brandColorsCache.background = c.background;
+        if (c.text) brandColorsCache.text = c.text;
+        if (c.success) brandColorsCache.success = c.success;
+        if (c.warning) brandColorsCache.warning = c.warning;
+        if (c.error) brandColorsCache.error = c.error;
+      }
+      const f = bb.fonts as any;
+      if (f?.body) brandFontCache = f.body;
+    }
+    brandColorsCacheTs = Date.now();
+  } catch { /* use defaults */ }
+}
+
+// Sync accessor for brand colors (uses cached values)
+function bc(): BrandColors { return brandColorsCache; }
+function bf(): string { return brandFontCache; }
 
 interface BrandSettings {
   brandName?: string;
@@ -213,9 +267,9 @@ class EmailBuilderService {
       preheader: data.preheader || "",
       modules: data.modules || [],
       globalConfig: {
-        backgroundColor: data.globalConfig?.backgroundColor || "#ffffff",
+        backgroundColor: data.globalConfig?.backgroundColor || bc().background,
         contentWidth: data.globalConfig?.contentWidth || "600px",
-        fontFamily: data.globalConfig?.fontFamily || "Arial, sans-serif",
+        fontFamily: data.globalConfig?.fontFamily || bf(),
       },
       utmConfig: data.utmConfig as any,
       status: data.status || "draft",
@@ -398,8 +452,9 @@ class EmailBuilderService {
   }
 
   async renderTemplate(templateId: string, context?: Record<string, any>, language?: string): Promise<string> {
-    // Preload brand settings for {{brand.*}} / {{header.*}} / {{footer.*}} variable resolution
+    // Preload brand settings and brand colors for {{brand.*}} variables and color fallbacks
     await getBrandSettings();
+    await refreshBrandColors();
 
     const [row] = await db.select().from(emailTemplatesTable)
       .where(eq(emailTemplatesTable.id, templateId))
@@ -465,8 +520,9 @@ class EmailBuilderService {
     name?: string;
     language?: string;
   }, context?: Record<string, any>, baseUrl?: string): Promise<string> {
-    // Preload brand settings into cache for sync render methods
+    // Preload brand settings and brand colors for sync render methods
     await getBrandSettings();
+    await refreshBrandColors();
 
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
     const modules = moduleIds.length > 0
@@ -578,8 +634,8 @@ class EmailBuilderService {
   }
 
   getDefaultHtmlTemplate(type: ModuleType, config: Record<string, any>): string {
-    const bgColor = config.backgroundColor || "#ffffff";
-    const textColor = config.textColor || "#333333";
+    const bgColor = config.backgroundColor || bc().background;
+    const textColor = config.textColor || bc().text;
     const padding = config.padding || "20px";
     const alignment = config.alignment || "left";
     const style = config.style || "classic";
@@ -1291,8 +1347,8 @@ ${bodyHtml}
   }
 
   renderFooterModuleWithBrand(config: Record<string, any>, brand: BrandSettings): string {
-    const bgColor = config.backgroundColor || '#001931';
-    const textColor = config.textColor || '#ffffff';
+    const bgColor = config.backgroundColor || bc().primary;
+    const textColor = config.textColor || bc().background;
     const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
     const contactText = config.contactText || brand.consentText || '';
     const email = config.contactEmail || config.email || brand.contactEmail || '';
@@ -1456,7 +1512,7 @@ ${bodyHtml}
   }
 
   renderProductGridModule(config: Record<string, any>, bgColor: string, textColor: string, padding: string): string {
-    const gridBgColor = config.backgroundColor || '#e8e9ed';
+    const gridBgColor = config.backgroundColor || bc().background;
     const pimProducts = config.pimProducts || [];
     const style = config.style || 'compact';
     const productGap = style === 'spaced' ? (config.productGap || 10) : 0;
@@ -1523,7 +1579,7 @@ ${bodyHtml}
 <tbody>
 <tr>
 <td style="border:none;direction:ltr;font-size:0;padding:0 0 10px 0;text-align:center;">
-<h2 style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:24px;font-weight:bold;color:#001931;margin:0;padding:0;">${config.sectionTitle}</h2>
+<h2 style="font-family:'TT Norms Pro', 'Arial', sans-serif;font-size:24px;font-weight:bold;color:${bc().primary};margin:0;padding:0;">${config.sectionTitle}</h2>
 </td>
 </tr>
 </tbody>
@@ -1649,8 +1705,8 @@ ${allProducts}
 
     // Tags
     if (config.showTags) {
-      const tagBgColor = config.tagBgColor || '#1E3A5F';
-      const tagTextColor = config.tagTextColor || '#ffffff';
+      const tagBgColor = config.tagBgColor || bc().primary;
+      const tagTextColor = config.tagTextColor || bc().background;
       const tagFontFamily = config.tagFontFamily || 'Arial, sans-serif';
       contentHtml += `
         <div style="margin-bottom: ${config.tagsMarginBottom || '16px'}; text-align: ${config.tagsAlign || 'center'};">
@@ -1663,7 +1719,7 @@ ${allProducts}
 
     // Title
     if (config.showTitle !== false) {
-      const titleColor = hasImage && config.showOverlay ? '#ffffff' : (config.titleColor || textColor);
+      const titleColor = hasImage && config.showOverlay ? bc().background : (config.titleColor || textColor);
       const titleFontFamily = config.titleFontFamily || 'Arial, sans-serif';
       contentHtml += `
         <h1 style="margin: 0 0 ${config.titleMarginBottom || '16px'} 0; font-family: ${titleFontFamily}; font-size: ${config.titleFontSize || '36px'}; font-weight: ${config.titleFontWeight || '700'}; color: ${titleColor}; line-height: ${config.titleLineHeight || '1.2'}; text-align: ${config.titleTextAlign || 'center'};">
@@ -1674,7 +1730,7 @@ ${allProducts}
 
     // Subtitle
     if (config.showSubtitle !== false) {
-      const subtitleColor = hasImage && config.showOverlay ? '#ffffff' : (config.subtitleColor || '#4B5563');
+      const subtitleColor = hasImage && config.showOverlay ? bc().background : (config.subtitleColor || bc().text);
       const subtitleFontFamily = config.subtitleFontFamily || 'Arial, sans-serif';
       contentHtml += `
         <p style="margin: 0 0 ${config.subtitleMarginBottom || '24px'} 0; font-family: ${subtitleFontFamily}; font-size: ${config.subtitleFontSize || '16px'}; font-weight: ${config.subtitleFontWeight || '400'}; color: ${subtitleColor}; line-height: ${config.subtitleLineHeight || '1.5'}; text-align: ${config.subtitleTextAlign || 'center'};">
@@ -1694,7 +1750,7 @@ ${allProducts}
         width: counterWidth,
         height: counterHeight,
         bg: (config.counterBgColor || "transparent").replace("#", ""),
-        color: (config.counterNumberColor || "1E3A5F").replace("#", ""),
+        color: (config.counterNumberColor || bc().primary).replace("#", ""),
         labelColor: (config.counterLabelColor || "6B7280").replace("#", ""),
         fontSize: config.counterFontSize || 36,
         font: config.counterFont || "BebasNeue",
@@ -1731,8 +1787,8 @@ ${allProducts}
 
     // Primary Button
     if (config.showButton !== false) {
-      const buttonBgColor = config.buttonBgColor || '#1E3A5F';
-      const buttonTextColor = config.buttonTextColor || '#ffffff';
+      const buttonBgColor = config.buttonBgColor || bc().primary;
+      const buttonTextColor = config.buttonTextColor || bc().background;
       const buttonFontFamily = config.buttonFontFamily || 'Arial, sans-serif';
       const buttonBorderColor = config.buttonBorderColor || buttonBgColor;
       const buttonBorder = `1px solid ${buttonBorderColor}`;
@@ -1747,10 +1803,10 @@ ${allProducts}
 
     // Secondary Button
     if (config.showSecondaryButton) {
-      const secButtonTextColor = config.secondaryButtonTextColor || '#1E3A5F';
+      const secButtonTextColor = config.secondaryButtonTextColor || bc().primary;
       const secButtonBgColor = config.secondaryButtonBgColor || 'transparent';
       const secButtonFontFamily = config.secondaryButtonFontFamily || 'Arial, sans-serif';
-      const secButtonBorder = config.secondaryButtonBorder !== false ? `1px solid ${config.secondaryButtonBorderColor || '#1E3A5F'}` : 'none';
+      const secButtonBorder = config.secondaryButtonBorder !== false ? `1px solid ${config.secondaryButtonBorderColor || bc().primary}` : 'none';
       contentHtml += `
         <div style="margin-top: ${config.secondaryButtonMarginTop || '12px'}; text-align: center;">
           <a href="${config.secondaryButtonUrl || '#'}" style="display: inline-block; padding: ${config.secondaryButtonPadding || '14px 32px'}; font-family: ${secButtonFontFamily}; font-size: ${config.secondaryButtonFontSize || '14px'}; font-weight: ${config.secondaryButtonFontWeight || '500'}; color: ${secButtonTextColor}; background-color: ${secButtonBgColor}; border-radius: ${config.secondaryButtonBorderRadius || '4px'}; border: ${secButtonBorder}; text-decoration: none;">
@@ -1976,8 +2032,8 @@ ${allProducts}
   }
 
   renderButtonModule(config: Record<string, any>, bgColor: string, padding: string, alignment: string, style: string): string {
-    const buttonColor = config.buttonColor || '#1E3A5F';
-    const buttonTextColor = config.buttonTextColor || '#ffffff';
+    const buttonColor = config.buttonColor || bc().primary;
+    const buttonTextColor = config.buttonTextColor || bc().background;
     const borderRadius = config.borderRadius || '4px';
     const buttonText = config.text || 'Click Here';
     const url = config.url || '#';
