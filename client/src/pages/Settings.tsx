@@ -1035,9 +1035,9 @@ function BrandImageUpload({ label, value, onUploaded, onRemove, previewHeight = 
 
 function BrandSettingsSection() {
   const { toast } = useToast();
-  const [brand, setBrand] = useState<BrandSettings>(DEFAULT_BRAND);
+  const [brand, setBrand] = useState<BrandSettings | null>(null);
 
-  const { isLoading } = useQuery<{ key: string; value: BrandSettings | null }>({
+  const { isLoading, data: brandData } = useQuery<{ key: string; value: BrandSettings | null }>({
     queryKey: ["/api/settings/brand"],
     queryFn: async () => {
       const res = await fetch("/api/settings/brand");
@@ -1045,11 +1045,9 @@ function BrandSettingsSection() {
     },
     refetchOnWindowFocus: false,
     staleTime: Infinity,
-    select: (data) => {
-      if (data.value) setBrand({ ...DEFAULT_BRAND, ...data.value });
-      return data;
-    },
   });
+
+  const effectiveBrand = brand ?? (brandData?.value ? { ...DEFAULT_BRAND, ...brandData.value } : DEFAULT_BRAND);
 
   const saveMutation = useMutation({
     mutationFn: async (data: BrandSettings) => {
@@ -1066,7 +1064,7 @@ function BrandSettingsSection() {
   });
 
   const update = (field: keyof BrandSettings, value: string | number) => {
-    setBrand((prev) => ({ ...prev, [field]: value }));
+    setBrand((prev) => ({ ...(prev ?? effectiveBrand), [field]: value }));
   };
 
   return (
@@ -1091,11 +1089,11 @@ function BrandSettingsSection() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="brandName">Brand Name</Label>
-                  <Input id="brandName" value={brand.brandName} onChange={(e) => update("brandName", e.target.value)} placeholder="Your Brand" />
+                  <Input id="brandName" value={effectiveBrand.brandName} onChange={(e) => update("brandName", e.target.value)} placeholder="Your Brand" />
                 </div>
                 <div>
                   <Label htmlFor="slogan">Slogan / Tagline</Label>
-                  <Input id="slogan" value={brand.slogan} onChange={(e) => update("slogan", e.target.value)} placeholder="Your brand tagline" />
+                  <Input id="slogan" value={effectiveBrand.slogan} onChange={(e) => update("slogan", e.target.value)} placeholder="Your brand tagline" />
                 </div>
               </div>
             </div>
@@ -1108,23 +1106,23 @@ function BrandSettingsSection() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <BrandImageUpload
                   label="Header Logo"
-                  value={brand.logoUrl}
+                  value={effectiveBrand.logoUrl}
                   onUploaded={(url) => update("logoUrl", url)}
                   onRemove={() => update("logoUrl", "")}
                 />
                 <div>
                   <Label htmlFor="logoWidth">Header Logo Width</Label>
-                  <Input id="logoWidth" value={brand.logoWidth} onChange={(e) => update("logoWidth", e.target.value)} placeholder="150px" />
+                  <Input id="logoWidth" value={effectiveBrand.logoWidth} onChange={(e) => update("logoWidth", e.target.value)} placeholder="150px" />
                 </div>
                 <BrandImageUpload
                   label="Footer Logo"
-                  value={brand.footerLogoUrl}
+                  value={effectiveBrand.footerLogoUrl}
                   onUploaded={(url) => update("footerLogoUrl", url)}
                   onRemove={() => update("footerLogoUrl", "")}
                 />
                 <div>
                   <Label htmlFor="footerLogoWidth">Footer Logo Width (px)</Label>
-                  <Input id="footerLogoWidth" type="number" value={brand.footerLogoWidth} onChange={(e) => update("footerLogoWidth", parseInt(e.target.value) || 111)} />
+                  <Input id="footerLogoWidth" type="number" value={effectiveBrand.footerLogoWidth} onChange={(e) => update("footerLogoWidth", parseInt(e.target.value) || 111)} />
                 </div>
               </div>
             </div>
@@ -1137,23 +1135,23 @@ function BrandSettingsSection() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="websiteUrl">Website URL</Label>
-                  <Input id="websiteUrl" value={brand.websiteUrl} onChange={(e) => update("websiteUrl", e.target.value)} placeholder="https://www.example.com" />
+                  <Input id="websiteUrl" value={effectiveBrand.websiteUrl} onChange={(e) => update("websiteUrl", e.target.value)} placeholder="https://www.example.com" />
                 </div>
                 <div>
                   <Label htmlFor="contactEmail">Contact Email</Label>
-                  <Input id="contactEmail" value={brand.contactEmail} onChange={(e) => update("contactEmail", e.target.value)} placeholder="info@example.com" />
+                  <Input id="contactEmail" value={effectiveBrand.contactEmail} onChange={(e) => update("contactEmail", e.target.value)} placeholder="info@example.com" />
                 </div>
                 <div>
                   <Label htmlFor="contactPhone">Contact Phone</Label>
-                  <Input id="contactPhone" value={brand.contactPhone} onChange={(e) => update("contactPhone", e.target.value)} placeholder="+1 234 567 890" />
+                  <Input id="contactPhone" value={effectiveBrand.contactPhone} onChange={(e) => update("contactPhone", e.target.value)} placeholder="+1 234 567 890" />
                 </div>
                 <div>
                   <Label htmlFor="fromEmail">Default From Email</Label>
-                  <Input id="fromEmail" value={brand.fromEmail} onChange={(e) => update("fromEmail", e.target.value)} placeholder="no-reply@example.com" />
+                  <Input id="fromEmail" value={effectiveBrand.fromEmail} onChange={(e) => update("fromEmail", e.target.value)} placeholder="no-reply@example.com" />
                 </div>
                 <div>
                   <Label htmlFor="fromName">Default From Name</Label>
-                  <Input id="fromName" value={brand.fromName} onChange={(e) => update("fromName", e.target.value)} placeholder="Your Brand" />
+                  <Input id="fromName" value={effectiveBrand.fromName} onChange={(e) => update("fromName", e.target.value)} placeholder="Your Brand" />
                 </div>
               </div>
             </div>
@@ -1166,45 +1164,45 @@ function BrandSettingsSection() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="companyName">Company Legal Name</Label>
-                  <Input id="companyName" value={brand.companyName} onChange={(e) => update("companyName", e.target.value)} placeholder="Company Inc." />
+                  <Input id="companyName" value={effectiveBrand.companyName} onChange={(e) => update("companyName", e.target.value)} placeholder="Company Inc." />
                 </div>
                 <div>
                   <Label htmlFor="companyAddress">Company Address</Label>
-                  <Input id="companyAddress" value={brand.companyAddress} onChange={(e) => update("companyAddress", e.target.value)} placeholder="123 Street, City, Country" />
+                  <Input id="companyAddress" value={effectiveBrand.companyAddress} onChange={(e) => update("companyAddress", e.target.value)} placeholder="123 Street, City, Country" />
                 </div>
                 <div>
                   <Label htmlFor="termsUrl">Terms & Conditions URL</Label>
-                  <Input id="termsUrl" value={brand.termsUrl} onChange={(e) => update("termsUrl", e.target.value)} placeholder="https://..." />
+                  <Input id="termsUrl" value={effectiveBrand.termsUrl} onChange={(e) => update("termsUrl", e.target.value)} placeholder="https://..." />
                 </div>
                 <div>
                   <Label htmlFor="termsText">Terms Link Text</Label>
-                  <Input id="termsText" value={brand.termsText} onChange={(e) => update("termsText", e.target.value)} placeholder="Terms & Conditions" />
+                  <Input id="termsText" value={effectiveBrand.termsText} onChange={(e) => update("termsText", e.target.value)} placeholder="Terms & Conditions" />
                 </div>
                 <div>
                   <Label htmlFor="privacyUrl">Privacy Policy URL</Label>
-                  <Input id="privacyUrl" value={brand.privacyUrl} onChange={(e) => update("privacyUrl", e.target.value)} placeholder="https://..." />
+                  <Input id="privacyUrl" value={effectiveBrand.privacyUrl} onChange={(e) => update("privacyUrl", e.target.value)} placeholder="https://..." />
                 </div>
                 <div>
                   <Label htmlFor="privacyText">Privacy Link Text</Label>
-                  <Input id="privacyText" value={brand.privacyText} onChange={(e) => update("privacyText", e.target.value)} placeholder="Privacy Policy" />
+                  <Input id="privacyText" value={effectiveBrand.privacyText} onChange={(e) => update("privacyText", e.target.value)} placeholder="Privacy Policy" />
                 </div>
                 <div>
                   <Label htmlFor="loyaltyUrl">Loyalty Terms URL</Label>
-                  <Input id="loyaltyUrl" value={brand.loyaltyUrl} onChange={(e) => update("loyaltyUrl", e.target.value)} placeholder="https://..." />
+                  <Input id="loyaltyUrl" value={effectiveBrand.loyaltyUrl} onChange={(e) => update("loyaltyUrl", e.target.value)} placeholder="https://..." />
                 </div>
                 <div>
                   <Label htmlFor="loyaltyText">Loyalty Link Text</Label>
-                  <Input id="loyaltyText" value={brand.loyaltyText} onChange={(e) => update("loyaltyText", e.target.value)} placeholder="Loyalty Program Terms" />
+                  <Input id="loyaltyText" value={effectiveBrand.loyaltyText} onChange={(e) => update("loyaltyText", e.target.value)} placeholder="Loyalty Program Terms" />
                 </div>
               </div>
               <div className="mt-4">
                 <Label htmlFor="consentText">Email Consent Text (footer)</Label>
-                <Textarea id="consentText" value={brand.consentText} onChange={(e) => update("consentText", e.target.value)} placeholder="You received this email because..." rows={3} />
+                <Textarea id="consentText" value={effectiveBrand.consentText} onChange={(e) => update("consentText", e.target.value)} placeholder="You received this email because..." rows={3} />
               </div>
             </div>
 
             <div className="flex justify-end pt-2">
-              <Button onClick={() => saveMutation.mutate(brand)} disabled={saveMutation.isPending}>
+              <Button onClick={() => saveMutation.mutate(effectiveBrand)} disabled={saveMutation.isPending}>
                 {saveMutation.isPending ? "Saving..." : "Save Brand Settings"}
               </Button>
             </div>
