@@ -440,7 +440,7 @@ export const falAiService = {
         // preserving the person's face/identity while changing the scene
         input = {
           prompt: safePrompt,
-          image_url: params.faceReferenceUrl,
+          image_urls: [params.faceReferenceUrl],
           aspect_ratio: dims.aspectRatio,
           num_images: 1,
         };
