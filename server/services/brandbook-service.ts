@@ -75,11 +75,19 @@ export const brandbookService = {
       return cachedBrandbook;
     }
 
-    const [row] = await db
+    // Try active first, fall back to any brandbook (handles boolean type mismatches)
+    let [row] = await db
       .select()
       .from(brandbookTable)
       .where(eq(brandbookTable.isActive, true))
       .limit(1);
+
+    if (!row) {
+      [row] = await db
+        .select()
+        .from(brandbookTable)
+        .limit(1);
+    }
 
     cachedBrandbook = row || null;
     cacheTime = now;
