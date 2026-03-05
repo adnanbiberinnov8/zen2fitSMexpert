@@ -6,7 +6,7 @@ import SystemJobsTab from "@/components/jobs/SystemJobsTab";
 import { Cog, Mail, Send, FileText } from "lucide-react";
 
 export default function Jobs() {
-  const [activeTab, setActiveTab] = useState("csv");
+  const [activeTab, setActiveTab] = useState("system");
 
   return (
     <div className="px-4 sm:px-6 py-4 sm:py-6">
@@ -20,6 +20,10 @@ export default function Jobs() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 mb-6">
         <TabsList className="inline-flex w-auto min-w-full sm:grid sm:w-full sm:grid-cols-4">
+          <TabsTrigger value="system" className="flex items-center gap-2" data-testid="tab-system-jobs">
+            <Cog className="h-4 w-4" />
+            System Jobs
+          </TabsTrigger>
           <TabsTrigger value="csv" className="flex items-center gap-2" data-testid="tab-csv-jobs">
             <FileText className="h-4 w-4" />
             CSV Exports
@@ -32,12 +36,12 @@ export default function Jobs() {
             <Mail className="h-4 w-4" />
             Campaign Jobs
           </TabsTrigger>
-          <TabsTrigger value="system" className="flex items-center gap-2" data-testid="tab-system-jobs">
-            <Cog className="h-4 w-4" />
-            System Jobs
-          </TabsTrigger>
         </TabsList>
         </div>
+
+        <TabsContent value="system">
+          <SystemJobsTab />
+        </TabsContent>
 
         <TabsContent value="csv">
           <CsvExportJobsTab />
@@ -61,10 +65,6 @@ export default function Jobs() {
               Campaign execution job monitoring coming soon
             </p>
           </Card>
-        </TabsContent>
-
-        <TabsContent value="system">
-          <SystemJobsTab />
         </TabsContent>
       </Tabs>
     </div>
