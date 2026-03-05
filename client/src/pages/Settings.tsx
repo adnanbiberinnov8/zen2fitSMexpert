@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video, UserCircle, Pencil, Loader2 } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1246,6 +1246,166 @@ function CostsSection() {
   );
 }
 
+interface HumanModel {
+  id: string;
+  name: string;
+  gender: string;
+  imageUrl: string;
+  isActive: boolean;
+}
+
+function HumanModelsSection() {
+  const { toast } = useToast();
+  const [uploading, setUploading] = useState(false);
+  const [editingModel, setEditingModel] = useState<HumanModel | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editGender, setEditGender] = useState("female");
+
+  const { data, refetch } = useQuery<{ success: boolean; data: HumanModel[] }>({
+    queryKey: ["/api/human-models"],
+    queryFn: async () => {
+      const res = await fetch("/api/human-models");
+      return res.json();
+    },
+  });
+
+  const models = (data?.data || []).filter(m => m.isActive);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+        formData.append("image", file);
+        formData.append("name", file.name.replace(/\.[^.]+$/, ""));
+        formData.append("gender", "female");
+        await fetch("/api/human-models/upload", { method: "POST", body: formData, credentials: "include" });
+      }
+      refetch();
+      toast({ title: "Model(s) uploaded" });
+    } catch (err: any) {
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleDelete = async (modelId: string) => {
+    await fetch(`/api/human-models/${modelId}`, { method: "DELETE", credentials: "include" });
+    refetch();
+    toast({ title: "Model removed" });
+  };
+
+  const handleEditSave = async () => {
+    if (!editingModel) return;
+    await fetch(`/api/human-models/${editingModel.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ name: editName, gender: editGender }),
+    });
+    setEditingModel(null);
+    refetch();
+    toast({ title: "Model updated" });
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center">
+            <UserCircle className="h-5 w-5 mr-2" />
+            Human Models
+          </CardTitle>
+          <label>
+            <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} />
+            <Button size="sm" variant="outline" asChild disabled={uploading}>
+              <span>
+                {uploading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Upload className="w-3.5 h-3.5 mr-1" />}
+                Upload
+              </span>
+            </Button>
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Upload model photos used as reference in AI-generated images. Assign them to agents in Agent Configs.
+        </p>
+      </CardHeader>
+      <CardContent>
+        {models.length === 0 ? (
+          <div className="text-center py-8 border-2 border-dashed rounded-lg">
+            <UserCircle className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground mb-3">No models yet</p>
+            <label>
+              <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} />
+              <Button size="sm" variant="outline" asChild>
+                <span><Upload className="w-3.5 h-3.5 mr-1" /> Upload Models</span>
+              </Button>
+            </label>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+            {models.map((model) => (
+              <div key={model.id} className="relative group rounded-lg overflow-hidden border">
+                <img src={model.imageUrl} alt={model.name} className="w-full aspect-[3/4] object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
+                <div className="absolute bottom-0 left-0 right-0 p-2">
+                  <p className="text-white text-xs font-medium truncate">{model.name}</p>
+                  <p className="text-white/70 text-[10px]">{model.gender}</p>
+                </div>
+                <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <button
+                    onClick={() => { setEditingModel(model); setEditName(model.name); setEditGender(model.gender); }}
+                    className="w-6 h-6 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center"
+                  >
+                    <Pencil className="w-3 h-3 text-white" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(model.id)}
+                    className="w-6 h-6 rounded-full bg-red-500/70 hover:bg-red-500 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3 h-3 text-white" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {editingModel && (
+          <Dialog open={!!editingModel} onOpenChange={(open) => !open && setEditingModel(null)}>
+            <DialogContent className="max-w-sm">
+              <DialogHeader><DialogTitle>Edit Model</DialogTitle></DialogHeader>
+              <div className="space-y-4">
+                <img src={editingModel.imageUrl} alt={editingModel.name} className="w-full aspect-[3/4] object-cover rounded-lg" />
+                <div>
+                  <Label>Name</Label>
+                  <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Gender</Label>
+                  <Select value={editGender} onValueChange={setEditGender}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="unisex">Unisex</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button onClick={handleEditSave} className="w-full">Save</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -1313,6 +1473,9 @@ export default function Settings() {
 
         {/* AI Costs & Usage */}
         <CostsSection />
+
+        {/* Human Models */}
+        <HumanModelsSection />
 
         {/* Database Configuration */}
         <Card className="material-shadow-1 mb-6">

@@ -13,7 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { Bot, Save, RotateCcw, BookOpen, Shield, Workflow, Settings, Sparkles, UserCircle, Plus, X, Check } from "lucide-react";
+import { Bot, Save, RotateCcw, BookOpen, Shield, Workflow, Settings, Sparkles, UserCircle, Plus, X, Check, Upload, Trash2, Pencil, Loader2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface AgentConfig {
   id: string;
@@ -45,7 +46,14 @@ function ModelsGallery({ agentId, assignedIds, onUpdate }: {
   assignedIds: string[];
   onUpdate: (ids: string[]) => void;
 }) {
-  const { data } = useQuery<{ success: boolean; data: HumanModel[] }>({
+  const { toast } = useToast();
+  const fileInputRef = useState<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [editingModel, setEditingModel] = useState<HumanModel | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editGender, setEditGender] = useState("female");
+
+  const { data, refetch } = useQuery<{ success: boolean; data: HumanModel[] }>({
     queryKey: ["/api/human-models", "active"],
     queryFn: async () => {
       const res = await fetch("/api/human-models?active=true");
@@ -63,61 +71,173 @@ function ModelsGallery({ agentId, assignedIds, onUpdate }: {
     onUpdate(next);
   };
 
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+        formData.append("image", file);
+        formData.append("name", file.name.replace(/\.[^.]+$/, ""));
+        formData.append("gender", "female");
+        const res = await fetch("/api/human-models/upload", { method: "POST", body: formData, credentials: "include" });
+        const result = await res.json();
+        if (result.success && result.data?.id) {
+          // Auto-assign to this agent
+          onUpdate([...assignedIds, result.data.id]);
+        }
+      }
+      refetch();
+      toast({ title: "Model(s) uploaded" });
+    } catch (err: any) {
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleDelete = async (modelId: string) => {
+    try {
+      await fetch(`/api/human-models/${modelId}`, { method: "DELETE", credentials: "include" });
+      onUpdate(assignedIds.filter((id) => id !== modelId));
+      refetch();
+      toast({ title: "Model removed" });
+    } catch {}
+  };
+
+  const handleEditSave = async () => {
+    if (!editingModel) return;
+    try {
+      await fetch(`/api/human-models/${editingModel.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: editName, gender: editGender }),
+      });
+      setEditingModel(null);
+      refetch();
+      toast({ title: "Model updated" });
+    } catch {}
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium">Human Models</p>
           <p className="text-xs text-muted-foreground">
-            Select models to use as reference in generated images. A random model will be picked for each generation.
+            Click to assign/unassign. Assigned models are used as reference in generated images.
           </p>
         </div>
-        <Badge variant="outline">{assignedIds.length} assigned</Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline">{assignedIds.length} assigned</Badge>
+          <label>
+            <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} />
+            <Button size="sm" variant="outline" asChild disabled={uploading}>
+              <span>
+                {uploading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Upload className="w-3.5 h-3.5 mr-1" />}
+                Upload
+              </span>
+            </Button>
+          </label>
+        </div>
       </div>
 
       {models.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-8 text-center">
-          No human models uploaded yet. Go to Human Models page to add some.
-        </p>
+        <div className="text-center py-12 border-2 border-dashed rounded-lg">
+          <UserCircle className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+          <p className="text-sm text-muted-foreground mb-3">No models yet. Upload your first model.</p>
+          <label>
+            <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} />
+            <Button size="sm" variant="outline" asChild>
+              <span><Upload className="w-3.5 h-3.5 mr-1" /> Upload Models</span>
+            </Button>
+          </label>
+        </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {models.map((model) => {
             const isAssigned = assigned.has(model.id);
             return (
-              <button
+              <div
                 key={model.id}
-                onClick={() => toggle(model.id)}
                 className={`relative group rounded-lg overflow-hidden border-2 transition-all ${
                   isAssigned
                     ? "border-[#1E3A5F] ring-2 ring-[#1E3A5F]/20"
                     : "border-transparent hover:border-gray-300"
                 }`}
               >
-                <img
-                  src={model.imageUrl}
-                  alt={model.name}
-                  className="w-full aspect-[3/4] object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-2">
-                  <p className="text-white text-xs font-medium truncate">{model.name}</p>
-                  <p className="text-white/70 text-[10px]">{model.gender}</p>
-                </div>
+                <button onClick={() => toggle(model.id)} className="w-full">
+                  <img
+                    src={model.imageUrl}
+                    alt={model.name}
+                    className="w-full aspect-[3/4] object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
+                  <div className="absolute bottom-0 left-0 right-0 p-2 text-left">
+                    <p className="text-white text-xs font-medium truncate">{model.name}</p>
+                    <p className="text-white/70 text-[10px]">{model.gender}</p>
+                  </div>
+                </button>
                 {isAssigned && (
                   <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1E3A5F] flex items-center justify-center">
                     <Check className="w-3.5 h-3.5 text-white" />
                   </div>
                 )}
-                {!isAssigned && (
-                  <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
-                    <Plus className="w-3.5 h-3.5 text-white" />
-                  </div>
-                )}
-              </button>
+                {/* Edit + Delete buttons */}
+                <div className="absolute top-2 left-2 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setEditingModel(model); setEditName(model.name); setEditGender(model.gender); }}
+                    className="w-6 h-6 rounded-full bg-black/50 hover:bg-black/70 flex items-center justify-center"
+                  >
+                    <Pencil className="w-3 h-3 text-white" />
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleDelete(model.id); }}
+                    className="w-6 h-6 rounded-full bg-red-500/70 hover:bg-red-500 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3 h-3 text-white" />
+                  </button>
+                </div>
+              </div>
             );
           })}
         </div>
       )}
+
+      {/* Edit Dialog */}
+      <Dialog open={!!editingModel} onOpenChange={(open) => !open && setEditingModel(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Edit Model</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {editingModel && (
+              <img src={editingModel.imageUrl} alt={editingModel.name} className="w-full aspect-[3/4] object-cover rounded-lg" />
+            )}
+            <div>
+              <Label>Name</Label>
+              <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </div>
+            <div>
+              <Label>Gender</Label>
+              <Select value={editGender} onValueChange={setEditGender}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="female">Female</SelectItem>
+                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="unisex">Unisex</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={handleEditSave} className="w-full">
+              <Save className="w-3.5 h-3.5 mr-1" /> Save
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
