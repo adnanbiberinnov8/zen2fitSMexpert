@@ -175,8 +175,17 @@ export function getExternalCdnUrl(objectKey: string): string | null {
 }
 
 /**
+ * Get the app's public base URL for external services to reach our proxy.
+ */
+function getAppBaseUrl(): string {
+  if (process.env.HOST_URL) return process.env.HOST_URL.replace(/\/$/, "");
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  return `http://localhost:${process.env.PORT || 5000}`;
+}
+
+/**
  * Resolve a storage URL to a full public URL for external services (e.g. fal.ai).
- * Handles both /api/storage/ proxy paths and already-full URLs.
+ * Uses the app's public proxy URL so external services can access the images.
  */
 export function resolvePublicUrl(url: string): string {
   // Already a full URL
@@ -184,16 +193,6 @@ export function resolvePublicUrl(url: string): string {
     return url;
   }
 
-  // Relative proxy path like /api/storage/public/human-models/xxx.webp
-  const config = getExternalS3Config();
-  if (config && url.startsWith("/api/storage/")) {
-    const objectKey = url.replace("/api/storage/", "");
-    return `${config.cdnBaseUrl}/${objectKey}`;
-  }
-
-  // Fallback: prepend app base URL
-  const appUrl = process.env.APP_URL || process.env.RAILWAY_PUBLIC_DOMAIN
-    ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
-    : `http://localhost:${process.env.PORT || 5000}`;
-  return `${appUrl}${url}`;
+  // Relative path — prepend app base URL so external services hit our proxy
+  return `${getAppBaseUrl()}${url}`;
 }
