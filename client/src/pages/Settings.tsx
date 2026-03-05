@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
