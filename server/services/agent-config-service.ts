@@ -564,8 +564,12 @@ export const agentConfigService = {
           useBrandbook: agent.useBrandbook ?? false,
         });
         inserted++;
-      } else if (!existing.skills && agent.skills) {
-        // Update existing agent that's missing skills/guardrails/workflow
+      } else if (
+        (!existing.skills && agent.skills) ||
+        // Force re-seed creative-director to get Visual Direction update
+        (agent.agentId === 'creative-director' && existing.instructions && !existing.instructions.includes('## Visual Direction'))
+      ) {
+        // Update existing agent that's missing fields or needs a config migration
         await db
           .update(agentConfigsTable)
           .set({
