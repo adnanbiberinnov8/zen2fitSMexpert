@@ -1131,8 +1131,8 @@ function CostsSection() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center">
-            <DollarSign className="h-5 w-5 mr-2" />
-            AI Costs & Usage
+            <TrendingUp className="h-5 w-5 mr-2" />
+            AI Token Usage
           </CardTitle>
           <Select value={days} onValueChange={setDays}>
             <SelectTrigger className="w-[140px]">
@@ -1156,19 +1156,19 @@ function CostsSection() {
             {/* Total Summary */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="rounded-lg border p-4 text-center">
-                <p className="text-sm text-muted-foreground">Total Tokens</p>
+                <p className="text-sm text-muted-foreground">Total Tokens Used</p>
                 <p className="text-2xl font-bold">{summary.totalTokens.toFixed(1)}</p>
-                <p className="text-xs text-muted-foreground mt-1">$1 = 4 tokens</p>
-              </div>
-              <div className="rounded-lg border p-4 text-center">
-                <p className="text-sm text-muted-foreground">Total Cost</p>
-                <p className="text-2xl font-bold">${summary.totalCostDollars.toFixed(2)}</p>
                 <p className="text-xs text-muted-foreground mt-1">Last {days} days</p>
               </div>
               <div className="rounded-lg border p-4 text-center">
-                <p className="text-sm text-muted-foreground">AI Requests</p>
-                <p className="text-2xl font-bold">{summary.ai.requests}</p>
-                <p className="text-xs text-muted-foreground mt-1">Agent calls</p>
+                <p className="text-sm text-muted-foreground">AI Agent Tokens</p>
+                <p className="text-2xl font-bold">{summary.ai.tokens.toFixed(1)}</p>
+                <p className="text-xs text-muted-foreground mt-1">{summary.ai.requests} requests</p>
+              </div>
+              <div className="rounded-lg border p-4 text-center">
+                <p className="text-sm text-muted-foreground">Media Tokens</p>
+                <p className="text-2xl font-bold">{summary.falAi.tokens.toFixed(1)}</p>
+                <p className="text-xs text-muted-foreground mt-1">{summary.falAi.totalImages} generated</p>
               </div>
             </div>
 
@@ -1180,7 +1180,7 @@ function CostsSection() {
                 <Bot className="h-4 w-4" />
                 AI Agents (Anthropic)
               </h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                 <div>
                   <p className="text-xs text-muted-foreground">Requests</p>
                   <p className="font-medium">{summary.ai.requests}</p>
@@ -1190,11 +1190,7 @@ function CostsSection() {
                   <p className="font-medium">{summary.ai.apiTokens.toLocaleString()}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Cost</p>
-                  <p className="font-medium">${summary.ai.costDollars.toFixed(2)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">CDP Tokens</p>
+                  <p className="text-xs text-muted-foreground">Tokens Used</p>
                   <p className="font-medium">{summary.ai.tokens.toFixed(1)}</p>
                 </div>
               </div>
@@ -1214,11 +1210,7 @@ function CostsSection() {
                   <p className="font-medium">{summary.falAi.totalImages}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Cost</p>
-                  <p className="font-medium">${summary.falAi.costDollars.toFixed(2)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">CDP Tokens</p>
+                  <p className="text-xs text-muted-foreground">Tokens Used</p>
                   <p className="font-medium">{summary.falAi.tokens.toFixed(1)}</p>
                 </div>
               </div>
@@ -1229,8 +1221,8 @@ function CostsSection() {
                       <tr>
                         <th className="text-left px-3 py-2 font-medium">Model</th>
                         <th className="text-right px-3 py-2 font-medium">Count</th>
-                        <th className="text-right px-3 py-2 font-medium">Unit Cost</th>
-                        <th className="text-right px-3 py-2 font-medium">Total</th>
+                        <th className="text-right px-3 py-2 font-medium">Tokens/Unit</th>
+                        <th className="text-right px-3 py-2 font-medium">Total Tokens</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1238,8 +1230,8 @@ function CostsSection() {
                         <tr key={row.model} className="border-t">
                           <td className="px-3 py-2">{formatModel(row.model)}</td>
                           <td className="text-right px-3 py-2">{row.count}</td>
-                          <td className="text-right px-3 py-2">${row.costPerUnit.toFixed(2)}</td>
-                          <td className="text-right px-3 py-2">${row.totalCostDollars.toFixed(2)}</td>
+                          <td className="text-right px-3 py-2">{(row.costPerUnit * 4).toFixed(2)}</td>
+                          <td className="text-right px-3 py-2">{row.tokens.toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
