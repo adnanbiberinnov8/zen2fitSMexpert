@@ -2,7 +2,7 @@ import { db } from "../db";
 import { humanModelsTable } from "@shared/pg-schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
+import { isExternalS3Configured, uploadToExternalS3, resolvePublicUrl } from "./external-s3-storage";
 
 export const humanModelService = {
   async uploadModel(
@@ -101,11 +101,12 @@ export const humanModelService = {
     // If user asked for a specific model by name, try to match
     if (modelName) {
       const match = models.find(m => m.name.toLowerCase().includes(modelName.toLowerCase()));
-      if (match) return match;
+      if (match) return { ...match, imageUrl: resolvePublicUrl(match.imageUrl) };
     }
 
     // Random pick
-    return models[Math.floor(Math.random() * models.length)];
+    const picked = models[Math.floor(Math.random() * models.length)];
+    return { ...picked, imageUrl: resolvePublicUrl(picked.imageUrl) };
   },
 
   async deleteModel(id: string) {

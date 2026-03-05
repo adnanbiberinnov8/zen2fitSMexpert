@@ -173,3 +173,27 @@ export function getExternalCdnUrl(objectKey: string): string | null {
   }
   return `/api/storage/${objectKey}`;
 }
+
+/**
+ * Resolve a storage URL to a full public URL for external services (e.g. fal.ai).
+ * Handles both /api/storage/ proxy paths and already-full URLs.
+ */
+export function resolvePublicUrl(url: string): string {
+  // Already a full URL
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+
+  // Relative proxy path like /api/storage/public/human-models/xxx.webp
+  const config = getExternalS3Config();
+  if (config && url.startsWith("/api/storage/")) {
+    const objectKey = url.replace("/api/storage/", "");
+    return `${config.cdnBaseUrl}/${objectKey}`;
+  }
+
+  // Fallback: prepend app base URL
+  const appUrl = process.env.APP_URL || process.env.RAILWAY_PUBLIC_DOMAIN
+    ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+    : `http://localhost:${process.env.PORT || 5000}`;
+  return `${appUrl}${url}`;
+}
