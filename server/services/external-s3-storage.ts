@@ -91,6 +91,7 @@ export async function uploadToExternalS3(
       Body: buffer,
       ContentType: contentType,
       CacheControl: "public, max-age=31536000",
+      ACL: "public-read",
     })
   );
 
