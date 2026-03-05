@@ -65,7 +65,13 @@ const FEATURE_KEYWORDS: Record<string, string[]> = {
   ],
   workflows: ['workflow', 'automation', 'drip', 'sequence', 'welcome series', 'email flow', 'nurture', 'how many workflow', 'active workflow'],
   campaigns: ['campaign', 'send email', 'newsletter', 'blast', 'broadcast', 'mail to', 'how many campaign', 'email performance', 'open rate', 'delivery'],
-  'email-builder': ['template', 'email design', 'email template', 'create email', 'build email', 'newsletter template'],
+  'email-builder': ['template', 'email design', 'email template', 'newsletter template'],
+  'creative-director': [
+    'build me an email', 'create an email for', 'make an email', 'email for', 'design an email',
+    'brief:', 'brief for', 'creative brief', 'email about', 'email promoting',
+    'build email for', 'create email for', 'make email for', 'email that leads to',
+    'email campaign for', 'promotional email', 'email to promote', 'write an email',
+  ],
 };
 
 function detectFeature(message: string): string {
@@ -105,6 +111,7 @@ function getNavigationUrl(feature: string, result: any): string | null {
       }
       break;
     case 'email-builder':
+    case 'creative-director':
       if (data.templateId || data.id) {
         return `/email-builder/${data.templateId || data.id}`;
       }

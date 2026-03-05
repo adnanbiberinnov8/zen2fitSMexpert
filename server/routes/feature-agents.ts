@@ -62,6 +62,11 @@ router.get('/:feature/skills', async (req: Request, res: Response) => {
         read: ['list_campaigns', 'get_campaign', 'get_campaign_stats', 'get_job_status', 'list_templates', 'list_segments', 'get_user_fields'],
         write: ['create_campaign', 'clone_campaign', 'start_campaign', 'pause_campaign', 'cancel_campaign', 'send_test'],
         delete: ['delete_campaign']
+      },
+      'creative-director': {
+        read: ['list_templates', 'get_template'],
+        write: ['execute_brief'],
+        delete: []
       }
     };
 

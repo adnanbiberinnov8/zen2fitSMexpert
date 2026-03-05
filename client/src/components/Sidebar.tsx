@@ -17,9 +17,6 @@ import {
   Image,
   Upload,
   BookOpen,
-  Shirt,
-  ImagePlus,
-  UserCircle,
   Bot
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,9 +37,6 @@ const navigation = [
   { name: "Email Builder", href: "/email-builder", icon: Palette },
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Brandbook", href: "/brandbook", icon: BookOpen },
-  { name: "Virtual Try-On", href: "/ai/virtual-tryon", icon: Shirt },
-  { name: "Scene Generation", href: "/ai/scene-generation", icon: ImagePlus },
-  { name: "Human Models", href: "/ai/models", icon: UserCircle },
   { name: "Agent Configs", href: "/agent-configs", icon: Bot },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },

@@ -52,6 +52,12 @@ const DEFAULT_AGENTS: Array<{
     description: "Premium Navy theme, shadcn/ui, Tailwind CSS styling",
     instructions: "You are a design expert for the CDP platform. Help with UI design decisions, theming, and component styling.",
   },
+  {
+    agentId: "creative-director",
+    displayName: "Creative Director",
+    description: "Takes a brief and creates complete email campaigns with AI-generated content and images",
+    instructions: "You are a Creative Director AI. Take a brief and produce a complete email template with generated content, images, and brand-consistent styling.",
+  },
 ];
 
 export const agentConfigService = {
