@@ -407,7 +407,7 @@ class EmailBuilderService {
     if (!row) throw new Error("Template not found");
     const template = toEmailTemplate(row);
 
-    const selectedLang = language || "sl";
+    const selectedLang = language || "en";
 
     // Check if language is detached and has its own modules
     const languageVersion = template.languageVersions?.[selectedLang as keyof typeof template.languageVersions];
@@ -432,12 +432,12 @@ class EmailBuilderService {
       // Use language-specific HTML from module if available
       let templateToUse = module.htmlTemplate;
       const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-      const slLangContent = module.languages && (module.languages as any)["sl"]?.htmlTemplate;
+      const enLangContent = module.languages && (module.languages as any)["en"]?.htmlTemplate;
 
       if (langContent) {
         templateToUse = langContent;
-      } else if (slLangContent) {
-        templateToUse = slLangContent;
+      } else if (enLangContent) {
+        templateToUse = enLangContent;
       }
 
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
@@ -473,7 +473,7 @@ class EmailBuilderService {
       ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
       : [];
     const moduleMap = new Map(modules.map(m => [String(m._id), m]));
-    const selectedLang = templateData.language || "sl";
+    const selectedLang = templateData.language || "en";
 
     let bodyHtml = "";
     const sortedModules = [...templateData.modules].sort((a, b) => a.order - b.order);
@@ -488,14 +488,14 @@ class EmailBuilderService {
       // For other modules, use htmlTemplate field with language fallback
       let templateToUse = module.htmlTemplate;
       const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-      const slLangContent = module.languages && (module.languages as any)["sl"]?.htmlTemplate;
+      const enLangContent = module.languages && (module.languages as any)["en"]?.htmlTemplate;
 
       if (langContent) {
         // Use language-specific content if available
         templateToUse = langContent;
-      } else if (slLangContent) {
+      } else if (enLangContent) {
         // Fall back to SL language content
-        templateToUse = slLangContent;
+        templateToUse = enLangContent;
       }
       // Otherwise use main htmlTemplate field (legacy/default)
 

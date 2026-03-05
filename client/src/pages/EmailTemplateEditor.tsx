@@ -1118,7 +1118,7 @@ const ModuleLabel = ({ type }: { type: string }) => {
 function WYSIWYGModulePreview({ 
   instance, 
   onConfigChange,
-  selectedLanguage = "sl",
+  selectedLanguage = "en",
   onLanguageUpdate,
   isLocked = false,
   necigBaseUrl
@@ -1142,7 +1142,7 @@ function WYSIWYGModulePreview({
   };
 
   const handleTranslationEdit = (e: React.FormEvent<HTMLDivElement>) => {
-    if (onLanguageUpdate && selectedLanguage !== "sl") {
+    if (onLanguageUpdate && selectedLanguage !== "en") {
       const newHtml = (e.target as HTMLDivElement).innerHTML;
       onLanguageUpdate(instance.module._id, selectedLanguage, newHtml);
     }
@@ -1173,7 +1173,7 @@ function WYSIWYGModulePreview({
     );
   }
 
-  if (selectedLanguage !== "sl") {
+  if (selectedLanguage !== "en") {
     return (
       <div className="p-8 text-center bg-gray-50 border-2 border-dashed border-gray-200 rounded-lg">
         <Globe className="h-8 w-8 mx-auto text-gray-400 mb-2" />
@@ -4811,7 +4811,7 @@ export default function EmailTemplateEditor() {
   const [addModuleOpen, setAddModuleOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
-  const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>("sl");
+  const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>("en");
   const [previewKey, setPreviewKey] = useState(0);
   const [previewHtml, setPreviewHtml] = useState<string>("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -4971,11 +4971,6 @@ export default function EmailTemplateEditor() {
             config: m.config,
             order: idx + 1,
           }));
-
-      console.log('[PREVIEW] modules ref length:', currentModules.length, 'effective:', effectiveModules.length);
-      for (const m of modulesToRender) {
-        console.log('[PREVIEW] module:', m.moduleId, 'titleText:', m.config?.titleText, 'keys:', Object.keys(m.config).length);
-      }
 
       const templateData = {
         name,
@@ -5178,7 +5173,7 @@ export default function EmailTemplateEditor() {
         body: JSON.stringify({
           modules: modulesData,
           targetLanguages: selectedTranslateLanguages,
-          sourceLanguage: "sl"
+          sourceLanguage: "en"
         })
       });
 
@@ -5378,7 +5373,7 @@ export default function EmailTemplateEditor() {
               );
             })}
           </div>
-          {selectedLanguage !== "sl" && (
+          {selectedLanguage !== "en" && (
             <Button 
               variant="outline" 
               size="sm"

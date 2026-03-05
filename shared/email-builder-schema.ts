@@ -24,10 +24,11 @@ export const editableModuleTypes: ModuleType[] = ["hero", "text", "two-column", 
 
 export const isReusableModuleType = (type: ModuleType): boolean => reusableModuleTypes.includes(type);
 
-export const supportedLanguages = ["sl", "hr", "sr", "ro", "bg", "mk", "bs", "hu"] as const;
+export const supportedLanguages = ["en", "sl", "hr", "sr", "ro", "bg", "mk", "bs", "hu"] as const;
 export type SupportedLanguage = typeof supportedLanguages[number];
 
 export const languageLabels: Record<SupportedLanguage, string> = {
+  en: "English",
   sl: "Slovenian",
   hr: "Croatian",
   sr: "Serbian",
