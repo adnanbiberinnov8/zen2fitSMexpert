@@ -14,15 +14,26 @@ function cellToString(value: any): string {
   if (typeof value === 'string') return value.trim();
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (value instanceof Date) return value.toISOString();
+  if (typeof value !== 'object') return String(value).trim();
   // ExcelJS hyperlink: { text: '...', hyperlink: '...' }
-  if (typeof value === 'object' && 'text' in value) return String(value.text).trim();
+  if ('text' in value) return String(value.text).trim();
   // ExcelJS richText: { richText: [{ text: '...' }, ...] }
-  if (typeof value === 'object' && 'richText' in value && Array.isArray(value.richText)) {
+  if ('richText' in value && Array.isArray(value.richText)) {
     return value.richText.map((r: any) => r.text || '').join('').trim();
   }
   // ExcelJS formula result
-  if (typeof value === 'object' && 'result' in value) return cellToString(value.result);
-  return String(value).trim();
+  if ('result' in value) return cellToString(value.result);
+  // ExcelJS error value
+  if ('error' in value) return '';
+  // ExcelJS shared formula
+  if ('sharedFormula' in value) return cellToString(value.result ?? '');
+  // Last resort: try JSON, or extract any string-like property
+  try {
+    const str = JSON.stringify(value);
+    return str === '{}' ? '' : str;
+  } catch {
+    return '';
+  }
 }
 
 class ExcelImportService {

@@ -2,18 +2,20 @@ import sgMail from '@sendgrid/mail';
 import { SendGridTemplate } from '../../shared/campaign-schema.js';
 
 export class SendGridService {
-  private apiKey: string;
   private baseUrl = 'https://api.sendgrid.com/v3';
 
-  constructor() {
-    this.apiKey = process.env.SENDGRID_API_KEY || '';
-    if (this.apiKey) {
-      sgMail.setApiKey(this.apiKey);
-    }
+  private getApiKey(): string {
+    return process.env.SENDGRID_API_KEY || process.env.SENDGRID_KEY || '';
   }
 
   isConfigured(): boolean {
-    return !!this.apiKey;
+    return !!this.getApiKey();
+  }
+
+  private get apiKey(): string {
+    const key = this.getApiKey();
+    if (key) sgMail.setApiKey(key);
+    return key;
   }
 
   async getTemplates(): Promise<SendGridTemplate[]> {
