@@ -604,6 +604,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Register segment fields BEFORE :id route to avoid param matching "fields"
+  registerSegmentFieldsRoutes(app);
+
   app.get("/api/segments/:id", async (req, res) => {
     try {
       const [segment] = await db
@@ -1192,8 +1195,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Register segment fields routes for rule engine
-  registerSegmentFieldsRoutes(app);
+  // segment fields routes registered earlier (before segments/:id)
 
   // Register campaign routes
   registerCampaignRoutes(app);
