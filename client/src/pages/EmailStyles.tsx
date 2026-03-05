@@ -33,7 +33,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { ModuleType, moduleTypes } from "../../../shared/email-builder-schema";
 
 interface ModuleStyle {
-  _id: string;
+  id: string;
   moduleType: string;
   name: string;
   label: string;
@@ -112,7 +112,7 @@ function StyleCard({ style, onEdit, onDelete, onDuplicate, onPreview, onToggleAc
           <div className="flex items-center gap-2">
             <Switch 
               checked={style.isActive} 
-              onCheckedChange={(checked) => onToggleActive(style._id, checked)}
+              onCheckedChange={(checked) => onToggleActive(style.id, checked)}
             />
           </div>
         </div>
@@ -126,11 +126,11 @@ function StyleCard({ style, onEdit, onDelete, onDuplicate, onPreview, onToggleAc
           <Button variant="outline" size="sm" onClick={() => onEdit(style)}>
             <Edit className="h-3 w-3 mr-1" /> Edit
           </Button>
-          <Button variant="outline" size="sm" onClick={() => onDuplicate(style._id)}>
+          <Button variant="outline" size="sm" onClick={() => onDuplicate(style.id)}>
             <Copy className="h-3 w-3 mr-1" /> Clone
           </Button>
           {!style.isDefault && (
-            <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600" onClick={() => onDelete(style._id)}>
+            <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600" onClick={() => onDelete(style.id)}>
               <Trash2 className="h-3 w-3 mr-1" /> Delete
             </Button>
           )}
@@ -420,7 +420,7 @@ export default function EmailStyles() {
 
   const handleSave = (data: Partial<ModuleStyle>) => {
     if (editingStyle) {
-      updateMutation.mutate({ id: editingStyle._id, data });
+      updateMutation.mutate({ id: editingStyle.id, data });
     } else {
       createMutation.mutate(data);
     }
@@ -535,7 +535,7 @@ export default function EmailStyles() {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {typeStyles.map(style => (
                       <StyleCard
-                        key={style._id}
+                        key={style.id}
                         style={style}
                         onEdit={setEditingStyle}
                         onDelete={(id) => deleteMutation.mutate(id)}
@@ -551,7 +551,7 @@ export default function EmailStyles() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {styles.map(style => (
                   <StyleCard
-                    key={style._id}
+                    key={style.id}
                     style={style}
                     onEdit={setEditingStyle}
                     onDelete={(id) => deleteMutation.mutate(id)}

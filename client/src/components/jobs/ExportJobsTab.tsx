@@ -36,8 +36,8 @@ export default function ExportJobsTab() {
     
     try {
       const [statusResponse, logsResponse] = await Promise.all([
-        getActiveCampaignExportStatus(job._id!),
-        getActiveCampaignExportLogs(job._id!)
+        getActiveCampaignExportStatus(job.id!),
+        getActiveCampaignExportLogs(job.id!)
       ]);
 
       if (statusResponse.success) {
@@ -53,10 +53,10 @@ export default function ExportJobsTab() {
   };
 
   const handleRetryFailed = async () => {
-    if (!selectedJob?._id) return;
+    if (!selectedJob?.id) return;
     
     try {
-      const response = await retryFailedActiveCampaignContacts(selectedJob._id);
+      const response = await retryFailedActiveCampaignContacts(selectedJob.id);
       if (response.success) {
         setSelectedJob(response.data.job);
         setExportLogs([]);
@@ -135,7 +135,7 @@ export default function ExportJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -164,7 +164,7 @@ export default function ExportJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -193,7 +193,7 @@ export default function ExportJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -213,13 +213,13 @@ export default function ExportJobsTab() {
   };
 
   useEffect(() => {
-    if (!selectedJob?._id || !dialogOpen) return;
+    if (!selectedJob?.id || !dialogOpen) return;
 
     const pollInterval = setInterval(async () => {
       try {
         const [statusResponse, logsResponse] = await Promise.all([
-          getActiveCampaignExportStatus(selectedJob._id!),
-          getActiveCampaignExportLogs(selectedJob._id!)
+          getActiveCampaignExportStatus(selectedJob.id!),
+          getActiveCampaignExportLogs(selectedJob.id!)
         ]);
 
         if (statusResponse.success) {
@@ -235,7 +235,7 @@ export default function ExportJobsTab() {
     }, 2000);
 
     return () => clearInterval(pollInterval);
-  }, [selectedJob?._id, dialogOpen, retryTrigger]);
+  }, [selectedJob?.id, dialogOpen, retryTrigger]);
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -307,7 +307,7 @@ export default function ExportJobsTab() {
         ) : (
           <div className="space-y-4">
             {filteredJobs.map((job: ExportJob) => (
-              <Card key={job._id} className="p-4 hover:shadow-md transition-shadow" data-testid={`job-card-${job._id}`}>
+              <Card key={job.id} className="p-4 hover:shadow-md transition-shadow" data-testid={`job-card-${job.id}`}>
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
@@ -347,7 +347,7 @@ export default function ExportJobsTab() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleViewJob(job)}
-                      data-testid={`button-view-${job._id}`}
+                      data-testid={`button-view-${job.id}`}
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
@@ -356,8 +356,8 @@ export default function ExportJobsTab() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handlePauseJob(job._id!)}
-                        data-testid={`button-pause-${job._id}`}
+                        onClick={() => handlePauseJob(job.id!)}
+                        data-testid={`button-pause-${job.id}`}
                       >
                         <Pause className="h-4 w-4" />
                       </Button>
@@ -367,8 +367,8 @@ export default function ExportJobsTab() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleResumeJob(job._id!)}
-                        data-testid={`button-resume-${job._id}`}
+                        onClick={() => handleResumeJob(job.id!)}
+                        data-testid={`button-resume-${job.id}`}
                       >
                         <Play className="h-4 w-4" />
                       </Button>
@@ -378,8 +378,8 @@ export default function ExportJobsTab() {
                       <Button
                         variant="destructive"
                         size="sm"
-                        onClick={() => handleCancelJob(job._id!)}
-                        data-testid={`button-cancel-${job._id}`}
+                        onClick={() => handleCancelJob(job.id!)}
+                        data-testid={`button-cancel-${job.id}`}
                       >
                         <StopCircle className="h-4 w-4" />
                       </Button>
@@ -447,7 +447,7 @@ export default function ExportJobsTab() {
                     Retry Failed Contacts ({selectedJob.failedContacts})
                   </Button>
                   <Button 
-                    onClick={() => handleDownloadFailedContacts(selectedJob._id!)} 
+                    onClick={() => handleDownloadFailedContacts(selectedJob.id!)} 
                     variant="outline" 
                     className="flex-1"
                     data-testid="button-download-failed"

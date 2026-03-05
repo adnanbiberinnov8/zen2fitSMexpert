@@ -33,7 +33,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 interface Campaign {
-  _id: string;
+  id: string;
   name: string;
   slug: string;
   folder?: string;
@@ -389,7 +389,7 @@ export default function Campaigns() {
             return (
               <div key="_root" className="grid gap-4">
                 {campaigns.map((campaign: Campaign) => (
-                  <Card key={campaign._id} className="hover:shadow-md transition-shadow">
+                  <Card key={campaign.id} className="hover:shadow-md transition-shadow">
                     <CardHeader>
                       <div className="flex justify-between items-start">
                         <div className="space-y-1">
@@ -413,37 +413,37 @@ export default function Campaigns() {
                           </CardDescription>
                         </div>
                         <div className="flex gap-2">
-                          <Link href={`/campaigns/${campaign._id}`}>
-                            <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
+                          <Link href={`/campaigns/${campaign.id}`}>
+                            <Button variant="ghost" size="sm" data-testid={`button-view-${campaign.id}`}>
                               <BarChart3 className="h-4 w-4" />
                             </Button>
                           </Link>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
+                              <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign.id}`}>
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <Link href={`/campaigns/${campaign._id}/edit`}>
-                                <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
+                              <Link href={`/campaigns/${campaign.id}/edit`}>
+                                <DropdownMenuItem data-testid={`menu-edit-${campaign.id}`}>
                                   <Edit className="h-4 w-4 mr-2" />
                                   Edit Campaign
                                 </DropdownMenuItem>
                               </Link>
                               <DropdownMenuItem
-                                onClick={() => cloneMutation.mutate(campaign._id)}
+                                onClick={() => cloneMutation.mutate(campaign.id)}
                                 disabled={cloneMutation.isPending}
-                                data-testid={`menu-clone-${campaign._id}`}
+                                data-testid={`menu-clone-${campaign.id}`}
                               >
                                 <Copy className="h-4 w-4 mr-2" />
                                 Clone Campaign
                               </DropdownMenuItem>
                               {campaign.status === "queued" && (
                                 <DropdownMenuItem
-                                  onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                                  onClick={() => statusActions.mutate({ campaignId: campaign.id, action: "pause" })}
                                   disabled={statusActions.isPending}
-                                  data-testid={`menu-pause-${campaign._id}`}
+                                  data-testid={`menu-pause-${campaign.id}`}
                                 >
                                   <Pause className="h-4 w-4 mr-2" />
                                   Pause
@@ -451,9 +451,9 @@ export default function Campaigns() {
                               )}
                               {campaign.status === "paused" && (
                                 <DropdownMenuItem
-                                  onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                                  onClick={() => statusActions.mutate({ campaignId: campaign.id, action: "resume" })}
                                   disabled={statusActions.isPending}
-                                  data-testid={`menu-resume-${campaign._id}`}
+                                  data-testid={`menu-resume-${campaign.id}`}
                                 >
                                   <Play className="h-4 w-4 mr-2" />
                                   Resume
@@ -463,11 +463,11 @@ export default function Campaigns() {
                                 <DropdownMenuItem
                                   onClick={() => {
                                     if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
-                                      statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+                                      statusActions.mutate({ campaignId: campaign.id, action: "cancel" });
                                     }
                                   }}
                                   disabled={statusActions.isPending}
-                                  data-testid={`menu-cancel-${campaign._id}`}
+                                  data-testid={`menu-cancel-${campaign.id}`}
                                   className="text-orange-600 focus:text-orange-600"
                                 >
                                   <XCircle className="h-4 w-4 mr-2" />
@@ -477,11 +477,11 @@ export default function Campaigns() {
                               <DropdownMenuItem
                                 onClick={() => {
                                   if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
-                                    deleteMutation.mutate(campaign._id);
+                                    deleteMutation.mutate(campaign.id);
                                   }
                                 }}
                                 disabled={deleteMutation.isPending}
-                                data-testid={`menu-delete-${campaign._id}`}
+                                data-testid={`menu-delete-${campaign.id}`}
                                 className="text-red-600 focus:text-red-600"
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
@@ -554,7 +554,7 @@ export default function Campaigns() {
               {isExpanded && (
                 <div className="p-4 pt-0 grid gap-4">
                   {campaigns.map((campaign: Campaign) => (
-                    <Card key={campaign._id} className="hover:shadow-md transition-shadow">
+                    <Card key={campaign.id} className="hover:shadow-md transition-shadow">
                       <CardHeader>
                         <div className="flex justify-between items-start">
                           <div className="space-y-1">
@@ -578,37 +578,37 @@ export default function Campaigns() {
                             </CardDescription>
                           </div>
                           <div className="flex gap-2">
-                            <Link href={`/campaigns/${campaign._id}`}>
-                              <Button variant="ghost" size="sm" data-testid={`button-view-${campaign._id}`}>
+                            <Link href={`/campaigns/${campaign.id}`}>
+                              <Button variant="ghost" size="sm" data-testid={`button-view-${campaign.id}`}>
                                 <BarChart3 className="h-4 w-4" />
                               </Button>
                             </Link>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign._id}`}>
+                                <Button variant="ghost" size="sm" data-testid={`button-actions-${campaign.id}`}>
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <Link href={`/campaigns/${campaign._id}/edit`}>
-                                  <DropdownMenuItem data-testid={`menu-edit-${campaign._id}`}>
+                                <Link href={`/campaigns/${campaign.id}/edit`}>
+                                  <DropdownMenuItem data-testid={`menu-edit-${campaign.id}`}>
                                     <Edit className="h-4 w-4 mr-2" />
                                     Edit Campaign
                                   </DropdownMenuItem>
                                 </Link>
                                 <DropdownMenuItem
-                                  onClick={() => cloneMutation.mutate(campaign._id)}
+                                  onClick={() => cloneMutation.mutate(campaign.id)}
                                   disabled={cloneMutation.isPending}
-                                  data-testid={`menu-clone-${campaign._id}`}
+                                  data-testid={`menu-clone-${campaign.id}`}
                                 >
                                   <Copy className="h-4 w-4 mr-2" />
                                   Clone Campaign
                                 </DropdownMenuItem>
                                 {campaign.status === "queued" && (
                                   <DropdownMenuItem
-                                    onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "pause" })}
+                                    onClick={() => statusActions.mutate({ campaignId: campaign.id, action: "pause" })}
                                     disabled={statusActions.isPending}
-                                    data-testid={`menu-pause-${campaign._id}`}
+                                    data-testid={`menu-pause-${campaign.id}`}
                                   >
                                     <Pause className="h-4 w-4 mr-2" />
                                     Pause
@@ -616,9 +616,9 @@ export default function Campaigns() {
                                 )}
                                 {campaign.status === "paused" && (
                                   <DropdownMenuItem
-                                    onClick={() => statusActions.mutate({ campaignId: campaign._id, action: "resume" })}
+                                    onClick={() => statusActions.mutate({ campaignId: campaign.id, action: "resume" })}
                                     disabled={statusActions.isPending}
-                                    data-testid={`menu-resume-${campaign._id}`}
+                                    data-testid={`menu-resume-${campaign.id}`}
                                   >
                                     <Play className="h-4 w-4 mr-2" />
                                     Resume
@@ -628,11 +628,11 @@ export default function Campaigns() {
                                   <DropdownMenuItem
                                     onClick={() => {
                                       if (confirm(`Cancel scheduled campaign "${campaign.name}"? It will be returned to draft status.`)) {
-                                        statusActions.mutate({ campaignId: campaign._id, action: "cancel" });
+                                        statusActions.mutate({ campaignId: campaign.id, action: "cancel" });
                                       }
                                     }}
                                     disabled={statusActions.isPending}
-                                    data-testid={`menu-cancel-${campaign._id}`}
+                                    data-testid={`menu-cancel-${campaign.id}`}
                                     className="text-orange-600 focus:text-orange-600"
                                   >
                                     <XCircle className="h-4 w-4 mr-2" />
@@ -642,11 +642,11 @@ export default function Campaigns() {
                                 <DropdownMenuItem
                                   onClick={() => {
                                     if (confirm(`Are you sure you want to delete "${campaign.name}"? This action cannot be undone.`)) {
-                                      deleteMutation.mutate(campaign._id);
+                                      deleteMutation.mutate(campaign.id);
                                     }
                                   }}
                                   disabled={deleteMutation.isPending}
-                                  data-testid={`menu-delete-${campaign._id}`}
+                                  data-testid={`menu-delete-${campaign.id}`}
                                   className="text-red-600 focus:text-red-600"
                                 >
                                   <Trash2 className="h-4 w-4 mr-2" />

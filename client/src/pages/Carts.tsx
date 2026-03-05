@@ -39,7 +39,7 @@ interface CartItem {
 }
 
 interface Cart {
-  _id: string;
+  id: string;
   orderNumber: string;
   email?: string;
   emailLower?: string;
@@ -290,10 +290,10 @@ export default function Carts() {
                 <TableBody>
                   {data?.carts.map((cart) => (
                     <TableRow 
-                      key={cart._id} 
+                      key={cart.id} 
                       className="cursor-pointer hover:bg-gray-50"
                       onClick={() => setSelectedCart(cart)}
-                      data-testid={`row-cart-${cart._id}`}
+                      data-testid={`row-cart-${cart.id}`}
                     >
                       <TableCell className="font-mono text-sm">{cart.orderNumber}</TableCell>
                       <TableCell>{cart.email || <span className="text-gray-400">No email</span>}</TableCell>
@@ -372,7 +372,7 @@ export default function Carts() {
                   size="sm"
                   onClick={() => {
                     if (confirm('Are you sure you want to delete this cart? This action cannot be undone.')) {
-                      deleteCartMutation.mutate(selectedCart._id);
+                      deleteCartMutation.mutate(selectedCart.id);
                     }
                   }}
                   disabled={deleteCartMutation.isPending}
@@ -401,7 +401,7 @@ export default function Carts() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'active' })}
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart.id, status: 'active' })}
                           disabled={updateStatusMutation.isPending}
                           className="text-blue-600 border-blue-200 hover:bg-blue-50"
                           data-testid="button-set-active"
@@ -414,7 +414,7 @@ export default function Carts() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'abandoned' })}
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart.id, status: 'abandoned' })}
                           disabled={updateStatusMutation.isPending}
                           className="text-red-600 border-red-200 hover:bg-red-50"
                           data-testid="button-set-abandoned"
@@ -427,7 +427,7 @@ export default function Carts() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart._id, status: 'converted' })}
+                          onClick={() => updateStatusMutation.mutate({ cartId: selectedCart.id, status: 'converted' })}
                           disabled={updateStatusMutation.isPending}
                           className="text-green-600 border-green-200 hover:bg-green-50"
                           data-testid="button-set-converted"

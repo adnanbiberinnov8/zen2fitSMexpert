@@ -104,14 +104,14 @@ interface SendGridTemplate {
 }
 
 interface Segment {
-  _id: string;
+  id: string;
   name: string;
   description: string;
   userCount: number;
 }
 
 interface Campaign {
-  _id: string;
+  id: string;
   name: string;
   slug: string;
   segment_id: string;
@@ -362,7 +362,7 @@ export default function CampaignEdit() {
   const templateOptions = (templates as any)?.data || [];
   const segmentOptions = (segments as any)?.data || [];
 
-  const selectedSegment = segmentOptions.find((s: Segment) => s._id === form.watch("segment_id"));
+  const selectedSegment = segmentOptions.find((s: Segment) => s.id === form.watch("segment_id"));
   const selectedTemplate = templateOptions.find((t: SendGridTemplate) => t.id === form.watch("sendgrid_template_id"));
 
   if (!isValidId) {
@@ -540,7 +540,7 @@ export default function CampaignEdit() {
                             data-testid="select-segment"
                           >
                             {field.value
-                              ? segmentOptions.find((s: Segment) => s._id === field.value)?.name
+                              ? segmentOptions.find((s: Segment) => s.id === field.value)?.name
                               : "Search and select a segment..."}
                             <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                           </Button>
@@ -562,10 +562,10 @@ export default function CampaignEdit() {
                                 )
                                 .map((segment: Segment) => (
                                   <CommandItem
-                                    key={segment._id}
-                                    value={segment._id}
+                                    key={segment.id}
+                                    value={segment.id}
                                     onSelect={() => {
-                                      field.onChange(segment._id);
+                                      field.onChange(segment.id);
                                       setSegmentOpen(false);
                                       setSegmentSearch("");
                                     }}
@@ -573,7 +573,7 @@ export default function CampaignEdit() {
                                     <Check
                                       className={cn(
                                         "mr-2 h-4 w-4",
-                                        field.value === segment._id ? "opacity-100" : "opacity-0"
+                                        field.value === segment.id ? "opacity-100" : "opacity-0"
                                       )}
                                     />
                                     <div className="flex flex-col">

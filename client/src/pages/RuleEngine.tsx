@@ -265,18 +265,18 @@ export default function RuleEngine() {
                       <p className="text-sm text-gray-600 mb-4">
                         Showing first {Math.min(previewData.users.length, 100)} users:
                       </p>
-                      {previewData.users.slice(0, 10).map((user) => (
-                        <div key={user._id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      {previewData.users.slice(0, 10).map((user: any) => (
+                        <div key={user.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                           <div>
                             <p className="font-medium text-gray-900">
-                              {user.firstName && user.lastName 
-                                ? `${user.firstName} ${user.lastName}`
-                                : user.username
+                              {user.firstName || user.lastName
+                                ? `${user.firstName || ""} ${user.lastName || ""}`.trim()
+                                : user.email
                               }
                             </p>
                             <p className="text-sm text-gray-600">{user.email}</p>
                           </div>
-                          <Badge variant="outline">{user.username}</Badge>
+                          <Badge variant="outline">{user.userType || "unknown"}</Badge>
                         </div>
                       ))}
                       {previewData.users.length > 10 && (

@@ -33,7 +33,7 @@ import { Upload, Download, Plus, Trash2, Search, Loader2, FileText, X, CheckCirc
 import { format } from "date-fns";
 
 interface OptOut {
-  _id: string;
+  id: string;
   email: string;
   country: string;
   source: string;
@@ -648,26 +648,26 @@ export default function OptOuts() {
                     </TableRow>
                   ) : (
                     data?.data?.map((optOut) => (
-                      <TableRow key={optOut._id} data-testid={`row-optout-${optOut._id}`}>
-                        <TableCell className="font-medium" data-testid={`text-email-${optOut._id}`}>
+                      <TableRow key={optOut.id} data-testid={`row-optout-${optOut.id}`}>
+                        <TableCell className="font-medium" data-testid={`text-email-${optOut.id}`}>
                           {optOut.email}
                         </TableCell>
-                        <TableCell data-testid={`text-country-${optOut._id}`}>
+                        <TableCell data-testid={`text-country-${optOut.id}`}>
                           {optOut.country || "-"}
                         </TableCell>
-                        <TableCell data-testid={`text-source-${optOut._id}`}>
+                        <TableCell data-testid={`text-source-${optOut.id}`}>
                           <span className="px-2 py-1 bg-gray-100 rounded text-sm">{optOut.source}</span>
                         </TableCell>
-                        <TableCell data-testid={`text-date-${optOut._id}`}>
+                        <TableCell data-testid={`text-date-${optOut.id}`}>
                           {optOut.optedOutAt ? format(new Date(optOut.optedOutAt), "MMM d, yyyy HH:mm") : "-"}
                         </TableCell>
                         <TableCell>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => deleteMutation.mutate(optOut._id)}
+                            onClick={() => deleteMutation.mutate(optOut.id)}
                             disabled={deleteMutation.isPending}
-                            data-testid={`button-delete-${optOut._id}`}
+                            data-testid={`button-delete-${optOut.id}`}
                           >
                             <Trash2 className="h-4 w-4 text-red-500" />
                           </Button>

@@ -44,7 +44,7 @@ interface OrderItem {
 }
 
 interface Order {
-  _id: string;
+  id: string;
   orderId: string;
   orderNumber?: string;
   email: string;
@@ -467,7 +467,7 @@ export default function Orders() {
                     </TableRow>
                   ) : (
                     data?.orders?.map((order) => (
-                      <TableRow key={order._id} data-testid={`row-order-${order._id}`}>
+                      <TableRow key={order.id} data-testid={`row-order-${order.id}`}>
                         <TableCell className="font-mono text-sm">{order.orderId}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
@@ -511,7 +511,7 @@ export default function Orders() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setSelectedOrder(order)}
-                            data-testid={`button-view-order-${order._id}`}
+                            data-testid={`button-view-order-${order.id}`}
                           >
                             View
                           </Button>

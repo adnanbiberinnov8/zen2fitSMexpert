@@ -50,9 +50,9 @@ export default function Exports() {
   };
 
   const handleExportSegment = async (segment: Segment) => {
-    setIsExporting(segment._id!);
+    setIsExporting(segment.id!);
     try {
-      const response = await exportSegment(segment._id!, exportFormat);
+      const response = await exportSegment(segment.id!, exportFormat);
       if (response.success) {
         toast({
           title: "Export Complete",
@@ -209,7 +209,7 @@ export default function Exports() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {segments.map((segment) => (
-                <Card key={segment._id} className="material-shadow-1">
+                <Card key={segment.id} className="material-shadow-1">
                   <CardHeader>
                     <CardTitle className="text-lg truncate">{segment.name}</CardTitle>
                     {segment.description && (
@@ -241,12 +241,12 @@ export default function Exports() {
 
                       <Button 
                         onClick={() => handleExportSegment(segment)}
-                        disabled={isExporting === segment._id || segment.userCount === 0}
+                        disabled={isExporting === segment.id || segment.userCount === 0}
                         className="w-full"
                         variant={segment.userCount === 0 ? "outline" : "default"}
                       >
                         <Download className="h-4 w-4 mr-2" />
-                        {isExporting === segment._id 
+                        {isExporting === segment.id 
                           ? "Exporting..." 
                           : segment.userCount === 0
                           ? "No Users to Export"

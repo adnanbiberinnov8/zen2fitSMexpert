@@ -49,7 +49,7 @@ interface ModelInfo {
 }
 
 interface AgentConfig {
-  _id: string;
+  id: string;
   agentId: string;
   name: string;
   description: string;

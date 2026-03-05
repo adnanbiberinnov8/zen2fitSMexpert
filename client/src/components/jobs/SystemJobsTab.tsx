@@ -15,7 +15,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { pauseSystemJob, resumeSystemJob, cancelSystemJob } from "@/lib/api";
 
 interface SystemJob {
-  _id: string;
+  id: string;
   jobType: string;
   status: "pending" | "processing" | "completed" | "failed" | "paused" | "cancelled";
   triggeredBy: "scheduled" | "manual";
@@ -77,7 +77,7 @@ export default function SystemJobsTab() {
     setDialogOpen(true);
     
     try {
-      const response = await fetch(`/api/jobs/system/${job._id}`);
+      const response = await fetch(`/api/jobs/system/${job.id}`);
       const data = await response.json();
       if (data.success) {
         setSelectedJob(data.data);
@@ -157,7 +157,7 @@ export default function SystemJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -186,7 +186,7 @@ export default function SystemJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -215,7 +215,7 @@ export default function SystemJobsTab() {
         });
         refetch();
         
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -235,11 +235,11 @@ export default function SystemJobsTab() {
   };
 
   useEffect(() => {
-    if (!selectedJob?._id || !dialogOpen) return;
+    if (!selectedJob?.id || !dialogOpen) return;
 
     const pollInterval = setInterval(async () => {
       try {
-        const response = await fetch(`/api/jobs/system/${selectedJob._id}`);
+        const response = await fetch(`/api/jobs/system/${selectedJob.id}`);
         const data = await response.json();
         if (data.success) {
           setSelectedJob(data.data);
@@ -250,7 +250,7 @@ export default function SystemJobsTab() {
     }, 2000);
 
     return () => clearInterval(pollInterval);
-  }, [selectedJob?._id, dialogOpen]);
+  }, [selectedJob?.id, dialogOpen]);
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -421,7 +421,7 @@ export default function SystemJobsTab() {
         ) : (
           <div className="space-y-4">
             {filteredJobs.map((job: SystemJob) => (
-              <Card key={job._id} className="p-4 hover:shadow-md transition-shadow" data-testid={`job-card-${job._id}`}>
+              <Card key={job.id} className="p-4 hover:shadow-md transition-shadow" data-testid={`job-card-${job.id}`}>
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
@@ -474,7 +474,7 @@ export default function SystemJobsTab() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleViewJob(job)}
-                      data-testid={`button-view-${job._id}`}
+                      data-testid={`button-view-${job.id}`}
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
@@ -483,8 +483,8 @@ export default function SystemJobsTab() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handlePauseJob(job._id!)}
-                        data-testid={`button-pause-${job._id}`}
+                        onClick={() => handlePauseJob(job.id!)}
+                        data-testid={`button-pause-${job.id}`}
                       >
                         <Pause className="h-4 w-4" />
                       </Button>
@@ -494,8 +494,8 @@ export default function SystemJobsTab() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleResumeJob(job._id!)}
-                        data-testid={`button-resume-${job._id}`}
+                        onClick={() => handleResumeJob(job.id!)}
+                        data-testid={`button-resume-${job.id}`}
                       >
                         <Play className="h-4 w-4" />
                       </Button>
@@ -505,8 +505,8 @@ export default function SystemJobsTab() {
                       <Button
                         variant="destructive"
                         size="sm"
-                        onClick={() => handleCancelJob(job._id!)}
-                        data-testid={`button-cancel-${job._id}`}
+                        onClick={() => handleCancelJob(job.id!)}
+                        data-testid={`button-cancel-${job.id}`}
                       >
                         <StopCircle className="h-4 w-4" />
                       </Button>

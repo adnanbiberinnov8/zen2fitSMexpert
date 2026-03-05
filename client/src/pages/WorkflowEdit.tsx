@@ -67,7 +67,7 @@ interface LocalizedContent {
 }
 
 interface WorkflowStep {
-  _id?: string;
+  id?: string;
   order: number;
   name: string;
   delayAmount: number;
@@ -85,7 +85,7 @@ interface WorkflowStep {
 }
 
 interface Workflow {
-  _id: string;
+  id: string;
   name: string;
   description?: string;
   segmentId: string; // Required - workflows are segment-based
@@ -105,7 +105,7 @@ interface Workflow {
 }
 
 interface WorkflowRun {
-  _id: string;
+  id: string;
   userId: string;
   userEmail: string;
   status: string;
@@ -119,7 +119,7 @@ interface WorkflowRun {
 }
 
 interface WorkflowMessage {
-  _id: string;
+  id: string;
   workflowRunId: string;
   stepIndex: number;
   userEmail: string;
@@ -746,7 +746,7 @@ export default function WorkflowEdit() {
                   <SelectContent>
                     <SelectItem value="__none__" disabled>Select a segment...</SelectItem>
                     {segments.map((segment: any) => (
-                      <SelectItem key={segment._id} value={segment._id}>
+                      <SelectItem key={segment.id} value={segment.id}>
                         <div className="flex items-center justify-between w-full gap-2">
                           <span>{segment.name}</span>
                           <Badge variant="secondary" className="text-xs">
@@ -760,7 +760,7 @@ export default function WorkflowEdit() {
                 {formData.segmentId && (
                   <p className="text-xs text-muted-foreground">
                     {(() => {
-                      const selectedSegment = segments.find((s: any) => s._id === formData.segmentId);
+                      const selectedSegment = segments.find((s: any) => s.id === formData.segmentId);
                       return selectedSegment 
                         ? `This workflow will trigger for users who enter this segment (${(selectedSegment.userCount || 0).toLocaleString()} current members)`
                         : '';
@@ -1270,9 +1270,9 @@ export default function WorkflowEdit() {
                     .filter(item => !activitySearch || item.data.userEmail?.toLowerCase().includes(activitySearch.toLowerCase()))
                     .slice(0, 50).map((item) => (
                     <div 
-                      key={`entry-${item.data._id}`} 
+                      key={`entry-${item.data.id}`} 
                       className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                      data-testid={`activity-entry-${item.data._id}`}
+                      data-testid={`activity-entry-${item.data.id}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
@@ -1297,9 +1297,9 @@ export default function WorkflowEdit() {
                           <p className="text-xs text-muted-foreground mt-1">
                             Entered workflow via segment
                           </p>
-                          {getAllStepsForRun(item.data._id, (item.data as WorkflowRun).currentStepIndex || 0).length > 0 && (
+                          {getAllStepsForRun(item.data.id, (item.data as WorkflowRun).currentStepIndex || 0).length > 0 && (
                             <div className="mt-2 space-y-1.5 border-l-2 border-purple-200 pl-2">
-                              {getAllStepsForRun(item.data._id, (item.data as WorkflowRun).currentStepIndex || 0).map((step, i) => (
+                              {getAllStepsForRun(item.data.id, (item.data as WorkflowRun).currentStepIndex || 0).map((step, i) => (
                                 <div key={i} className="flex items-center gap-2 text-[11px]">
                                   <Badge 
                                     variant="outline" 

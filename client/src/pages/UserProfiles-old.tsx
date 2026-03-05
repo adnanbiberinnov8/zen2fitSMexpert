@@ -503,9 +503,9 @@ export default function UserProfiles() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 min-h-0">
               {displayedUsers.map((user) => (
                 <div 
-                  key={user._id} 
+                  key={user.id} 
                   className="modern-card cursor-pointer"
-                  onClick={() => setSelectedUserId(user._id!)}
+                  onClick={() => setSelectedUserId(user.id!)}
                 >
                   <div className="p-6">
                     <div className="flex items-center space-x-3 mb-4">

@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
 interface CsvExportJob {
-  _id: string;
+  id: string;
   jobType: 'segment_csv' | 'users_csv';
   segmentId?: string;
   segmentName?: string;
@@ -96,7 +96,7 @@ export default function CsvExportJobsTab() {
 
   const handleDownload = async (job: CsvExportJob) => {
     try {
-      const response = await fetch(`/api/csv-export/jobs/${job._id}/download`);
+      const response = await fetch(`/api/csv-export/jobs/${job.id}/download`);
       
       if (!response.ok) {
         const errorData = await response.json();
@@ -133,7 +133,7 @@ export default function CsvExportJobsTab() {
 
   const handleViewJob = async (job: CsvExportJob) => {
     try {
-      const response = await fetch(`/api/csv-export/jobs/${job._id}`);
+      const response = await fetch(`/api/csv-export/jobs/${job.id}`);
       const data = await response.json();
       if (data.success) {
         setSelectedJob(data.data);
@@ -221,7 +221,7 @@ export default function CsvExportJobsTab() {
       ) : (
         <div className="space-y-4">
           {jobs.map((job: CsvExportJob) => (
-            <Card key={job._id} className="p-4" data-testid={`card-csv-job-${job._id}`}>
+            <Card key={job.id} className="p-4" data-testid={`card-csv-job-${job.id}`}>
               <div className="flex items-center justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
@@ -251,7 +251,7 @@ export default function CsvExportJobsTab() {
                     <Button 
                       onClick={() => handleDownload(job)}
                       size="sm"
-                      data-testid={`button-download-csv-${job._id}`}
+                      data-testid={`button-download-csv-${job.id}`}
                     >
                       <Download className="h-4 w-4 mr-2" />
                       Download
@@ -261,7 +261,7 @@ export default function CsvExportJobsTab() {
                     variant="outline" 
                     size="sm" 
                     onClick={() => handleViewJob(job)}
-                    data-testid={`button-view-csv-job-${job._id}`}
+                    data-testid={`button-view-csv-job-${job.id}`}
                   >
                     <Eye className="h-4 w-4 mr-2" />
                     View
@@ -270,9 +270,9 @@ export default function CsvExportJobsTab() {
                     <Button 
                       variant="outline" 
                       size="sm"
-                      onClick={() => cancelMutation.mutate(job._id)}
+                      onClick={() => cancelMutation.mutate(job.id)}
                       disabled={cancelMutation.isPending}
-                      data-testid={`button-cancel-csv-job-${job._id}`}
+                      data-testid={`button-cancel-csv-job-${job.id}`}
                     >
                       <StopCircle className="h-4 w-4 mr-2" />
                       Cancel
@@ -281,9 +281,9 @@ export default function CsvExportJobsTab() {
                   <Button 
                     variant="outline" 
                     size="sm"
-                    onClick={() => deleteMutation.mutate(job._id)}
+                    onClick={() => deleteMutation.mutate(job.id)}
                     disabled={deleteMutation.isPending}
-                    data-testid={`button-delete-csv-job-${job._id}`}
+                    data-testid={`button-delete-csv-job-${job.id}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>

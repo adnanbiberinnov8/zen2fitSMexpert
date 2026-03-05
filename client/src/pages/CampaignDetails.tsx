@@ -30,7 +30,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 interface Campaign {
-  _id: string;
+  id: string;
   name: string;
   slug: string;
   segment_id: string;

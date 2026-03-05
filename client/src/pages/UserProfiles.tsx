@@ -17,7 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { apiRequest } from "@/lib/queryClient";
 
 interface FlattenedUser {
-  _id: string;
+  id: string;
   email: string;
   username: string;
   firstName?: string;
@@ -632,7 +632,7 @@ export default function UserProfiles() {
                 </div>
               ) : (
                 users.map((user) => (
-                  <UserDetailDialog key={user._id} user={user}>
+                  <UserDetailDialog key={user.id} user={user}>
                     <Card className="bg-white/80 backdrop-blur-sm border-0 shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer hover:scale-105">
                       <CardContent className="p-6">
                         
@@ -676,7 +676,7 @@ export default function UserProfiles() {
                           <Badge 
                             variant={getUserSource(user).variant} 
                             className={`text-xs ${getUserSource(user).label === 'Loyalty' ? 'bg-indigo-100 text-indigo-700' : 'bg-green-100 text-green-700'}`}
-                            data-testid={`badge-source-${user._id}`}
+                            data-testid={`badge-source-${user.id}`}
                           >
                             {getUserSource(user).label === 'Loyalty' ? (
                               <UserIcon className="h-3 w-3 mr-1" />
@@ -808,11 +808,11 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
     try {
       // Load full user details including purchases, events, email interactions, and pixel orders
       const [userResponse, purchasesResponse, eventsResponse, emailInteractionsResponse, pixelOrdersResponse] = await Promise.all([
-        fetch(`/api/users/${user._id}`),
-        fetch(`/api/users/${user._id}/purchases`),
-        fetch(`/api/users/${user._id}/events`),
-        fetch(`/api/users/${user._id}/email-interactions`),
-        fetch(`/api/pixel/orders/by-user/${user._id}`)
+        fetch(`/api/users/${user.id}`),
+        fetch(`/api/users/${user.id}/purchases`),
+        fetch(`/api/users/${user.id}/events`),
+        fetch(`/api/users/${user.id}/email-interactions`),
+        fetch(`/api/pixel/orders/by-user/${user.id}`)
       ]);
 
       const userData = await userResponse.json();
@@ -1207,7 +1207,7 @@ function UserDetailDialog({ user, children }: UserDetailDialogProps) {
                           <h4 className="text-sm font-medium mb-2">Recent Orders</h4>
                           <div className="space-y-2 max-h-40 overflow-y-auto">
                             {pixelOrders.orders.slice(0, 5).map((order: any) => (
-                              <div key={order._id} className="flex items-center justify-between text-xs p-3 bg-gray-50 rounded">
+                              <div key={order.id} className="flex items-center justify-between text-xs p-3 bg-gray-50 rounded">
                                 <div className="flex items-center gap-3">
                                   <ShoppingCart className="h-4 w-4 text-gray-400" />
                                   <div>

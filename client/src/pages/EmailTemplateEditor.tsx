@@ -1144,7 +1144,7 @@ function WYSIWYGModulePreview({
   const handleTranslationEdit = (e: React.FormEvent<HTMLDivElement>) => {
     if (onLanguageUpdate && selectedLanguage !== "en") {
       const newHtml = (e.target as HTMLDivElement).innerHTML;
-      onLanguageUpdate(instance.module._id, selectedLanguage, newHtml);
+      onLanguageUpdate(instance.module.id, selectedLanguage, newHtml);
     }
   };
 
@@ -2549,7 +2549,7 @@ function ModuleSettingsPanel({
     setLocalLinkPrefix(serverLangContent.linkPrefix || "");
     setLocalHtmlTemplate(serverLangContent.htmlTemplate || "");
     setHasLocalChanges(false);
-  }, [selectedLanguage, instance.module._id, serverLangContent.linkPrefix, serverLangContent.htmlTemplate]);
+  }, [selectedLanguage, instance.module.id, serverLangContent.linkPrefix, serverLangContent.htmlTemplate]);
 
   const updateField = (key: string, value: any) => {
     onUpdate({ ...instance.config, [key]: value });
@@ -2558,7 +2558,7 @@ function ModuleSettingsPanel({
   const handleSaveLanguageContent = async () => {
     setIsSaving(true);
     try {
-      await onLanguageContentUpdate(instance.module._id, selectedLanguage, {
+      await onLanguageContentUpdate(instance.module.id, selectedLanguage, {
         htmlTemplate: localHtmlTemplate,
         linkPrefix: localLinkPrefix
       });
@@ -2596,7 +2596,7 @@ function ModuleSettingsPanel({
               This module is managed in the Module Library. Content cannot be edited here.
             </p>
             <Select
-              value={instance.module._id}
+              value={instance.module.id}
               onValueChange={(newModuleId) => onSwitchModule(instance.instanceId, newModuleId)}
             >
               <SelectTrigger>
@@ -2604,7 +2604,7 @@ function ModuleSettingsPanel({
               </SelectTrigger>
               <SelectContent>
                 {typeVariants.map((variant) => (
-                  <SelectItem key={variant._id} value={variant._id}>
+                  <SelectItem key={variant.id} value={variant.id}>
                     {variant.name}
                   </SelectItem>
                 ))}
@@ -4905,7 +4905,7 @@ export default function EmailTemplateEditor() {
       const versions = (template.languageVersions || {}) as Partial<Record<SupportedLanguage, LanguageVersion>>;
       setLanguageVersions(versions);
       
-      const moduleMap = new Map(availableModules.map(m => [m._id, m]));
+      const moduleMap = new Map(availableModules.map(m => [m.id, m]));
       
       // Load default modules (SL or base)
       const instances: ModuleInstance[] = template.modules
@@ -5160,7 +5160,7 @@ export default function EmailTemplateEditor() {
 
     try {
       const modulesData = modules.map(m => ({
-        moduleId: m.module._id,
+        moduleId: m.module.id,
         type: m.module.type,
         config: { ...m.module.config, ...m.config }
       }));
@@ -5183,7 +5183,7 @@ export default function EmailTemplateEditor() {
       setTranslationProgress({ current: 2, total: 2, language: "Saving translations..." });
 
       for (const moduleInstance of modules) {
-        const moduleTranslations = translations[moduleInstance.module._id];
+        const moduleTranslations = translations[moduleInstance.module.id];
         if (!moduleTranslations) continue;
 
         const currentLanguages = (moduleInstance.module.languages || {}) as Record<SupportedLanguage, LanguageContent | undefined>;
@@ -5199,7 +5199,7 @@ export default function EmailTemplateEditor() {
           }
         }
 
-        await fetch(`/api/email-builder/modules/${moduleInstance.module._id}`, {
+        await fetch(`/api/email-builder/modules/${moduleInstance.module.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ languages: updatedLanguages })
@@ -5242,7 +5242,7 @@ export default function EmailTemplateEditor() {
   const addModule = (module: EmailModule) => {
     updateCurrentModules((prev) => {
       const newInstance: ModuleInstance = {
-        moduleId: module._id,
+        moduleId: module.id,
         instanceId: nanoid(),
         config: {},
         order: prev.length,
@@ -5271,7 +5271,7 @@ export default function EmailTemplateEditor() {
 
   // Switch a module instance to use a different module variant (for reusable modules like header/footer)
   const switchModuleInstance = (instanceId: string, newModuleId: string) => {
-    const newModule = availableModules.find(m => m._id === newModuleId);
+    const newModule = availableModules.find(m => m.id === newModuleId);
     if (!newModule) return;
     
     updateCurrentModules(prev => prev.map(m => {
@@ -5297,7 +5297,7 @@ export default function EmailTemplateEditor() {
       if (!response.ok) throw new Error("Failed to update language content");
       
       setModules(modules.map(m => {
-        if (m.module._id === moduleId) {
+        if (m.module.id === moduleId) {
           const updatedModule = {
             ...m.module,
             languages: {
@@ -5317,7 +5317,7 @@ export default function EmailTemplateEditor() {
   };
 
   const updateModuleLanguageHtml = async (moduleId: string, language: SupportedLanguage, htmlTemplate: string) => {
-    const module = modules.find(m => m.module._id === moduleId);
+    const module = modules.find(m => m.module.id === moduleId);
     const existingContent = (module?.module.languages as Record<SupportedLanguage, LanguageContent | undefined>)?.[language] || { htmlTemplate: "", linkPrefix: "" };
     await updateModuleLanguageContent(moduleId, language, {
       htmlTemplate,
@@ -5583,7 +5583,7 @@ export default function EmailTemplateEditor() {
                 
                 // For types without saved modules, create a placeholder
                 const displayModule = module || {
-                  _id: `new-${type}`,
+                  id: `new-${type}`,
                   name: moduleTypeLabels[type],
                   type,
                   config: {},

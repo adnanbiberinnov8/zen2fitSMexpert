@@ -9,7 +9,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 
 interface TestEmailChunk {
-  _id: string;
+  id: string;
   emails: string[];
   label?: string;
   lastUsedAt: string;
@@ -56,7 +56,7 @@ export function TestEmailChunkSelector({
 
   const handleSelectChunk = (chunk: TestEmailChunk) => {
     onChange(chunk.emails.join(', '));
-    markUsedMutation.mutate(chunk._id);
+    markUsedMutation.mutate(chunk.id);
     setOpen(false);
   };
 
@@ -110,7 +110,7 @@ export function TestEmailChunkSelector({
               <div className="max-h-64 overflow-y-auto">
                 {chunks.map((chunk) => (
                   <div
-                    key={chunk._id}
+                    key={chunk.id}
                     className="flex items-center justify-between px-3 py-2 hover:bg-muted cursor-pointer group"
                     onClick={() => handleSelectChunk(chunk)}
                   >
@@ -134,7 +134,7 @@ export function TestEmailChunkSelector({
                       variant="ghost"
                       size="icon"
                       className="h-7 w-7 opacity-0 group-hover:opacity-100 flex-shrink-0"
-                      onClick={(e) => handleDeleteChunk(e, chunk._id)}
+                      onClick={(e) => handleDeleteChunk(e, chunk.id)}
                       disabled={deleteChunkMutation.isPending}
                     >
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />

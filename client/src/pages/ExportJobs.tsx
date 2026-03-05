@@ -37,8 +37,8 @@ export default function ExportJobs() {
     // Fetch latest job status and logs
     try {
       const [statusResponse, logsResponse] = await Promise.all([
-        getActiveCampaignExportStatus(job._id!),
-        getActiveCampaignExportLogs(job._id!)
+        getActiveCampaignExportStatus(job.id!),
+        getActiveCampaignExportLogs(job.id!)
       ]);
 
       if (statusResponse.success) {
@@ -54,10 +54,10 @@ export default function ExportJobs() {
   };
 
   const handleRetryFailed = async () => {
-    if (!selectedJob?._id) return;
+    if (!selectedJob?.id) return;
     
     try {
-      const response = await retryFailedActiveCampaignContacts(selectedJob._id);
+      const response = await retryFailedActiveCampaignContacts(selectedJob.id);
       if (response.success) {
         setSelectedJob(response.data.job);
         setExportLogs([]);
@@ -94,7 +94,7 @@ export default function ExportJobs() {
         refetch();
         
         // If viewing this job in dialog, update it
-        if (selectedJob?._id === jobId) {
+        if (selectedJob?.id === jobId) {
           setSelectedJob(response.data.job);
         }
       } else {
@@ -115,13 +115,13 @@ export default function ExportJobs() {
 
   // Poll for selected job status and logs
   useEffect(() => {
-    if (!selectedJob?._id || !dialogOpen) return;
+    if (!selectedJob?.id || !dialogOpen) return;
 
     const pollInterval = setInterval(async () => {
       try {
         const [statusResponse, logsResponse] = await Promise.all([
-          getActiveCampaignExportStatus(selectedJob._id!),
-          getActiveCampaignExportLogs(selectedJob._id!)
+          getActiveCampaignExportStatus(selectedJob.id!),
+          getActiveCampaignExportLogs(selectedJob.id!)
         ]);
 
         if (statusResponse.success) {
@@ -145,7 +145,7 @@ export default function ExportJobs() {
     }, 2000);
 
     return () => clearInterval(pollInterval);
-  }, [selectedJob?._id, dialogOpen, retryTrigger]);
+  }, [selectedJob?.id, dialogOpen, retryTrigger]);
 
   const jobs: ExportJob[] = (jobsResponse as any)?.data?.jobs || [];
 
@@ -225,7 +225,7 @@ export default function ExportJobs() {
         ) : (
           <div className="space-y-4">
             {jobs.map((job) => (
-              <Card key={job._id} className="p-6 hover:shadow-md transition-shadow">
+              <Card key={job.id} className="p-6 hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center space-x-4 mb-3">
@@ -271,9 +271,9 @@ export default function ExportJobs() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleCancelJob(job._id!)}
+                        onClick={() => handleCancelJob(job.id!)}
                         className="border-orange-500 text-orange-600 hover:bg-orange-50"
-                        data-testid={`button-cancel-job-${job._id}`}
+                        data-testid={`button-cancel-job-${job.id}`}
                       >
                         <StopCircle className="h-4 w-4 mr-2" />
                         Stop
@@ -284,7 +284,7 @@ export default function ExportJobs() {
                       size="sm"
                       onClick={() => handleViewJob(job)}
                       className="border-purple-500 text-purple-600 hover:bg-purple-50"
-                      data-testid={`button-view-job-${job._id}`}
+                      data-testid={`button-view-job-${job.id}`}
                     >
                       <Eye className="h-4 w-4 mr-2" />
                       View Details
@@ -346,7 +346,7 @@ export default function ExportJobs() {
                   {(selectedJob?.status === 'pending' || selectedJob?.status === 'processing') && (
                     <Button
                       size="sm"
-                      onClick={() => selectedJob._id && handleCancelJob(selectedJob._id)}
+                      onClick={() => selectedJob.id && handleCancelJob(selectedJob.id)}
                       variant="outline"
                       className="border-orange-500 text-orange-600 hover:bg-orange-50"
                       data-testid="button-cancel-job-details"

@@ -16,7 +16,7 @@ import { Plus, Search, Edit, Trash2, Mail, Users, TrendingUp } from "lucide-reac
 import { useToast } from "@/hooks/use-toast";
 
 type NewsletterUser = {
-  _id: string;
+  id: string;
   email: string;
   firstName?: string;
   lastName?: string;
@@ -127,7 +127,7 @@ export default function NewsletterUsers() {
 
   const handleSubmit = (data: NewsletterUserFormData) => {
     if (editingUser) {
-      updateMutation.mutate({ id: editingUser._id, data });
+      updateMutation.mutate({ id: editingUser.id, data });
     } else {
       createMutation.mutate(data);
     }
@@ -150,7 +150,7 @@ export default function NewsletterUsers() {
 
   const handleDelete = (user: NewsletterUser) => {
     if (confirm(`Are you sure you want to delete ${user.email}?`)) {
-      deleteMutation.mutate(user._id);
+      deleteMutation.mutate(user.id);
     }
   };
 
@@ -400,16 +400,16 @@ export default function NewsletterUsers() {
             <div className="space-y-4">
               {users.map((user: NewsletterUser) => (
                 <div 
-                  key={user._id} 
+                  key={user.id} 
                   className="flex items-center justify-between p-4 border rounded-lg"
-                  data-testid={`user-row-${user._id}`}
+                  data-testid={`user-row-${user.id}`}
                 >
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium" data-testid={`user-email-${user._id}`}>
+                      <span className="font-medium" data-testid={`user-email-${user.id}`}>
                         {user.email}
                       </span>
-                      <Badge variant={getStatusBadgeVariant(user.status)} data-testid={`user-status-${user._id}`}>
+                      <Badge variant={getStatusBadgeVariant(user.status)} data-testid={`user-status-${user.id}`}>
                         {user.status}
                       </Badge>
                     </div>
@@ -430,7 +430,7 @@ export default function NewsletterUsers() {
                       size="sm" 
                       variant="outline" 
                       onClick={() => handleEdit(user)}
-                      data-testid={`button-edit-${user._id}`}
+                      data-testid={`button-edit-${user.id}`}
                     >
                       <Edit className="h-4 w-4" />
                     </Button>
@@ -438,7 +438,7 @@ export default function NewsletterUsers() {
                       size="sm" 
                       variant="outline" 
                       onClick={() => handleDelete(user)}
-                      data-testid={`button-delete-${user._id}`}
+                      data-testid={`button-delete-${user.id}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

@@ -857,7 +857,7 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
               </Card>
             ) : (
               purchases.map((purchase) => (
-                <Card key={purchase._id}>
+                <Card key={purchase.id}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <div>
@@ -901,7 +901,7 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
               </Card>
             ) : (
               history.map((change) => (
-                <Card key={change._id} className="border">
+                <Card key={change.id} className="border">
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium text-gray-900">
@@ -949,7 +949,7 @@ export default function UserProfileModal({ userId, open, onOpenChange }: UserPro
               </Card>
             ) : (
               events.map((event) => (
-                <Card key={event._id}>
+                <Card key={event.id}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between">
                       <div>

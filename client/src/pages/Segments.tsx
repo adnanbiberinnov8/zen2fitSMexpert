@@ -27,7 +27,7 @@ export default function Segments() {
   const handleEditSegment = (segment: Segment) => {
     // Navigate to rule engine with segment data for editing
     const segmentData = encodeURIComponent(JSON.stringify({
-      id: segment._id,
+      id: segment.id,
       name: segment.name,
       description: segment.description,
       folder: segment.folder,
@@ -133,7 +133,7 @@ export default function Segments() {
   const handleExport = async (segment: Segment, format: 'json' | 'csv') => {
     try {
       if (format === 'csv') {
-        const response = await startCsvExportJob(segment._id!);
+        const response = await startCsvExportJob(segment.id!);
         if (response.success) {
           toast({
             title: "Export Job Started",
@@ -147,7 +147,7 @@ export default function Segments() {
           });
         }
       } else {
-        const response = await exportSegment(segment._id!, format);
+        const response = await exportSegment(segment.id!, format);
         if (response.success) {
           toast({
             title: "Export Started",
@@ -353,18 +353,18 @@ export default function Segments() {
                       {/* Table Rows */}
                       {folderSegments.map((segment, index) => (
                         <div 
-                          key={segment._id}
+                          key={segment.id}
                           className={`modern-card border border-gray-200 hover:shadow-md transition-shadow ${index % 2 === 1 ? 'bg-gray-50' : 'bg-white'}`}
-                          data-testid={`segment-row-${segment._id}`}
+                          data-testid={`segment-row-${segment.id}`}
                         >
                           <div className="grid grid-cols-12 gap-4 p-4 items-center">
                             {/* Name & Description */}
                             <div className="col-span-2">
-                              <h3 className="font-semibold text-gray-800 mb-1" data-testid={`text-segment-name-${segment._id}`}>
+                              <h3 className="font-semibold text-gray-800 mb-1" data-testid={`text-segment-name-${segment.id}`}>
                                 {segment.name}
                               </h3>
                               {segment.description && (
-                                <p className="text-xs text-gray-600 line-clamp-1" data-testid={`text-segment-description-${segment._id}`}>
+                                <p className="text-xs text-gray-600 line-clamp-1" data-testid={`text-segment-description-${segment.id}`}>
                                   {segment.description}
                                 </p>
                               )}
@@ -396,7 +396,7 @@ export default function Segments() {
                             <div className="col-span-1 text-center">
                               <div className="flex items-center justify-center">
                                 <Users className="h-4 w-4 text-blue-600 mr-1" />
-                                <span className="font-bold text-gray-900" data-testid={`text-user-count-${segment._id}`}>
+                                <span className="font-bold text-gray-900" data-testid={`text-user-count-${segment.id}`}>
                                   {segment.userCount?.toLocaleString() || 0}
                                 </span>
                               </div>
@@ -413,7 +413,7 @@ export default function Segments() {
                                       ? 'border-blue-500 text-blue-600 bg-blue-50' 
                                       : 'border-gray-400 text-gray-600 bg-gray-50'
                                 }`}
-                                data-testid={`badge-refresh-${segment._id}`}
+                                data-testid={`badge-refresh-${segment.id}`}
                               >
                                 {segment.refreshInterval === '5min' ? '5 min' 
                                   : segment.refreshInterval === '1hour' ? '1 hour' 
@@ -425,7 +425,7 @@ export default function Segments() {
                             <div className="col-span-2 text-center">
                               <div className="flex items-center justify-center text-sm text-gray-600">
                                 <Calendar className="h-4 w-4 mr-1" />
-                                <span data-testid={`text-last-calculated-${segment._id}`}>
+                                <span data-testid={`text-last-calculated-${segment.id}`}>
                                   {segment.lastCalculated 
                                     ? new Date(segment.lastCalculated).toLocaleString()
                                     : 'Never'
@@ -441,7 +441,7 @@ export default function Segments() {
                                 size="sm" 
                                 className="h-7 w-7 p-0 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
                                 onClick={() => handleEditSegment(segment)}
-                                data-testid={`button-edit-segment-${segment._id}`}
+                                data-testid={`button-edit-segment-${segment.id}`}
                                 title="Edit segment"
                               >
                                 <Edit className="h-3.5 w-3.5" />
@@ -449,11 +449,11 @@ export default function Segments() {
                               <Button 
                                 variant="ghost" 
                                 size="sm"
-                                onClick={() => recalculateSingleMutation.mutate(segment._id!)}
+                                onClick={() => recalculateSingleMutation.mutate(segment.id!)}
                                 className="h-7 w-7 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
                                 title="Recalculate segment users"
                                 disabled={recalculateSingleMutation.isPending}
-                                data-testid={`button-recalculate-segment-${segment._id}`}
+                                data-testid={`button-recalculate-segment-${segment.id}`}
                               >
                                 <RefreshCw className={`h-3.5 w-3.5 ${recalculateSingleMutation.isPending ? 'animate-spin' : ''}`} />
                               </Button>
@@ -462,7 +462,7 @@ export default function Segments() {
                                 size="sm"
                                 onClick={() => handleExport(segment, 'csv')}
                                 className="h-7 w-7 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                                data-testid={`button-export-csv-${segment._id}`}
+                                data-testid={`button-export-csv-${segment.id}`}
                                 title="Export as CSV"
                               >
                                 <Download className="h-3.5 w-3.5" />
@@ -473,7 +473,7 @@ export default function Segments() {
                                     variant="ghost" 
                                     size="sm" 
                                     className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                    data-testid={`button-delete-segment-${segment._id}`}
+                                    data-testid={`button-delete-segment-${segment.id}`}
                                     title="Delete segment"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -489,7 +489,7 @@ export default function Segments() {
                                   <AlertDialogFooter>
                                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                                     <AlertDialogAction
-                                      onClick={() => deleteMutation.mutate(segment._id!)}
+                                      onClick={() => deleteMutation.mutate(segment.id!)}
                                       className="bg-red-600 hover:bg-red-700"
                                     >
                                       Delete

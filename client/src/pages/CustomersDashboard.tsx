@@ -183,9 +183,8 @@ export default function CustomersDashboard() {
   };
 
   const availableSegments = segments.filter((seg: any) => {
-    const hasHistory = segmentHistories.some((h) => h.segmentId === seg._id);
-    const notSelected = !selectedSegmentIds.includes(seg._id);
-    return hasHistory && notSelected;
+    const notSelected = !selectedSegmentIds.includes(seg.id);
+    return notSelected;
   });
 
   return (
@@ -273,17 +272,17 @@ export default function CustomersDashboard() {
                   </div>
                 ) : availableSegments.length === 0 ? (
                   <div className="p-4 text-center text-sm text-muted-foreground">
-                    {segmentHistories.length === 0 
-                      ? "No segment history available. Click 'Take Snapshot' to record data."
-                      : "All segments with history are already added."}
+                    {segments.length === 0
+                      ? "No segments found. Create segments first."
+                      : "All segments are already added."}
                   </div>
                 ) : (
                   availableSegments.map((seg: any) => (
                     <div
-                      key={seg._id}
+                      key={seg.id}
                       className="flex items-center gap-3 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors"
-                      onClick={() => addSegment(seg._id)}
-                      data-testid={`option-segment-${seg._id}`}
+                      onClick={() => addSegment(seg.id)}
+                      data-testid={`option-segment-${seg.id}`}
                     >
                       <Plus className="h-4 w-4 text-muted-foreground" />
                       <span className="text-sm font-medium truncate">{seg.name}</span>

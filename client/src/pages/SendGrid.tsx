@@ -194,7 +194,7 @@ export default function SendGrid() {
                         <SelectContent>
                           <SelectItem value="">No segment (empty list)</SelectItem>
                           {segments.map((segment) => (
-                            <SelectItem key={segment._id} value={segment._id!}>
+                            <SelectItem key={segment.id} value={segment.id!}>
                               {segment.name} ({segment.userCount} users)
                             </SelectItem>
                           ))}

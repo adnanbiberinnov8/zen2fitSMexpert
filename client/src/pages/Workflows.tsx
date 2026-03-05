@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 interface WorkflowStep {
-  _id: string;
+  id: string;
   order: number;
   name: string;
   delayAmount: number;
@@ -37,7 +37,7 @@ interface WorkflowStep {
 }
 
 interface Workflow {
-  _id: string;
+  id: string;
   name: string;
   description?: string;
   segmentId: string; // Required - workflows are segment-based
@@ -149,13 +149,13 @@ export default function Workflows() {
   };
 
   const getSegmentName = (segmentId: string) => {
-    const segment = segments.find((s: any) => s._id === segmentId);
+    const segment = segments.find((s: any) => s.id === segmentId);
     return segment?.name || 'Unknown segment';
   };
 
   const handleStatusToggle = (workflow: Workflow) => {
     if (workflow.status === 'active') {
-      updateStatusMutation.mutate({ id: workflow._id, status: 'paused' });
+      updateStatusMutation.mutate({ id: workflow.id, status: 'paused' });
     } else if (workflow.status === 'paused' || workflow.status === 'draft') {
       if (!workflow.segmentId) {
         toast({ 
@@ -173,7 +173,7 @@ export default function Workflows() {
         });
         return;
       }
-      updateStatusMutation.mutate({ id: workflow._id, status: 'active' });
+      updateStatusMutation.mutate({ id: workflow.id, status: 'active' });
     }
   };
 
@@ -233,7 +233,7 @@ export default function Workflows() {
                   <SelectContent>
                     <SelectItem value="__none__" disabled>Select a segment...</SelectItem>
                     {segments.map((segment: any) => (
-                      <SelectItem key={segment._id} value={segment._id}>
+                      <SelectItem key={segment.id} value={segment.id}>
                         <div className="flex items-center gap-2">
                           <Target className="h-4 w-4" />
                           {segment.name}
@@ -286,7 +286,7 @@ export default function Workflows() {
         <div className="grid gap-4">
           {workflows.map((workflow) => {
             return (
-              <Card key={workflow._id} className="hover:shadow-md transition-shadow" data-testid={`card-workflow-${workflow._id}`}>
+              <Card key={workflow.id} className="hover:shadow-md transition-shadow" data-testid={`card-workflow-${workflow.id}`}>
                 <CardContent className="p-4 sm:p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                     <div className="flex items-start gap-4 flex-1">
@@ -322,7 +322,7 @@ export default function Workflows() {
                         {workflow.steps.length > 0 && (
                           <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                             {workflow.steps.slice(0, 3).map((step, idx) => (
-                              <span key={step._id} className="flex items-center gap-1">
+                              <span key={step.id} className="flex items-center gap-1">
                                 {idx > 0 && <ChevronRight className="h-3 w-3" />}
                                 <span className="bg-gray-100 px-2 py-0.5 rounded">
                                   {formatDelay(step.delayAmount, step.delayUnit)}
@@ -337,14 +337,14 @@ export default function Workflows() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 sm:flex-shrink-0">
-                      <Link href={`/workflows/${workflow._id}`}>
-                        <Button variant="outline" size="sm" data-testid={`button-view-workflow-${workflow._id}`}>
+                      <Link href={`/workflows/${workflow.id}`}>
+                        <Button variant="outline" size="sm" data-testid={`button-view-workflow-${workflow.id}`}>
                           <Eye className="h-4 w-4 mr-1" />
                           View
                         </Button>
                       </Link>
-                      <Link href={`/workflows/${workflow._id}/edit`}>
-                        <Button variant="outline" size="sm" data-testid={`button-edit-workflow-${workflow._id}`}>
+                      <Link href={`/workflows/${workflow.id}/edit`}>
+                        <Button variant="outline" size="sm" data-testid={`button-edit-workflow-${workflow.id}`}>
                           <Edit className="h-4 w-4 mr-1" />
                           Edit
                         </Button>
@@ -354,7 +354,7 @@ export default function Workflows() {
                         size="sm"
                         onClick={() => handleStatusToggle(workflow)}
                         disabled={updateStatusMutation.isPending}
-                        data-testid={`button-toggle-workflow-${workflow._id}`}
+                        data-testid={`button-toggle-workflow-${workflow.id}`}
                       >
                         {workflow.status === 'active' ? (
                           <>
@@ -374,11 +374,11 @@ export default function Workflows() {
                         className="text-red-600 hover:text-red-700 hover:bg-red-50"
                         onClick={() => {
                           if (confirm('Are you sure you want to delete this workflow?')) {
-                            deleteMutation.mutate(workflow._id);
+                            deleteMutation.mutate(workflow.id);
                           }
                         }}
                         disabled={deleteMutation.isPending}
-                        data-testid={`button-delete-workflow-${workflow._id}`}
+                        data-testid={`button-delete-workflow-${workflow.id}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

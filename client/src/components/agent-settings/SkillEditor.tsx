@@ -49,7 +49,7 @@ interface SkillParameter {
 }
 
 interface Skill {
-  _id: string;
+  id: string;
   agentId: string;
   name: string;
   displayName: string;
@@ -84,7 +84,7 @@ interface SkillEditorProps {
   embedded?: boolean;
 }
 
-const emptySkill: Omit<Skill, "_id" | "agentId" | "isBuiltIn"> = {
+const emptySkill: Omit<Skill, "id" | "agentId" | "isBuiltIn"> = {
   name: "",
   displayName: "",
   description: "",
@@ -209,7 +209,7 @@ export function SkillEditor({ agentId, agentName, disabled, onClose, embedded = 
 
   const handleSaveSkill = () => {
     if (editingSkill) {
-      updateMutation.mutate({ skillId: editingSkill._id, updates: newSkill });
+      updateMutation.mutate({ skillId: editingSkill.id, updates: newSkill });
     } else {
       createMutation.mutate(newSkill);
     }
@@ -305,7 +305,7 @@ export function SkillEditor({ agentId, agentName, disabled, onClose, embedded = 
         <div className="space-y-2">
           {skills.map((skill) => (
             <div
-              key={skill._id}
+              key={skill.id}
               className={`p-3 rounded-lg border ${
                 skill.enabled ? "bg-card" : "bg-muted/50 opacity-60"
               }`}
@@ -325,7 +325,7 @@ export function SkillEditor({ agentId, agentName, disabled, onClose, embedded = 
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => toggleMutation.mutate(skill._id)}
+                    onClick={() => toggleMutation.mutate(skill.id)}
                     disabled={toggleMutation.isPending}
                   >
                     {skill.enabled ? (
@@ -345,7 +345,7 @@ export function SkillEditor({ agentId, agentName, disabled, onClose, embedded = 
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => deleteMutation.mutate(skill._id)}
+                      onClick={() => deleteMutation.mutate(skill.id)}
                       disabled={deleteMutation.isPending}
                     >
                       <Trash2 className="h-4 w-4 text-red-500" />

@@ -100,7 +100,7 @@ function ModuleCard({ module, onEdit, onDelete }: {
               <Edit className="h-4 w-4" />
             </Button>
             {!module.isDefault && (
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600" onClick={() => onDelete(module._id)}>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600" onClick={() => onDelete(module.id)}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}
@@ -147,18 +147,18 @@ function TemplateCard({ template, onEdit, onDelete, onDuplicate, onPreview }: {
           </p>
         )}
         <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" size="sm" onClick={() => onPreview(template._id)}>
+          <Button variant="outline" size="sm" onClick={() => onPreview(template.id)}>
             <Eye className="h-3 w-3 mr-1" /> Preview
           </Button>
-          <Link href={`/email-builder/${template._id}`}>
+          <Link href={`/email-builder/${template.id}`}>
             <Button variant="outline" size="sm">
               <Edit className="h-3 w-3 mr-1" /> Edit
             </Button>
           </Link>
-          <Button variant="outline" size="sm" onClick={() => onDuplicate(template._id)}>
+          <Button variant="outline" size="sm" onClick={() => onDuplicate(template.id)}>
             <Copy className="h-3 w-3 mr-1" /> Clone
           </Button>
-          <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600" onClick={() => onDelete(template._id)}>
+          <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600" onClick={() => onDelete(template.id)}>
             <Trash2 className="h-3 w-3 mr-1" /> Delete
           </Button>
         </div>
@@ -330,7 +330,7 @@ function CreateModuleDialog({ open, onOpenChange, editModule }: {
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
       const response = await apiRequest(
-        editModule ? `/api/email-builder/modules/${editModule._id}` : "/api/email-builder/modules",
+        editModule ? `/api/email-builder/modules/${editModule.id}` : "/api/email-builder/modules",
         editModule ? "PATCH" : "POST",
         data
       );
@@ -763,7 +763,7 @@ export default function EmailBuilder() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {templates.map((template) => (
                 <TemplateCard
-                  key={template._id}
+                  key={template.id}
                   template={template}
                   onEdit={() => {}}
                   onDelete={(id) => deleteTemplateMutation.mutate(id)}
@@ -828,7 +828,7 @@ export default function EmailBuilder() {
                       <div className="p-4 pt-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {typeModules.map((module) => (
                           <ModuleCard
-                            key={module._id}
+                            key={module.id}
                             module={module}
                             onEdit={handleEditModule}
                             onDelete={(id) => deleteModuleMutation.mutate(id)}

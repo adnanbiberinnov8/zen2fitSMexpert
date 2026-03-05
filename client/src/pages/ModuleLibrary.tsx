@@ -104,7 +104,7 @@ function ModuleEditDialog({ module, onClose }: { module: EmailModule | null; onC
         };
       });
       
-      const response = await apiRequest(`/api/email-builder/modules/${module._id}`, "PATCH", {
+      const response = await apiRequest(`/api/email-builder/modules/${module.id}`, "PATCH", {
         name,
         description,
         languages,
@@ -383,7 +383,7 @@ export default function ModuleLibrary() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setDefaultMutation.mutate(module._id)}
+                onClick={() => setDefaultMutation.mutate(module.id)}
                 disabled={setDefaultMutation.isPending}
               >
                 <Star className="h-4 w-4 mr-1" /> Set Default
@@ -410,7 +410,7 @@ export default function ModuleLibrary() {
                 size="sm"
                 onClick={() => {
                   if (confirm("Are you sure you want to delete this module?")) {
-                    deleteMutation.mutate(module._id);
+                    deleteMutation.mutate(module.id);
                   }
                 }}
                 disabled={deleteMutation.isPending}
@@ -482,7 +482,7 @@ export default function ModuleLibrary() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {headerModules.map(module => (
-                <ModuleCard key={module._id} module={module} />
+                <ModuleCard key={module.id} module={module} />
               ))}
             </div>
           )}
@@ -499,7 +499,7 @@ export default function ModuleLibrary() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {footerModules.map(module => (
-                <ModuleCard key={module._id} module={module} />
+                <ModuleCard key={module.id} module={module} />
               ))}
             </div>
           )}
