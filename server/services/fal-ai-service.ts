@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
 import { imageLibraryService } from "./image-library-service";
+import { agentConfigService } from "./agent-config-service";
 
 const FAL_API_BASE = "https://queue.fal.run";
 
@@ -33,6 +34,33 @@ const SOCIAL_MEDIA_DIMENSIONS: Record<string, { width: number; height: number; a
 
 // Appended to ALL image/video prompts to prevent AI text hallucination
 const NO_TEXT_SUFFIX = " Do NOT include any text, letters, words, watermarks, logos, or typography in the generated image.";
+
+// Cache Visual Direction restrictions (refreshed every 60s)
+let _visualDirectionCache: { restrictions: string; fetchedAt: number } = { restrictions: '', fetchedAt: 0 };
+
+async function getVisualRestrictions(): Promise<string> {
+  const now = Date.now();
+  if (now - _visualDirectionCache.fetchedAt < 60_000 && _visualDirectionCache.restrictions) {
+    return _visualDirectionCache.restrictions;
+  }
+  try {
+    const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
+    const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
+    if (match) {
+      // Extract lines that contain restrictions (NO, NEVER, DO NOT, AVOID, without, exclude)
+      const lines = match[1].split('\n')
+        .filter(l => /\b(no\b|never|do not|don't|avoid|without|exclude|must not)/i.test(l))
+        .map(l => l.replace(/^[-*•]\s*/, '').trim())
+        .filter(Boolean);
+      _visualDirectionCache = { restrictions: lines.length > 0 ? ' ' + lines.join('. ') + '.' : '', fetchedAt: now };
+    } else {
+      _visualDirectionCache = { restrictions: '', fetchedAt: now };
+    }
+  } catch {
+    _visualDirectionCache = { restrictions: '', fetchedAt: now };
+  }
+  return _visualDirectionCache.restrictions;
+}
 
 function getFalKey(): string {
   const key = process.env.FAL_KEY;
@@ -296,7 +324,8 @@ export const falAiService = {
     });
 
     try {
-      const safePrompt = params.prompt + NO_TEXT_SUFFIX;
+      const visualRestrictions = await getVisualRestrictions();
+      const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
       const input: Record<string, any> = {
         prompt: safePrompt,
         num_images: 1,
@@ -377,7 +406,8 @@ export const falAiService = {
     });
 
     try {
-      const safePrompt = params.prompt + NO_TEXT_SUFFIX;
+      const visualRestrictions = await getVisualRestrictions();
+      const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
       const input: Record<string, any> = {
         prompt: safePrompt,
         aspect_ratio: dims.aspectRatio,
@@ -464,7 +494,7 @@ export const falAiService = {
         prompt: safePrompt,
         duration: String(Math.min(Number(params.duration) || 5, 5)),
         aspect_ratio: params.aspectRatio || "9:16",
-        negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography",
+        negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography" + (visualRestrictions ? ', ' + visualRestrictions.trim() : ''),
       };
       if (params.sourceImageUrl) {
         input.start_image_url = params.sourceImageUrl;
