@@ -4,7 +4,7 @@ import { imageLibraryService } from "../services/image-library-service.js";
 import { insertImageFolderSchema, allowedImageTypes, maxImageSizeBytes } from "../../shared/email-builder-schema.js";
 import sizeOf from "image-size";
 import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage.js";
-import { isExternalS3Configured } from "../services/external-s3-storage.js";
+import { isExternalS3Configured, getFromExternalS3 } from "../services/external-s3-storage.js";
 
 const router = Router();
 
@@ -207,22 +207,41 @@ router.delete("/folders/:id", async (req: Request, res: Response) => {
 router.get("/serve/:objectKey(*)", async (req: Request, res: Response) => {
   try {
     const objectKey = decodeURIComponent(req.params.objectKey);
+
+    // Try external S3 first (Tigris/R2/etc.)
+    if (isExternalS3Configured()) {
+      const result = await getFromExternalS3(objectKey);
+      if (!result) {
+        return res.status(404).json({ error: "Image not found" });
+      }
+
+      res.set({
+        "Content-Type": result.contentType,
+        ...(result.contentLength ? { "Content-Length": result.contentLength.toString() } : {}),
+        "Cache-Control": "public, max-age=31536000",
+      });
+
+      const stream = result.stream as NodeJS.ReadableStream;
+      stream.pipe(res);
+      return;
+    }
+
+    // Fallback to Replit object storage
     const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-    
     if (!bucketId) {
       return res.status(500).json({ error: "Object storage not configured" });
     }
 
     const bucket = objectStorageClient.bucket(bucketId);
     const file = bucket.file(objectKey);
-    
+
     const [exists] = await file.exists();
     if (!exists) {
       return res.status(404).json({ error: "Image not found" });
     }
 
     const [metadata] = await file.getMetadata();
-    
+
     res.set({
       "Content-Type": metadata.contentType || "image/png",
       "Content-Length": metadata.size?.toString() || "0",

@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 
 export interface ExternalS3Config {
   endpoint?: string;
@@ -141,6 +141,29 @@ export async function checkExternalS3ObjectExists(objectKey: string): Promise<bo
   } catch {
     return false;
   }
+}
+
+export async function getFromExternalS3(objectKey: string): Promise<{ stream: ReadableStream | NodeJS.ReadableStream; contentType: string; contentLength: number } | null> {
+  const config = getExternalS3Config();
+  if (!config) return null;
+
+  const client = getS3Client();
+  if (!client) return null;
+
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: config.bucket,
+      Key: objectKey,
+    })
+  );
+
+  if (!response.Body) return null;
+
+  return {
+    stream: response.Body as NodeJS.ReadableStream,
+    contentType: response.ContentType || "image/png",
+    contentLength: response.ContentLength || 0,
+  };
 }
 
 export function getExternalCdnUrl(objectKey: string): string | null {

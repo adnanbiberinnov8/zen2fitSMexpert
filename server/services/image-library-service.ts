@@ -23,6 +23,9 @@ function getBaseUrl(): string {
   if (process.env.APP_URL) {
     return process.env.APP_URL.replace(/\/$/, '');
   }
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) {
+    return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  }
   if (process.env.REPLIT_DEV_DOMAIN) {
     return `https://${process.env.REPLIT_DEV_DOMAIN}`;
   }
@@ -34,7 +37,7 @@ function getBaseUrl(): string {
 
 function getFallbackUrl(objectKey: string): string {
   const baseUrl = getBaseUrl();
-  return `${baseUrl}/api/image-library/serve/${encodeURIComponent(objectKey)}`;
+  return `${baseUrl}/api/image-library/serve/${objectKey}`;
 }
 
 function generateStoragePath(originalFileName: string): { objectKey: string; fileName: string } {
@@ -119,10 +122,10 @@ export const imageLibraryService = {
     let bucket: string;
 
     if (isExternalS3Configured()) {
-      const result = await uploadToExternalS3(buffer, objectKey, mimeType);
-      cdnUrl = result.cdnUrl;
+      await uploadToExternalS3(buffer, objectKey, mimeType);
+      cdnUrl = getFallbackUrl(objectKey);
       storageProvider = "external-s3";
-      bucket = process.env.S3_BUCKET || "";
+      bucket = process.env.S3_BUCKET || process.env.AWS_S3_BUCKET_NAME || "";
     } else {
       const bucketName = getBucketName();
       const bucketClient = objectStorageClient.bucket(bucketName);
