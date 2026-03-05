@@ -99,43 +99,52 @@ const FEATURE_KEYWORDS: Record<string, string[]> = {
   'email-builder': ['list templates', 'show templates', 'email design', 'module library', 'email styles'],
 };
 
-function detectFeature(message: string): string {
+function detectFeatures(message: string): string[] {
   const lowerMessage = message.toLowerCase();
+  const detected: string[] = [];
 
-  // Check creative director FIRST - any intent to create/build email content
+  // Check creative director - any intent to create/build email content
+  let isCreativeDirector = false;
   for (const keyword of CREATIVE_DIRECTOR_KEYWORDS) {
-    if (lowerMessage.includes(keyword)) {
-      return 'creative-director';
+    if (lowerMessage.includes(keyword)) { isCreativeDirector = true; break; }
+  }
+  if (!isCreativeDirector) {
+    for (const pattern of CREATION_PATTERNS) {
+      if (pattern.test(message)) { isCreativeDirector = true; break; }
     }
   }
-  for (const pattern of CREATION_PATTERNS) {
-    if (pattern.test(message)) {
-      return 'creative-director';
-    }
-  }
+  if (isCreativeDirector) detected.push('creative-director');
 
   // Check social media patterns
+  let isSocialMedia = false;
   for (const keyword of SOCIAL_MEDIA_KEYWORDS) {
-    if (lowerMessage.includes(keyword)) {
-      return 'social-media';
+    if (lowerMessage.includes(keyword)) { isSocialMedia = true; break; }
+  }
+  if (!isSocialMedia) {
+    for (const pattern of SOCIAL_MEDIA_PATTERNS) {
+      if (pattern.test(message)) { isSocialMedia = true; break; }
     }
   }
-  for (const pattern of SOCIAL_MEDIA_PATTERNS) {
-    if (pattern.test(message)) {
-      return 'social-media';
-    }
-  }
+  if (isSocialMedia) detected.push('social-media');
+
+  // If we already found features, return them
+  if (detected.length > 0) return detected;
 
   // Then check other features
   for (const [feature, keywords] of Object.entries(FEATURE_KEYWORDS)) {
     for (const keyword of keywords) {
       if (lowerMessage.includes(keyword)) {
-        return feature;
+        return [feature];
       }
     }
   }
 
-  return 'segments';
+  return ['segments'];
+}
+
+// Back-compat wrapper for single-feature contexts
+function detectFeature(message: string): string {
+  return detectFeatures(message)[0];
 }
 
 // Get navigation URL from result data
@@ -418,8 +427,8 @@ export function GlobalAIAssistant() {
     const trimmedInput = input.trim();
     if (!trimmedInput || chatMutation.isPending) return;
 
-    const feature = detectFeature(trimmedInput);
-    setCurrentFeature(feature);
+    const features = detectFeatures(trimmedInput);
+    setCurrentFeature(features[0]);
 
     // Add user message
     setMessages(prev => [...prev, {
@@ -434,7 +443,18 @@ export function GlobalAIAssistant() {
     // Scroll to bottom after user message
     setTimeout(scrollToBottom, 50);
 
-    chatMutation.mutate({ message: trimmedInput, feature });
+    if (features.length > 1) {
+      // Multi-feature request: fire sequentially
+      const runSequential = async () => {
+        for (const feature of features) {
+          setCurrentFeature(feature);
+          await chatMutation.mutateAsync({ message: trimmedInput, feature });
+        }
+      };
+      runSequential();
+    } else {
+      chatMutation.mutate({ message: trimmedInput, feature: features[0] });
+    }
   }, [input, chatMutation, scrollToBottom]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
