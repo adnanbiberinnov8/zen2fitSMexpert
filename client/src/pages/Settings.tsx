@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1087,6 +1087,173 @@ function BrandSettingsSection() {
   );
 }
 
+function CostsSection() {
+  const [days, setDays] = useState("30");
+
+  const { data, isLoading } = useQuery<{
+    success: boolean;
+    data: {
+      totalTokens: number;
+      totalCostDollars: number;
+      tokenRate: string;
+      ai: { requests: number; apiTokens: number; costDollars: number; tokens: number };
+      falAi: {
+        totalImages: number;
+        costDollars: number;
+        tokens: number;
+        breakdown: Array<{ model: string; count: number; costPerUnit: number; totalCostDollars: number; tokens: number }>;
+      };
+      period: { startDate: string; endDate: string };
+    };
+  }>({
+    queryKey: ['/api/agent-usage/summary', days],
+    queryFn: async () => {
+      const res = await fetch(`/api/agent-usage/summary?days=${days}`);
+      return res.json();
+    },
+  });
+
+  const summary = data?.data;
+
+  const formatModel = (model: string) => {
+    const names: Record<string, string> = {
+      'fal-ai/nano-banana-2': 'Nano Banana 2',
+      'fal-ai/flux-pro/v1.1': 'Flux Pro v1.1',
+      'fal-ai/leffa': 'Leffa (Try-On)',
+      'fal-ai/kling-video/v3/standard/text-to-video': 'Kling V3 (Text→Video)',
+      'fal-ai/kling-video/v3/standard/image-to-video': 'Kling V3 (Img→Video)',
+    };
+    return names[model] || model;
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center">
+            <DollarSign className="h-5 w-5 mr-2" />
+            AI Costs & Usage
+          </CardTitle>
+          <Select value={days} onValueChange={setDays}>
+            <SelectTrigger className="w-[140px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="7">Last 7 days</SelectItem>
+              <SelectItem value="30">Last 30 days</SelectItem>
+              <SelectItem value="90">Last 90 days</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading usage data...</p>
+        ) : !summary ? (
+          <p className="text-sm text-muted-foreground">No usage data available</p>
+        ) : (
+          <>
+            {/* Total Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-lg border p-4 text-center">
+                <p className="text-sm text-muted-foreground">Total Tokens</p>
+                <p className="text-2xl font-bold">{summary.totalTokens.toFixed(1)}</p>
+                <p className="text-xs text-muted-foreground mt-1">$1 = 4 tokens</p>
+              </div>
+              <div className="rounded-lg border p-4 text-center">
+                <p className="text-sm text-muted-foreground">Total Cost</p>
+                <p className="text-2xl font-bold">${summary.totalCostDollars.toFixed(2)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Last {days} days</p>
+              </div>
+              <div className="rounded-lg border p-4 text-center">
+                <p className="text-sm text-muted-foreground">AI Requests</p>
+                <p className="text-2xl font-bold">{summary.ai.requests}</p>
+                <p className="text-xs text-muted-foreground mt-1">Agent calls</p>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* AI Agents */}
+            <div>
+              <h4 className="text-sm font-semibold flex items-center gap-2 mb-3">
+                <Bot className="h-4 w-4" />
+                AI Agents (Anthropic)
+              </h4>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <p className="text-xs text-muted-foreground">Requests</p>
+                  <p className="font-medium">{summary.ai.requests}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">API Tokens</p>
+                  <p className="font-medium">{summary.ai.apiTokens.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Cost</p>
+                  <p className="font-medium">${summary.ai.costDollars.toFixed(2)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">CDP Tokens</p>
+                  <p className="font-medium">{summary.ai.tokens.toFixed(1)}</p>
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* fal.ai */}
+            <div>
+              <h4 className="text-sm font-semibold flex items-center gap-2 mb-3">
+                <Image className="h-4 w-4" />
+                Image & Video Generation (fal.ai)
+              </h4>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
+                <div>
+                  <p className="text-xs text-muted-foreground">Total Generated</p>
+                  <p className="font-medium">{summary.falAi.totalImages}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Cost</p>
+                  <p className="font-medium">${summary.falAi.costDollars.toFixed(2)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">CDP Tokens</p>
+                  <p className="font-medium">{summary.falAi.tokens.toFixed(1)}</p>
+                </div>
+              </div>
+              {summary.falAi.breakdown.length > 0 && (
+                <div className="rounded-lg border overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">Model</th>
+                        <th className="text-right px-3 py-2 font-medium">Count</th>
+                        <th className="text-right px-3 py-2 font-medium">Unit Cost</th>
+                        <th className="text-right px-3 py-2 font-medium">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.falAi.breakdown.map((row) => (
+                        <tr key={row.model} className="border-t">
+                          <td className="px-3 py-2">{formatModel(row.model)}</td>
+                          <td className="text-right px-3 py-2">{row.count}</td>
+                          <td className="text-right px-3 py-2">${row.costPerUnit.toFixed(2)}</td>
+                          <td className="text-right px-3 py-2">${row.totalCostDollars.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -1151,6 +1318,9 @@ export default function Settings() {
 
         {/* AI Agent Settings */}
         <AgentSettingsSection />
+
+        {/* AI Costs & Usage */}
+        <CostsSection />
 
         {/* Database Configuration */}
         <Card className="material-shadow-1 mb-6">
