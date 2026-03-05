@@ -134,13 +134,14 @@ class ExcelImportService {
         headers[colNumber - 1] = cellToString(cell.value);
       });
 
-      // Collect all data rows
+      // Collect all data rows (convert all cells to plain strings/values upfront)
       const rows: any[][] = [];
       worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
         if (rowNumber === 1) return;
         const rowData: any[] = [];
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-          rowData[colNumber - 1] = cell.value;
+          // Preserve Date objects for dateOfBirth, convert everything else to string
+          rowData[colNumber - 1] = cell.value instanceof Date ? cell.value : cellToString(cell.value);
         });
         rows.push(rowData);
       });
