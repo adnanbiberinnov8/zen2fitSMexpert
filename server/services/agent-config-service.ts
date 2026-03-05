@@ -609,6 +609,13 @@ export const agentConfigService = {
     return prompt;
   },
 
+  async getHumanModelIds(agentId: string): Promise<string[]> {
+    const config = await this.getAgentConfig(agentId);
+    if (!config) return [];
+    const ids = (config as any).humanModelIds;
+    return Array.isArray(ids) ? ids : [];
+  },
+
   async seedDefaultConfigs() {
     const existing = await db.select().from(agentConfigsTable);
     const existingMap = new Map(existing.map((e) => [e.agentId, e]));

@@ -79,7 +79,7 @@ router.put("/:agentId/workflow", async (req, res) => {
 // PATCH partial update (model, temperature, etc.)
 router.patch("/:agentId", async (req, res) => {
   try {
-    const allowed = ["aiModel", "temperature", "maxTokens", "enabled", "useBrandbook", "displayName", "description"];
+    const allowed = ["aiModel", "temperature", "maxTokens", "enabled", "useBrandbook", "displayName", "description", "humanModelIds"];
     const updates: Record<string, any> = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];

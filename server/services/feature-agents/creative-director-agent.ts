@@ -137,6 +137,16 @@ Follow this proven narrative arc:
               } catch {}
             }
 
+            // Pick a random human model assigned to this agent as reference
+            let modelRef: string | undefined;
+            if (!logoRef) {
+              const model = await falAiService.pickModelForAgent('creative-director');
+              if (model) {
+                modelRef = model.imageUrl;
+                steps.push(`Using model: ${model.name}`);
+              }
+            }
+
             const imagePromises = [
               { key: 'hero', prompt: contentPlan.heroImagePrompt, w: 1200, h: 600 },
               { key: 'mid', prompt: contentPlan.midImagePrompt, w: 1200, h: 800 },
@@ -145,7 +155,7 @@ Follow this proven narrative arc:
               try {
                 const result = await falAiService.generateImage({
                   prompt: `${prompt}. ${imageStyleSuffix}`,
-                  referenceImageUrl: logoRef,
+                  referenceImageUrl: logoRef || modelRef,
                   width: w,
                   height: h,
                 });

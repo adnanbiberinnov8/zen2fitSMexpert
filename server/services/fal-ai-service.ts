@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
 import { imageLibraryService } from "./image-library-service";
 import { agentConfigService } from "./agent-config-service";
+import { humanModelService } from "./human-model-service";
 
 const FAL_API_BASE = "https://queue.fal.run";
 
@@ -536,6 +537,17 @@ export const falAiService = {
 
   getSocialMediaDimensions() {
     return { ...SOCIAL_MEDIA_DIMENSIONS };
+  },
+
+  /**
+   * Pick a random human model assigned to an agent.
+   * If modelName is provided, try to find that specific model.
+   * Returns the model's imageUrl for use as reference image.
+   */
+  async pickModelForAgent(agentId: string, modelName?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
+    const modelIds = await agentConfigService.getHumanModelIds(agentId);
+    if (modelIds.length === 0) return null;
+    return humanModelService.pickModel(modelIds, modelName);
   },
 
   async getGeneratedImage(id: string) {

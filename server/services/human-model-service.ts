@@ -1,6 +1,6 @@
 import { db } from "../db";
 import { humanModelsTable } from "@shared/pg-schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
 
@@ -79,6 +79,33 @@ export const humanModelService = {
       .where(eq(humanModelsTable.id, id))
       .returning();
     return row || null;
+  },
+
+  /**
+   * Pick a random active model from a list of IDs.
+   * If modelName is provided, try to find that specific model first.
+   */
+  async pickModel(modelIds: string[], modelName?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
+    if (!modelIds || modelIds.length === 0) return null;
+
+    const models = await db
+      .select({ id: humanModelsTable.id, name: humanModelsTable.name, imageUrl: humanModelsTable.imageUrl })
+      .from(humanModelsTable)
+      .where(and(
+        inArray(humanModelsTable.id, modelIds),
+        eq(humanModelsTable.isActive, true)
+      ));
+
+    if (models.length === 0) return null;
+
+    // If user asked for a specific model by name, try to match
+    if (modelName) {
+      const match = models.find(m => m.name.toLowerCase().includes(modelName.toLowerCase()));
+      if (match) return match;
+    }
+
+    // Random pick
+    return models[Math.floor(Math.random() * models.length)];
   },
 
   async deleteModel(id: string) {

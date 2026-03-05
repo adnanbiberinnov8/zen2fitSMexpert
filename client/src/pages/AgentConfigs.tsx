@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { Bot, Save, RotateCcw, BookOpen, Shield, Workflow, Settings, Sparkles } from "lucide-react";
+import { Bot, Save, RotateCcw, BookOpen, Shield, Workflow, Settings, Sparkles, UserCircle, Plus, X, Check } from "lucide-react";
 
 interface AgentConfig {
   id: string;
@@ -29,6 +29,97 @@ interface AgentConfig {
   maxTokens: number | null;
   enabled: boolean | null;
   useBrandbook: boolean | null;
+  humanModelIds: string[] | null;
+}
+
+interface HumanModel {
+  id: string;
+  name: string;
+  gender: string;
+  imageUrl: string;
+  isActive: boolean;
+}
+
+function ModelsGallery({ agentId, assignedIds, onUpdate }: {
+  agentId: string;
+  assignedIds: string[];
+  onUpdate: (ids: string[]) => void;
+}) {
+  const { data } = useQuery<{ success: boolean; data: HumanModel[] }>({
+    queryKey: ["/api/human-models", "active"],
+    queryFn: async () => {
+      const res = await fetch("/api/human-models?active=true");
+      return res.json();
+    },
+  });
+
+  const models = data?.data || [];
+  const assigned = new Set(assignedIds);
+
+  const toggle = (modelId: string) => {
+    const next = assigned.has(modelId)
+      ? assignedIds.filter((id) => id !== modelId)
+      : [...assignedIds, modelId];
+    onUpdate(next);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium">Human Models</p>
+          <p className="text-xs text-muted-foreground">
+            Select models to use as reference in generated images. A random model will be picked for each generation.
+          </p>
+        </div>
+        <Badge variant="outline">{assignedIds.length} assigned</Badge>
+      </div>
+
+      {models.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-8 text-center">
+          No human models uploaded yet. Go to Human Models page to add some.
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {models.map((model) => {
+            const isAssigned = assigned.has(model.id);
+            return (
+              <button
+                key={model.id}
+                onClick={() => toggle(model.id)}
+                className={`relative group rounded-lg overflow-hidden border-2 transition-all ${
+                  isAssigned
+                    ? "border-[#1E3A5F] ring-2 ring-[#1E3A5F]/20"
+                    : "border-transparent hover:border-gray-300"
+                }`}
+              >
+                <img
+                  src={model.imageUrl}
+                  alt={model.name}
+                  className="w-full aspect-[3/4] object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-2">
+                  <p className="text-white text-xs font-medium truncate">{model.name}</p>
+                  <p className="text-white/70 text-[10px]">{model.gender}</p>
+                </div>
+                {isAssigned && (
+                  <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1E3A5F] flex items-center justify-center">
+                    <Check className="w-3.5 h-3.5 text-white" />
+                  </div>
+                )}
+                {!isAssigned && (
+                  <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                    <Plus className="w-3.5 h-3.5 text-white" />
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function AgentConfigs() {
@@ -191,6 +282,7 @@ export default function AgentConfigs() {
                     <TabsTrigger value="skills"><Sparkles className="w-3.5 h-3.5 mr-1" />Skills</TabsTrigger>
                     <TabsTrigger value="guardrails"><Shield className="w-3.5 h-3.5 mr-1" />Guardrails</TabsTrigger>
                     <TabsTrigger value="workflow"><Workflow className="w-3.5 h-3.5 mr-1" />Workflow</TabsTrigger>
+                    <TabsTrigger value="models"><UserCircle className="w-3.5 h-3.5 mr-1" />Models</TabsTrigger>
                     <TabsTrigger value="settings"><Settings className="w-3.5 h-3.5 mr-1" />Settings</TabsTrigger>
                   </TabsList>
 
@@ -231,6 +323,17 @@ export default function AgentConfigs() {
                       rows={20}
                       className="font-mono text-sm"
                       placeholder="Workflow and decision-making process..."
+                    />
+                  </TabsContent>
+
+                  <TabsContent value="models">
+                    <ModelsGallery
+                      agentId={selectedAgentId!}
+                      assignedIds={(getFieldValue("humanModelIds") as string[]) || []}
+                      onUpdate={(ids) => {
+                        setField("humanModelIds", ids);
+                        updateMutation.mutate({ agentId: selectedAgentId!, field: "humanModelIds", value: ids });
+                      }}
                     />
                   </TabsContent>
 

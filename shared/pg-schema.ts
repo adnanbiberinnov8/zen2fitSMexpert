@@ -844,6 +844,7 @@ export const agentConfigsTable = pgTable(
     maxTokens: integer("max_tokens").default(2048),
     enabled: boolean("enabled").default(true),
     useBrandbook: boolean("use_brandbook").default(false),
+    humanModelIds: jsonb("human_model_ids").default([]),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
