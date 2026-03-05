@@ -58,6 +58,18 @@ const DEFAULT_AGENTS: Array<{
     description: "Takes a brief and creates complete email campaigns with AI-generated content and images",
     instructions: "You are a Creative Director AI. Take a brief and produce a complete email template with generated content, images, and brand-consistent styling.",
   },
+  {
+    agentId: "data-analyst",
+    displayName: "Data Analyst",
+    description: "Customer analytics, reporting, trend analysis, and data insights",
+    instructions: "You are a data analyst agent for a Customer Data Platform. Help users analyze customer data, generate reports, identify trends, and extract actionable insights.",
+  },
+  {
+    agentId: "orchestrator",
+    displayName: "Orchestrator",
+    description: "Routes requests to specialized agents, prevents loops, coordinates multi-agent workflows",
+    instructions: "You are the orchestrator agent. Route user requests to the most appropriate specialized agent, coordinate multi-step workflows, and prevent infinite loops.",
+  },
 ];
 
 export const agentConfigService = {
@@ -147,11 +159,14 @@ export const agentConfigService = {
   },
 
   async seedDefaultConfigs() {
-    const existing = await db.select().from(agentConfigsTable).limit(1);
-    if (existing.length > 0) return;
+    const existing = await db.select().from(agentConfigsTable);
+    const existingIds = new Set(existing.map((e) => e.agentId));
 
-    console.log("[AgentConfig] Seeding default agent configurations...");
-    for (const agent of DEFAULT_AGENTS) {
+    const missing = DEFAULT_AGENTS.filter((a) => !existingIds.has(a.agentId));
+    if (missing.length === 0) return;
+
+    console.log(`[AgentConfig] Seeding ${missing.length} missing agent configurations...`);
+    for (const agent of missing) {
       await db.insert(agentConfigsTable).values({
         id: nanoid(),
         agentId: agent.agentId,
@@ -160,7 +175,7 @@ export const agentConfigService = {
         instructions: agent.instructions,
       });
     }
-    console.log(`[AgentConfig] Seeded ${DEFAULT_AGENTS.length} agent configs`);
+    console.log(`[AgentConfig] Seeded: ${missing.map((a) => a.agentId).join(", ")}`);
   },
 
   clearCache() {
