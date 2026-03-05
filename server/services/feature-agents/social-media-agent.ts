@@ -59,10 +59,10 @@ async function getBrandLogoUrl(): Promise<string | undefined> {
   }
 }
 
-/** Check if prompt references the brand logo */
+/** Check if user explicitly asks to USE the brand logo (not just mentions "logo" in passing) */
 function mentionsBrandLogo(text: string): boolean {
   const lower = text.toLowerCase();
-  return /\b(brand\s*logo|logo|zen2fit\s*logo|our\s*logo|company\s*logo)\b/.test(lower);
+  return /\b(use\s+(the\s+)?(brand\s*)?logo|with\s+(the\s+)?(brand\s*)?logo|brand\s*logo|our\s*logo|company\s*logo|include\s+(the\s+)?logo|featuring\s+(the\s+)?logo)\b/.test(lower);
 }
 
 /** Generate caption + hashtags via AI */

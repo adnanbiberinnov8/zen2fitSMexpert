@@ -129,7 +129,7 @@ Follow this proven narrative arc:
             // If brief mentions brand/logo, pass brand logo as reference image
             const briefLower = params.brief.toLowerCase();
             let logoRef: string | undefined;
-            if (/\b(brand\s*logo|logo|zen2fit\s*logo|our\s*logo|company\s*logo)\b/.test(briefLower)) {
+            if (/\b(use\s+(the\s+)?(brand\s*)?logo|with\s+(the\s+)?(brand\s*)?logo|brand\s*logo|our\s*logo|company\s*logo|include\s+(the\s+)?logo|featuring\s+(the\s+)?logo)\b/.test(briefLower)) {
               try {
                 const [row] = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, 'brand')).limit(1);
                 const brand = row?.value as Record<string, any> | undefined;
