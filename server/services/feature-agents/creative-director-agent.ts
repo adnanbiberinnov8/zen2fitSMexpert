@@ -104,16 +104,24 @@ Follow this proven narrative arc:
             }
           }
 
-          // Step 2: AI-analyze brief and generate all content in one call
-          steps.push('AI generating content plan...');
-          const contentPlan = await this.generateContentPlan(params.brief, params.tone, brandContext);
+          // Step 2: Load visual direction from agent config
+          steps.push('Loading creative direction...');
+          const effectivePrompt = await this.getEffectiveSystemPrompt();
+          const visualDirection = this.extractVisualDirection(effectivePrompt);
 
-          // Step 3: Generate 3 images in parallel if requested
+          // Step 3: AI-analyze brief and generate all content in one call
+          steps.push('AI generating content plan...');
+          const contentPlan = await this.generateContentPlan(params.brief, params.tone, brandContext, visualDirection);
+
+          // Step 4: Generate 3 images in parallel if requested
           let heroImageUrl: string | undefined;
           let midImageUrl: string | undefined;
           let closingImageUrl: string | undefined;
           if (params.generateImages && process.env.FAL_KEY) {
             steps.push('Generating 3 images...');
+            const imageStyleSuffix = visualDirection
+              ? `Style direction: ${visualDirection}`
+              : 'Professional marketing image, clean modern design, high quality photography style.';
             const imagePromises = [
               { key: 'hero', prompt: contentPlan.heroImagePrompt, w: 1200, h: 600 },
               { key: 'mid', prompt: contentPlan.midImagePrompt, w: 1200, h: 800 },
@@ -121,7 +129,7 @@ Follow this proven narrative arc:
             ].map(async ({ key, prompt, w, h }) => {
               try {
                 const result = await falAiService.generateImage({
-                  prompt: `${prompt}. Professional marketing image, clean modern design, high quality photography style.`,
+                  prompt: `${prompt}. ${imageStyleSuffix}`,
                   width: w,
                   height: h,
                 });
@@ -143,7 +151,7 @@ Follow this proven narrative arc:
             steps.push('Image generation skipped (FAL_KEY not configured)');
           }
 
-          // Step 4: Get module library
+          // Step 5: Get module library
           steps.push('Loading module library...');
           const allModules = await emailBuilderService.getModules();
           const findModule = (type: string) => allModules.find((m: any) => m.type === type && m.isDefault);
@@ -156,7 +164,7 @@ Follow this proven narrative arc:
           const spacerModule = findModule('spacer');
           const footerModule = findModule('footer');
 
-          // Step 5: Assemble full storytelling email template
+          // Step 6: Assemble full storytelling email template
           steps.push('Assembling email template...');
           const templateModules: any[] = [];
           let order = 0;
@@ -294,7 +302,7 @@ Follow this proven narrative arc:
             });
           }
 
-          // Step 6: Create the template
+          // Step 7: Create the template
           const template = await emailBuilderService.createTemplate({
             name: contentPlan.campaignName,
             description: `Creative Director: ${params.brief}`,
@@ -404,10 +412,21 @@ Follow this proven narrative arc:
   /**
    * Generate a complete content plan from a brief using AI
    */
+  /**
+   * Extract the Visual Direction section from the agent's effective system prompt.
+   * This allows the visual style to be configured entirely from agent configs.
+   */
+  private extractVisualDirection(systemPrompt: string): string {
+    const match = systemPrompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
+    if (!match) return '';
+    return match[1].trim();
+  }
+
   private async generateContentPlan(
     brief: string,
     tone: string,
-    brandContext: string
+    brandContext: string,
+    visualDirection: string
   ): Promise<{
     campaignName: string;
     subject: string;
@@ -425,9 +444,13 @@ Follow this proven narrative arc:
     midImagePrompt: string;
     closingImagePrompt: string;
   }> {
+    const visualDirectionBlock = visualDirection
+      ? `\n## Visual Direction for Image Prompts\nYou MUST follow these visual guidelines when writing image prompts:\n${visualDirection}\n`
+      : '';
+
     const systemPrompt = `You are a creative director generating email marketing content.
 ${brandContext}
-
+${visualDirectionBlock}
 Given a brief, produce a JSON content plan for a RICH, STORYTELLING email.
 The email must tell a complete narrative arc — NOT a thin 2-section email.
 
@@ -440,6 +463,10 @@ IMPORTANT:
 - Each HTML section should use <p>, <strong>, <em>, <ul>, <li> tags. Make content substantial (2-4 paragraphs each).
 - Hero title should be punchy, 3-8 words.
 - Generate 3 distinct image prompts for different sections of the email.
+- Image prompts must be detailed scene descriptions following the Visual Direction above. Describe lighting, composition, mood, colors, setting, and subjects. Each prompt should be 2-3 sentences.
+- heroImagePrompt: Wide cinematic hero banner — establish the story
+- midImagePrompt: Lifestyle/product shot — show the value in action
+- closingImagePrompt: Aspirational/emotional shot — leave a lasting impression
 - openingHtml: Set the scene, create empathy or excitement
 - valuePropHtml: Key benefits with bullet points or bold highlights
 - socialProofHtml: Stats, testimonials, or trust signals

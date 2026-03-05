@@ -334,7 +334,28 @@ Follow this proven narrative arc:
 9. **Spacer**
 10. **Footer** (from module library)
 
-Think of it like a landing page in email form: hook → story → value → proof → action.`,
+Think of it like a landing page in email form: hook → story → value → proof → action.
+
+## Visual Direction
+
+This section controls the look and feel of ALL AI-generated images. Edit this to change the visual identity of emails.
+
+**Photography Style:** Modern editorial fashion/lifestyle photography. Clean compositions with intentional negative space. Natural lighting with warm tones. Shallow depth of field for product focus.
+
+**Color Mood:** Warm neutrals, soft earth tones, and muted pastels. Avoid oversaturated neon colors. Let the brand's primary color appear subtly in backgrounds or accents, not dominate.
+
+**Composition Rules:**
+- Hero images: Wide cinematic shots (16:9), person or scene establishes context, text overlay area on left or center
+- Mid-email images: Lifestyle context shots showing the product/service in use, eye-level perspective, relatable settings
+- Closing images: Aspirational/emotional images, golden hour lighting preferred, evoke the feeling of transformation or achievement
+
+**Visual Don'ts:**
+- No stock photo clichés (handshakes, thumbs up, generic office)
+- No cluttered backgrounds
+- No text or watermarks in generated images
+- No unrealistic AI artifacts
+
+**Brand Visual Identity:** Fitness, wellness, active lifestyle, personal transformation. Show real-looking people in athletic/casual settings. Diversity in body types and ethnicities.`,
     skills: `- execute_brief - PRIMARY. Takes brief and creates complete email with AI content + images (fal.ai hero generation)
 - list_templates - Check existing templates
 - get_template - Inspect a template`,
@@ -343,15 +364,17 @@ Think of it like a landing page in email form: hook → story → value → proo
 - Generated content must match brandbook voice and colors
 - Subject lines must include {{firstName}} personalization
 - All CTAs must link to the URL from the brief
-- Hero images are generated via fal.ai (1200x600)
+- 3 images generated per email via fal.ai: hero (1200x600), mid-email (1200x800), closing (1200x800)
 - NEVER create a thin email with just 2-3 content sections — every email must have a full narrative arc with at least 5 distinct content blocks
 - Each text section should have a different purpose (opening, value prop, proof, details, closing)
-- Use varied text styles (simple, featured, callout, quote) to create visual rhythm`,
+- Use varied text styles (simple, featured, callout, quote) to create visual rhythm
+- Image prompts MUST follow the Visual Direction from your instructions — Sonnet creates the scene/story, but style and mood come from Visual Direction`,
     workflow: `1. Analyze brief → extract audience, tone, CTA, theme
 2. Call execute_brief → AI generates rich content plan with 5+ sections
-3. fal.ai generates hero image (if FAL_KEY configured)
-4. Assemble template with full storytelling arc (10+ modules)
-5. Return complete template with preview link`,
+3. Visual Direction from config is passed to image prompt generation
+4. fal.ai generates 3 images (hero, mid, closing) in parallel
+5. Assemble template with full storytelling arc (10+ modules)
+6. Return complete template with preview link`,
     useBrandbook: true,
   },
   {
