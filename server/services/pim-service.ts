@@ -1,4 +1,4 @@
-const PIM_BASE_URL = "https://pim.tom-tailor.store/api/mcp";
+const PIM_BASE_URL = process.env.PIM_BASE_URL || "";
 
 interface PIMProductModel {
   id: number;
@@ -196,14 +196,15 @@ class PIMService {
   }
 
   private buildProductUrl(sku: string, country: string): string {
+    const storeBaseUrl = process.env.STORE_BASE_URL || "";
     const countryDomains: Record<string, string> = {
-      SI: "https://www.tom-tailor.si",
-      HR: "https://www.tom-tailor.hr",
-      RS: "https://www.tom-tailor.rs",
-      RO: "https://www.tom-tailor.ro",
-      BG: "https://www.tom-tailor.bg",
-      DE: "https://www.tom-tailor.de",
-      AT: "https://www.tom-tailor.at",
+      SI: storeBaseUrl || "https://www.example.si",
+      HR: storeBaseUrl || "https://www.example.hr",
+      RS: storeBaseUrl || "https://www.example.rs",
+      RO: storeBaseUrl || "https://www.example.ro",
+      BG: storeBaseUrl || "https://www.example.bg",
+      DE: storeBaseUrl || "https://www.example.de",
+      AT: storeBaseUrl || "https://www.example.at",
     };
     
     const domain = countryDomains[country] || countryDomains.SI;

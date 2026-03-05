@@ -593,7 +593,7 @@ counterSeparator: string;       // ":" by default
 
 ### 8.1 PIM Service
 
-**External API:** `https://pim.tom-tailor.store/api/mcp`
+**External API:** Configured via `PIM_BASE_URL` environment variable
 
 **Authentication:** X-API-Key header (from `PIM_API_KEY` environment variable)
 
@@ -1192,7 +1192,7 @@ This section contains the full HTML code for each module type, including all sty
 | `backgroundColor` | string | `#f5f5f5` | Footer background color |
 | `textColor` | string | `#666666` | Footer text color |
 | `contactText` | string | `Imate vprašanje? Kontaktirajte nas:` | Contact introduction text |
-| `contactEmail` | string | `info@tom-tailor.si` | Contact email address |
+| `contactEmail` | string | `info@yourbrand.com` | Contact email address |
 | `contactPhone` | string | `+386 1 234 5678` | Contact phone (formatted) |
 | `contactPhoneClean` | string | `+38612345678` | Contact phone (tel: href) |
 | `termsUrl` | string | `#` | URL to terms page |
@@ -1202,7 +1202,7 @@ This section contains the full HTML code for each module type, including all sty
 | `loyaltyUrl` | string | `#` | URL to loyalty page |
 | `loyaltyText` | string | `Program zvestobe` | Loyalty link text |
 | `consentText` | string | - | Consent/notification text |
-| `companyName` | string | `TOM TAILOR` | Company name |
+| `companyName` | string | `Your Brand` | Company name |
 | `address` | string | - | Company address |
 | `fullAddress` | string | - | Full formatted address |
 | `footerLogoUrl` | string | - | Footer logo image URL |

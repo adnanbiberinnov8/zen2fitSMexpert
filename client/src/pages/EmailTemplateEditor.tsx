@@ -1857,7 +1857,7 @@ function WYSIWYGModulePreview({
               onChange={(v) => updateField("contactEmail", v)}
               tag="span"
               style={{ marginRight: "25px" }}
-              placeholder="cris@tom-tailor.store"
+              placeholder="info@yourbrand.com"
             />
             <EditableText
               value={config.contactPhone || ""}
@@ -1901,7 +1901,7 @@ function WYSIWYGModulePreview({
             onChange={(v) => updateField("consentText", v)}
             tag="p"
             style={{ margin: "0 0 10px", lineHeight: "1.4" }}
-            placeholder="Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate."
+            placeholder="You received this email because you consented to receive notifications about news, special promotions, and loyalty club benefits."
           />
           <p style={{ margin: "0 0 10px" }}>
             <EditableText
@@ -1909,7 +1909,7 @@ function WYSIWYGModulePreview({
               onChange={(v) => updateField("companyName", v)}
               tag="span"
               style={{ fontWeight: "normal" }}
-              placeholder="TOM TAILOR RETAIL RO SRL"
+              placeholder="Your Company Name"
             />
             <span>, </span>
             <EditableText

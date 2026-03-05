@@ -1,7 +1,7 @@
 /**
  * Phone Number Validation & Correction Service for European Markets
  * 
- * Handles phone number processing for Tom Tailor's European customer data:
+ * Handles phone number processing for European customer data:
  * - Auto-fixes common typos in country codes
  * - Cleans and normalizes formatting
  * - Adds missing country codes based on user's country

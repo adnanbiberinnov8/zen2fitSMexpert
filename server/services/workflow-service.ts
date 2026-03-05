@@ -270,7 +270,8 @@ function formatSkuForCdn(sku: string): string {
 function buildCdnImageUrl(sku: string): string {
   if (!sku) return '';
   const cdnSku = formatSkuForCdn(sku);
-  return `https://cdn.tom-tailor.com/products/${cdnSku}_1.jpg?fwidth=416&quality=100`;
+  const cdnBase = process.env.CDN_BASE_URL || '';
+  return cdnBase ? `${cdnBase}/products/${cdnSku}_1.jpg?fwidth=416&quality=100` : '';
 }
 
 // Build cart variables for template substitution

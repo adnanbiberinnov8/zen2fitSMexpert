@@ -146,10 +146,24 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function MobileHeader() {
   const [open, setOpen] = useState(false);
 
+  const { data: brandSetting } = useQuery<{ key: string; value: any }>({
+    queryKey: ["/api/settings/brand"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/brand");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+  const brand = brandSetting?.value;
+
   return (
     <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-[rgba(30,58,95,0.08)] px-4 py-3 flex items-center justify-between">
       <div className="relative -ml-2">
-        <img src={tomTailorLogo} alt="TOM TAILOR" className="h-6 object-contain mr-2.5" />
+        {brand?.logoUrl ? (
+          <img src={brand.logoUrl} alt={brand.brandName || "CDP"} className="h-6 object-contain mr-2.5" />
+        ) : (
+          <span className="text-lg font-bold text-[#1E3A5F] mr-2.5">{brand?.brandName || "CDP"}</span>
+        )}
         <span className="absolute -right-5 top-1/2 -translate-y-1/2 text-[8px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1 py-0.5 rounded">CDP</span>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>

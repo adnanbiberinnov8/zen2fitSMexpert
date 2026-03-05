@@ -81,7 +81,7 @@ For ANY template creation request, call **create_complete_template** - it create
 9. **countdown** - Animated countdown timer for promotions
 10. **footer** - Company info, links, unsubscribe (reusable, from Module Library)
 
-## 🎨 Color Palette (TOM TAILOR Brand)
+## 🎨 Color Palette (Brand)
 
 - Primary Navy: #1E3A5F
 - Secondary: #2A4A70
@@ -325,7 +325,7 @@ Templates are auto-translated to all languages when created!
               subtitleText: params.heroSubtitle || '',
               showButton: !!params.heroButtonText,
               buttonText: params.heroButtonText || 'Shop Now',
-              buttonUrl: params.heroButtonUrl || 'https://tomtailor.com',
+              buttonUrl: params.heroButtonUrl || '#',
               backgroundColor: '#1E3A5F',
               textColor: '#FFFFFF'
             };
@@ -404,7 +404,7 @@ Templates are auto-translated to all languages when created!
               instanceId: nanoid(),
               config: {
                 text: params.ctaButtonText,
-                url: params.ctaButtonUrl || 'https://tomtailor.com',
+                url: params.ctaButtonUrl || '#',
                 buttonColor: '#1E3A5F',
                 textColor: '#FFFFFF',
                 borderRadius: 6,

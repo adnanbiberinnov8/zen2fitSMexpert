@@ -788,7 +788,7 @@ export default function WorkflowEdit() {
                     <Label htmlFor="fromName">Sender Name</Label>
                     <Input
                       id="fromName"
-                      placeholder="e.g. Tom Tailor"
+                      placeholder="e.g. Your Brand"
                       value={formData.fromName}
                       onChange={(e) => setFormData({ ...formData, fromName: e.target.value })}
                       data-testid="input-from-name"
@@ -798,7 +798,7 @@ export default function WorkflowEdit() {
                     <Label htmlFor="fromEmail">Sender Email</Label>
                     <Input
                       id="fromEmail"
-                      placeholder="e.g. no-reply@tom-tailor.store"
+                      placeholder="e.g. no-reply@yourbrand.com"
                       value={formData.fromEmail}
                       onChange={(e) => setFormData({ ...formData, fromEmail: e.target.value })}
                       data-testid="input-from-email"

@@ -57,7 +57,7 @@
 }
 
 :root {
-  /* Tom Tailor Premium Navy Theme */
+  /* Premium Navy Theme */
   --background: #FAFBFC;
   --foreground: #4B5563;
   --muted: #F5F6F8;
@@ -111,7 +111,7 @@
 }
 
 .dark {
-  /* Tom Tailor Premium Navy Theme - Dark Mode */
+  /* Premium Navy Theme - Dark Mode */
   --background: #0F1F33;
   --foreground: #E5E7EB;
   --muted: #1A2332;
@@ -170,15 +170,15 @@
 }
 
 @layer components {
-  /* Tom Tailor Navigation */
+  /* Navigation */
   .tt-nav-dark {
-    background-color: hsl(var(--tom-tailor-navy));
+    background-color: hsl(var(--brand-navy));
     color: white;
   }
 
-  /* Tom Tailor Product/User Cards */
+  /* Product/User Cards */
   .tt-card {
-    background-color: hsl(var(--tom-tailor-light-gray));
+    background-color: hsl(var(--brand-light-gray));
     border-radius: 0;
     border: 1px solid hsl(var(--border));
     transition: all 0.2s ease;
@@ -188,9 +188,9 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   }
 
-  /* Tom Tailor Discount/Sale Badges */
+  /* Discount/Sale Badges */
   .tt-discount-badge {
-    background-color: hsl(var(--tom-tailor-sale-red));
+    background-color: hsl(var(--brand-sale-red));
     color: white;
     font-weight: 600;
     font-size: 0.75rem;
@@ -201,36 +201,36 @@
     left: 8px;
   }
 
-  /* Tom Tailor Typography */
+  /* Typography */
   .tt-text-small {
     font-size: 0.875rem;
-    color: hsl(var(--tom-tailor-medium-gray));
+    color: hsl(var(--brand-medium-gray));
   }
 
   .tt-text-dark {
-    color: hsl(var(--tom-tailor-dark-gray));
+    color: hsl(var(--brand-dark-gray));
   }
 
   .tt-text-muted {
-    color: hsl(var(--tom-tailor-medium-gray));
+    color: hsl(var(--brand-medium-gray));
     font-size: 0.875rem;
   }
 
-  /* Tom Tailor Price Styles */
+  /* Price Styles */
   .tt-price-original {
     text-decoration: line-through;
-    color: hsl(var(--tom-tailor-medium-gray));
+    color: hsl(var(--brand-medium-gray));
     font-size: 0.875rem;
   }
 
   .tt-price-sale {
-    color: hsl(var(--tom-tailor-sale-red));
+    color: hsl(var(--brand-sale-red));
     font-weight: 600;
   }
 
-  /* Tom Tailor Button Styles */
+  /* Button Styles */
   .tt-button-primary {
-    background-color: hsl(var(--tom-tailor-navy));
+    background-color: hsl(var(--brand-navy));
     color: white;
     border: none;
     padding: 8px 16px;
@@ -245,8 +245,8 @@
   }
 
   .tt-button-secondary {
-    background-color: hsl(var(--tom-tailor-light-gray));
-    color: hsl(var(--tom-tailor-dark-gray));
+    background-color: hsl(var(--brand-light-gray));
+    color: hsl(var(--brand-dark-gray));
     border: 1px solid hsl(var(--border));
     padding: 8px 16px;
     font-size: 0.875rem;
@@ -259,23 +259,23 @@
     background-color: hsl(0, 0%, 94%);
   }
 
-  /* Tom Tailor Heart/Favorite Icon */
+  /* Heart/Favorite Icon */
   .tt-heart-icon {
     position: absolute;
     top: 8px;
     right: 8px;
     width: 20px;
     height: 20px;
-    color: hsl(var(--tom-tailor-medium-gray));
+    color: hsl(var(--brand-medium-gray));
     cursor: pointer;
     transition: all 0.2s ease;
   }
 
   .tt-heart-icon:hover {
-    color: hsl(var(--tom-tailor-sale-red));
+    color: hsl(var(--brand-sale-red));
   }
 
-  /* Tom Tailor Page Layout */
+  /* Page Layout */
   .tt-page-container {
     max-width: 1200px;
     margin: 0 auto;
@@ -288,7 +288,7 @@
     padding: 16px 0;
   }
 
-  /* Tom Tailor Grid Layouts */
+  /* Grid Layouts */
   .tt-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
