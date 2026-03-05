@@ -44,7 +44,7 @@ router.post("/start", upload.single("file"), async (req: Request, res: Response)
     const rawConfig = JSON.parse(req.body.config);
     const config = excelImportConfigSchema.parse(rawConfig);
 
-    const { jobId } = await excelImportService.startImport(config, req.file.buffer);
+    const jobId = await excelImportService.startImport(config, req.file.buffer);
     res.json({ jobId });
   } catch (error: any) {
     console.error("Error starting Excel import:", error);
