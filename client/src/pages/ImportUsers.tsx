@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileSpreadsheet, ArrowRight, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { Upload, FileSpreadsheet, ArrowRight, CheckCircle2, XCircle, Loader2, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface ParseResult {
@@ -178,6 +178,12 @@ export default function ImportUsers() {
                 <Loader2 className="w-4 h-4 animate-spin" /> Parsing file...
               </div>
             )}
+            <div className="mt-4 pt-4 border-t">
+              <a href="/sample-import.xlsx" download className="inline-flex items-center gap-2 text-sm text-[#1E3A5F] hover:underline">
+                <Download className="w-4 h-4" />
+                Download sample Excel template
+              </a>
+            </div>
           </CardContent>
         </Card>
       )}

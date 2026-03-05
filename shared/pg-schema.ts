@@ -801,6 +801,117 @@ export const workflowRunsRelations = relations(
 );
 
 // ============================================================
+// BRANDBOOK - Design tokens + brand voice + guidelines
+// ============================================================
+export const brandbookTable = pgTable("brandbook", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: varchar("name", { length: 255 }).notNull(),
+  isActive: boolean("is_active").default(true),
+  colors: jsonb("colors").default({}),
+  fonts: jsonb("fonts").default({}),
+  spacing: jsonb("spacing").default({}),
+  borderRadius: jsonb("border_radius").default({}),
+  shadows: jsonb("shadows").default({}),
+  logos: jsonb("logos").default({}),
+  brandVoice: jsonb("brand_voice").default({}),
+  guidelines: text("guidelines"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+// ============================================================
+// AGENT CONFIGS - Editable agent prompts
+// ============================================================
+export const agentConfigsTable = pgTable(
+  "agent_configs",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    agentId: varchar("agent_id", { length: 100 }).notNull(),
+    displayName: varchar("display_name", { length: 255 }).notNull(),
+    description: text("description"),
+    instructions: text("instructions"),
+    skills: text("skills"),
+    guardrails: text("guardrails"),
+    workflow: text("workflow"),
+    aiModel: varchar("ai_model", { length: 100 }),
+    temperature: real("temperature").default(0.7),
+    maxTokens: integer("max_tokens").default(2048),
+    enabled: boolean("enabled").default(true),
+    useBrandbook: boolean("use_brandbook").default(false),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("agent_configs_agent_id_idx").on(table.agentId),
+  ]
+);
+
+// ============================================================
+// HUMAN MODELS - Model images for virtual try-on
+// ============================================================
+export const humanModelsTable = pgTable(
+  "human_models",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    name: varchar("name", { length: 255 }).notNull(),
+    gender: varchar("gender", { length: 20 }).notNull(),
+    garmentType: varchar("garment_type", { length: 20 }).notNull().default("upper"),
+    imageUrl: text("image_url").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    objectKey: varchar("object_key", { length: 500 }),
+    fileSize: integer("file_size"),
+    width: integer("width"),
+    height: integer("height"),
+    isActive: boolean("is_active").default(true),
+    tags: jsonb("tags").default([]),
+    metadata: jsonb("metadata").default({}),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("human_models_gender_idx").on(table.gender),
+    index("human_models_is_active_idx").on(table.isActive),
+  ]
+);
+
+// ============================================================
+// GENERATED IMAGES - Track all AI-generated images
+// ============================================================
+export const generatedImagesTable = pgTable(
+  "generated_images",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    type: varchar("type", { length: 30 }).notNull(),
+    status: varchar("status", { length: 20 }).notNull().default("pending"),
+    sourceImageUrl: text("source_image_url"),
+    humanModelId: text("human_model_id"),
+    scenePreset: varchar("scene_preset", { length: 50 }),
+    prompt: text("prompt"),
+    resultImageUrl: text("result_image_url"),
+    resultObjectKey: varchar("result_object_key", { length: 500 }),
+    falRequestId: varchar("fal_request_id", { length: 255 }),
+    falModel: varchar("fal_model", { length: 255 }),
+    processingTimeMs: integer("processing_time_ms"),
+    parameters: jsonb("parameters").default({}),
+    error: text("error"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("generated_images_type_idx").on(table.type),
+    index("generated_images_status_idx").on(table.status),
+  ]
+);
+
+// ============================================================
 // SYSTEM SETTINGS (single-row key/value config)
 // ============================================================
 export const systemSettingsTable = pgTable(
@@ -849,3 +960,11 @@ export type ImageFolderRecord = typeof imageFoldersTable.$inferSelect;
 export type LibraryImageRecord = typeof libraryImagesTable.$inferSelect;
 export type ImageUsageRecord = typeof imageUsageTable.$inferSelect;
 export type CsvExportJobRecord = typeof csvExportJobsTable.$inferSelect;
+export type BrandbookRecord = typeof brandbookTable.$inferSelect;
+export type InsertBrandbookRecord = typeof brandbookTable.$inferInsert;
+export type AgentConfigRecord = typeof agentConfigsTable.$inferSelect;
+export type InsertAgentConfigRecord = typeof agentConfigsTable.$inferInsert;
+export type HumanModelRecord = typeof humanModelsTable.$inferSelect;
+export type InsertHumanModelRecord = typeof humanModelsTable.$inferInsert;
+export type GeneratedImageRecord = typeof generatedImagesTable.$inferSelect;
+export type InsertGeneratedImageRecord = typeof generatedImagesTable.$inferInsert;
