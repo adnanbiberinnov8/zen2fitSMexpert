@@ -53,30 +53,54 @@ interface Message {
 }
 
 // Feature detection based on user intent
+// Creative director keywords checked FIRST (highest priority)
+const CREATIVE_DIRECTOR_KEYWORDS = [
+  'build me an email', 'create an email', 'make an email', 'design an email', 'write an email',
+  'email for', 'email about', 'email promoting', 'email to promote',
+  'email that leads to', 'email campaign for', 'promotional email',
+  'build email', 'create email', 'make email',
+  'brief:', 'brief for', 'creative brief',
+  'create an email template', 'build an email template',
+  'email template for',
+];
+
+// Patterns that indicate content creation intent (creative director)
+const CREATION_PATTERNS = [
+  /(?:create|build|make|design|write)\b.*\bemail\b/i,
+  /\bemail\b.*\b(?:for|about|promoting|to promote)\b/i,
+  /\bemail\b.*\bleads?\s+to\b/i,
+  /\bemail\s+template\s+for\b/i,
+];
+
 const FEATURE_KEYWORDS: Record<string, string[]> = {
   segments: [
     'segment', 'users who', 'customers who', 'people who', 'filter users', 'create segment', 'target',
-    // Analytics keywords - route to segments agent which has analytics skills
     'how many segment', 'segment stats', 'folder', 'platform stats', 'overview', 'total users',
     'how many users', 'analytics', 'statistics', 'which segment',
-    // Orders & Carts analytics
     'order', 'orders', 'revenue', 'sales', 'sold', 'purchased',
     'cart', 'carts', 'basket', 'baskets', 'abandoned', 'conversion'
   ],
   workflows: ['workflow', 'automation', 'drip', 'sequence', 'welcome series', 'email flow', 'nurture', 'how many workflow', 'active workflow'],
   campaigns: ['campaign', 'send email', 'newsletter', 'blast', 'broadcast', 'mail to', 'how many campaign', 'email performance', 'open rate', 'delivery'],
-  'email-builder': ['template', 'email design', 'email template', 'newsletter template'],
-  'creative-director': [
-    'build me an email', 'create an email for', 'make an email', 'email for', 'design an email',
-    'brief:', 'brief for', 'creative brief', 'email about', 'email promoting',
-    'build email for', 'create email for', 'make email for', 'email that leads to',
-    'email campaign for', 'promotional email', 'email to promote', 'write an email',
-  ],
+  'email-builder': ['list templates', 'show templates', 'email design', 'module library', 'email styles'],
 };
 
 function detectFeature(message: string): string {
   const lowerMessage = message.toLowerCase();
 
+  // Check creative director FIRST - any intent to create/build email content
+  for (const keyword of CREATIVE_DIRECTOR_KEYWORDS) {
+    if (lowerMessage.includes(keyword)) {
+      return 'creative-director';
+    }
+  }
+  for (const pattern of CREATION_PATTERNS) {
+    if (pattern.test(message)) {
+      return 'creative-director';
+    }
+  }
+
+  // Then check other features
   for (const [feature, keywords] of Object.entries(FEATURE_KEYWORDS)) {
     for (const keyword of keywords) {
       if (lowerMessage.includes(keyword)) {
@@ -85,7 +109,7 @@ function detectFeature(message: string): string {
     }
   }
 
-  return 'segments'; // Default to segments
+  return 'segments';
 }
 
 // Get navigation URL from result data
