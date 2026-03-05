@@ -102,7 +102,7 @@ export default function HumanModels() {
               <DialogHeader><DialogTitle>Upload Human Model</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div
-                  className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-[#1E3A5F] transition"
+                  className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary transition"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {selectedFile ? (

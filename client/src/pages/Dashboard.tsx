@@ -257,7 +257,7 @@ export default function Dashboard() {
             <Button variant="outline" onClick={() => navigate("/import")}>
               <Upload className="h-4 w-4 mr-2" /> Import Users
             </Button>
-            <Button onClick={openAdd} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+            <Button onClick={openAdd} className="bg-primary hover:bg-primary/90">
               <Plus className="h-4 w-4 mr-2" /> Add User
             </Button>
           </div>
@@ -459,7 +459,7 @@ export default function Dashboard() {
             )}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={closeDialog}>Cancel</Button>
-              <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+              <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-primary hover:bg-primary/90">
                 <Save className="h-4 w-4 mr-2" />
                 {saveMutation.isPending ? "Saving..." : editingUser ? "Update" : "Create"}
               </Button>

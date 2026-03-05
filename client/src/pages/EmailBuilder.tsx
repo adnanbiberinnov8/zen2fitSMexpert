@@ -78,8 +78,8 @@ function ModuleCard({ module, onEdit, onDelete }: {
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-[#1E3A5F]/10">
-              <Icon className="h-4 w-4 text-[#1E3A5F]" />
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Icon className="h-4 w-4 text-primary" />
             </div>
             <div>
               <CardTitle className="text-base">{module.name}</CardTitle>
@@ -725,7 +725,7 @@ export default function EmailBuilder() {
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-[#1E3A5F]">Email Builder</h1>
+          <h1 className="text-2xl font-bold text-primary">Email Builder</h1>
           <p className="text-gray-500">Create and manage email templates with reusable modules</p>
         </div>
       </div>
@@ -816,8 +816,8 @@ export default function EmailBuilder() {
                       onClick={() => toggleType(type)}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-[#1E3A5F]/10">
-                          <Icon className="h-5 w-5 text-[#1E3A5F]" />
+                        <div className="p-2 rounded-lg bg-primary/10">
+                          <Icon className="h-5 w-5 text-primary" />
                         </div>
                         <span className="font-medium">{moduleTypeLabels[type as ModuleType]}</span>
                         <Badge variant="secondary">{typeModules.length}</Badge>

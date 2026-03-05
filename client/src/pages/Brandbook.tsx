@@ -224,7 +224,7 @@ export default function Brandbook() {
                           onChange={(e) => updateField(`spacing.${key}`, e.target.value)}
                           className="w-24 h-8"
                         />
-                        <div className="h-4 bg-[#1E3A5F] rounded" style={{ width: value as string }} />
+                        <div className="h-4 bg-primary rounded" style={{ width: value as string }} />
                       </div>
                     ))}
                   </div>
@@ -241,7 +241,7 @@ export default function Brandbook() {
                           className="w-24 h-8"
                         />
                         <div
-                          className="w-12 h-12 bg-[#1E3A5F]"
+                          className="w-12 h-12 bg-primary"
                           style={{ borderRadius: value as string }}
                         />
                       </div>

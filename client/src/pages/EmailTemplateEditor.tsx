@@ -5331,7 +5331,7 @@ export default function EmailTemplateEditor() {
   if (templateLoading) {
     return (
       <div className="h-full flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1E3A5F]"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
   }
@@ -5599,8 +5599,8 @@ export default function EmailTemplateEditor() {
                     onClick={() => addModule(displayModule)}
                   >
                     <CardContent className="p-4 text-center">
-                      <div className="p-3 rounded-lg bg-[#1E3A5F]/10 inline-block mb-2">
-                        <Icon className="h-6 w-6 text-[#1E3A5F]" />
+                      <div className="p-3 rounded-lg bg-primary/10 inline-block mb-2">
+                        <Icon className="h-6 w-6 text-primary" />
                       </div>
                       <p className="font-medium text-sm">{moduleTypeLabels[type]}</p>
                       <p className="text-xs text-gray-500">{type === "two-column" ? "Layout" : type === "products" ? "Products" : ""}</p>

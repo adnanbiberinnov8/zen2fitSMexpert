@@ -214,7 +214,7 @@ export default function ImageLibrary() {
                 </Button>
               </Link>
               <div>
-                <h1 className="text-2xl font-bold text-[#1E3A5F]">Image Library</h1>
+                <h1 className="text-2xl font-bold text-primary">Image Library</h1>
                 <p className="text-gray-500 text-sm">Manage images for email templates</p>
               </div>
               {storageConfig && (

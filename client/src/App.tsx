@@ -40,7 +40,9 @@ import SceneGeneration from "@/pages/SceneGeneration";
 import SocialMedia from "@/pages/SocialMedia";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
+import { useBrandTheme } from "@/hooks/use-brand-theme";
 function Router() {
+  useBrandTheme();
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {

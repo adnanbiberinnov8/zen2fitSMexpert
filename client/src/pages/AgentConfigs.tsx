@@ -165,7 +165,7 @@ function ModelsGallery({ agentId, assignedIds, onUpdate }: {
                 key={model.id}
                 className={`relative group rounded-lg overflow-hidden border-2 transition-all ${
                   isAssigned
-                    ? "border-[#1E3A5F] ring-2 ring-[#1E3A5F]/20"
+                    ? "border-primary ring-2 ring-primary/20"
                     : "border-transparent hover:border-gray-300"
                 }`}
               >
@@ -182,7 +182,7 @@ function ModelsGallery({ agentId, assignedIds, onUpdate }: {
                   </div>
                 </button>
                 {isAssigned && (
-                  <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1E3A5F] flex items-center justify-center">
+                  <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-primary flex items-center justify-center">
                     <Check className="w-3.5 h-3.5 text-white" />
                   </div>
                 )}
@@ -337,7 +337,7 @@ export default function AgentConfigs() {
                       key={agent.agentId}
                       onClick={() => selectAgent(agent.agentId)}
                       className={`w-full text-left p-4 hover:bg-gray-50 transition ${
-                        selectedAgentId === agent.agentId ? "bg-blue-50 border-l-2 border-[#1E3A5F]" : ""
+                        selectedAgentId === agent.agentId ? "bg-blue-50 border-l-2 border-primary" : ""
                       }`}
                     >
                       <div className="flex items-center justify-between">

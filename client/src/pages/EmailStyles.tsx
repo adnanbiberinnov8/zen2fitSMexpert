@@ -94,8 +94,8 @@ function StyleCard({ style, onEdit, onDelete, onDuplicate, onPreview, onToggleAc
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-[#1E3A5F]/10">
-              <Icon className="h-4 w-4 text-[#1E3A5F]" />
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Icon className="h-4 w-4 text-primary" />
             </div>
             <div>
               <CardTitle className="text-base">{style.label}</CardTitle>
@@ -463,7 +463,7 @@ export default function EmailStyles() {
       <div className="border-b bg-white sticky top-0 z-10">
         <div className="px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#1E3A5F]">
+            <div className="p-2 rounded-lg bg-primary">
               <Palette className="h-5 w-5 text-white" />
             </div>
             <div>
@@ -503,7 +503,7 @@ export default function EmailStyles() {
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1E3A5F]"></div>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
         ) : styles.length === 0 ? (
           <Card className="p-12 text-center">

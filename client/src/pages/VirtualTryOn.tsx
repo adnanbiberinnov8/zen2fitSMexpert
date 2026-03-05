@@ -115,7 +115,7 @@ export default function VirtualTryOn() {
                       key={model.id}
                       onClick={() => setSelectedModelId(model.id)}
                       className={`cursor-pointer rounded-lg overflow-hidden border-2 transition ${
-                        selectedModelId === model.id ? "border-[#1E3A5F] shadow-md" : "border-transparent hover:border-gray-300"
+                        selectedModelId === model.id ? "border-primary shadow-md" : "border-transparent hover:border-gray-300"
                       }`}
                     >
                       <img src={model.imageUrl} alt={model.name} className="w-full aspect-[3/4] object-cover" />
@@ -150,7 +150,7 @@ export default function VirtualTryOn() {
           {generateMutation.isPending && (
             <Card className="mb-6">
               <CardContent className="p-12 text-center">
-                <Loader2 className="w-12 h-12 text-[#1E3A5F] mx-auto mb-4 animate-spin" />
+                <Loader2 className="w-12 h-12 text-primary mx-auto mb-4 animate-spin" />
                 <p className="text-gray-600">Generating virtual try-on...</p>
                 <p className="text-xs text-gray-400 mt-1">This may take 30-60 seconds</p>
               </CardContent>

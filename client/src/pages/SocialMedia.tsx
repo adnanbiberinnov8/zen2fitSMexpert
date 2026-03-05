@@ -116,7 +116,7 @@ export default function SocialMedia() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-8">
-        <h1 className="text-2xl font-bold text-[#1E3A5F]">Social Media</h1>
+        <h1 className="text-2xl font-bold text-primary">Social Media</h1>
         <p className="text-sm text-gray-500 mt-1">
           AI-generated content for Instagram, TikTok, Facebook & LinkedIn. Use the AI Assistant to create posts.
         </p>
@@ -129,7 +129,7 @@ export default function SocialMedia() {
             key={p}
             variant={platformFilter === p ? "default" : "outline"}
             size="sm"
-            className={platformFilter === p ? "bg-[#1E3A5F]" : ""}
+            className={platformFilter === p ? "bg-primary" : ""}
             onClick={() => setPlatformFilter(p)}
           >
             {p !== "all" && <span className="mr-1.5">{PLATFORM_ICONS[p]}</span>}
@@ -145,7 +145,7 @@ export default function SocialMedia() {
             key={t}
             variant={typeFilter === t ? "default" : "ghost"}
             size="sm"
-            className={typeFilter === t ? "bg-[#2A4A70]" : ""}
+            className={typeFilter === t ? "bg-primary/80" : ""}
             onClick={() => setTypeFilter(t)}
           >
             {t !== "all" && <span className="mr-1">{CONTENT_TYPE_ICONS[t]}</span>}

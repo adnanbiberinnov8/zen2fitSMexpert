@@ -79,7 +79,7 @@ export function CreateUserDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+        <Button size="sm" className="bg-primary hover:bg-primary/90">
           <UserPlus className="w-4 h-4 mr-2" /> Create User
         </Button>
       </DialogTrigger>
@@ -169,7 +169,7 @@ export function CreateUserDialog() {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+            <Button type="submit" disabled={createMutation.isPending} className="bg-primary hover:bg-primary/90">
               {createMutation.isPending ? (
                 <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Creating...</>
               ) : (

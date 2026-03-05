@@ -105,7 +105,7 @@ export default function SceneGeneration() {
                       onClick={() => setSelectedPreset(selectedPreset === preset ? "" : preset)}
                       className={`p-3 rounded-lg border text-left transition text-sm ${
                         selectedPreset === preset
-                          ? "border-[#1E3A5F] bg-blue-50 text-[#1E3A5F] font-medium"
+                          ? "border-primary bg-blue-50 text-primary font-medium"
                           : "border-gray-200 hover:border-gray-400"
                       }`}
                     >
@@ -145,7 +145,7 @@ export default function SceneGeneration() {
           {generateMutation.isPending && (
             <Card className="mb-6">
               <CardContent className="p-12 text-center">
-                <Loader2 className="w-12 h-12 text-[#1E3A5F] mx-auto mb-4 animate-spin" />
+                <Loader2 className="w-12 h-12 text-primary mx-auto mb-4 animate-spin" />
                 <p className="text-gray-600">Generating scene...</p>
                 <p className="text-xs text-gray-400 mt-1">This may take 30-60 seconds</p>
               </CardContent>

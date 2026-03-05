@@ -496,7 +496,7 @@ export function GlobalAIAssistant() {
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-[#1E3A5F] to-[#2A4A70] text-white shadow-lg hover:shadow-xl transition-all hover:scale-105 flex items-center justify-center group"
+        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-primary to-primary/80 text-white shadow-lg hover:shadow-xl transition-all hover:scale-105 flex items-center justify-center group"
       >
         <Bot className="h-6 w-6" />
         <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white" />
@@ -517,7 +517,7 @@ export function GlobalAIAssistant() {
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800 bg-gradient-to-r from-[#1E3A5F] to-[#2A4A70] text-white rounded-t-2xl">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800 bg-gradient-to-r from-primary to-primary/80 text-white rounded-t-2xl">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
             <Bot className="h-5 w-5" />
@@ -563,8 +563,8 @@ export function GlobalAIAssistant() {
       <ScrollArea className="flex-1 p-4" ref={scrollRef}>
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1E3A5F]/10 to-[#2A4A70]/10 flex items-center justify-center mb-4">
-              <Sparkles className="h-8 w-8 text-[#1E3A5F]" />
+            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary/10 to-primary/10 flex items-center justify-center mb-4">
+              <Sparkles className="h-8 w-8 text-primary" />
             </div>
             <h4 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How can I help you?</h4>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
@@ -600,7 +600,7 @@ export function GlobalAIAssistant() {
                 <div className={cn(
                   "w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0",
                   message.role === 'user'
-                    ? "bg-[#1E3A5F] text-white"
+                    ? "bg-primary text-white"
                     : "bg-gradient-to-br from-purple-500 to-pink-500 text-white"
                 )}>
                   {message.role === 'user' ? 'U' : <Bot className="h-4 w-4" />}
@@ -612,7 +612,7 @@ export function GlobalAIAssistant() {
                   <div className={cn(
                     "inline-block rounded-2xl px-4 py-2 text-sm",
                     message.role === 'user'
-                      ? "bg-[#1E3A5F] text-white rounded-br-md"
+                      ? "bg-primary text-white rounded-br-md"
                       : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-bl-md"
                   )}>
                     <div className="whitespace-pre-wrap">{message.content}</div>
@@ -746,13 +746,13 @@ export function GlobalAIAssistant() {
             onKeyDown={handleKeyDown}
             placeholder="Ask me anything..."
             disabled={chatMutation.isPending || !!pendingAction}
-            className="flex-1 resize-none rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F] focus:border-transparent disabled:opacity-50 min-h-[44px] max-h-[120px]"
+            className="flex-1 resize-none rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent disabled:opacity-50 min-h-[44px] max-h-[120px]"
             rows={1}
           />
           <Button
             onClick={handleSend}
             disabled={!input.trim() || chatMutation.isPending || !!pendingAction}
-            className="h-11 w-11 rounded-xl bg-[#1E3A5F] hover:bg-[#2A4A70]"
+            className="h-11 w-11 rounded-xl bg-primary hover:bg-primary/90"
           >
             <Send className="h-4 w-4" />
           </Button>

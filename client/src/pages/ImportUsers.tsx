@@ -148,7 +148,7 @@ export default function ImportUsers() {
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#1E3A5F]">Import Users</h1>
+        <h1 className="text-2xl font-bold text-primary">Import Users</h1>
         <p className="text-sm text-[#6B7280] mt-1">Upload an Excel file to import users into the CDP</p>
       </div>
 
@@ -172,7 +172,7 @@ export default function ImportUsers() {
             <CardDescription>Select an .xlsx or .xls file with user data</CardDescription>
           </CardHeader>
           <CardContent>
-            <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-[#1E3A5F] hover:bg-gray-50 transition-colors">
+            <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-primary hover:bg-gray-50 transition-colors">
               <Upload className="w-10 h-10 text-gray-400 mb-2" />
               <span className="text-sm text-gray-600">Click to select Excel file</span>
               <span className="text-xs text-gray-400 mt-1">Max 20MB - .xlsx or .xls</span>
@@ -184,7 +184,7 @@ export default function ImportUsers() {
               </div>
             )}
             <div className="mt-4 pt-4 border-t">
-              <a href="/sample-import.xlsx" download className="inline-flex items-center gap-2 text-sm text-[#1E3A5F] hover:underline">
+              <a href="/sample-import.xlsx" download className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
                 <Download className="w-4 h-4" />
                 Download sample Excel template
               </a>

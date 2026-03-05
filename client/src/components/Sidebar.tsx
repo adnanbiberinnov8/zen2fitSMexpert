@@ -80,9 +80,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {brand?.logoUrl ? (
             <img src={brand.logoUrl} alt={brand.brandName || "CDP"} className="h-10 object-contain" />
           ) : (
-            <span className="text-xl font-bold text-[#1E3A5F]">{brand?.brandName || "CDP"}</span>
+            <span className="text-xl font-bold text-primary">{brand?.brandName || "CDP"}</span>
           )}
-          <span className="absolute -right-9 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1.5 py-0.5 rounded">CDP</span>
+          <span className="absolute -right-9 top-1/2 -translate-y-1/2 text-[10px] font-bold text-primary tracking-wider bg-muted px-1.5 py-0.5 rounded">CDP</span>
         </div>
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
@@ -99,8 +99,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   className={cn(
                     "flex items-center px-4 py-3 rounded-xl transition-all",
                     isActive 
-                      ? "bg-[#1E3A5F] text-white shadow-md" 
-                      : "text-[#4B5563] hover:bg-[rgba(30,58,95,0.05)] hover:text-[#1E3A5F]"
+                      ? "bg-primary text-white shadow-md" 
+                      : "text-[#4B5563] hover:bg-primary/5 hover:text-primary"
                   )}
                 >
                   <Icon className="w-5 h-5 mr-3 flex-shrink-0" />
@@ -114,11 +114,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="p-4 border-t border-[rgba(30,58,95,0.08)]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center">
-            <div className="w-8 h-8 bg-[#F5F6F8] rounded-full border border-[rgba(30,58,95,0.08)] flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 bg-muted rounded-full border border-[rgba(30,58,95,0.08)] flex items-center justify-center flex-shrink-0">
               <Users className="text-[#4B5563] text-sm" />
             </div>
             <div className="ml-3">
-              <p className="text-sm font-medium text-[#1E3A5F]">Admin User</p>
+              <p className="text-sm font-medium text-primary">Admin User</p>
               <p className="text-xs text-[#9CA3AF]">Authenticated</p>
             </div>
           </div>
@@ -157,9 +157,9 @@ export function MobileHeader() {
         {brand?.logoUrl ? (
           <img src={brand.logoUrl} alt={brand.brandName || "CDP"} className="h-6 object-contain mr-2.5" />
         ) : (
-          <span className="text-lg font-bold text-[#1E3A5F] mr-2.5">{brand?.brandName || "CDP"}</span>
+          <span className="text-lg font-bold text-primary mr-2.5">{brand?.brandName || "CDP"}</span>
         )}
-        <span className="absolute -right-5 top-1/2 -translate-y-1/2 text-[8px] font-bold text-[#1E3A5F] tracking-wider bg-[#F5F6F8] px-1 py-0.5 rounded">CDP</span>
+        <span className="absolute -right-5 top-1/2 -translate-y-1/2 text-[8px] font-bold text-primary tracking-wider bg-muted px-1 py-0.5 rounded">CDP</span>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>

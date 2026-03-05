@@ -883,7 +883,7 @@ function BrandImageUpload({ label, value, onUploaded, onRemove, previewHeight = 
         </div>
       ) : (
         <div className="mt-1 flex gap-2">
-          <label className="flex-1 flex items-center justify-center gap-2 h-20 border-2 border-dashed rounded-lg cursor-pointer hover:border-[#1E3A5F] hover:bg-muted/50 transition-colors">
+          <label className="flex-1 flex items-center justify-center gap-2 h-20 border-2 border-dashed rounded-lg cursor-pointer hover:border-primary hover:bg-muted/50 transition-colors">
             {uploading ? (
               <span className="text-sm text-muted-foreground">Uploading...</span>
             ) : (
@@ -897,7 +897,7 @@ function BrandImageUpload({ label, value, onUploaded, onRemove, previewHeight = 
           <button
             type="button"
             onClick={() => setShowUrlInput(true)}
-            className="flex items-center justify-center gap-1.5 px-4 h-20 border-2 border-dashed rounded-lg hover:border-[#1E3A5F] hover:bg-muted/50 transition-colors text-sm text-muted-foreground"
+            className="flex items-center justify-center gap-1.5 px-4 h-20 border-2 border-dashed rounded-lg hover:border-primary hover:bg-muted/50 transition-colors text-sm text-muted-foreground"
           >
             <LinkIcon className="h-4 w-4" />
             CDN URL
