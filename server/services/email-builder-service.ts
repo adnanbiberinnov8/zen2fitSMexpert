@@ -922,14 +922,35 @@ ${bodyHtml}
       .where(eq(emailModulesTable.isDefault, true));
     const existingTypes = new Set(existingModules.map(m => m.type));
 
-    // Rename old TOM TAILOR modules to generic Brand names
+    // Migrate old TOM TAILOR modules: rename + clear hardcoded logos so they fall back to Brand Settings
     for (const mod of existingModules) {
+      const updates: Record<string, any> = {};
+
       if (mod.name && /tom\s*tailor/i.test(mod.name)) {
-        const newName = mod.name.replace(/tom\s*tailor/gi, "Brand").trim();
+        updates.name = mod.name.replace(/tom\s*tailor/gi, "Brand").trim();
+      }
+
+      // Clear hardcoded logo URLs from header/footer configs so they use Brand Settings
+      const config = (mod.config || {}) as Record<string, any>;
+      if ((mod.type === "header" || mod.type === "footer") && config) {
+        const logoFields = ["logoUrl", "logoAlt", "logoLinkUrl", "footerLogoUrl", "footerLogoLinkUrl"];
+        let configChanged = false;
+        for (const field of logoFields) {
+          if (config[field] && typeof config[field] === "string" && /tom.?tailor/i.test(config[field])) {
+            config[field] = "";
+            configChanged = true;
+          }
+        }
+        if (configChanged) {
+          updates.config = config;
+        }
+      }
+
+      if (Object.keys(updates).length > 0) {
         await db.update(emailModulesTable)
-          .set({ name: newName })
+          .set(updates)
           .where(eq(emailModulesTable.id, mod.id));
-        console.log(`[EmailBuilder] Renamed module "${mod.name}" → "${newName}"`);
+        console.log(`[EmailBuilder] Migrated module "${mod.name}":`, Object.keys(updates).join(", "));
       }
     }
 
