@@ -205,11 +205,11 @@ You MUST create social media content that tells the SAME story with the SAME vis
             : `Social media ${params.platform} post about ${params.topic}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
-          // Pick a random human model assigned to this agent as reference
-          let refImage = logoRef;
-          if (!refImage) {
+          // Pick a random human model assigned to this agent as face reference
+          let modelRef: string | undefined;
+          if (!logoRef) {
             const model = await falAiService.pickModelForAgent('social-media-expert');
-            if (model) refImage = model.imageUrl;
+            if (model) modelRef = model.imageUrl;
           }
 
           let imageId: string | undefined;
@@ -218,7 +218,8 @@ You MUST create social media content that tells the SAME story with the SAME vis
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: preset,
-              referenceImageUrl: refImage,
+              referenceImageUrl: logoRef,
+              faceReferenceUrl: modelRef,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;
@@ -280,10 +281,10 @@ You MUST create social media content that tells the SAME story with the SAME vis
             ? `${params.imagePrompt}. Vertical 9:16 format for ${params.platform}. ${styleNote}`
             : `Vertical story content for ${params.platform} about ${params.topic}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
-          let refImage = logoRef;
-          if (!refImage) {
+          let modelRef: string | undefined;
+          if (!logoRef) {
             const model = await falAiService.pickModelForAgent('social-media-expert');
-            if (model) refImage = model.imageUrl;
+            if (model) modelRef = model.imageUrl;
           }
 
           let imageId: string | undefined;
@@ -292,7 +293,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
 
           if (process.env.FAL_KEY) {
             if (params.generateVideo) {
-              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: refImage, duration: '5', aspectRatio: '9:16' });
+              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: modelRef || logoRef, duration: '5', aspectRatio: '9:16' });
               videoId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
             } else {
@@ -300,7 +301,8 @@ You MUST create social media content that tells the SAME story with the SAME vis
               const result = await falAiService.generateSocialImage({
                 prompt: imagePrompt,
                 dimensionPreset: preset,
-                referenceImageUrl: refImage,
+                referenceImageUrl: logoRef,
+                faceReferenceUrl: modelRef,
               });
               imageId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
@@ -352,10 +354,10 @@ You MUST create social media content that tells the SAME story with the SAME vis
             : `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. ${styleNote}`;
 
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
-          let refImage = logoRef;
-          if (!refImage) {
+          let modelRef: string | undefined;
+          if (!logoRef) {
             const model = await falAiService.pickModelForAgent('social-media-expert');
-            if (model) refImage = model.imageUrl;
+            if (model) modelRef = model.imageUrl;
           }
           let imageUrl: string | undefined;
           let imageId: string | undefined;
@@ -363,7 +365,8 @@ You MUST create social media content that tells the SAME story with the SAME vis
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: `${params.platform === 'tiktok' ? 'tiktok-video' : 'instagram-story'}`,
-              referenceImageUrl: refImage,
+              referenceImageUrl: logoRef,
+              faceReferenceUrl: modelRef,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;

@@ -308,37 +308,58 @@ export const falAiService = {
   async generateImage(params: {
     prompt: string;
     referenceImageUrl?: string;
+    faceReferenceUrl?: string;
     width?: number;
     height?: number;
   }) {
     const startTime = Date.now();
     const id = nanoid();
+    const useFaceModel = !!params.faceReferenceUrl;
+    const falModel = useFaceModel ? "fal-ai/pulid/flux" : "fal-ai/flux-pro/v1.1";
 
     await db.insert(generatedImagesTable).values({
       id,
       type: "image-gen",
       status: "processing",
-      sourceImageUrl: params.referenceImageUrl,
+      sourceImageUrl: params.faceReferenceUrl || params.referenceImageUrl,
       prompt: params.prompt,
       parameters: params,
-      falModel: "fal-ai/flux-pro/v1.1",
+      falModel,
     });
 
     try {
       const visualRestrictions = await getVisualRestrictions();
       const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
-      const input: Record<string, any> = {
-        prompt: safePrompt,
-        num_images: 1,
-      };
-      if (params.referenceImageUrl) {
-        input.image_url = params.referenceImageUrl;
-      }
-      if (params.width && params.height) {
-        input.image_size = { width: params.width, height: params.height };
+      let input: Record<string, any>;
+      let model: string;
+
+      if (useFaceModel) {
+        // PuLID: face identity preservation — generates images with the reference person's face
+        model = "fal-ai/pulid/flux";
+        input = {
+          prompt: safePrompt,
+          reference_images: [{ image_url: params.faceReferenceUrl }],
+          num_images: 1,
+          id_weight: 0.9,
+        };
+        if (params.width && params.height) {
+          input.image_size = { width: params.width, height: params.height };
+        }
+      } else {
+        model = "fal-ai/flux-pro/v1.1";
+        input = {
+          prompt: safePrompt,
+          num_images: 1,
+        };
+        if (params.referenceImageUrl) {
+          input.image_url = params.referenceImageUrl;
+        }
+        if (params.width && params.height) {
+          input.image_size = { width: params.width, height: params.height };
+        }
       }
 
-      const result = await falRequest("fal-ai/flux-pro/v1.1", input);
+      const result = await falRequest(model, input);
 
       const imageUrl = result.images?.[0]?.url;
       if (!imageUrl) throw new Error("No image returned from fal.ai");
@@ -391,34 +412,50 @@ export const falAiService = {
     prompt: string;
     dimensionPreset: string;
     referenceImageUrl?: string;
+    faceReferenceUrl?: string;
   }) {
     const startTime = Date.now();
     const id = nanoid();
     const dims = SOCIAL_MEDIA_DIMENSIONS[params.dimensionPreset] || SOCIAL_MEDIA_DIMENSIONS["instagram-post"];
+    const useEdit = !!params.faceReferenceUrl;
+    const falModel = useEdit ? "fal-ai/nano-banana-2/edit" : "fal-ai/nano-banana-2";
 
     await db.insert(generatedImagesTable).values({
       id,
       type: "social-media",
       status: "processing",
-      sourceImageUrl: params.referenceImageUrl,
+      sourceImageUrl: params.faceReferenceUrl || params.referenceImageUrl,
       prompt: params.prompt,
       parameters: { ...params, dimensions: dims },
-      falModel: "fal-ai/nano-banana-2",
+      falModel,
     });
 
     try {
       const visualRestrictions = await getVisualRestrictions();
       const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
-      const input: Record<string, any> = {
-        prompt: safePrompt,
-        aspect_ratio: dims.aspectRatio,
-        num_images: 1,
-      };
-      if (params.referenceImageUrl) {
-        input.image_url = params.referenceImageUrl;
+      let input: Record<string, any>;
+
+      if (useEdit) {
+        // Nano Banana 2 Edit: uses the human model image as base and edits it,
+        // preserving the person's face/identity while changing the scene
+        input = {
+          prompt: safePrompt,
+          image_url: params.faceReferenceUrl,
+          aspect_ratio: dims.aspectRatio,
+          num_images: 1,
+        };
+      } else {
+        input = {
+          prompt: safePrompt,
+          aspect_ratio: dims.aspectRatio,
+          num_images: 1,
+        };
+        if (params.referenceImageUrl) {
+          input.image_url = params.referenceImageUrl;
+        }
       }
 
-      const result = await falRequest("fal-ai/nano-banana-2", input);
+      const result = await falRequest(falModel, input);
       const imageUrl = result.images?.[0]?.url || result.image?.url;
       if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
 
@@ -495,7 +532,7 @@ export const falAiService = {
         prompt: safePrompt,
         duration: String(Math.min(Number(params.duration) || 5, 5)),
         aspect_ratio: params.aspectRatio || "9:16",
-        negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography" + (visualRestrictions ? ', ' + visualRestrictions.trim() : ''),
+        negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography",
       };
       if (params.sourceImageUrl) {
         input.start_image_url = params.sourceImageUrl;

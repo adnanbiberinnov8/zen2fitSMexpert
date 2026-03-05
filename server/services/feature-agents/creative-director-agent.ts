@@ -155,7 +155,8 @@ Follow this proven narrative arc:
               try {
                 const result = await falAiService.generateImage({
                   prompt: `${prompt}. ${imageStyleSuffix}`,
-                  referenceImageUrl: logoRef || modelRef,
+                  referenceImageUrl: logoRef,
+                  faceReferenceUrl: !logoRef ? modelRef : undefined,
                   width: w,
                   height: h,
                 });
