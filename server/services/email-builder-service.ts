@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { db } from "../db";
-import { emailModulesTable, emailTemplatesTable } from "@shared/pg-schema";
+import { emailModulesTable, emailTemplatesTable, systemSettingsTable } from "@shared/pg-schema";
 import { eq, ne, and, desc, inArray } from "drizzle-orm";
 import {
   EmailModule,
@@ -13,6 +13,51 @@ import {
   LinkUtmConfig
 } from "../../shared/email-builder-schema.js";
 import { generateCountdownUrl } from "./countdown-service.js";
+
+interface BrandSettings {
+  brandName?: string;
+  logoUrl?: string;
+  logoWidth?: string;
+  logoAlt?: string;
+  websiteUrl?: string;
+  footerLogoUrl?: string;
+  footerLogoWidth?: number;
+  contactEmail?: string;
+  contactPhone?: string;
+  fromEmail?: string;
+  fromName?: string;
+  companyName?: string;
+  companyAddress?: string;
+  slogan?: string;
+  consentText?: string;
+  termsUrl?: string;
+  termsText?: string;
+  privacyUrl?: string;
+  privacyText?: string;
+  loyaltyUrl?: string;
+  loyaltyText?: string;
+}
+
+let brandCache: { data: BrandSettings | null; ts: number } = { data: null, ts: 0 };
+const BRAND_CACHE_TTL = 60_000; // 1 minute
+
+async function getBrandSettings(): Promise<BrandSettings> {
+  if (brandCache.data && Date.now() - brandCache.ts < BRAND_CACHE_TTL) {
+    return brandCache.data;
+  }
+  try {
+    const [row] = await db
+      .select()
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, "brand"))
+      .limit(1);
+    const data = (row?.value as BrandSettings) || {};
+    brandCache = { data, ts: Date.now() };
+    return data;
+  } catch {
+    return {};
+  }
+}
 
 function getBaseUrl(): string {
   if (process.env.APP_URL) {
@@ -415,6 +460,9 @@ class EmailBuilderService {
     name?: string;
     language?: string;
   }, context?: Record<string, any>, baseUrl?: string): Promise<string> {
+    // Preload brand settings into cache for sync render methods
+    await getBrandSettings();
+
     const moduleIds = Array.from(new Set(templateData.modules.map(m => m.moduleId)));
     const modules = moduleIds.length > 0
       ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
@@ -876,15 +924,15 @@ ${bodyHtml}
 
     const defaultModules: InsertEmailModule[] = [
       {
-        name: "TOM TAILOR Header",
+        name: "Brand Header",
         type: "header",
-        description: "Logo header with centered branding",
+        description: "Logo header with centered branding (uses Brand Settings)",
         config: {
           backgroundColor: "#fffffe",
-          logoUrl: "https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png",
+          logoUrl: "",
           logoWidth: "150px",
-          logoAlt: "TOM TAILOR",
-          logoLinkUrl: "https://www.tom-tailor.store/{{country}}",
+          logoAlt: "",
+          logoLinkUrl: "",
           padding: "20px",
           alignment: "center",
         },
@@ -962,27 +1010,27 @@ ${bodyHtml}
         isReusable: false,
       },
       {
-        name: "TOM TAILOR Footer",
+        name: "Brand Footer",
         type: "footer",
-        description: "Professional footer with contact info, legal links, and unsubscribe",
+        description: "Professional footer with contact info, legal links, and unsubscribe (uses Brand Settings)",
         config: {
           backgroundColor: "#001931",
           textColor: "#ffffff",
-          contactText: "Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.",
-          contactEmail: "cris@tom-tailor.store",
-          contactPhone: "+40 (727) 837 616",
-          termsUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termeni-si-conditii",
-          termsText: "Termeni și condiții de utilizare a magazinului online",
-          privacyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/prelucrarea-datelor",
-          privacyText: "Prelucrarea datelor cu caracter personal și GDPR",
-          loyaltyUrl: "https://www.tom-tailor.store/{{country}}/mentiuni-legale/termenii-clubului",
-          loyaltyText: "Termenii clubului de loialitate",
-          consentText: "Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.",
-          companyName: "TOM TAILOR RETAIL RO SRL",
-          companyAddress: "B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania",
-          footerLogoUrl: "https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png",
+          contactText: "",
+          contactEmail: "",
+          contactPhone: "",
+          termsUrl: "",
+          termsText: "",
+          privacyUrl: "",
+          privacyText: "",
+          loyaltyUrl: "",
+          loyaltyText: "",
+          consentText: "",
+          companyName: "",
+          companyAddress: "",
+          footerLogoUrl: "",
           footerLogoWidth: 111,
-          footerLogoLinkUrl: "https://www.tom-tailor.store/{{country}}",
+          footerLogoLinkUrl: "",
           unsubscribeUrl: "{{unsubscribe_url}}",
           unsubscribeText: "Unsubscribe",
         },
@@ -1093,12 +1141,21 @@ ${bodyHtml}
     }
   }
 
+  async renderHeaderModuleAsync(config: Record<string, any>, bgColor: string): Promise<string> {
+    const brand = await getBrandSettings();
+    return this.renderHeaderModuleWithBrand(config, bgColor, brand);
+  }
+
   renderHeaderModule(config: Record<string, any>, bgColor: string): string {
-    const logoUrl = config.logoUrl || 'https://e.hypermatic.com/e98f109a6001333f2853c43caff7b1c1.png';
-    const logoWidthRaw = config.logoWidth || '150px';
+    return this.renderHeaderModuleWithBrand(config, bgColor, brandCache.data || {});
+  }
+
+  renderHeaderModuleWithBrand(config: Record<string, any>, bgColor: string, brand: BrandSettings): string {
+    const logoUrl = config.logoUrl || brand.logoUrl || '';
+    const logoWidthRaw = config.logoWidth || brand.logoWidth || '150px';
     const logoWidth = parseInt(logoWidthRaw.replace('px', '')) || 150;
-    const logoAlt = config.logoAlt || '';
-    const logoLink = config.logoLinkUrl || config.logoLink || '#';
+    const logoAlt = config.logoAlt || brand.logoAlt || brand.brandName || '';
+    const logoLink = config.logoLinkUrl || config.logoLink || brand.websiteUrl || '#';
     const paddingRaw = config.padding || '20px';
     const padding = `${paddingRaw} 16px`;
     const alignment = config.alignment || 'center';
@@ -1142,26 +1199,35 @@ ${bodyHtml}
     `.trim();
   }
 
+  async renderFooterModuleAsync(config: Record<string, any>): Promise<string> {
+    const brand = await getBrandSettings();
+    return this.renderFooterModuleWithBrand(config, brand);
+  }
+
   renderFooterModule(config: Record<string, any>): string {
+    return this.renderFooterModuleWithBrand(config, brandCache.data || {});
+  }
+
+  renderFooterModuleWithBrand(config: Record<string, any>, brand: BrandSettings): string {
     const bgColor = config.backgroundColor || '#001931';
     const textColor = config.textColor || '#ffffff';
     const fontFamily = "'TT Norms Pro', 'Arial', sans-serif";
-    const contactText = config.contactText || 'Pentru informații suplimentare sau întrebări, vă rugăm să folosiți datele de contact de mai jos.';
-    const email = config.contactEmail || config.email || 'cris@tom-tailor.store';
-    const phone = config.contactPhone || config.phone || '+40 (727) 837 616';
-    const termsUrl = config.termsUrl || '#';
-    const termsText = config.termsText || 'Termeni și condiții de utilizare a magazinului online';
-    const privacyUrl = config.privacyUrl || '#';
-    const privacyText = config.privacyText || 'Prelucrarea datelor cu caracter personal și GDPR';
-    const loyaltyUrl = config.loyaltyUrl || '#';
-    const loyaltyText = config.loyaltyText || 'Termenii clubului de loialitate';
-    const consentText = config.consentText || 'Ați primit acest e-mail deoarece v-ați dat consimțământul să primiți notificări Tom Tailor despre noutăți, promoții speciale și beneficii ale clubului de fidelitate.';
-    const companyName = config.companyName || 'TOM TAILOR RETAIL RO SRL';
-    const companyAddress = config.companyAddress || 'B-dul. Iuliu Maniu, nr.7, corp Z, parter, birou 1, sector 6, 061072 - București, Romania';
-    const fullAddress = `${companyName}, ${companyAddress}`;
-    const logoUrl = config.footerLogoUrl || 'https://e.hypermatic.com/1b497fe34d6f957799bc02acf8c0fde1.png';
-    const logoWidth = config.footerLogoWidth || 111;
-    const logoLink = config.footerLogoLinkUrl || config.logoLink || '#';
+    const contactText = config.contactText || brand.consentText || '';
+    const email = config.contactEmail || config.email || brand.contactEmail || '';
+    const phone = config.contactPhone || config.phone || brand.contactPhone || '';
+    const termsUrl = config.termsUrl || brand.termsUrl || '#';
+    const termsText = config.termsText || brand.termsText || 'Terms & Conditions';
+    const privacyUrl = config.privacyUrl || brand.privacyUrl || '#';
+    const privacyText = config.privacyText || brand.privacyText || 'Privacy Policy';
+    const loyaltyUrl = config.loyaltyUrl || brand.loyaltyUrl || '#';
+    const loyaltyText = config.loyaltyText || brand.loyaltyText || 'Loyalty Program Terms';
+    const consentText = config.consentText || brand.consentText || '';
+    const companyName = config.companyName || brand.companyName || '';
+    const companyAddress = config.companyAddress || brand.companyAddress || '';
+    const fullAddress = companyName && companyAddress ? `${companyName}, ${companyAddress}` : companyName || companyAddress;
+    const logoUrl = config.footerLogoUrl || brand.footerLogoUrl || brand.logoUrl || '';
+    const logoWidth = config.footerLogoWidth || brand.footerLogoWidth || 111;
+    const logoLink = config.footerLogoLinkUrl || config.logoLink || brand.websiteUrl || '#';
     const unsubscribeUrl = config.unsubscribeUrl || '{{unsubscribe_url}}';
     const unsubscribeText = config.unsubscribeText || 'Unsubscribe';
 

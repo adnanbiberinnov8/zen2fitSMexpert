@@ -24,7 +24,7 @@ export class CampaignScheduler {
 
   async checkScheduledCampaigns(): Promise<void> {
     try {
-      const now = Date.now();
+      const now = Math.floor(Date.now() / 1000);
       this.lastCheck = new Date();
 
       const readyCampaigns = await db.select().from(campaignsTable)

@@ -219,7 +219,7 @@ export class CampaignService {
       .where(and(eq(recipientsTable.campaignId, campaignId), eq(recipientsTable.status, 'queued')));
     if (!recipientResult || recipientResult.c === 0) throw new Error('No recipients to send to. Please materialize recipients first.');
 
-    const now = Date.now();
+    const now = Math.floor(Date.now() / 1000);
     if (campaign.sendAt && campaign.sendAt > now) {
       const [updated] = await db.update(campaignsTable).set({ status: 'scheduled', updatedAt: new Date() }).where(eq(campaignsTable.id, campaignId)).returning();
       return updated;

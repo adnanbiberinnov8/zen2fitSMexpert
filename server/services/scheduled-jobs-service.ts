@@ -7,6 +7,7 @@ import {
   cartsTable,
   exportJobsTable,
   usersTable,
+  systemSettingsTable,
 } from '@shared/pg-schema';
 import { eq, and, lt, lte, sql, inArray } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -536,9 +537,19 @@ class ScheduledJobsService {
 
       console.log(`[Scheduler] Processing ${pendingMessages.length} workflow messages...`);
 
-      // Default sender settings (fallback if workflow doesn't have custom settings)
-      const DEFAULT_FROM_EMAIL = 'no-reply@tom-tailor.store';
-      const DEFAULT_FROM_NAME = 'Tom Tailor';
+      // Load brand settings for default sender
+      let brandFromEmail = 'no-reply@example.com';
+      let brandFromName = 'Brand';
+      try {
+        const [brandRow] = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, 'brand')).limit(1);
+        if (brandRow?.value && typeof brandRow.value === 'object') {
+          const bv = brandRow.value as Record<string, string>;
+          if (bv.fromEmail) brandFromEmail = bv.fromEmail;
+          if (bv.fromName) brandFromName = bv.fromName;
+        }
+      } catch {}
+      const DEFAULT_FROM_EMAIL = brandFromEmail;
+      const DEFAULT_FROM_NAME = brandFromName;
 
       // Cache workflow settings to avoid repeated DB queries
       const workflowCache: Record<string, { fromEmail?: string; fromName?: string }> = {};

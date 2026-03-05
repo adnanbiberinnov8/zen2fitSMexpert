@@ -55,6 +55,10 @@ import agentOrchestrationRouter from "./routes/agent-orchestration";
 import agentTestRouter from "./routes/agent-test";
 import agentSkillsRouter from "./routes/agent-skills";
 import excelImportRouter from "./routes/excel-import";
+import brandbookRouter from "./routes/brandbook";
+import agentConfigsEditorRouter from "./routes/agent-configs-editor";
+import humanModelsRouter from "./routes/human-models";
+import aiImagesRouter from "./routes/ai-images";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -191,7 +195,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderStatsResult = await db
         .select({
           c: count(),
-          revenue: sql<number>`COALESCE(SUM(${ordersTable.totalAmount}), 0)`,
+          revenue: sql<number>`COALESCE(SUM(${ordersTable.totalPrice}), 0)`,
         })
         .from(ordersTable);
       const totalOrders = orderStatsResult[0]?.c ?? 0;
@@ -1233,9 +1237,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Excel import routes
   app.use('/api/excel-import', excelImportRouter);
 
-  // Seed default email modules on startup
+  // AI Studio + Brandbook + Agent Configs
+  app.use('/api/brandbook', brandbookRouter);
+  app.use('/api/agent-configs-editor', agentConfigsEditorRouter);
+  app.use('/api/human-models', humanModelsRouter);
+  app.use('/api/ai', aiImagesRouter);
+
+  // Seed defaults on startup
   emailBuilderService.seedDefaultModules().catch(err =>
     console.error('Failed to seed default email modules:', err)
+  );
+
+  // Seed brandbook and agent configs
+  import('./services/brandbook-service').then(m =>
+    m.brandbookService.seedDefaultBrandbook().catch(err =>
+      console.error('Failed to seed default brandbook:', err)
+    )
+  );
+  import('./services/agent-config-service').then(m =>
+    m.agentConfigService.seedDefaultConfigs().catch(err =>
+      console.error('Failed to seed default agent configs:', err)
+    )
   );
 
   // System settings API

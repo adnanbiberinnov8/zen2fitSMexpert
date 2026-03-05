@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Cpu, BarChart3, TestTube } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Cpu, BarChart3, TestTube, Building2 } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -922,6 +922,237 @@ function AgentOrchestrationSection() {
   );
 }
 
+interface BrandSettings {
+  brandName: string;
+  logoUrl: string;
+  logoWidth: string;
+  logoAlt: string;
+  websiteUrl: string;
+  footerLogoUrl: string;
+  footerLogoWidth: number;
+  contactEmail: string;
+  contactPhone: string;
+  fromEmail: string;
+  fromName: string;
+  companyName: string;
+  companyAddress: string;
+  slogan: string;
+  consentText: string;
+  termsUrl: string;
+  termsText: string;
+  privacyUrl: string;
+  privacyText: string;
+  loyaltyUrl: string;
+  loyaltyText: string;
+}
+
+const DEFAULT_BRAND: BrandSettings = {
+  brandName: "",
+  logoUrl: "",
+  logoWidth: "150px",
+  logoAlt: "",
+  websiteUrl: "",
+  footerLogoUrl: "",
+  footerLogoWidth: 111,
+  contactEmail: "",
+  contactPhone: "",
+  fromEmail: "",
+  fromName: "",
+  companyName: "",
+  companyAddress: "",
+  slogan: "",
+  consentText: "",
+  termsUrl: "",
+  termsText: "",
+  privacyUrl: "",
+  privacyText: "",
+  loyaltyUrl: "",
+  loyaltyText: "",
+};
+
+function BrandSettingsSection() {
+  const { toast } = useToast();
+  const [brand, setBrand] = useState<BrandSettings>(DEFAULT_BRAND);
+
+  const { isLoading } = useQuery<{ key: string; value: BrandSettings | null }>({
+    queryKey: ["/api/settings/brand"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/brand");
+      return res.json();
+    },
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
+    select: (data) => {
+      if (data.value) setBrand({ ...DEFAULT_BRAND, ...data.value });
+      return data;
+    },
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async (data: BrandSettings) => {
+      const res = await apiRequest("/api/settings/brand", "PUT", { value: data });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/brand"] });
+      toast({ title: "Brand settings saved" });
+    },
+    onError: () => {
+      toast({ title: "Failed to save", variant: "destructive" });
+    },
+  });
+
+  const update = (field: keyof BrandSettings, value: string | number) => {
+    setBrand((prev) => ({ ...prev, [field]: value }));
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <Building2 className="h-5 w-5 mr-2" />
+          Brand Settings
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Configure your brand identity used in email headers, footers, and campaigns.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        ) : (
+          <>
+            {/* Brand Identity */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Brand Identity</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="brandName">Brand Name</Label>
+                  <Input id="brandName" value={brand.brandName} onChange={(e) => update("brandName", e.target.value)} placeholder="Your Brand" />
+                </div>
+                <div>
+                  <Label htmlFor="slogan">Slogan / Tagline</Label>
+                  <Input id="slogan" value={brand.slogan} onChange={(e) => update("slogan", e.target.value)} placeholder="Your brand tagline" />
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Logos */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Logos</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="logoUrl">Header Logo URL</Label>
+                  <Input id="logoUrl" value={brand.logoUrl} onChange={(e) => update("logoUrl", e.target.value)} placeholder="https://..." />
+                </div>
+                <div>
+                  <Label htmlFor="logoWidth">Header Logo Width</Label>
+                  <Input id="logoWidth" value={brand.logoWidth} onChange={(e) => update("logoWidth", e.target.value)} placeholder="150px" />
+                </div>
+                <div>
+                  <Label htmlFor="footerLogoUrl">Footer Logo URL</Label>
+                  <Input id="footerLogoUrl" value={brand.footerLogoUrl} onChange={(e) => update("footerLogoUrl", e.target.value)} placeholder="https://..." />
+                </div>
+                <div>
+                  <Label htmlFor="footerLogoWidth">Footer Logo Width (px)</Label>
+                  <Input id="footerLogoWidth" type="number" value={brand.footerLogoWidth} onChange={(e) => update("footerLogoWidth", parseInt(e.target.value) || 111)} />
+                </div>
+              </div>
+              {brand.logoUrl && (
+                <div className="mt-3 p-4 bg-muted rounded-lg flex items-center justify-center">
+                  <img src={brand.logoUrl} alt="Header logo preview" style={{ maxWidth: brand.logoWidth, maxHeight: "60px" }} />
+                </div>
+              )}
+            </div>
+
+            <Separator />
+
+            {/* Contact & Sender */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Contact & Sender</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="websiteUrl">Website URL</Label>
+                  <Input id="websiteUrl" value={brand.websiteUrl} onChange={(e) => update("websiteUrl", e.target.value)} placeholder="https://www.example.com" />
+                </div>
+                <div>
+                  <Label htmlFor="contactEmail">Contact Email</Label>
+                  <Input id="contactEmail" value={brand.contactEmail} onChange={(e) => update("contactEmail", e.target.value)} placeholder="info@example.com" />
+                </div>
+                <div>
+                  <Label htmlFor="contactPhone">Contact Phone</Label>
+                  <Input id="contactPhone" value={brand.contactPhone} onChange={(e) => update("contactPhone", e.target.value)} placeholder="+1 234 567 890" />
+                </div>
+                <div>
+                  <Label htmlFor="fromEmail">Default From Email</Label>
+                  <Input id="fromEmail" value={brand.fromEmail} onChange={(e) => update("fromEmail", e.target.value)} placeholder="no-reply@example.com" />
+                </div>
+                <div>
+                  <Label htmlFor="fromName">Default From Name</Label>
+                  <Input id="fromName" value={brand.fromName} onChange={(e) => update("fromName", e.target.value)} placeholder="Your Brand" />
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Legal / Company */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Company & Legal</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="companyName">Company Legal Name</Label>
+                  <Input id="companyName" value={brand.companyName} onChange={(e) => update("companyName", e.target.value)} placeholder="Company Inc." />
+                </div>
+                <div>
+                  <Label htmlFor="companyAddress">Company Address</Label>
+                  <Input id="companyAddress" value={brand.companyAddress} onChange={(e) => update("companyAddress", e.target.value)} placeholder="123 Street, City, Country" />
+                </div>
+                <div>
+                  <Label htmlFor="termsUrl">Terms & Conditions URL</Label>
+                  <Input id="termsUrl" value={brand.termsUrl} onChange={(e) => update("termsUrl", e.target.value)} placeholder="https://..." />
+                </div>
+                <div>
+                  <Label htmlFor="termsText">Terms Link Text</Label>
+                  <Input id="termsText" value={brand.termsText} onChange={(e) => update("termsText", e.target.value)} placeholder="Terms & Conditions" />
+                </div>
+                <div>
+                  <Label htmlFor="privacyUrl">Privacy Policy URL</Label>
+                  <Input id="privacyUrl" value={brand.privacyUrl} onChange={(e) => update("privacyUrl", e.target.value)} placeholder="https://..." />
+                </div>
+                <div>
+                  <Label htmlFor="privacyText">Privacy Link Text</Label>
+                  <Input id="privacyText" value={brand.privacyText} onChange={(e) => update("privacyText", e.target.value)} placeholder="Privacy Policy" />
+                </div>
+                <div>
+                  <Label htmlFor="loyaltyUrl">Loyalty Terms URL</Label>
+                  <Input id="loyaltyUrl" value={brand.loyaltyUrl} onChange={(e) => update("loyaltyUrl", e.target.value)} placeholder="https://..." />
+                </div>
+                <div>
+                  <Label htmlFor="loyaltyText">Loyalty Link Text</Label>
+                  <Input id="loyaltyText" value={brand.loyaltyText} onChange={(e) => update("loyaltyText", e.target.value)} placeholder="Loyalty Program Terms" />
+                </div>
+              </div>
+              <div className="mt-4">
+                <Label htmlFor="consentText">Email Consent Text (footer)</Label>
+                <Textarea id="consentText" value={brand.consentText} onChange={(e) => update("consentText", e.target.value)} placeholder="You received this email because..." rows={3} />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button onClick={() => saveMutation.mutate(brand)} disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? "Saving..." : "Save Brand Settings"}
+              </Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -978,6 +1209,9 @@ export default function Settings() {
       />
 
       <main className="p-6 max-w-4xl">
+        {/* Brand Settings */}
+        <BrandSettingsSection />
+
         {/* User Management */}
         <UserManagementSection />
 

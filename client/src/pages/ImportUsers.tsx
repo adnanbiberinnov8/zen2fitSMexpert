@@ -67,16 +67,21 @@ export default function ImportUsers() {
     },
     onSuccess: (data) => {
       setParseResult(data);
-      // Auto-map columns by matching header names
+      // Auto-map columns by matching header names to field names/labels
       const autoMapping: Record<string, string> = {};
+      const usedFields = new Set<string>();
       for (const header of data.headers) {
-        const lower = header.toLowerCase().replace(/[\s_-]/g, "");
-        const match = USER_FIELDS.find(f =>
-          f.field && f.field.toLowerCase() === lower ||
-          f.label.toLowerCase().replace(/[\s_-]/g, "").includes(lower) ||
-          lower.includes(f.field.toLowerCase())
-        );
-        if (match) autoMapping[header] = match.field;
+        const norm = header.toLowerCase().replace(/[\s_\-()]/g, "");
+        const match = USER_FIELDS.find(f => {
+          if (!f.field || usedFields.has(f.field)) return false;
+          const fieldNorm = f.field.toLowerCase();
+          const labelNorm = f.label.toLowerCase().replace(/[\s_\-()]/g, "");
+          return norm === fieldNorm || norm === labelNorm || labelNorm.startsWith(norm) || norm.startsWith(fieldNorm);
+        });
+        if (match) {
+          autoMapping[header] = match.field;
+          usedFields.add(match.field);
+        }
       }
       setColumnMapping(autoMapping);
       setStep("mapping");

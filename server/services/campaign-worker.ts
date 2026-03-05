@@ -125,7 +125,7 @@ export async function startCampaignJob(campaignId: string): Promise<void> {
   if (activeJobs.has(campaignId)) return;
   if (!['draft', 'paused', 'failed', 'scheduled'].includes(campaign.status)) throw new Error(`Cannot start campaign with status: ${campaign.status}`);
 
-  const now = Date.now();
+  const now = Math.floor(Date.now() / 1000);
   if (campaign.sendAt && campaign.sendAt > now && campaign.status !== 'scheduled') {
     await db.update(campaignsTable).set({ status: 'scheduled', updatedAt: new Date() }).where(eq(campaignsTable.id, campaignId));
     return;
