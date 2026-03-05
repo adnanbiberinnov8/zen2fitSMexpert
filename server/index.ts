@@ -3,6 +3,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { campaignScheduler } from "./services/campaign-scheduler.js";
+import { instagramScheduler } from "./services/instagram-scheduler.js";
 import { scheduledJobsService } from "./services/scheduled-jobs-service";
 
 const app = express();
@@ -67,6 +68,7 @@ app.use((req, res, next) => {
     // Start campaign scheduler and scheduled jobs
     setTimeout(() => {
       campaignScheduler.start();
+      instagramScheduler.start();
       scheduledJobsService.init();
     }, 3000);
   });

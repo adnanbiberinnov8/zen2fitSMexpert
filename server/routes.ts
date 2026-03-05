@@ -60,6 +60,7 @@ import agentConfigsEditorRouter from "./routes/agent-configs-editor";
 import humanModelsRouter from "./routes/human-models";
 import aiImagesRouter from "./routes/ai-images";
 import socialMediaRouter from "./routes/social-media";
+import instagramRouter from "./routes/instagram";
 import storageRouter from "./routes/storage";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
@@ -1248,6 +1249,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use('/api/human-models', humanModelsRouter);
   app.use('/api/ai', aiImagesRouter);
   app.use('/api/social-media', socialMediaRouter);
+  app.use('/api/instagram', instagramRouter);
 
   // Storage proxy (serves S3 files through CDP URL)
   app.use('/api/storage', storageRouter);

@@ -944,6 +944,59 @@ export const socialMediaPostsTable = pgTable(
 );
 
 // ============================================================
+// INSTAGRAM CONNECTIONS
+// ============================================================
+export const instagramConnectionsTable = pgTable(
+  "instagram_connections",
+  {
+    id: text("id").primaryKey().$defaultFn(() => nanoid()),
+    instagramUserId: varchar("instagram_user_id", { length: 100 }).notNull(),
+    instagramUsername: varchar("instagram_username", { length: 100 }),
+    accessToken: text("access_token").notNull(),
+    tokenExpiresAt: timestamp("token_expires_at").notNull(),
+    tokenType: varchar("token_type", { length: 20 }).default("long_lived"),
+    profilePictureUrl: text("profile_picture_url"),
+    isActive: boolean("is_active").default(true),
+    lastRefreshedAt: timestamp("last_refreshed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("ig_connections_ig_user_id_idx").on(table.instagramUserId),
+    index("ig_connections_is_active_idx").on(table.isActive),
+    index("ig_connections_token_expires_idx").on(table.tokenExpiresAt),
+  ]
+);
+
+// ============================================================
+// SCHEDULED POSTS (Instagram publishing queue)
+// ============================================================
+export const scheduledPostsTable = pgTable(
+  "scheduled_posts",
+  {
+    id: text("id").primaryKey().$defaultFn(() => nanoid()),
+    socialMediaPostId: text("social_media_post_id").notNull(),
+    instagramConnectionId: text("instagram_connection_id").notNull(),
+    scheduledAt: integer("scheduled_at").notNull(),
+    status: varchar("status", { length: 20 }).notNull().default("scheduled"),
+    publishType: varchar("publish_type", { length: 20 }).notNull(),
+    instagramMediaId: varchar("instagram_media_id", { length: 100 }),
+    instagramPermalink: text("instagram_permalink"),
+    error: text("error"),
+    attemptCount: integer("attempt_count").default(0),
+    publishedAt: timestamp("published_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("scheduled_posts_status_idx").on(table.status),
+    index("scheduled_posts_scheduled_at_idx").on(table.scheduledAt),
+    index("scheduled_posts_social_media_post_idx").on(table.socialMediaPostId),
+    index("scheduled_posts_connection_idx").on(table.instagramConnectionId),
+  ]
+);
+
+// ============================================================
 // SYSTEM SETTINGS (single-row key/value config)
 // ============================================================
 export const systemSettingsTable = pgTable(
@@ -1002,3 +1055,7 @@ export type GeneratedImageRecord = typeof generatedImagesTable.$inferSelect;
 export type InsertGeneratedImageRecord = typeof generatedImagesTable.$inferInsert;
 export type SocialMediaPostRecord = typeof socialMediaPostsTable.$inferSelect;
 export type InsertSocialMediaPostRecord = typeof socialMediaPostsTable.$inferInsert;
+export type InstagramConnectionRecord = typeof instagramConnectionsTable.$inferSelect;
+export type InsertInstagramConnectionRecord = typeof instagramConnectionsTable.$inferInsert;
+export type ScheduledPostRecord = typeof scheduledPostsTable.$inferSelect;
+export type InsertScheduledPostRecord = typeof scheduledPostsTable.$inferInsert;

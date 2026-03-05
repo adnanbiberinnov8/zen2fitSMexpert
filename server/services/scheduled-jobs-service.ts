@@ -60,6 +60,9 @@ class ScheduledJobsService {
     // Schedule daily ActiveCampaign exports for flagged segments (06:00 UTC after segment recalculation)
     this.scheduleDailyActiveCampaignExports();
 
+    // Schedule daily Instagram token refresh (04:00 UTC)
+    this.scheduleInstagramTokenRefresh();
+
     console.log('Scheduled jobs initialized');
   }
 
@@ -1036,6 +1039,20 @@ class ScheduledJobsService {
       console.log(`Stopped job: ${name}`);
     });
     this.jobs.clear();
+  }
+
+  private scheduleInstagramTokenRefresh() {
+    const task = cron.schedule('0 4 * * *', async () => {
+      console.log('Starting daily Instagram token refresh...');
+      try {
+        const { instagramService } = await import('./instagram-service.js');
+        await instagramService.refreshExpiringTokens();
+        console.log('Instagram token refresh completed');
+      } catch (error) {
+        console.error('Instagram token refresh failed:', error);
+      }
+    }, { timezone: 'UTC' });
+    this.jobs.set('instagram-token-refresh', task);
   }
 }
 

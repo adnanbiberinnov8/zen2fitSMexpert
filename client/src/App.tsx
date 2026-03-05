@@ -38,6 +38,7 @@ import HumanModels from "@/pages/HumanModels";
 import VirtualTryOn from "@/pages/VirtualTryOn";
 import SceneGeneration from "@/pages/SceneGeneration";
 import SocialMedia from "@/pages/SocialMedia";
+import ContentCalendar from "@/pages/ContentCalendar";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
 import { useBrandTheme } from "@/hooks/use-brand-theme";
@@ -96,6 +97,7 @@ function Router() {
           <Route path="/ai/virtual-tryon" component={VirtualTryOn} />
           <Route path="/ai/scene-generation" component={SceneGeneration} />
           <Route path="/social-media" component={SocialMedia} />
+          <Route path="/calendar" component={ContentCalendar} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>

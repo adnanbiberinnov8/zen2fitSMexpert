@@ -13,9 +13,17 @@ import {
   Layout,
   Play,
   X,
+  CalendarPlus,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 const PLATFORM_ICONS: Record<string, React.ReactNode> = {
   instagram: <Instagram className="h-4 w-4" />,
@@ -63,6 +72,159 @@ interface SocialPost {
   createdAt: string;
   images: Array<{ id: string; resultImageUrl: string | null; status: string }>;
   video: { id: string; resultImageUrl: string | null; status: string } | null;
+}
+
+interface InstagramConnection {
+  id: string;
+  instagramUsername: string | null;
+  profilePictureUrl: string | null;
+  isActive: boolean;
+}
+
+interface ScheduledEntry {
+  id: string;
+  scheduledAt: number;
+  status: string;
+  publishType: string;
+  instagramPermalink: string | null;
+  error: string | null;
+}
+
+function ScheduleToInstagram({ postId, contentType }: { postId: string; contentType: string }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleTime, setScheduleTime] = useState('');
+  const [connectionId, setConnectionId] = useState('');
+  const [publishType, setPublishType] = useState(contentType === 'video' ? 'reel' : contentType);
+
+  const { data: connectionsData } = useQuery<{ connections: InstagramConnection[] }>({
+    queryKey: ['/api/instagram/connections'],
+  });
+
+  const { data: scheduledData } = useQuery<{ scheduled: ScheduledEntry[] }>({
+    queryKey: ['/api/instagram/scheduled'],
+  });
+
+  const scheduleMutation = useMutation({
+    mutationFn: async () => {
+      if (!scheduleDate || !scheduleTime || !connectionId) throw new Error('Fill all fields');
+      const scheduledAt = Math.floor(new Date(`${scheduleDate}T${scheduleTime}:00`).getTime() / 1000);
+      const res = await apiRequest('/api/instagram/schedule', 'POST', {
+        socialMediaPostId: postId,
+        instagramConnectionId: connectionId,
+        scheduledAt,
+        publishType,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/instagram/scheduled'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/instagram/calendar'] });
+      setScheduleDate('');
+      setScheduleTime('');
+      toast({ title: "Post scheduled for Instagram" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to schedule", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const connections = connectionsData?.connections?.filter(c => c.isActive) || [];
+  const existingSchedules = scheduledData?.scheduled?.filter(s => (s as any).post?.id === postId) || [];
+
+  const isStory = publishType === 'story';
+
+  return (
+    <div className="pt-3 border-t space-y-3">
+      <div className="flex items-center gap-2">
+        <CalendarPlus className="h-4 w-4 text-purple-600" />
+        <span className="text-sm font-medium">Schedule to Instagram</span>
+      </div>
+
+      {isStory && (
+        <div className="flex items-start gap-2 p-2 rounded bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+          <span>Stories cannot be published automatically via Instagram API. You'll need to post this manually through the Instagram app.</span>
+        </div>
+      )}
+
+      {connections.length === 0 ? (
+        <p className="text-xs text-gray-500">No Instagram accounts connected. Go to Settings to connect one.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Date</Label>
+              <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)}
+                min={new Date().toISOString().split('T')[0]} className="h-8 text-sm" />
+            </div>
+            <div>
+              <Label className="text-xs">Time</Label>
+              <Input type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)}
+                className="h-8 text-sm" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Account</Label>
+              <Select value={connectionId} onValueChange={setConnectionId}>
+                <SelectTrigger className="h-8 text-sm">
+                  <SelectValue placeholder="Select account" />
+                </SelectTrigger>
+                <SelectContent>
+                  {connections.map(c => (
+                    <SelectItem key={c.id} value={c.id}>@{c.instagramUsername || c.id}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Type</Label>
+              <Select value={publishType} onValueChange={setPublishType}>
+                <SelectTrigger className="h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="post">Post</SelectItem>
+                  <SelectItem value="reel">Reel</SelectItem>
+                  <SelectItem value="carousel">Carousel</SelectItem>
+                  <SelectItem value="story">Story</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => scheduleMutation.mutate()}
+            disabled={scheduleMutation.isPending || !scheduleDate || !scheduleTime || !connectionId || isStory}
+            className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
+          >
+            <CalendarPlus className="h-4 w-4 mr-1" />
+            {scheduleMutation.isPending ? 'Scheduling...' : 'Schedule Post'}
+          </Button>
+        </>
+      )}
+
+      {/* Existing scheduled entries for this post */}
+      {existingSchedules.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-xs font-medium text-gray-500">Scheduled entries:</span>
+          {existingSchedules.map(s => (
+            <div key={s.id} className="flex items-center gap-2 text-xs p-1.5 rounded bg-gray-50">
+              {s.status === 'published' ? <CheckCircle2 className="h-3 w-3 text-green-600" /> :
+               s.status === 'failed' ? <XCircle className="h-3 w-3 text-red-600" /> :
+               <Clock className="h-3 w-3 text-blue-600" />}
+              <span>{new Date(s.scheduledAt * 1000).toLocaleString()}</span>
+              <Badge variant={s.status === 'published' ? 'outline' : s.status === 'failed' ? 'destructive' : 'secondary'} className="text-[10px]">
+                {s.status}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function SocialMedia() {
@@ -364,6 +526,9 @@ export default function SocialMedia() {
                   <Trash2 className="h-4 w-4 mr-1" /> Delete
                 </Button>
               </div>
+
+              {/* Schedule to Instagram */}
+              <ScheduleToInstagram postId={selectedPost.id} contentType={selectedPost.contentType} />
             </>
           )}
         </DialogContent>

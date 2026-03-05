@@ -18,7 +18,8 @@ import {
   Upload,
   BookOpen,
   Bot,
-  Share2
+  Share2,
+  CalendarDays
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -38,6 +39,7 @@ const navigation = [
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Brandbook", href: "/brandbook", icon: BookOpen },
   { name: "Social Media", href: "/social-media", icon: Share2 },
+  { name: "Calendar", href: "/calendar", icon: CalendarDays },
   { name: "Agent Configs", href: "/agent-configs", icon: Bot },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },

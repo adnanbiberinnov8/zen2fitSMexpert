@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video, UserCircle, Pencil, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video, UserCircle, Pencil, Loader2, Instagram, RefreshCw, Unlink } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1406,6 +1406,169 @@ function HumanModelsSection() {
   );
 }
 
+interface InstagramConnection {
+  id: string;
+  instagramUserId: string;
+  instagramUsername: string | null;
+  profilePictureUrl: string | null;
+  tokenExpiresAt: string;
+  isActive: boolean;
+  lastRefreshedAt: string | null;
+  createdAt: string;
+}
+
+function InstagramConnectionSection() {
+  const { toast } = useToast();
+
+  // Check URL params for OAuth result
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('instagram_connected') === 'true') {
+      toast({ title: "Instagram connected successfully" });
+      window.history.replaceState({}, '', '/settings');
+    } else if (params.get('instagram_error')) {
+      toast({ title: "Instagram connection failed", description: params.get('instagram_error') || undefined, variant: "destructive" });
+      window.history.replaceState({}, '', '/settings');
+    }
+  }, []);
+
+  const { data: connectionsData, isLoading } = useQuery<{ connections: InstagramConnection[] }>({
+    queryKey: ['/api/instagram/connections'],
+  });
+
+  const { data: statusData } = useQuery<{ configured: boolean }>({
+    queryKey: ['/api/instagram/status'],
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/instagram/auth-url', 'GET');
+      return res.json();
+    },
+    onSuccess: (data: { url: string }) => {
+      window.location.href = data.url;
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to start Instagram auth", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest(`/api/instagram/connections/${id}`, 'DELETE');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/instagram/connections'] });
+      toast({ title: "Instagram account disconnected" });
+    },
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest(`/api/instagram/connections/${id}/refresh`, 'POST');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/instagram/connections'] });
+      toast({ title: "Token refreshed successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to refresh token", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const connections = connectionsData?.connections?.filter(c => c.isActive) || [];
+  const isConfigured = statusData?.configured ?? false;
+
+  const getTokenStatus = (expiresAt: string) => {
+    const expires = new Date(expiresAt);
+    const now = new Date();
+    const daysLeft = Math.floor((expires.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    if (daysLeft < 0) return { label: 'Expired', variant: 'destructive' as const };
+    if (daysLeft < 7) return { label: `${daysLeft}d left`, variant: 'destructive' as const };
+    if (daysLeft < 30) return { label: `${daysLeft}d left`, variant: 'secondary' as const };
+    return { label: `${daysLeft}d left`, variant: 'outline' as const };
+  };
+
+  return (
+    <Card className="material-shadow-1 mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <Instagram className="h-5 w-5 mr-2" />
+          Instagram Connection
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!isConfigured && (
+          <div className="p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm">
+            Instagram App credentials not configured. Set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET environment variables.
+          </div>
+        )}
+
+        {connections.length > 0 && (
+          <div className="space-y-3">
+            {connections.map((conn) => {
+              const tokenStatus = getTokenStatus(conn.tokenExpiresAt);
+              return (
+                <div key={conn.id} className="flex items-center justify-between p-3 rounded-lg border">
+                  <div className="flex items-center gap-3">
+                    {conn.profilePictureUrl ? (
+                      <img src={conn.profilePictureUrl} alt="" className="w-10 h-10 rounded-full" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
+                        <Instagram className="h-5 w-5 text-white" />
+                      </div>
+                    )}
+                    <div>
+                      <p className="font-medium">@{conn.instagramUsername || conn.instagramUserId}</p>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={tokenStatus.variant}>{tokenStatus.label}</Badge>
+                        {conn.lastRefreshedAt && (
+                          <span className="text-xs text-muted-foreground">
+                            Refreshed {new Date(conn.lastRefreshedAt).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refreshMutation.mutate(conn.id)}
+                      disabled={refreshMutation.isPending}
+                    >
+                      <RefreshCw className={`h-4 w-4 ${refreshMutation.isPending ? 'animate-spin' : ''}`} />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => disconnectMutation.mutate(conn.id)}
+                      disabled={disconnectMutation.isPending}
+                    >
+                      <Unlink className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <Button
+          onClick={() => connectMutation.mutate()}
+          disabled={!isConfigured || connectMutation.isPending}
+          className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
+        >
+          <Instagram className="h-4 w-4 mr-2" />
+          {connections.length > 0 ? 'Connect Another Account' : 'Connect Instagram'}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const [settings, setSettings] = useState({
     mongoUri: "",
@@ -1688,6 +1851,9 @@ export default function Settings() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Instagram Connection */}
+        <InstagramConnectionSection />
 
         {/* Application Info */}
         <Card className="material-shadow-1 mb-6">
