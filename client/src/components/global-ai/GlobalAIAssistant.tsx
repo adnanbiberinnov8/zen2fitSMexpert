@@ -45,6 +45,7 @@ interface Message {
       url?: string;
     }>;
   };
+  jobId?: string;
   pendingAction?: {
     skillName: string;
     params: any;
@@ -276,6 +277,7 @@ export function GlobalAIAssistant() {
         timestamp: new Date(),
         feature,
         result: response.result,
+        jobId: response.jobId,
         pendingAction: response.pendingAction
       };
 
@@ -286,6 +288,11 @@ export function GlobalAIAssistant() {
 
       if (response.pendingAction) {
         setPendingAction(response.pendingAction);
+      }
+
+      // Invalidate jobs list when a new job is created
+      if (response.jobId) {
+        queryClient.invalidateQueries({ queryKey: ['/api/system-jobs'] });
       }
 
       // Auto-navigate if action completed successfully
@@ -559,6 +566,23 @@ export function GlobalAIAssistant() {
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400">
                         {message.feature}
                       </span>
+                    </div>
+                  )}
+
+                  {/* Job link for background operations */}
+                  {message.jobId && (
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-xs h-7"
+                        onClick={() => {
+                          navigate('/jobs');
+                          setIsOpen(false);
+                        }}
+                      >
+                        View Job <ExternalLink className="ml-1 h-3 w-3" />
+                      </Button>
                     </div>
                   )}
 

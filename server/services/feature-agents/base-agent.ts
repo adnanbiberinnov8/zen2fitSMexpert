@@ -12,7 +12,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { db } from '../../db';
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
+import { systemJobsTable } from '@shared/pg-schema';
 import { getModelId, MODEL_PRICING, DEFAULT_MODEL } from '../../config/model-pricing';
 import { usageTrackingService } from '../usage-tracking-service';
 import { nanoid } from 'nanoid';
@@ -102,6 +103,7 @@ export interface AgentResponse {
   message: string;
   skillUsed?: string;
   result?: AgentActionResult;
+  jobId?: string; // Background job ID for write/delete operations
   pendingAction?: {
     skillName: string;
     params: any;
@@ -822,7 +824,37 @@ export abstract class BaseFeatureAgent {
 
       const params = validation.data;
 
-      // Execute all operations immediately (read, write, delete)
+      // For write/delete operations, run as a background job
+      if (skill.type === 'write' || skill.type === 'delete') {
+        const jobId = nanoid();
+        const action = skill.type === 'delete' ? 'Deleting' : 'Executing';
+        const skillLabel = skill.name.replace(/_/g, ' ');
+
+        // Create job record
+        await db.insert(systemJobsTable).values({
+          id: jobId,
+          jobType: `agent_${this.feature}_${skill.name}`,
+          status: 'processing',
+          progress: 0,
+          totalItems: 1,
+          processedItems: 0,
+          logs: [{ timestamp: new Date().toISOString(), level: 'info', message: `${action} ${skillLabel}...` }],
+          startedAt: new Date(),
+        });
+
+        // Execute in background
+        this.executeSkillAsJob(jobId, skill, params).catch((err) => {
+          console.error(`[${this.feature}Agent] Background job ${jobId} failed:`, err);
+        });
+
+        return {
+          message: `${action} **${skillLabel}** in the background. You can track progress in the Jobs page.`,
+          skillUsed: skill.name,
+          jobId,
+        };
+      }
+
+      // For read operations, execute immediately
       const result = await skill.execute(params);
       this.logAction(skill.name, params, result.success ? 'success' : 'failure', result.message);
 
@@ -838,6 +870,52 @@ export abstract class BaseFeatureAgent {
     return {
       message: textBlock?.type === 'text' ? textBlock.text : 'I couldn\'t generate a response.'
     };
+  }
+
+  /**
+   * Execute a skill as a background job, updating the system_jobs record with progress.
+   */
+  private async executeSkillAsJob(jobId: string, skill: AgentSkill, params: any): Promise<void> {
+    try {
+      const result = await skill.execute(params);
+      this.logAction(skill.name, params, result.success ? 'success' : 'failure', result.message);
+
+      const logs = [
+        { timestamp: new Date().toISOString(), level: 'info', message: `Started ${skill.name}` },
+        {
+          timestamp: new Date().toISOString(),
+          level: result.success ? 'info' : 'error',
+          message: result.message,
+        },
+      ];
+
+      await db
+        .update(systemJobsTable)
+        .set({
+          status: result.success ? 'completed' : 'failed',
+          progress: 100,
+          processedItems: 1,
+          result: result.data || { message: result.message },
+          error: result.success ? null : result.message,
+          logs: sql`COALESCE(${systemJobsTable.logs}, '[]'::jsonb) || ${JSON.stringify(logs)}::jsonb`,
+          completedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(systemJobsTable.id, jobId));
+    } catch (err: any) {
+      console.error(`[${this.feature}Agent] Job ${jobId} error:`, err);
+      await db
+        .update(systemJobsTable)
+        .set({
+          status: 'failed',
+          error: err.message,
+          logs: sql`COALESCE(${systemJobsTable.logs}, '[]'::jsonb) || ${JSON.stringify([
+            { timestamp: new Date().toISOString(), level: 'error', message: err.message },
+          ])}::jsonb`,
+          updatedAt: new Date(),
+        })
+        .where(eq(systemJobsTable.id, jobId));
+    }
   }
 
   /**
