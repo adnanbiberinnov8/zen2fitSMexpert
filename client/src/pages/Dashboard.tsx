@@ -1,338 +1,388 @@
-import { useQuery } from "@tanstack/react-query";
-import { Users, ShoppingCart, Layers, Plus, Clock, UserPlus, Target, Database, Eye, Loader2, Mail, Send } from "lucide-react";
-import { Link } from "wouter";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import { Search, Plus, Pencil, Trash2, Save, X, Users, Loader2, ChevronDown } from "lucide-react";
 import Header from "@/components/Header";
-import StatsCard from "@/components/StatsCard";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import type { DashboardStats } from "@shared/schema";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+
+interface User {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  userType: string;
+  status: string;
+  country?: string;
+  city?: string;
+  language?: string;
+  source?: string;
+  consentEmail?: boolean;
+  consentSms?: boolean;
+  createdAt?: string;
+}
+
+const LIMIT = 50;
+
+const emptyUser = {
+  email: "",
+  firstName: "",
+  lastName: "",
+  phone: "",
+  userType: "cold" as string,
+  status: "active" as string,
+  country: "",
+  city: "",
+  language: "",
+  consentEmail: false,
+  consentSms: false,
+};
 
 export default function Dashboard() {
-  const { data: statsResponse, isLoading, isFetching } = useQuery({
-    queryKey: ["/api/dashboard/stats"],
-    refetchInterval: 30000, // Refresh every 30 seconds
-    staleTime: 10000, // Consider data fresh for 10 seconds
-    gcTime: 60000, // Keep in cache for 1 minute
-    refetchOnWindowFocus: false, // Don't refetch on window focus for better performance
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [formData, setFormData] = useState(emptyUser);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+  } = useInfiniteQuery({
+    queryKey: ["/api/users-infinite", debouncedSearch],
+    queryFn: async ({ pageParam = 0 }) => {
+      const params = new URLSearchParams({
+        page: String(pageParam),
+        limit: String(LIMIT),
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      const res = await fetch(`/api/users?${params}`);
+      return res.json();
+    },
+    getNextPageParam: (lastPage, allPages) => {
+      const total = lastPage?.pagination?.total || 0;
+      const loaded = allPages.reduce((sum: number, p: any) => sum + (p?.data?.length || 0), 0);
+      return loaded < total ? allPages.length : undefined;
+    },
+    initialPageParam: 0,
   });
 
-  const { data: activitiesResponse, isLoading: activitiesLoading } = useQuery({
-    queryKey: ["/api/dashboard/activities"],
-    refetchInterval: 60000, // Refresh every minute
+  // Intersection observer for infinite scroll
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const allUsers: User[] = data?.pages?.flatMap((p: any) => p?.data || []) || [];
+  const total = data?.pages?.[0]?.pagination?.total || 0;
+
+  const saveMutation = useMutation({
+    mutationFn: async (user: any) => {
+      if (user.id) {
+        return apiRequest(`/api/users/${user.id}`, "PUT", user);
+      } else {
+        return apiRequest("/api/users", "POST", user);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users-infinite"] });
+      setEditingUser(null);
+      setShowAddDialog(false);
+      setFormData(emptyUser);
+      toast({ title: editingUser ? "User updated" : "User created" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
   });
 
-  const { data: topCampaignsResponse, isLoading: campaignsLoading } = useQuery({
-    queryKey: ["/api/campaigns"],
-    refetchInterval: 300000, // Refresh every 5 minutes
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest(`/api/users/${id}`, "DELETE"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users-infinite"] });
+      toast({ title: "User deleted" });
+    },
   });
 
-  const stats: DashboardStats = (statsResponse as any)?.data || {};
-  const activities: any[] = (activitiesResponse as any)?.data || [];
-  const topCampaigns: any[] = (topCampaignsResponse as any)?.data?.slice(0, 5) || [];
+  const openEdit = (user: User) => {
+    setEditingUser(user);
+    setFormData({
+      email: user.email || "",
+      firstName: user.firstName || "",
+      lastName: user.lastName || "",
+      phone: user.phone || "",
+      userType: user.userType || "cold",
+      status: user.status || "active",
+      country: user.country || "",
+      city: user.city || "",
+      language: user.language || "",
+      consentEmail: user.consentEmail || false,
+      consentSms: user.consentSms || false,
+    });
+  };
+
+  const openAdd = () => {
+    setEditingUser(null);
+    setFormData(emptyUser);
+    setShowAddDialog(true);
+  };
+
+  const handleSave = () => {
+    if (!formData.email) {
+      toast({ title: "Email is required", variant: "destructive" });
+      return;
+    }
+    saveMutation.mutate(editingUser ? { id: editingUser.id, ...formData } : formData);
+  };
+
+  const typeBadge = (type: string) => {
+    const styles: Record<string, string> = {
+      loyalty: "bg-indigo-50 text-indigo-700 border-indigo-200",
+      newsletter: "bg-green-50 text-green-700 border-green-200",
+      cold: "bg-gray-50 text-gray-600 border-gray-200",
+    };
+    return <Badge variant="outline" className={styles[type] || styles.cold}>{type}</Badge>;
+  };
+
+  const statusBadge = (status: string) => {
+    const styles: Record<string, string> = {
+      active: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      unsubscribed: "bg-red-50 text-red-600 border-red-200",
+      bounced: "bg-amber-50 text-amber-700 border-amber-200",
+    };
+    return <Badge variant="outline" className={styles[status] || ""}>{status}</Badge>;
+  };
+
+  const dialogOpen = showAddDialog || !!editingUser;
+  const closeDialog = () => { setShowAddDialog(false); setEditingUser(null); };
 
   return (
-    <div className="flex-1 overflow-y-auto dashboard-bg">
+    <div className="flex-1 overflow-y-auto">
       <div className="p-6">
-        {/* Header */}
-        <div className="mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold mb-2 text-[#000000] flex items-center gap-3">
-              Dashboard
-              {(isLoading || isFetching) && (
-                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-              )}
-            </h1>
-            <p className="text-[#5e5e5ecc]">Monitor your customer data platform performance</p>
-          </div>
-          {!isLoading && (
-            <div className="flex items-center gap-3">
-              <Link href="/users">
-                <Button size="sm" variant="outline" className="bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100">
-                  <Users className="h-4 w-4 mr-2" />
-                  View All Users
-                </Button>
-              </Link>
-              <div className="text-sm text-gray-500">
-                Last updated: {new Date().toLocaleTimeString()}
-              </div>
-            </div>
-          )}
+        <div className="mb-6 flex items-center justify-between">
+          <Header title="Users" subtitle={`${total.toLocaleString()} total users`} />
+          <Button onClick={openAdd} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+            <Plus className="h-4 w-4 mr-2" /> Add User
+          </Button>
         </div>
 
-        {/* Modern Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {isLoading ? (
-            <>
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="modern-card border border-gray-200 p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <Skeleton className="h-8 w-16" />
-                    <Skeleton className="h-8 w-8 rounded" />
-                  </div>
-                  <Skeleton className="h-4 w-20 mb-3" />
-                  <Skeleton className="h-2 w-full rounded-full mb-2" />
-                  <Skeleton className="h-3 w-16" />
-                </div>
-              ))}
-            </>
-          ) : (
-            <>
-              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-users">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">{((stats?.totalUsers || 0) / 1000).toFixed(0)}K</div>
-                  <Users className="h-8 w-8 text-purple-600" />
-                </div>
-                <div className="text-sm text-gray-600 mb-3">Total Users</div>
-                <div className="flex gap-2 text-xs mb-2">
-                  <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
-                    {((stats?.loyaltyUsers || 0) / 1000).toFixed(1)}K Loyalty
-                  </Badge>
-                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                    {((stats?.newsletterUsers || 0) / 1000).toFixed(1)}K Newsletter
-                  </Badge>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="h-2 rounded-full bg-gradient-to-r from-indigo-500 to-green-500" 
-                       style={{ width: `${Math.min(100, ((stats?.totalUsers || 0) / 600000) * 100)}%` }}></div>
-                </div>
-              </div>
-
-              <div className="modern-card border border-gray-200 p-6" data-testid="card-active-segments">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">{stats?.activeSegments || 0}</div>
-                  <Target className="h-8 w-8 text-pink-600" />
-                </div>
-                <div className="text-sm text-gray-600 mb-3">Active Segments</div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-pink h-2 rounded-full" style={{ width: '64%' }}></div>
-                </div>
-                <div className="text-xs text-gray-500 mt-2">64% engagement</div>
-              </div>
-
-              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-events">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">{stats?.totalEvents || 0}</div>
-                  <Database className="h-8 w-8 text-blue-600" />
-                </div>
-                <div className="text-sm text-gray-600 mb-3">Total Events</div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-blue h-2 rounded-full" style={{ width: '45%' }}></div>
-                </div>
-                <div className="text-xs text-gray-500 mt-2">Event tracking active</div>
-              </div>
-
-              <div className="modern-card border border-gray-200 p-6" data-testid="card-total-purchases">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="text-2xl font-bold text-gray-800">{stats?.totalPurchases || 0}</div>
-                  <ShoppingCart className="h-8 w-8 text-green-600" />
-                </div>
-                <div className="text-sm text-gray-600 mb-3">Total Purchases</div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div className="progress-bar-green h-2 rounded-full" style={{ width: '30%' }}></div>
-                </div>
-                <div className="text-xs text-gray-500 mt-2">Purchase tracking active</div>
-              </div>
-            </>
-          )}
+        {/* Search */}
+        <div className="mb-4 relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by email, name, phone..."
+            className="pl-9"
+          />
         </div>
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Recent Activities */}
-          <div className="lg:col-span-2">
-            <div className="modern-card border border-gray-200">
-              <div className="p-6 border-b border-gray-100">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-semibold text-gray-800">Recent Activities</h3>
-                  <Link href="/user-profiles">
-                    <Button variant="ghost" size="sm" className="text-purple-600 hover:bg-purple-50">View All</Button>
-                  </Link>
-                </div>
-              </div>
-              <div className="p-6">
-                {activitiesLoading ? (
-                  <div className="space-y-4">
-                    {[...Array(5)].map((_, i) => (
-                      <div key={i} className="flex items-center space-x-3">
-                        <Skeleton className="h-10 w-10 rounded-full" />
-                        <div className="flex-1">
-                          <Skeleton className="h-4 w-3/4 mb-2" />
-                          <Skeleton className="h-3 w-1/2" />
-                        </div>
-                      </div>
+        {/* Table */}
+        <div className="border rounded-lg overflow-hidden bg-white">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-muted/50 border-b text-left">
+                <th className="px-4 py-3 font-medium">Email</th>
+                <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Phone</th>
+                <th className="px-4 py-3 font-medium">Type</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Country</th>
+                <th className="px-4 py-3 font-medium">Consent</th>
+                <th className="px-4 py-3 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                Array.from({ length: 10 }).map((_, i) => (
+                  <tr key={i} className="border-b animate-pulse">
+                    {Array.from({ length: 8 }).map((_, j) => (
+                      <td key={j} className="px-4 py-3"><div className="h-4 bg-gray-200 rounded w-3/4" /></td>
                     ))}
-                  </div>
-                ) : activities.length === 0 ? (
-                  <div className="h-64 flex items-center justify-center text-center">
-                    <div>
-                      <Clock className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-500 font-medium">No recent activities</p>
-                      <p className="text-sm text-gray-400">Activities will appear here as users interact with the platform</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {activities.map((activity) => (
-                      <div key={activity.id} className="flex items-start space-x-3 p-3 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-200">
-                        <div className="flex-shrink-0">
-                          {activity.type === 'user_registered' ? (
-                            <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
-                              <UserPlus className="h-5 w-5 text-white" />
-                            </div>
-                          ) : activity.type === 'segment_created' ? (
-                            <div className="w-10 h-10 bg-gradient-to-r from-orange-500 to-pink-500 rounded-full flex items-center justify-center">
-                              <Target className="h-5 w-5 text-white" />
-                            </div>
-                          ) : activity.type === 'data_sync' ? (
-                            <div className="w-10 h-10 bg-gradient-to-r from-green-500 to-emerald-500 rounded-full flex items-center justify-center">
-                              <Database className="h-5 w-5 text-white" />
-                            </div>
-                          ) : (
-                            <div className="w-10 h-10 bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full flex items-center justify-center">
-                              <Eye className="h-5 w-5 text-white" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-gray-900">{activity.title}</p>
-                          <p className="text-xs text-gray-600 mb-2">{activity.description}</p>
-                          <p className="text-xs text-gray-500">
-                            {new Date(activity.timestamp).toLocaleDateString()} at{' '}
-                            {new Date(activity.timestamp).toLocaleTimeString()}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Campaigns */}
-          <div className="modern-card border border-gray-200">
-            <div className="p-6 border-b border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800">Recent Campaigns</h3>
-            </div>
-            <div className="p-6">
-              {campaignsLoading ? (
-                <div className="space-y-4">
-                  {[...Array(3)].map((_, i) => (
-                    <div key={i} className="p-4 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-100">
-                      <Skeleton className="h-4 w-3/4 mb-2" />
-                      <Skeleton className="h-3 w-1/2" />
-                    </div>
-                  ))}
-                </div>
-              ) : topCampaigns.length === 0 ? (
-                <div className="text-center py-8">
-                  <Mail className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-500 font-medium">No campaigns created yet</p>
-                  <p className="text-sm text-gray-400 mb-4">Create campaigns to engage with your users</p>
-                  <Link href="/campaigns/new">
-                    <Button size="sm" className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
-                      Create Campaign
-                    </Button>
-                  </Link>
-                </div>
+                  </tr>
+                ))
+              ) : allUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-16 text-center text-muted-foreground">
+                    <Users className="h-12 w-12 mx-auto mb-3 opacity-30" />
+                    <p className="font-medium">No users found</p>
+                    <p className="text-xs mt-1">Import users from Excel or add them manually</p>
+                  </td>
+                </tr>
               ) : (
-                <div className="space-y-4">
-                  {topCampaigns.map((campaign, index) => (
-                    <Link key={campaign._id} href={`/campaigns/${campaign._id}`}>
-                      <div className="p-4 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-100 hover:border-gray-300 transition-colors cursor-pointer">
-                        <div className="flex items-center justify-between mb-3">
-                          <p className="font-semibold text-gray-900 truncate">{campaign.name}</p>
-                          <div className={`px-3 py-1 rounded-full text-xs font-medium ${
-                            campaign.status === 'completed' ? 'bg-gradient-to-r from-green-500 to-emerald-500 text-white' :
-                            campaign.status === 'queued' ? 'bg-gradient-to-r from-blue-500 to-cyan-500 text-white' :
-                            campaign.status === 'draft' ? 'bg-gradient-to-r from-gray-500 to-gray-600 text-white' :
-                            'bg-gradient-to-r from-purple-500 to-pink-500 text-white'
-                          }`}>
-                            {campaign.status}
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div className="flex items-center">
-                            <div className="w-2 h-2 bg-purple-500 rounded-full mr-2"></div>
-                            <span className="text-gray-600">{campaign.recipient_count || 0} recipients</span>
-                          </div>
-                          <div className="flex items-center">
-                            <div className="w-2 h-2 bg-blue-500 rounded-full mr-2"></div>
-                            <span className="text-gray-600">{campaign.stats?.delivered || 0} delivered</span>
-                          </div>
-                          <div className="flex items-center">
-                            <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
-                            <span className="text-gray-600">{campaign.stats?.opens || 0} opens</span>
-                          </div>
-                          <div className="flex items-center">
-                            <div className="w-2 h-2 bg-pink-500 rounded-full mr-2"></div>
-                            <span className="text-gray-600">{campaign.stats?.clicks || 0} clicks</span>
-                          </div>
-                        </div>
+                allUsers.map((user) => (
+                  <tr key={user.id} className="border-b hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-2.5 font-mono text-xs">{user.email}</td>
+                    <td className="px-4 py-2.5">
+                      {user.firstName || user.lastName
+                        ? `${user.firstName || ""} ${user.lastName || ""}`.trim()
+                        : <span className="text-muted-foreground">-</span>}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs">{user.phone || <span className="text-muted-foreground">-</span>}</td>
+                    <td className="px-4 py-2.5">{typeBadge(user.userType)}</td>
+                    <td className="px-4 py-2.5">{statusBadge(user.status)}</td>
+                    <td className="px-4 py-2.5 text-xs">{user.country || "-"}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex gap-1">
+                        {user.consentEmail && <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-green-50 text-green-700 border-green-200">Email</Badge>}
+                        {user.consentSms && <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-blue-50 text-blue-700 border-blue-200">SMS</Badge>}
+                        {!user.consentEmail && !user.consentSms && <span className="text-muted-foreground text-xs">-</span>}
                       </div>
-                    </Link>
-                  ))}
-                </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(user)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => {
+                            if (confirm(`Delete ${user.email}?`)) {
+                              deleteMutation.mutate(user.id);
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
-              <Link href="/campaigns">
-                <Button variant="ghost" className="w-full mt-4 text-purple-600 hover:bg-purple-50">
-                  View All Campaigns
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </div>
+            </tbody>
+          </table>
 
-        {/* Quick Actions */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="modern-card border border-gray-200 p-6 text-center">
-            <div className="w-12 h-12 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <Mail className="h-6 w-6 text-white" />
+          {/* Infinite scroll trigger */}
+          <div ref={loadMoreRef} className="h-1" />
+          {isFetchingNextPage && (
+            <div className="flex items-center justify-center py-4 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading more...
             </div>
-            <h3 className="font-semibold text-gray-800 mb-2">Create New Campaign</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Launch targeted email campaigns to engage your users
-            </p>
-            <Link href="/campaigns/new">
-              <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600">
-                Create Campaign
-              </Button>
-            </Link>
-          </div>
-
-          <div className="modern-card border border-gray-200 p-6 text-center">
-            <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <ShoppingCart className="h-6 w-6 text-white" />
+          )}
+          {!isLoading && allUsers.length > 0 && !hasNextPage && (
+            <div className="text-center py-3 text-xs text-muted-foreground border-t">
+              Showing all {allUsers.length} of {total} users
             </div>
-            <h3 className="font-semibold text-gray-800 mb-2">Export Data</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Export user data and segments for external use
-            </p>
-            <Link href="/exports">
-              <Button variant="outline" className="w-full border-blue-500 text-blue-600 hover:bg-blue-50">
-                Export CSV
-              </Button>
-            </Link>
-          </div>
-
-          <div className="modern-card border border-gray-200 p-6 text-center">
-            <div className="w-12 h-12 bg-gradient-to-r from-green-500 to-emerald-500 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <Target className="h-6 w-6 text-white" />
-            </div>
-            <h3 className="font-semibold text-gray-800 mb-2">Manage Segments</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Create and manage user segments for targeting
-            </p>
-            <Link href="/segments">
-              <Button variant="outline" className="w-full border-green-500 text-green-600 hover:bg-green-50">
-                View Segments
-              </Button>
-            </Link>
-          </div>
+          )}
         </div>
       </div>
+
+      {/* Add/Edit Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={(open) => !open && closeDialog()}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingUser ? "Edit User" : "Add User"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 mt-2">
+            <div>
+              <Label>Email *</Label>
+              <Input value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="user@example.com" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>First Name</Label>
+                <Input value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} />
+              </div>
+              <div>
+                <Label>Last Name</Label>
+                <Input value={formData.lastName} onChange={(e) => setFormData({ ...formData, lastName: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <Label>Phone</Label>
+              <Input value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="+386..." />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>User Type</Label>
+                <Select value={formData.userType} onValueChange={(v) => setFormData({ ...formData, userType: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="loyalty">Loyalty</SelectItem>
+                    <SelectItem value="newsletter">Newsletter</SelectItem>
+                    <SelectItem value="cold">Cold</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select value={formData.status} onValueChange={(v) => setFormData({ ...formData, status: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="unsubscribed">Unsubscribed</SelectItem>
+                    <SelectItem value="bounced">Bounced</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Country</Label>
+                <Input value={formData.country} onChange={(e) => setFormData({ ...formData, country: e.target.value })} placeholder="BA" />
+              </div>
+              <div>
+                <Label>City</Label>
+                <Input value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} />
+              </div>
+              <div>
+                <Label>Language</Label>
+                <Input value={formData.language} onChange={(e) => setFormData({ ...formData, language: e.target.value })} placeholder="bs" />
+              </div>
+            </div>
+            <div className="flex gap-6">
+              <div className="flex items-center gap-2">
+                <Switch checked={formData.consentEmail} onCheckedChange={(v) => setFormData({ ...formData, consentEmail: v })} />
+                <Label>Email consent</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch checked={formData.consentSms} onCheckedChange={(v) => setFormData({ ...formData, consentSms: v })} />
+                <Label>SMS consent</Label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={closeDialog}>Cancel</Button>
+              <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+                <Save className="h-4 w-4 mr-2" />
+                {saveMutation.isPending ? "Saving..." : editingUser ? "Update" : "Create"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
