@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Palette, Type, Maximize, Image, MessageSquare, FileText, Save } from "lucide-react";
+import { Palette, Type, Maximize, MessageSquare, FileText, Save } from "lucide-react";
 
 interface BrandbookData {
   id: string;
@@ -20,7 +20,6 @@ interface BrandbookData {
   spacing: Record<string, string>;
   borderRadius: Record<string, string>;
   shadows: Record<string, string>;
-  logos: Record<string, string>;
   brandVoice: {
     tone: string;
     personality: string[];
@@ -154,7 +153,6 @@ export default function Brandbook() {
           <TabsTrigger value="colors"><Palette className="w-4 h-4 mr-1.5" />Colors</TabsTrigger>
           <TabsTrigger value="typography"><Type className="w-4 h-4 mr-1.5" />Typography</TabsTrigger>
           <TabsTrigger value="spacing"><Maximize className="w-4 h-4 mr-1.5" />Spacing</TabsTrigger>
-          <TabsTrigger value="logos"><Image className="w-4 h-4 mr-1.5" />Logos</TabsTrigger>
           <TabsTrigger value="voice"><MessageSquare className="w-4 h-4 mr-1.5" />Brand Voice</TabsTrigger>
           <TabsTrigger value="guidelines"><FileText className="w-4 h-4 mr-1.5" />Guidelines</TabsTrigger>
         </TabsList>
@@ -252,31 +250,6 @@ export default function Brandbook() {
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="logos">
-          <Card>
-            <CardHeader><CardTitle>Brand Logos</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              {["primary", "secondary", "icon"].map((type) => (
-                <div key={type}>
-                  <Label className="capitalize">{type} Logo URL</Label>
-                  <Input
-                    value={(brandbook.logos as any)?.[type] || ""}
-                    onChange={(e) => updateField(`logos.${type}`, e.target.value)}
-                    placeholder={`https://.../${type}-logo.svg`}
-                  />
-                  {(brandbook.logos as any)?.[type] && (
-                    <img
-                      src={(brandbook.logos as any)[type]}
-                      alt={`${type} logo`}
-                      className="h-16 mt-2 object-contain bg-gray-50 p-2 rounded"
-                    />
-                  )}
-                </div>
-              ))}
             </CardContent>
           </Card>
         </TabsContent>
