@@ -412,10 +412,11 @@ This section controls the look and feel of ALL AI-generated images. Edit this to
 - 40% niche (medium volume, targeted audience)
 - 30% branded (custom brand hashtags)
 
-## Video Content (MiniMax Video 01)
-- Text-to-video: describe the scene, mood, and action
-- Image-to-video: animate a still image with subtle motion
-- Best for: product showcases, lifestyle scenes, brand moments
+## Video Content (Kling V3)
+- Text-to-video: describe the scene, mood, and action (3-15 seconds, cinematic 1080p)
+- Image-to-video: animate a still image with natural motion and fluid movement
+- Native audio generation supported
+- Best for: product showcases, lifestyle scenes, brand moments, cinematic content
 
 ## Visual Direction
 Inherited from Creative Director config. All images follow the same visual identity as email campaigns. Reads from Creative Director's "Visual Direction" section at runtime.
@@ -426,7 +427,7 @@ All captions MUST match the brandbook's voice and tone. Emojis should be platfor
 - generate_story - Vertical 9:16 content, optional video via MiniMax
 - generate_reel_cover - Eye-catching 9:16 thumbnail for reels/TikTok
 - generate_carousel - Multi-slide carousel with AI-planned narrative arc
-- generate_video - MiniMax text-to-video or image-to-video
+- generate_video - Kling V3 text-to-video or image-to-video (cinematic 1080p, 3-15s)
 - get_content_calendar - AI content calendar (week/month) with topics and posting times
 - list_posts - Browse existing social media posts with filters`,
     guardrails: `- NEVER ask clarifying questions for simple requests - use creative judgment

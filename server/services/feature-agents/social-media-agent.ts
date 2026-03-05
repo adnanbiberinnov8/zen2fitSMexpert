@@ -266,7 +266,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
 
           if (process.env.FAL_KEY) {
             if (params.generateVideo) {
-              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: logoRef });
+              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: logoRef, duration: '5', aspectRatio: '9:16' });
               videoId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
             } else {
@@ -459,11 +459,12 @@ Slide 1 = hook, middle = value, last = CTA.`
 
     {
       name: 'generate_video',
-      description: 'Generate a video using MiniMax Video 01. Can do text-to-video or animate a still image.',
+      description: 'Generate a cinematic video using Kling V3. Text-to-video or animate a still image. 3-15 seconds, 1080p.',
       parameters: z.object({
         topic: z.string().describe('Video topic/prompt'),
         sourceImageUrl: z.string().optional().describe('Optional still image URL to animate (image-to-video)'),
         platform: z.enum(['instagram', 'tiktok', 'facebook', 'linkedin']).optional().default('instagram'),
+        duration: z.enum(['3', '5', '8', '10', '12', '15']).optional().default('5').describe('Video duration in seconds'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -485,6 +486,8 @@ Slide 1 = hook, middle = value, last = CTA.`
           const result = await falAiService.generateVideo({
             prompt,
             sourceImageUrl: sourceImage,
+            duration: params.duration,
+            aspectRatio: '9:16',
           });
 
           const postId = nanoid();

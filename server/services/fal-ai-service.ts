@@ -31,6 +31,9 @@ const SOCIAL_MEDIA_DIMENSIONS: Record<string, { width: number; height: number; a
   "linkedin-post": { width: 1200, height: 627, aspectRatio: "16:9" },
 };
 
+// Appended to ALL image/video prompts to prevent AI text hallucination
+const NO_TEXT_SUFFIX = " Do NOT include any text, letters, words, watermarks, logos, or typography in the generated image.";
+
 function getFalKey(): string {
   const key = process.env.FAL_KEY;
   if (!key) throw new Error("FAL_KEY environment variable is not set");
@@ -293,8 +296,9 @@ export const falAiService = {
     });
 
     try {
+      const safePrompt = params.prompt + NO_TEXT_SUFFIX;
       const input: Record<string, any> = {
-        prompt: params.prompt,
+        prompt: safePrompt,
         num_images: 1,
       };
       if (params.referenceImageUrl) {
@@ -373,8 +377,9 @@ export const falAiService = {
     });
 
     try {
+      const safePrompt = params.prompt + NO_TEXT_SUFFIX;
       const input: Record<string, any> = {
-        prompt: params.prompt,
+        prompt: safePrompt,
         aspect_ratio: dims.aspectRatio,
         num_images: 1,
       };
@@ -433,34 +438,41 @@ export const falAiService = {
   async generateVideo(params: {
     prompt: string;
     sourceImageUrl?: string;
+    duration?: string;
+    aspectRatio?: string;
   }) {
     const startTime = Date.now();
     const id = nanoid();
     const model = params.sourceImageUrl
-      ? "fal-ai/minimax/video-01/image-to-video"
-      : "fal-ai/minimax/video-01";
+      ? "fal-ai/kling-video/v3/standard/image-to-video"
+      : "fal-ai/kling-video/v3/standard/text-to-video";
+
+    const safePrompt = params.prompt + NO_TEXT_SUFFIX;
 
     await db.insert(generatedImagesTable).values({
       id,
       type: "social-video",
       status: "processing",
       sourceImageUrl: params.sourceImageUrl,
-      prompt: params.prompt,
+      prompt: safePrompt,
       parameters: params,
       falModel: model,
     });
 
     try {
       const input: Record<string, any> = {
-        prompt: params.prompt,
+        prompt: safePrompt,
+        duration: params.duration || "5",
+        aspect_ratio: params.aspectRatio || "9:16",
+        negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography",
       };
       if (params.sourceImageUrl) {
-        input.image_url = params.sourceImageUrl;
+        input.start_image_url = params.sourceImageUrl;
       }
 
       const result = await falRequest(model, input);
       const videoUrl = result.video?.url || result.videos?.[0]?.url;
-      if (!videoUrl) throw new Error("No video returned from MiniMax Video 01");
+      if (!videoUrl) throw new Error("No video returned from Kling V3");
 
       const stored = await downloadAndStore(videoUrl, "video");
       const processingTimeMs = Date.now() - startTime;
