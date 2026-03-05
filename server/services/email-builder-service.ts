@@ -118,6 +118,8 @@ function toEmailTemplate(row: typeof emailTemplatesTable.$inferSelect): EmailTem
     }) as EmailTemplate["globalConfig"],
     utmConfig: row.utmConfig as EmailTemplate["utmConfig"],
     status: (row.status ?? "draft") as EmailTemplate["status"],
+    sendgridTemplateId: row.sendgridTemplateId ?? undefined,
+    sendgridVersionId: row.sendgridVersionId ?? undefined,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   };
@@ -396,6 +398,9 @@ class EmailBuilderService {
   }
 
   async renderTemplate(templateId: string, context?: Record<string, any>, language?: string): Promise<string> {
+    // Preload brand settings for {{brand.*}} / {{header.*}} / {{footer.*}} variable resolution
+    await getBrandSettings();
+
     const [row] = await db.select().from(emailTemplatesTable)
       .where(eq(emailTemplatesTable.id, templateId))
       .limit(1);
@@ -520,6 +525,53 @@ class EmailBuilderService {
 
   interpolateTemplate(template: string, config: Record<string, any>): string {
     let result = template;
+
+    // Resolve {{brand.*}} and {{header.*}} / {{footer.*}} variables from Brand Settings
+    const brand = brandCache.data || {};
+    const brandVars: Record<string, string> = {
+      // brand.* namespace
+      'brand.name': brand.brandName || '',
+      'brand.logo': brand.logoUrl || '',
+      'brand.logoWidth': brand.logoWidth || '150px',
+      'brand.logoAlt': brand.logoAlt || brand.brandName || '',
+      'brand.url': brand.websiteUrl || '#',
+      'brand.slogan': brand.slogan || '',
+      'brand.footerLogo': brand.footerLogoUrl || brand.logoUrl || '',
+      'brand.footerLogoWidth': String(brand.footerLogoWidth || 111),
+      'brand.email': brand.contactEmail || '',
+      'brand.phone': brand.contactPhone || '',
+      'brand.fromEmail': brand.fromEmail || '',
+      'brand.fromName': brand.fromName || '',
+      'brand.company': brand.companyName || '',
+      'brand.address': brand.companyAddress || '',
+      'brand.termsUrl': brand.termsUrl || '#',
+      'brand.termsText': brand.termsText || 'Terms & Conditions',
+      'brand.privacyUrl': brand.privacyUrl || '#',
+      'brand.privacyText': brand.privacyText || 'Privacy Policy',
+      'brand.loyaltyUrl': brand.loyaltyUrl || '#',
+      'brand.loyaltyText': brand.loyaltyText || 'Loyalty Program Terms',
+      'brand.consent': brand.consentText || '',
+      // header.* aliases
+      'header.url': brand.websiteUrl || '#',
+      'header.logo': brand.logoUrl || '',
+      'header.logoWidth': brand.logoWidth || '150px',
+      'header.logoAlt': brand.logoAlt || brand.brandName || '',
+      // footer.* aliases
+      'footer.logo': brand.footerLogoUrl || brand.logoUrl || '',
+      'footer.logoWidth': String(brand.footerLogoWidth || 111),
+      'footer.url': brand.websiteUrl || '#',
+      'footer.email': brand.contactEmail || '',
+      'footer.phone': brand.contactPhone || '',
+      'footer.company': brand.companyName || '',
+      'footer.address': brand.companyAddress || '',
+    };
+
+    for (const [key, value] of Object.entries(brandVars)) {
+      const regex = new RegExp(`\\{\\{\\s*${key.replace(/\./g, '\\.')}\\s*\\}\\}`, 'g');
+      result = result.replace(regex, value);
+    }
+
+    // Resolve module config variables
     for (const [key, value] of Object.entries(config)) {
       const regex = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g');
       result = result.replace(regex, String(value || ''));
