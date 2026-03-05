@@ -278,7 +278,7 @@ export function GlobalAIAssistant() {
 
   // Chat mutation
   const chatMutation = useMutation({
-    mutationFn: async ({ message, feature }: { message: string; feature: string }) => {
+    mutationFn: async ({ message, feature, context }: { message: string; feature: string; context?: Record<string, any> }) => {
       const conversationHistory = messages.slice(-10).map(m => ({
         role: m.role,
         content: m.content
@@ -291,7 +291,7 @@ export function GlobalAIAssistant() {
         body: JSON.stringify({
           message,
           conversationHistory,
-          context: { source: 'global-assistant' }
+          context: context || { source: 'global-assistant' }
         })
       });
 
@@ -444,11 +444,22 @@ export function GlobalAIAssistant() {
     setTimeout(scrollToBottom, 50);
 
     if (features.length > 1) {
-      // Multi-feature request: fire sequentially
+      // Multi-feature request: fire sequentially, passing first result as context to second
       const runSequential = async () => {
+        let previousResult: any = null;
         for (const feature of features) {
           setCurrentFeature(feature);
-          await chatMutation.mutateAsync({ message: trimmedInput, feature });
+          const context: Record<string, any> = { source: 'global-assistant' };
+          if (previousResult) {
+            context.campaignContext = {
+              contentPlan: previousResult.result?.data?.contentPlan,
+              heroImageUrl: previousResult.result?.data?.heroImageUrl,
+              sourceFeature: 'creative-director',
+              brief: trimmedInput,
+            };
+          }
+          const res = await chatMutation.mutateAsync({ message: trimmedInput, feature, context });
+          previousResult = res?.data;
         }
       };
       runSequential();

@@ -155,6 +155,14 @@ export class SocialMediaAgent extends BaseFeatureAgent {
 ## Visual Direction
 Inherited from Creative Director config at runtime. All images follow the same visual identity as email campaigns.
 
+## Cross-Channel Consistency (CRITICAL)
+When a campaignContext is provided in the Current Context, it means an email was JUST created for the SAME brief.
+You MUST create social media content that tells the SAME story with the SAME visual feel:
+- Use the heroImagePrompt / midImagePrompt / closingImagePrompt from contentPlan as the basis for your image prompts
+- Pass the email's image prompt (adapted for social dimensions) via the imagePrompt parameter
+- Keep the same tone, mood, colors, and subjects — the social post should feel like it belongs to the same campaign
+- If heroImageUrl is provided, you may use it as sourceImageUrl for video generation
+
 ## You are NOT a chatbot. Take the request and deliver content immediately.`;
 
   protected skills: AgentSkill[] = [
@@ -166,6 +174,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
         topic: z.string().describe('What the post is about'),
         tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring']).optional().default('professional'),
         format: z.enum(['square', 'portrait', 'landscape']).optional().describe('Image format override'),
+        imagePrompt: z.string().optional().describe('Explicit image prompt to use (e.g. from campaignContext.contentPlan.heroImagePrompt for cross-channel consistency)'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -187,11 +196,13 @@ Inherited from Creative Director config at runtime. All images follow the same v
           else if (params.format === 'landscape') preset = 'facebook-post';
           const dims = falAiService.getSocialMediaDimensions()[preset];
 
-          // Generate image — pass brand logo as reference if mentioned
+          // Generate image — use explicit prompt if provided (cross-channel consistency), otherwise generate
           const styleNote = visualDirection
             ? `Style: ${visualDirection}`
             : 'Professional marketing photography, clean modern design.';
-          const imagePrompt = `Social media ${params.platform} post about ${params.topic}. ${styleNote}`;
+          const imagePrompt = params.imagePrompt
+            ? `${params.imagePrompt}. Adapted for ${params.platform} social media post. ${styleNote}`
+            : `Social media ${params.platform} post about ${params.topic}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
           let imageId: string | undefined;
@@ -242,6 +253,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
         topic: z.string().describe('What the story is about'),
         generateVideo: z.boolean().optional().default(false).describe('Generate video instead of image'),
         tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring']).optional().default('casual'),
+        imagePrompt: z.string().optional().describe('Explicit image prompt for cross-channel consistency'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -257,7 +269,9 @@ Inherited from Creative Director config at runtime. All images follow the same v
           });
 
           const styleNote = visualDirection || 'Professional marketing photography.';
-          const imagePrompt = `Vertical story content for ${params.platform} about ${params.topic}. ${styleNote}`;
+          const imagePrompt = params.imagePrompt
+            ? `${params.imagePrompt}. Vertical 9:16 format for ${params.platform}. ${styleNote}`
+            : `Vertical story content for ${params.platform} about ${params.topic}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
           let imageId: string | undefined;
@@ -314,13 +328,16 @@ Inherited from Creative Director config at runtime. All images follow the same v
       parameters: z.object({
         platform: z.enum(['instagram', 'tiktok']).describe('Target platform'),
         topic: z.string().describe('What the reel is about'),
+        imagePrompt: z.string().optional().describe('Explicit image prompt for cross-channel consistency'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
           const visualDirection = await getVisualDirection();
           const styleNote = visualDirection || 'Bold, eye-catching thumbnail.';
-          const imagePrompt = `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. ${styleNote}`;
+          const imagePrompt = params.imagePrompt
+            ? `${params.imagePrompt}. Vertical 9:16 reel cover for ${params.platform}. ${styleNote}`
+            : `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. ${styleNote}`;
 
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let imageUrl: string | undefined;
