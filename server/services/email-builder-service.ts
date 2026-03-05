@@ -429,10 +429,13 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...(templateModule as any).config };
 
-      // Base language (EN): always programmatic render from config.
-      // Translations: use baked HTML from languages field or module.htmlTemplate.
+      // Reusable/global modules: always use baked template.
+      // Editable modules: EN = programmatic from config, other langs = baked HTML.
       let templateToUse = "";
-      if (selectedLang !== "en") {
+      if (module.isReusable) {
+        const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+        templateToUse = langContent || module.htmlTemplate || "";
+      } else if (selectedLang !== "en") {
         const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
         templateToUse = langContent || module.htmlTemplate || "";
       }
@@ -481,12 +484,15 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...templateModule.config };
 
-      // For base language (EN): always use programmatic render from config values
-      // (ignore baked htmlTemplate and language templates).
-      // For translations: use language-specific baked HTML if available,
-      // then fall back to module.htmlTemplate, then programmatic render.
+      // Reusable/global modules (header, footer): always use their baked htmlTemplate
+      // since they are locked and content is managed at module level.
+      // Editable modules: for EN use programmatic render from config values;
+      // for translations use language-specific baked HTML.
       let templateToUse = "";
-      if (selectedLang !== "en") {
+      if (module.isReusable) {
+        const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+        templateToUse = langContent || module.htmlTemplate || "";
+      } else if (selectedLang !== "en") {
         const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
         templateToUse = langContent || module.htmlTemplate || "";
       }
