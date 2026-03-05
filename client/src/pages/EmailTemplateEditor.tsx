@@ -4937,17 +4937,22 @@ export default function EmailTemplateEditor() {
   const fetchPreview = async () => {
     setPreviewLoading(true);
     try {
+      // Use refs to get latest state (avoids stale closure in useEffect)
+      const currentModules = modulesRef.current;
+      const currentPerLangModules = perLanguageModulesRef.current;
+      const currentLangVersions = languageVersionsRef.current;
+
       // Compute current modules (respects detached language state)
-      const langVersion = languageVersions[selectedLanguage];
+      const langVersion = currentLangVersions[selectedLanguage];
       const isDetached = langVersion?.isDetached || false;
-      const effectiveModules = isDetached && perLanguageModules[selectedLanguage] 
-        ? perLanguageModules[selectedLanguage]! 
-        : modules;
-      
-      const modulesToRender = effectiveModules.length > 0 
+      const effectiveModules = isDetached && currentPerLangModules[selectedLanguage]
+        ? currentPerLangModules[selectedLanguage]!
+        : currentModules;
+
+      const modulesToRender = effectiveModules.length > 0
         ? effectiveModules.map((m, idx) => ({
             moduleId: m.moduleId,
-            config: m.config,
+            config: { ...m.module?.config, ...m.config },
             order: idx + 1,
           }))
         : (template?.modules || []).map((m, idx) => ({
@@ -4955,7 +4960,7 @@ export default function EmailTemplateEditor() {
             config: m.config,
             order: idx + 1,
           }));
-      
+
       const templateData = {
         name,
         modules: modulesToRender,
