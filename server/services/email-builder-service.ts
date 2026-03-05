@@ -429,15 +429,14 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...(templateModule as any).config };
 
-      // Use language-specific HTML from module if available
+      // For base language (EN), use programmatic render from config values.
+      // For translations, use baked HTML from languages field.
       let templateToUse = module.htmlTemplate;
-      const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-      const enLangContent = module.languages && (module.languages as any)["en"]?.htmlTemplate;
-
-      if (langContent) {
-        templateToUse = langContent;
-      } else if (enLangContent) {
-        templateToUse = enLangContent;
+      if (selectedLang !== "en") {
+        const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+        if (langContent) {
+          templateToUse = langContent;
+        }
       }
 
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
@@ -484,20 +483,15 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...templateModule.config };
 
-      // For global modules (header/footer), use language-specific HTML from languages field
-      // For other modules, use htmlTemplate field with language fallback
+      // For the base language (EN), always use programmatic render from config values.
+      // For other languages, use language-specific baked HTML if available.
       let templateToUse = module.htmlTemplate;
-      const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-      const enLangContent = module.languages && (module.languages as any)["en"]?.htmlTemplate;
-
-      if (langContent) {
-        // Use language-specific content if available
-        templateToUse = langContent;
-      } else if (enLangContent) {
-        // Fall back to SL language content
-        templateToUse = enLangContent;
+      if (selectedLang !== "en") {
+        const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
+        if (langContent) {
+          templateToUse = langContent;
+        }
       }
-      // Otherwise use main htmlTemplate field (legacy/default)
 
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
       bodyHtml += renderedHtml;
