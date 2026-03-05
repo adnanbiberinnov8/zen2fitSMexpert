@@ -45,7 +45,7 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
 
   const submitData = await submitRes.json();
 
-  // If result is already available (synchronous)
+  // If result is already available (synchronous response)
   if (submitData.images || submitData.image) {
     return submitData;
   }
@@ -53,34 +53,61 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
   // Poll for result
   const requestId = submitData.request_id;
   if (!requestId) {
+    // No request_id and no images — check if it's a direct result with different shape
+    console.log("[fal.ai] Unexpected response (no request_id, no images):", JSON.stringify(submitData).slice(0, 500));
     return submitData;
   }
+
+  console.log(`[fal.ai] Job submitted: ${requestId} for model ${model}`);
 
   const statusUrl = `${FAL_API_BASE}/${model}/requests/${requestId}/status`;
   const resultUrl = `${FAL_API_BASE}/${model}/requests/${requestId}`;
 
-  for (let i = 0; i < 120; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  // Poll: 60 attempts × 3s = 3 minutes, then 20 × 6s = 2 more minutes = 5 min total
+  const FAST_POLLS = 60;
+  const SLOW_POLLS = 20;
+  const FAST_INTERVAL = 3000;
+  const SLOW_INTERVAL = 6000;
 
-    const statusRes = await fetch(statusUrl, {
-      headers: { Authorization: `Key ${key}` },
-    });
+  for (let i = 0; i < FAST_POLLS + SLOW_POLLS; i++) {
+    const interval = i < FAST_POLLS ? FAST_INTERVAL : SLOW_INTERVAL;
+    await new Promise((resolve) => setTimeout(resolve, interval));
 
-    if (!statusRes.ok) continue;
-
-    const status = await statusRes.json();
-    if (status.status === "COMPLETED") {
-      const resultRes = await fetch(resultUrl, {
+    try {
+      const statusRes = await fetch(statusUrl, {
         headers: { Authorization: `Key ${key}` },
       });
-      if (resultRes.ok) return resultRes.json();
-    }
-    if (status.status === "FAILED") {
-      throw new Error(`fal.ai job failed: ${status.error || "Unknown error"}`);
+
+      if (!statusRes.ok) {
+        console.log(`[fal.ai] Status check ${i + 1} failed: ${statusRes.status}`);
+        continue;
+      }
+
+      const status = await statusRes.json();
+      console.log(`[fal.ai] Poll ${i + 1}: status=${status.status}`);
+
+      if (status.status === "COMPLETED") {
+        const resultRes = await fetch(resultUrl, {
+          headers: { Authorization: `Key ${key}` },
+        });
+        if (resultRes.ok) {
+          const result = await resultRes.json();
+          console.log(`[fal.ai] Job ${requestId} completed, got ${result.images?.length || 0} images`);
+          return result;
+        }
+        console.log(`[fal.ai] Result fetch failed: ${resultRes.status}`);
+      }
+
+      if (status.status === "FAILED") {
+        throw new Error(`fal.ai job failed: ${status.error || JSON.stringify(status)}`);
+      }
+    } catch (err: any) {
+      if (err.message.startsWith("fal.ai job failed")) throw err;
+      console.log(`[fal.ai] Poll ${i + 1} error: ${err.message}`);
     }
   }
 
-  throw new Error("fal.ai job timed out after 4 minutes");
+  throw new Error(`fal.ai job timed out after 5 minutes (request_id: ${requestId})`);
 }
 
 async function downloadAndStore(imageUrl: string, prefix: string): Promise<{ objectKey: string; cdnUrl: string }> {
