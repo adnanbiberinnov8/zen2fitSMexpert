@@ -23,8 +23,8 @@ const FAL_PRICING: Record<string, number> = {
   'fal-ai/nano-banana-2': 0.08,           // $0.08 per image
   'fal-ai/flux-pro/v1.1': 0.05,           // $0.05 per image
   'fal-ai/leffa': 0.10,                   // $0.10 per virtual try-on
-  'fal-ai/kling-video/v3/standard/text-to-video': 0.30,  // $0.30 per video
-  'fal-ai/kling-video/v3/standard/image-to-video': 0.30, // $0.30 per video
+  'fal-ai/kling-video/v3/standard/text-to-video': 2.50,  // $2.50 per video
+  'fal-ai/kling-video/v3/standard/image-to-video': 2.50, // $2.50 per video
 };
 
 function getFalCost(model: string): number {
