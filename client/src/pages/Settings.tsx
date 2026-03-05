@@ -1051,11 +1051,10 @@ function BrandSettingsSection() {
 
   const saveMutation = useMutation({
     mutationFn: async (data: BrandSettings) => {
-      const res = await apiRequest("/api/settings/brand", "PUT", { value: data });
-      return res.json();
+      await apiRequest("/api/settings/brand", "PUT", { value: data });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/settings/brand"] });
+    onSuccess: (_data, variables) => {
+      queryClient.setQueryData(["/api/settings/brand"], { key: "brand", value: variables });
       toast({ title: "Brand settings saved" });
     },
     onError: () => {
