@@ -7,9 +7,7 @@ import { instagramService } from "../services/instagram-service.js";
 
 const router = Router();
 
-const APP_URL = process.env.APP_URL || process.env.REPLIT_DEV_DOMAIN
-  ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-  : 'https://z2f.innovate.si';
+const APP_URL = process.env.APP_URL || 'https://z2f.innovate.si';
 
 // GET /api/instagram/auth-url - Generate OAuth authorization URL
 router.get("/auth-url", (_req, res) => {
