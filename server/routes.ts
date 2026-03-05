@@ -59,6 +59,7 @@ import brandbookRouter from "./routes/brandbook";
 import agentConfigsEditorRouter from "./routes/agent-configs-editor";
 import humanModelsRouter from "./routes/human-models";
 import aiImagesRouter from "./routes/ai-images";
+import storageRouter from "./routes/storage";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -1245,6 +1246,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use('/api/agent-configs-editor', agentConfigsEditorRouter);
   app.use('/api/human-models', humanModelsRouter);
   app.use('/api/ai', aiImagesRouter);
+
+  // Storage proxy (serves S3 files through CDP URL)
+  app.use('/api/storage', storageRouter);
 
   // Seed defaults on startup
   emailBuilderService.seedDefaultModules().catch(err =>

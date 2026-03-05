@@ -91,11 +91,12 @@ export async function uploadToExternalS3(
       Body: buffer,
       ContentType: contentType,
       CacheControl: "public, max-age=31536000",
-      ACL: "public-read",
     })
   );
 
-  const cdnUrl = `${config.cdnBaseUrl}/${objectKey}`;
+  // Return a relative URL that goes through our storage proxy
+  // instead of a direct S3/Tigris URL that may have access restrictions
+  const cdnUrl = `/api/storage/${objectKey}`;
 
   return { objectKey, cdnUrl };
 }
@@ -167,9 +168,8 @@ export async function getFromExternalS3(objectKey: string): Promise<{ stream: Re
 }
 
 export function getExternalCdnUrl(objectKey: string): string | null {
-  const config = getExternalS3Config();
-  if (!config) {
+  if (!isExternalS3Configured()) {
     return null;
   }
-  return `${config.cdnBaseUrl}/${objectKey}`;
+  return `/api/storage/${objectKey}`;
 }
