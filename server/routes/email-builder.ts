@@ -8,8 +8,66 @@ import { nanoid } from "nanoid";
 import { pimService } from "../services/pim-service.js";
 import { translateHtmlTemplate, translateToMultipleLanguages } from "../services/translation-service.js";
 import { getNecigBaseUrl, isNecigConfigured } from "../services/countdown-service.js";
+import { sendGridService } from "../services/sendgrid-service.js";
+import { emailTemplatesTable } from "../../shared/pg-schema.js";
 
 const router = Router();
+
+/**
+ * Sync a CDP email template to SendGrid as a Dynamic Template.
+ * Creates the SG template on first save, then updates the version on subsequent edits.
+ * Runs in background (fire-and-forget) so it doesn't slow down the UI.
+ */
+async function syncTemplateToSendGrid(template: any, req: Request) {
+  if (!sendGridService.isConfigured()) return;
+
+  try {
+    let sgTemplateId = template.sendgridTemplateId;
+    let sgVersionId = template.sendgridVersionId;
+
+    // 1. Create SendGrid template if doesn't exist yet
+    if (!sgTemplateId) {
+      const created = await sendGridService.createDynamicTemplate(`CDP: ${template.name}`);
+      if (!created) return;
+      sgTemplateId = created.templateId;
+    }
+
+    // 2. Render the HTML
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const baseUrl = `${protocol}://${host}`;
+
+    const htmlContent = await emailBuilderService.renderTemplateData({
+      modules: template.modules || [],
+      globalConfig: template.globalConfig || { fontFamily: 'Arial, sans-serif', backgroundColor: '#ffffff', contentWidth: '600px' },
+      preheader: template.preheader,
+      utmConfig: template.utmConfig,
+      name: template.name,
+    }, undefined, baseUrl);
+
+    // 3. Create or update the version
+    const version = await sendGridService.upsertTemplateVersion(sgTemplateId, sgVersionId || null, {
+      name: template.name,
+      subject: template.subject || '{{subject}}',
+      htmlContent,
+    });
+
+    if (!version) return;
+    sgVersionId = version.versionId;
+
+    // 4. Save the SendGrid IDs back to our DB
+    await db.update(emailTemplatesTable)
+      .set({
+        sendgridTemplateId: sgTemplateId,
+        sendgridVersionId: sgVersionId,
+      })
+      .where(eq(emailTemplatesTable.id, template._id || template.id));
+
+    console.log(`[SendGrid Sync] Template "${template.name}" synced → ${sgTemplateId}`);
+  } catch (error) {
+    console.error('[SendGrid Sync] Failed:', error);
+  }
+}
 
 router.get("/countdown-config", (_req: Request, res: Response) => {
   res.json({
@@ -118,6 +176,12 @@ router.post("/templates", async (req: Request, res: Response) => {
   try {
     const validated = insertEmailTemplateSchema.parse(req.body);
     const template = await emailBuilderService.createTemplate(validated);
+
+    // Sync to SendGrid in background
+    syncTemplateToSendGrid(template, req).catch((err) =>
+      console.error("[SendGrid Sync] Error on create:", err)
+    );
+
     res.status(201).json(template);
   } catch (error: any) {
     console.error("Error creating template:", error);
@@ -131,6 +195,12 @@ router.patch("/templates/:id", async (req: Request, res: Response) => {
     if (!template) {
       return res.status(404).json({ error: "Template not found" });
     }
+
+    // Sync to SendGrid in background
+    syncTemplateToSendGrid(template, req).catch((err) =>
+      console.error("[SendGrid Sync] Error on update:", err)
+    );
+
     res.json(template);
   } catch (error: any) {
     console.error("Error updating template:", error);
@@ -140,10 +210,20 @@ router.patch("/templates/:id", async (req: Request, res: Response) => {
 
 router.delete("/templates/:id", async (req: Request, res: Response) => {
   try {
+    // Get template first to check for SendGrid ID
+    const template = await emailBuilderService.getTemplateById(req.params.id);
     const deleted = await emailBuilderService.deleteTemplate(req.params.id);
     if (!deleted) {
       return res.status(404).json({ error: "Template not found" });
     }
+
+    // Delete from SendGrid in background
+    if (template?.sendgridTemplateId) {
+      sendGridService.deleteDynamicTemplate(template.sendgridTemplateId).catch((err) =>
+        console.error("[SendGrid Sync] Error on delete:", err)
+      );
+    }
+
     res.json({ success: true });
   } catch (error: any) {
     console.error("Error deleting template:", error);

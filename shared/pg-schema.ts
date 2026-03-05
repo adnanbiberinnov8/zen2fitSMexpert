@@ -254,6 +254,8 @@ export const emailTemplatesTable = pgTable(
     }),
     utmConfig: jsonb("utm_config"),
     status: varchar("status", { length: 20 }).default("draft"),
+    sendgridTemplateId: varchar("sendgrid_template_id", { length: 255 }),
+    sendgridVersionId: varchar("sendgrid_version_id", { length: 255 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },

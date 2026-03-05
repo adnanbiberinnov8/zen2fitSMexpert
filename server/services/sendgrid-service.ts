@@ -296,6 +296,112 @@ export class SendGridService {
       throw error;
     }
   }
+
+  /**
+   * Create a SendGrid Dynamic Template
+   */
+  async createDynamicTemplate(name: string): Promise<{ templateId: string } | null> {
+    if (!this.isConfigured()) return null;
+
+    try {
+      const response = await fetch(`${this.baseUrl}/templates`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name, generation: 'dynamic' }),
+      });
+
+      if (!response.ok) {
+        const err = await response.text();
+        console.error('[SendGrid] Failed to create template:', err);
+        return null;
+      }
+
+      const data = await response.json();
+      return { templateId: data.id };
+    } catch (error) {
+      console.error('[SendGrid] Error creating dynamic template:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Create or update a version on a SendGrid Dynamic Template
+   */
+  async upsertTemplateVersion(
+    templateId: string,
+    versionId: string | null,
+    params: { name: string; subject: string; htmlContent: string }
+  ): Promise<{ versionId: string } | null> {
+    if (!this.isConfigured()) return null;
+
+    try {
+      const body = {
+        name: params.name,
+        subject: params.subject || '{{subject}}',
+        html_content: params.htmlContent,
+        active: 1,
+      };
+
+      let response: Response;
+
+      if (versionId) {
+        // Update existing version
+        response = await fetch(`${this.baseUrl}/templates/${templateId}/versions/${versionId}`, {
+          method: 'PATCH',
+          headers: {
+            'Authorization': `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+      } else {
+        // Create new version
+        response = await fetch(`${this.baseUrl}/templates/${templateId}/versions`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+      }
+
+      if (!response.ok) {
+        const err = await response.text();
+        console.error('[SendGrid] Failed to upsert template version:', err);
+        return null;
+      }
+
+      const data = await response.json();
+      return { versionId: data.id };
+    } catch (error) {
+      console.error('[SendGrid] Error upserting template version:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Delete a SendGrid Dynamic Template
+   */
+  async deleteDynamicTemplate(templateId: string): Promise<boolean> {
+    if (!this.isConfigured()) return false;
+
+    try {
+      const response = await fetch(`${this.baseUrl}/templates/${templateId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+        },
+      });
+      return response.ok || response.status === 404;
+    } catch (error) {
+      console.error('[SendGrid] Error deleting template:', error);
+      return false;
+    }
+  }
 }
 
 export const sendGridService = new SendGridService();

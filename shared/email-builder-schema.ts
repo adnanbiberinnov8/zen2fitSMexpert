@@ -380,6 +380,8 @@ export interface EmailTemplate {
   };
   utmConfig?: UtmConfig;
   status: "draft" | "published";
+  sendgridTemplateId?: string;
+  sendgridVersionId?: string;
   created_at: Date;
   updated_at: Date;
 }
