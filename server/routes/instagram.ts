@@ -7,7 +7,7 @@ import { instagramService } from "../services/instagram-service.js";
 
 const router = Router();
 
-const APP_URL = process.env.APP_URL || 'https://z2f.innovate.si';
+const REDIRECT_URI = 'https://z2f.innovate.si/api/instagram/callback';
 
 // GET /api/instagram/auth-url - Generate OAuth authorization URL
 router.get("/auth-url", (_req, res) => {
@@ -16,8 +16,8 @@ router.get("/auth-url", (_req, res) => {
   }
 
   const state = nanoid();
-  const redirectUri = `${APP_URL}/api/instagram/callback`;
-  const url = instagramService.getAuthorizationUrl(redirectUri, state);
+  const url = instagramService.getAuthorizationUrl(REDIRECT_URI, state);
+  console.log('[Instagram OAuth] Auth URL redirect_uri:', REDIRECT_URI);
 
   res.json({ url, state });
 });
@@ -35,10 +35,10 @@ router.get("/callback", async (req, res) => {
       return res.redirect('/settings?instagram_error=no_code');
     }
 
-    const redirectUri = `${APP_URL}/api/instagram/callback`;
+    console.log('[Instagram OAuth] Token exchange redirect_uri:', REDIRECT_URI);
 
     // Exchange code for short-lived token
-    const { accessToken: shortToken, userId } = await instagramService.exchangeCodeForToken(code, redirectUri);
+    const { accessToken: shortToken, userId } = await instagramService.exchangeCodeForToken(code, REDIRECT_URI);
 
     // Exchange for long-lived token
     const { accessToken: longToken, expiresIn } = await instagramService.exchangeForLongLivedToken(shortToken);
