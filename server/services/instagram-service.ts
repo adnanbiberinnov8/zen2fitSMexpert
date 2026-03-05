@@ -27,15 +27,8 @@ class InstagramService {
     return !!(INSTAGRAM_APP_ID && INSTAGRAM_APP_SECRET);
   }
 
-  getAuthorizationUrl(redirectUri: string, state: string): string {
-    const scopes = [
-      'instagram_basic',
-      'instagram_content_publish',
-      'instagram_manage_comments',
-      'instagram_manage_insights',
-    ].join(',');
-
-    return `https://www.instagram.com/oauth/authorize?client_id=${INSTAGRAM_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scopes}&response_type=code&state=${state}`;
+  getAuthorizationUrl(redirectUri: string, _state: string): string {
+    return `https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=${INSTAGRAM_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code`;
   }
 
   async exchangeCodeForToken(code: string, redirectUri: string): Promise<{ accessToken: string; userId: string }> {
