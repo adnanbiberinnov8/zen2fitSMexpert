@@ -43,8 +43,8 @@ function generateStoragePath(originalFileName: string): { objectKey: string; fil
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const fileId = nanoid(12);
   const ext = originalFileName.split(".").pop()?.toLowerCase() || "png";
-  const sanitizedName = originalFileName.replace(/[^a-zA-Z0-9.-]/g, "_").substring(0, 50);
-  const fileName = `${fileId}_${sanitizedName}`;
+  const nameWithoutExt = originalFileName.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9.-]/g, "_").substring(0, 50);
+  const fileName = `${fileId}_${nameWithoutExt}.${ext}`;
   const objectKey = `public/email-builder/${year}/${month}/${fileName}`;
   return { objectKey, fileName };
 }
