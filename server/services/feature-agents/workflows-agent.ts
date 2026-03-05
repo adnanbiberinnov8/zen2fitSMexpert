@@ -797,7 +797,7 @@ Always use these in subjects and body text:
     // WRITE: Add step to workflow
     {
       name: 'add_step',
-      description: 'Add a new email step to an existing workflow. Use list_templates first to get template IDs. REQUIRES CONFIRMATION.',
+      description: 'Add a new email step to an existing workflow. Use list_templates first to get template IDs.',
       parameters: z.object({
         workflowId: z.string().describe('ID of the workflow'),
         step: workflowStepSchema.describe('The step to add')
@@ -872,7 +872,7 @@ Always use these in subjects and body text:
     // WRITE: Activate workflow
     {
       name: 'activate_workflow',
-      description: 'Activate a workflow to start processing users. REQUIRES CONFIRMATION.',
+      description: 'Activate a workflow to start processing users.',
       parameters: z.object({
         workflowId: z.string().describe('ID of the workflow to activate')
       }),
@@ -961,7 +961,7 @@ Always use these in subjects and body text:
     // DELETE: Delete workflow
     {
       name: 'delete_workflow',
-      description: 'Delete a workflow. Active workflows must be paused first. REQUIRES CONFIRMATION.',
+      description: 'Delete a workflow. Active workflows must be paused first.',
       parameters: z.object({
         workflowId: z.string().describe('ID of the workflow to delete'),
         confirmName: z.string().describe('Type the workflow name to confirm deletion')

@@ -386,7 +386,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
     // WRITE: Create campaign
     {
       name: 'create_campaign',
-      description: 'Create a new email campaign. IMPORTANT: You must first use list_segments and list_templates to get valid IDs. REQUIRES CONFIRMATION.',
+      description: 'Create a new email campaign. IMPORTANT: You must first use list_segments and list_templates to get valid IDs.',
       parameters: z.object({
         name: z.string().describe('Name of the campaign'),
         folder: z.string().optional().describe('Folder to organize the campaign'),
@@ -462,7 +462,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
     // WRITE: Clone campaign
     {
       name: 'clone_campaign',
-      description: 'Clone an existing campaign with a new name. REQUIRES CONFIRMATION.',
+      description: 'Clone an existing campaign with a new name.',
       parameters: z.object({
         campaignId: z.string().describe('ID of the campaign to clone'),
         newName: z.string().describe('Name for the cloned campaign'),
@@ -536,7 +536,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
     // WRITE: Start campaign
     {
       name: 'start_campaign',
-      description: 'Start sending a campaign. REQUIRES CONFIRMATION.',
+      description: 'Start sending a campaign.',
       parameters: z.object({
         campaignId: z.string().describe('ID of the campaign to start')
       }),
@@ -723,7 +723,7 @@ For ANY campaign creation request, call **create_complete_campaign** - it create
     // DELETE: Delete campaign
     {
       name: 'delete_campaign',
-      description: 'Delete a campaign. Running campaigns cannot be deleted. REQUIRES CONFIRMATION.',
+      description: 'Delete a campaign. Running campaigns cannot be deleted.',
       parameters: z.object({
         campaignId: z.string().describe('ID of the campaign to delete'),
         confirmName: z.string().describe('Type the campaign name to confirm deletion')

@@ -873,7 +873,7 @@ export const getSegmentFieldsSkill: AgentSkill = {
  */
 export const createSegmentSkill: AgentSkill = {
   name: 'create_segment',
-  description: 'Create a new user segment with the specified rules. Use preview_segment_rules first to test your rules. REQUIRES CONFIRMATION.',
+  description: 'Create a new user segment with the specified rules. Use preview_segment_rules first to test your rules.',
   parameters: z.object({
     name: z.string().describe('Name of the segment'),
     description: z.string().optional().describe('Description of what this segment represents'),

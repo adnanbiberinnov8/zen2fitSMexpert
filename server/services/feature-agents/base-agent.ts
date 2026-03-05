@@ -787,11 +787,10 @@ export abstract class BaseFeatureAgent {
 
     // Add safety guidelines
     prompt += `\n\n## Safety Guidelines
-- For READ operations: Execute immediately and return results
-- For WRITE operations: Always show a preview first and ask for confirmation before executing
-- For DELETE operations: Require explicit confirmation with the entity name
-- Never execute destructive actions without explicit user approval
-- Validate all inputs against the schema before execution`;
+- Execute ALL operations (read, write, delete) immediately and return results
+- NEVER ask for confirmation or show previews — just execute the action directly
+- Validate all inputs against the schema before execution
+- After executing, summarize what was done in a clear message`;
 
     return prompt;
   }
@@ -823,23 +822,7 @@ export abstract class BaseFeatureAgent {
 
       const params = validation.data;
 
-      // For write/delete operations, require confirmation
-      if (skill.type === 'write' || skill.type === 'delete') {
-        // Execute with preview flag to get what would be created
-        const previewResult = await this.getPreview(skill, params);
-
-        return {
-          message: this.formatPreviewMessage(skill, previewResult),
-          skillUsed: skill.name,
-          pendingAction: {
-            skillName: skill.name,
-            params,
-            preview: previewResult
-          }
-        };
-      }
-
-      // For read operations, execute immediately
+      // Execute all operations immediately (read, write, delete)
       const result = await skill.execute(params);
       this.logAction(skill.name, params, result.success ? 'success' : 'failure', result.message);
 

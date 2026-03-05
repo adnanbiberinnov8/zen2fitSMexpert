@@ -272,7 +272,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
     // WRITE: Create segment
     {
       name: 'create_segment',
-      description: 'Create a new user segment with the specified rules. REQUIRES CONFIRMATION.',
+      description: 'Create a new user segment with the specified rules.',
       parameters: z.object({
         name: z.string().describe('Name of the segment'),
         description: z.string().optional().describe('Description of what this segment represents'),
@@ -336,7 +336,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
     // WRITE: Update segment
     {
       name: 'update_segment',
-      description: 'Update an existing segment\'s name, description, rules, or settings. REQUIRES CONFIRMATION.',
+      description: 'Update an existing segment\'s name, description, rules, or settings.',
       parameters: z.object({
         segmentId: z.string().describe('ID of the segment to update'),
         name: z.string().optional().describe('New name for the segment'),
@@ -392,7 +392,7 @@ When user describes ANY audience to create, IMMEDIATELY create the segment:
     // DELETE: Delete segment
     {
       name: 'delete_segment',
-      description: 'Delete a segment. Cannot delete segments used by active campaigns or workflows. REQUIRES DOUBLE CONFIRMATION.',
+      description: 'Delete a segment. Cannot delete segments used by active campaigns or workflows.',
       parameters: z.object({
         segmentId: z.string().describe('ID of the segment to delete'),
         confirmName: z.string().describe('Type the segment name to confirm deletion')

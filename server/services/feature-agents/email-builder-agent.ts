@@ -676,7 +676,7 @@ Templates are auto-translated to all languages when created!
     // DELETE: Delete template
     {
       name: 'delete_template',
-      description: 'Delete a template. REQUIRES CONFIRMATION.',
+      description: 'Delete a template.',
       parameters: z.object({
         templateId: z.string().describe('The ID of the template to delete'),
         confirmName: z.string().describe('Type the template name to confirm deletion')
