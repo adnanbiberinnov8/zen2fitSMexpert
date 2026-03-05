@@ -3,6 +3,7 @@ import { generatedImagesTable } from "@shared/pg-schema";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
+import { imageLibraryService } from "./image-library-service";
 
 const FAL_API_BASE = "https://queue.fal.run";
 
@@ -17,6 +18,17 @@ const SCENE_PRESETS: Record<string, string> = {
   minimal: "against a clean minimal background with subtle shadows and professional lighting",
   rooftop: "on a city rooftop at golden hour with skyline panorama in the background",
   home: "in a stylish modern living room with designer furniture and warm ambient lighting",
+};
+
+// Social media dimension presets
+const SOCIAL_MEDIA_DIMENSIONS: Record<string, { width: number; height: number; aspectRatio: string }> = {
+  "instagram-post": { width: 1080, height: 1080, aspectRatio: "1:1" },
+  "instagram-portrait": { width: 1080, height: 1350, aspectRatio: "4:5" },
+  "instagram-story": { width: 1080, height: 1920, aspectRatio: "9:16" },
+  "tiktok-video": { width: 1080, height: 1920, aspectRatio: "9:16" },
+  "facebook-post": { width: 1200, height: 630, aspectRatio: "16:9" },
+  "facebook-story": { width: 1080, height: 1920, aspectRatio: "9:16" },
+  "linkedin-post": { width: 1200, height: 627, aspectRatio: "16:9" },
 };
 
 function getFalKey(): string {
@@ -119,11 +131,12 @@ async function downloadAndStore(imageUrl: string, prefix: string): Promise<{ obj
   if (!res.ok) throw new Error(`Failed to download image: ${res.status}`);
 
   const buffer = Buffer.from(await res.arrayBuffer());
-  const ext = imageUrl.includes(".png") ? "png" : "jpg";
+  const ext = imageUrl.includes(".mp4") ? "mp4" : imageUrl.includes(".png") ? "png" : "jpg";
+  const mimeType = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : "image/jpeg";
   const objectKey = `public/ai-generated/${prefix}/${nanoid(12)}.${ext}`;
 
   if (isExternalS3Configured()) {
-    return uploadToExternalS3(buffer, objectKey, `image/${ext === "png" ? "png" : "jpeg"}`);
+    return uploadToExternalS3(buffer, objectKey, mimeType);
   }
 
   // Fallback: return the original fal.ai URL
@@ -311,6 +324,20 @@ export const falAiService = {
         .where(eq(generatedImagesTable.id, id))
         .returning();
 
+      // Auto-sync to image library
+      try {
+        await imageLibraryService.registerExternalImage({
+          cdnUrl: stored.cdnUrl,
+          objectKey: stored.objectKey,
+          width: params.width,
+          height: params.height,
+          prompt: params.prompt,
+          sourceType: "image-gen",
+        });
+      } catch (e) {
+        console.log("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
+      }
+
       return updated;
     } catch (error: any) {
       await db
@@ -324,6 +351,149 @@ export const falAiService = {
         .where(eq(generatedImagesTable.id, id));
       throw error;
     }
+  },
+
+  async generateSocialImage(params: {
+    prompt: string;
+    dimensionPreset: string;
+    referenceImageUrl?: string;
+  }) {
+    const startTime = Date.now();
+    const id = nanoid();
+    const dims = SOCIAL_MEDIA_DIMENSIONS[params.dimensionPreset] || SOCIAL_MEDIA_DIMENSIONS["instagram-post"];
+
+    await db.insert(generatedImagesTable).values({
+      id,
+      type: "social-media",
+      status: "processing",
+      sourceImageUrl: params.referenceImageUrl,
+      prompt: params.prompt,
+      parameters: { ...params, dimensions: dims },
+      falModel: "fal-ai/nano-banana-2",
+    });
+
+    try {
+      const input: Record<string, any> = {
+        prompt: params.prompt,
+        aspect_ratio: dims.aspectRatio,
+        num_images: 1,
+      };
+      if (params.referenceImageUrl) {
+        input.image_url = params.referenceImageUrl;
+      }
+
+      const result = await falRequest("fal-ai/nano-banana-2", input);
+      const imageUrl = result.images?.[0]?.url || result.image?.url;
+      if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
+
+      const stored = await downloadAndStore(imageUrl, "social");
+      const processingTimeMs = Date.now() - startTime;
+
+      const [updated] = await db
+        .update(generatedImagesTable)
+        .set({
+          status: "completed",
+          resultImageUrl: stored.cdnUrl,
+          resultObjectKey: stored.objectKey,
+          processingTimeMs,
+          updatedAt: new Date(),
+        })
+        .where(eq(generatedImagesTable.id, id))
+        .returning();
+
+      // Auto-sync to image library
+      try {
+        await imageLibraryService.registerExternalImage({
+          cdnUrl: stored.cdnUrl,
+          objectKey: stored.objectKey,
+          width: dims.width,
+          height: dims.height,
+          prompt: params.prompt,
+          sourceType: "social-media",
+        });
+      } catch (e) {
+        console.log("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
+      }
+
+      return updated;
+    } catch (error: any) {
+      await db
+        .update(generatedImagesTable)
+        .set({
+          status: "failed",
+          error: error.message,
+          processingTimeMs: Date.now() - startTime,
+          updatedAt: new Date(),
+        })
+        .where(eq(generatedImagesTable.id, id));
+      throw error;
+    }
+  },
+
+  async generateVideo(params: {
+    prompt: string;
+    sourceImageUrl?: string;
+  }) {
+    const startTime = Date.now();
+    const id = nanoid();
+    const model = params.sourceImageUrl
+      ? "fal-ai/minimax/video-01/image-to-video"
+      : "fal-ai/minimax/video-01";
+
+    await db.insert(generatedImagesTable).values({
+      id,
+      type: "social-video",
+      status: "processing",
+      sourceImageUrl: params.sourceImageUrl,
+      prompt: params.prompt,
+      parameters: params,
+      falModel: model,
+    });
+
+    try {
+      const input: Record<string, any> = {
+        prompt: params.prompt,
+      };
+      if (params.sourceImageUrl) {
+        input.image_url = params.sourceImageUrl;
+      }
+
+      const result = await falRequest(model, input);
+      const videoUrl = result.video?.url || result.videos?.[0]?.url;
+      if (!videoUrl) throw new Error("No video returned from MiniMax Video 01");
+
+      const stored = await downloadAndStore(videoUrl, "video");
+      const processingTimeMs = Date.now() - startTime;
+
+      const [updated] = await db
+        .update(generatedImagesTable)
+        .set({
+          status: "completed",
+          resultImageUrl: stored.cdnUrl,
+          resultObjectKey: stored.objectKey,
+          processingTimeMs,
+          updatedAt: new Date(),
+        })
+        .where(eq(generatedImagesTable.id, id))
+        .returning();
+
+      return updated;
+    } catch (error: any) {
+      await db
+        .update(generatedImagesTable)
+        .set({
+          status: "failed",
+          error: error.message,
+          processingTimeMs: Date.now() - startTime,
+          updatedAt: new Date(),
+        })
+        .where(eq(generatedImagesTable.id, id));
+      throw error;
+    }
+  },
+
+  getSocialMediaDimensions() {
+    return { ...SOCIAL_MEDIA_DIMENSIONS };
   },
 
   async getGeneratedImage(id: string) {

@@ -914,6 +914,35 @@ export const generatedImagesTable = pgTable(
 );
 
 // ============================================================
+// SOCIAL MEDIA POSTS
+// ============================================================
+export const socialMediaPostsTable = pgTable(
+  "social_media_posts",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    platform: varchar("platform", { length: 20 }).notNull(), // instagram, tiktok, facebook, linkedin
+    contentType: varchar("content_type", { length: 20 }).notNull(), // post, story, reel, carousel, video
+    caption: text("caption"),
+    hashtags: jsonb("hashtags").default([]), // string[]
+    imageIds: jsonb("image_ids").default([]), // string[] → generatedImagesTable
+    videoId: text("video_id"),
+    dimensions: jsonb("dimensions"), // { width, height }
+    status: varchar("status", { length: 20 }).notNull().default("draft"), // draft, ready
+    metadata: jsonb("metadata").default({}),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("social_media_posts_platform_idx").on(table.platform),
+    index("social_media_posts_content_type_idx").on(table.contentType),
+    index("social_media_posts_status_idx").on(table.status),
+    index("social_media_posts_created_at_idx").on(table.createdAt),
+  ]
+);
+
+// ============================================================
 // SYSTEM SETTINGS (single-row key/value config)
 // ============================================================
 export const systemSettingsTable = pgTable(
@@ -970,3 +999,5 @@ export type HumanModelRecord = typeof humanModelsTable.$inferSelect;
 export type InsertHumanModelRecord = typeof humanModelsTable.$inferInsert;
 export type GeneratedImageRecord = typeof generatedImagesTable.$inferSelect;
 export type InsertGeneratedImageRecord = typeof generatedImagesTable.$inferInsert;
+export type SocialMediaPostRecord = typeof socialMediaPostsTable.$inferSelect;
+export type InsertSocialMediaPostRecord = typeof socialMediaPostsTable.$inferInsert;

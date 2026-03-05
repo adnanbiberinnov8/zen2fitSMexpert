@@ -13,6 +13,7 @@ export { emailBuilderAgent, EmailBuilderAgent } from './email-builder-agent';
 export { dataAnalystAgent, DataAnalystAgent } from './data-analyst-agent';
 export { orchestratorAgent, OrchestratorAgent, OrchestratedResponse } from './orchestrator-agent';
 export { creativeDirectorAgent, CreativeDirectorAgent } from './creative-director-agent';
+export { socialMediaAgent, SocialMediaAgent } from './social-media-agent';
 
 import { segmentsAgent } from './segments-agent';
 import { workflowsAgent } from './workflows-agent';
@@ -20,6 +21,7 @@ import { campaignsAgent } from './campaigns-agent';
 import { emailBuilderAgent } from './email-builder-agent';
 import { dataAnalystAgent } from './data-analyst-agent';
 import { creativeDirectorAgent } from './creative-director-agent';
+import { socialMediaAgent } from './social-media-agent';
 import type { BaseFeatureAgent } from './base-agent';
 
 // Map of feature name to agent instance
@@ -29,7 +31,8 @@ export const featureAgents: Record<string, BaseFeatureAgent> = {
   campaigns: campaignsAgent,
   'email-builder': emailBuilderAgent,
   'data-analyst': dataAnalystAgent,
-  'creative-director': creativeDirectorAgent
+  'creative-director': creativeDirectorAgent,
+  'social-media': socialMediaAgent,
 };
 
 // Map of agent ID to feature key (for orchestrator)
@@ -39,7 +42,8 @@ export const agentIdToFeature: Record<string, string> = {
   'campaign-expert': 'campaigns',
   'email-builder-expert': 'email-builder',
   'data-analyst': 'data-analyst',
-  'creative-director': 'creative-director'
+  'creative-director': 'creative-director',
+  'social-media-expert': 'social-media',
 };
 
 /**

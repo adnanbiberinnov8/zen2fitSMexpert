@@ -73,7 +73,20 @@ const CREATION_PATTERNS = [
   /\bemail\s+template\s+for\b/i,
 ];
 
+const SOCIAL_MEDIA_KEYWORDS = [
+  'instagram', 'tiktok', 'social media', 'social post', 'reel', 'story for instagram',
+  'story for tiktok', 'carousel', 'linkedin post', 'facebook post',
+  'create a post', 'generate a post', 'content calendar',
+  'social content', 'hashtag',
+];
+
+const SOCIAL_MEDIA_PATTERNS = [
+  /(?:create|generate|make)\b.*\b(?:post|reel|story|carousel|video)\b.*\b(?:for|on|about)\b/i,
+  /\b(?:instagram|tiktok|linkedin|facebook)\b.*\b(?:post|content|story|reel|carousel)\b/i,
+];
+
 const FEATURE_KEYWORDS: Record<string, string[]> = {
+  'social-media': SOCIAL_MEDIA_KEYWORDS,
   segments: [
     'segment', 'users who', 'customers who', 'people who', 'filter users', 'create segment', 'target',
     'how many segment', 'segment stats', 'folder', 'platform stats', 'overview', 'total users',
@@ -98,6 +111,18 @@ function detectFeature(message: string): string {
   for (const pattern of CREATION_PATTERNS) {
     if (pattern.test(message)) {
       return 'creative-director';
+    }
+  }
+
+  // Check social media patterns
+  for (const keyword of SOCIAL_MEDIA_KEYWORDS) {
+    if (lowerMessage.includes(keyword)) {
+      return 'social-media';
+    }
+  }
+  for (const pattern of SOCIAL_MEDIA_PATTERNS) {
+    if (pattern.test(message)) {
+      return 'social-media';
     }
   }
 
@@ -141,6 +166,8 @@ function getNavigationUrl(feature: string, result: any): string | null {
         return `/email-builder/${data.templateId || data.id}`;
       }
       break;
+    case 'social-media':
+      return '/social-media';
   }
 
   return null;

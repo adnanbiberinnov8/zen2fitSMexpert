@@ -17,7 +17,8 @@ import {
   Image,
   Upload,
   BookOpen,
-  Bot
+  Bot,
+  Share2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,6 +37,7 @@ const navigation = [
   { name: "Email Builder", href: "/email-builder", icon: Palette },
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Brandbook", href: "/brandbook", icon: BookOpen },
+  { name: "Social Media", href: "/social-media", icon: Share2 },
   { name: "Agent Configs", href: "/agent-configs", icon: Bot },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },

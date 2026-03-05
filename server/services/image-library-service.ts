@@ -401,6 +401,75 @@ export const imageLibraryService = {
     return docs.map(rowToImageUsage);
   },
 
+  async registerExternalImage(params: {
+    cdnUrl: string;
+    objectKey: string;
+    width?: number;
+    height?: number;
+    prompt?: string;
+    sourceType?: string;
+  }): Promise<LibraryImage> {
+    // Find or create "AI Generated" folder
+    const [existingFolder] = await db
+      .select()
+      .from(imageFoldersTable)
+      .where(eq(imageFoldersTable.name, "AI Generated"))
+      .limit(1);
+
+    let folderId: string;
+    if (existingFolder) {
+      folderId = existingFolder.id;
+    } else {
+      const id = nanoid();
+      const [newFolder] = await db
+        .insert(imageFoldersTable)
+        .values({ id, name: "AI Generated" })
+        .returning();
+      folderId = newFolder.id;
+    }
+
+    // Check if already registered (by objectKey)
+    if (params.objectKey) {
+      const [existing] = await db
+        .select()
+        .from(libraryImagesTable)
+        .where(
+          and(
+            eq(libraryImagesTable.objectKey, params.objectKey),
+            eq(libraryImagesTable.isDeleted, false)
+          )
+        )
+        .limit(1);
+      if (existing) return rowToLibraryImage(existing);
+    }
+
+    const ext = params.objectKey?.split(".").pop() || "jpg";
+    const mimeType = ext === "png" ? "image/png" : ext === "mp4" ? "video/mp4" : "image/jpeg";
+    const fileName = params.objectKey?.split("/").pop() || `ai-${nanoid(8)}.${ext}`;
+
+    const id = nanoid();
+    const [image] = await db
+      .insert(libraryImagesTable)
+      .values({
+        id,
+        fileName,
+        originalFileName: params.prompt ? params.prompt.slice(0, 80) : fileName,
+        mimeType,
+        fileSize: 0, // No duplication, pointing to existing S3 object
+        width: params.width,
+        height: params.height,
+        altText: params.prompt || (params.sourceType ? `AI generated (${params.sourceType})` : "AI generated image"),
+        folderId,
+        storageProvider: "external-s3",
+        bucket: process.env.S3_BUCKET || process.env.AWS_S3_BUCKET_NAME || "",
+        objectKey: params.objectKey,
+        cdnUrl: params.cdnUrl,
+      })
+      .returning();
+
+    return rowToLibraryImage(image);
+  },
+
   async updateEntityImageUsage(
     entityType: ImageUsageEntityType,
     entityId: string,
