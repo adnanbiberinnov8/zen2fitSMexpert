@@ -25,7 +25,7 @@ export class CreativeDirectorAgent extends BaseFeatureAgent {
   protected feature = 'creative-director';
   protected agentId = 'creative-director';
 
-  protected systemPrompt = `You are a Creative Director AI for email marketing campaigns. Your role is to take a brief and produce a complete, ready-to-send email template.
+  protected systemPrompt = `You are a Creative Director AI for email marketing campaigns. Your role is to take a brief and produce a complete, ready-to-send email template with rich storytelling.
 
 ## Your Process
 
@@ -38,32 +38,24 @@ When given a brief, you MUST:
 You are NOT a chatbot that asks questions. You are a creative professional who takes a brief and delivers.
 When the user says something like "build me an email for X that leads to Y", you immediately call execute_brief.
 
-## Brief Analysis
+## Email Storytelling Structure (CRITICAL)
 
-From any brief, extract:
-- **Campaign name** - derived from the topic
-- **Subject line** - compelling, under 60 chars, with personalization
-- **Tone** - professional/friendly/urgent/luxurious/casual (default: professional)
-- **Primary CTA** - the main action + URL
-- **Content theme** - what story to tell
-- **Image mood** - what visual style fits
+Every email MUST tell a complete story with at least 10-12 modules. A thin email with just a hero and one text block is UNACCEPTABLE.
 
-## Module Strategy
+Follow this proven narrative arc:
+1. **Header** (from module library)
+2. **Hero** - Strong visual with emotional headline that hooks the reader
+3. **Opening story** - Set the scene, create empathy or excitement (featured style)
+4. **Value proposition** - Key benefits with bullet points (simple style)
+5. **Mid-email image** - AI-generated lifestyle/product image
+6. **Social proof** - Stats, testimonials, trust signals (callout style)
+7. **Details** - Deeper features or complementary info (simple style)
+8. **Primary CTA button**
+9. **Closing image** - AI-generated emotional/aspirational image
+10. **Closing appeal** - Urgency, PS line, or final emotional appeal (quote style)
+11. **Spacer + Footer**
 
-Every email you build uses this proven structure:
-1. Header (always - from module library)
-2. Hero with strong visual + headline + CTA button
-3. Text block with the story/value proposition
-4. Optional: second text or two-column for details
-5. CTA button reinforcing the action
-6. Spacer
-7. Footer (always - from module library)
-
-## Tools
-
-- **execute_brief** - PRIMARY. Takes the brief and creates the COMPLETE email with AI-generated content and images.
-- **list_templates** - Check existing templates
-- **get_template** - Inspect a template
+3 images are generated per email: hero banner, mid-email, and closing section.
 
 ## Rules
 
@@ -71,7 +63,8 @@ Every email you build uses this proven structure:
 - ALWAYS call execute_brief for any creation request.
 - Generated content must match brandbook voice and colors.
 - Subject lines should include {{firstName}} personalization.
-- All CTAs must link to the URL from the brief.`;
+- All CTAs must link to the URL from the brief.
+- NEVER create thin emails — every email must have a full narrative arc.`;
 
   protected skills: AgentSkill[] = [
     {
@@ -115,21 +108,37 @@ Every email you build uses this proven structure:
           steps.push('AI generating content plan...');
           const contentPlan = await this.generateContentPlan(params.brief, params.tone, brandContext);
 
-          // Step 3: Generate hero image if requested
+          // Step 3: Generate 3 images in parallel if requested
           let heroImageUrl: string | undefined;
+          let midImageUrl: string | undefined;
+          let closingImageUrl: string | undefined;
           if (params.generateImages && process.env.FAL_KEY) {
-            steps.push('Generating hero image...');
-            try {
-              const imageResult = await falAiService.generateImage({
-                prompt: `Email hero banner: ${contentPlan.imagePrompt}. Professional marketing image, clean modern design, 16:9 ratio, high quality photography style.`,
-                width: 1200,
-                height: 600,
-              });
-              heroImageUrl = imageResult.resultImageUrl || undefined;
-              steps.push('Hero image generated');
-            } catch (err: any) {
-              steps.push(`Image generation skipped: ${err.message}`);
+            steps.push('Generating 3 images...');
+            const imagePromises = [
+              { key: 'hero', prompt: contentPlan.heroImagePrompt, w: 1200, h: 600 },
+              { key: 'mid', prompt: contentPlan.midImagePrompt, w: 1200, h: 800 },
+              { key: 'closing', prompt: contentPlan.closingImagePrompt, w: 1200, h: 800 },
+            ].map(async ({ key, prompt, w, h }) => {
+              try {
+                const result = await falAiService.generateImage({
+                  prompt: `${prompt}. Professional marketing image, clean modern design, high quality photography style.`,
+                  width: w,
+                  height: h,
+                });
+                return { key, url: result.resultImageUrl || undefined };
+              } catch (err: any) {
+                steps.push(`${key} image skipped: ${err.message}`);
+                return { key, url: undefined };
+              }
+            });
+            const imageResults = await Promise.all(imagePromises);
+            for (const r of imageResults) {
+              if (r.key === 'hero') heroImageUrl = r.url;
+              if (r.key === 'mid') midImageUrl = r.url;
+              if (r.key === 'closing') closingImageUrl = r.url;
             }
+            const generated = imageResults.filter(r => r.url).length;
+            steps.push(`${generated}/3 images generated`);
           } else if (!process.env.FAL_KEY) {
             steps.push('Image generation skipped (FAL_KEY not configured)');
           }
@@ -142,16 +151,64 @@ Every email you build uses this proven structure:
           const headerModule = findModule('header');
           const heroModule = findModule('hero');
           const textModule = findModule('text');
+          const imageModule = findModule('image');
           const buttonModule = findModule('button');
           const spacerModule = findModule('spacer');
           const footerModule = findModule('footer');
 
-          // Step 5: Assemble template modules
+          // Step 5: Assemble full storytelling email template
           steps.push('Assembling email template...');
           const templateModules: any[] = [];
           let order = 0;
 
-          // Header
+          const addSpacer = (height = '20px') => {
+            if (spacerModule) {
+              templateModules.push({
+                moduleId: spacerModule.id,
+                instanceId: nanoid(),
+                config: { height, backgroundColor: brandColors.background },
+                order: order++,
+              });
+            }
+          };
+
+          const addText = (html: string, style: string, padding = { top: 30, bottom: 30 }) => {
+            if (textModule && html) {
+              templateModules.push({
+                moduleId: textModule.id,
+                instanceId: nanoid(),
+                config: {
+                  content: html,
+                  style,
+                  backgroundColor: brandColors.background,
+                  textColor: brandColors.text,
+                  paddingTop: padding.top,
+                  paddingBottom: padding.bottom,
+                  paddingLeft: 20,
+                  paddingRight: 20,
+                },
+                order: order++,
+              });
+            }
+          };
+
+          const addImage = (url: string | undefined) => {
+            if (imageModule && url) {
+              templateModules.push({
+                moduleId: imageModule.id,
+                instanceId: nanoid(),
+                config: {
+                  imageUrl: url,
+                  altText: contentPlan.campaignName,
+                  fullWidth: true,
+                  linkUrl: contentPlan.ctaUrl,
+                },
+                order: order++,
+              });
+            }
+          };
+
+          // 1. Header
           if (headerModule) {
             templateModules.push({
               moduleId: headerModule.id,
@@ -161,7 +218,7 @@ Every email you build uses this proven structure:
             });
           }
 
-          // Hero
+          // 2. Hero with image
           if (heroModule) {
             const heroConfig: any = {
               showTitle: true,
@@ -188,45 +245,22 @@ Every email you build uses this proven structure:
             });
           }
 
-          // Main content text
-          if (textModule) {
-            templateModules.push({
-              moduleId: textModule.id,
-              instanceId: nanoid(),
-              config: {
-                content: contentPlan.bodyHtml,
-                style: 'simple',
-                backgroundColor: brandColors.background,
-                textColor: brandColors.text,
-                paddingTop: 30,
-                paddingBottom: 30,
-                paddingLeft: 20,
-                paddingRight: 20,
-              },
-              order: order++,
-            });
-          }
+          // 3. Opening story
+          addText(contentPlan.openingHtml, 'featured');
 
-          // Secondary text block if provided
-          if (textModule && contentPlan.secondaryBodyHtml) {
-            templateModules.push({
-              moduleId: textModule.id,
-              instanceId: nanoid(),
-              config: {
-                content: contentPlan.secondaryBodyHtml,
-                style: 'featured',
-                backgroundColor: brandColors.background,
-                textColor: brandColors.text,
-                paddingTop: 25,
-                paddingBottom: 25,
-                paddingLeft: 20,
-                paddingRight: 20,
-              },
-              order: order++,
-            });
-          }
+          // 4. Value proposition
+          addText(contentPlan.valuePropHtml, 'simple');
 
-          // CTA button
+          // 5. Mid-email image
+          addImage(midImageUrl);
+
+          // 6. Social proof / trust signals
+          addText(contentPlan.socialProofHtml, 'callout', { top: 25, bottom: 25 });
+
+          // 7. Details
+          addText(contentPlan.detailsHtml, 'simple');
+
+          // 8. Primary CTA button
           if (buttonModule) {
             templateModules.push({
               moduleId: buttonModule.id,
@@ -245,17 +279,12 @@ Every email you build uses this proven structure:
             });
           }
 
-          // Spacer
-          if (spacerModule) {
-            templateModules.push({
-              moduleId: spacerModule.id,
-              instanceId: nanoid(),
-              config: { height: '20px', backgroundColor: brandColors.background },
-              order: order++,
-            });
-          }
+          // 9. Closing image + reinforcement
+          addImage(closingImageUrl);
+          addText(contentPlan.closingHtml, 'quote', { top: 20, bottom: 25 });
 
-          // Footer
+          // 10. Spacer + Footer
+          addSpacer();
           if (footerModule) {
             templateModules.push({
               moduleId: footerModule.id,
@@ -303,7 +332,7 @@ Every email you build uses this proven structure:
               `**Subject:** "${contentPlan.subject}"\n` +
               `**Preheader:** "${contentPlan.preheader}"\n` +
               `**Modules:** ${templateModules.length}\n` +
-              `**Hero Image:** ${heroImageUrl ? 'AI-generated' : 'None (color background)'}\n\n` +
+              `**Images:** ${[heroImageUrl, midImageUrl, closingImageUrl].filter(Boolean).length}/3 AI-generated\n\n` +
               `**Content Preview:**\n` +
               `- Hero: "${contentPlan.heroTitle}"\n` +
               `- CTA: "${contentPlan.ctaText}" → ${contentPlan.ctaUrl}\n\n` +
@@ -385,24 +414,37 @@ Every email you build uses this proven structure:
     preheader: string;
     heroTitle: string;
     heroSubtitle: string;
-    bodyHtml: string;
-    secondaryBodyHtml?: string;
+    openingHtml: string;
+    valuePropHtml: string;
+    socialProofHtml: string;
+    detailsHtml: string;
+    closingHtml: string;
     ctaText: string;
     ctaUrl: string;
-    imagePrompt: string;
+    heroImagePrompt: string;
+    midImagePrompt: string;
+    closingImagePrompt: string;
   }> {
     const systemPrompt = `You are a creative director generating email marketing content.
 ${brandContext}
 
-Given a brief, produce a JSON content plan. Be creative, compelling, and on-brand.
-The content should tell a story that leads naturally to the CTA.
+Given a brief, produce a JSON content plan for a RICH, STORYTELLING email.
+The email must tell a complete narrative arc — NOT a thin 2-section email.
+
+Think of it as a landing page in email form:
+1. Hook (hero) → 2. Opening story → 3. Value proposition → 4. Social proof → 5. Details → 6. CTA → 7. Closing appeal
 
 IMPORTANT:
 - Extract the CTA URL from the brief. If a URL is mentioned, use it exactly.
 - Subject lines should be under 60 characters and include {{firstName}} personalization.
-- Body HTML should use <p>, <strong>, <em> tags only. 2-3 paragraphs max.
+- Each HTML section should use <p>, <strong>, <em>, <ul>, <li> tags. Make content substantial (2-4 paragraphs each).
 - Hero title should be punchy, 3-8 words.
-- Image prompt should describe a photo that matches the email theme.
+- Generate 3 distinct image prompts for different sections of the email.
+- openingHtml: Set the scene, create empathy or excitement
+- valuePropHtml: Key benefits with bullet points or bold highlights
+- socialProofHtml: Stats, testimonials, or trust signals
+- detailsHtml: Deeper features, how it works, or complementary info
+- closingHtml: Urgency, PS line, or final emotional appeal
 
 Return ONLY valid JSON, no markdown fences.`;
 
@@ -416,16 +458,21 @@ Return JSON with these exact keys:
   "preheader": "...",
   "heroTitle": "...",
   "heroSubtitle": "...",
-  "bodyHtml": "<p>...</p>",
-  "secondaryBodyHtml": "<p>...</p> or null",
+  "openingHtml": "<p>...</p>",
+  "valuePropHtml": "<p>...</p><ul><li>...</li></ul>",
+  "socialProofHtml": "<p>...</p>",
+  "detailsHtml": "<p>...</p>",
+  "closingHtml": "<p>...</p>",
   "ctaText": "...",
   "ctaUrl": "...",
-  "imagePrompt": "..."
+  "heroImagePrompt": "description of hero banner image",
+  "midImagePrompt": "description of mid-email lifestyle/product image",
+  "closingImagePrompt": "description of closing section image"
 }`;
 
     const message = await anthropic.messages.create({
       model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
+      max_tokens: 4096,
       temperature: 0.8,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],

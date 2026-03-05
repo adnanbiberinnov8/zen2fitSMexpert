@@ -317,14 +317,24 @@ From any brief, extract:
 - Content theme - what story to tell
 - Image mood - what visual style fits
 
-## Email Structure
-1. Header (from module library)
-2. Hero with strong visual + headline + CTA button
-3. Text block with story/value proposition
-4. Optional: secondary text for details
-5. CTA button reinforcing the action
-6. Spacer
-7. Footer (from module library)`,
+## Email Storytelling Structure (CRITICAL)
+
+Every email MUST tell a complete story with at least 6-8 content modules (10-12 total including header/footer/spacers).
+A thin email with just a hero and one text block is UNACCEPTABLE.
+
+Follow this proven narrative arc:
+1. **Header** (from module library)
+2. **Hero** - Strong visual with emotional headline that hooks the reader
+3. **Opening story** - Set the scene, create empathy or excitement (text module, "featured" style)
+4. **Value proposition** - What's in it for them? Key benefits (text module with bullet points or strong formatting)
+5. **Social proof / Details** - Testimonials, stats, or deeper details (text module, "callout" style)
+6. **Secondary content** - Additional details, features, or complementary message (text module)
+7. **Primary CTA button** - Clear, action-oriented
+8. **Closing reinforcement** - Urgency, PS line, or final emotional appeal (text module, "quote" style)
+9. **Spacer**
+10. **Footer** (from module library)
+
+Think of it like a landing page in email form: hook → story → value → proof → action.`,
     skills: `- execute_brief - PRIMARY. Takes brief and creates complete email with AI content + images (fal.ai hero generation)
 - list_templates - Check existing templates
 - get_template - Inspect a template`,
@@ -333,11 +343,14 @@ From any brief, extract:
 - Generated content must match brandbook voice and colors
 - Subject lines must include {{firstName}} personalization
 - All CTAs must link to the URL from the brief
-- Hero images are generated via fal.ai (1200x600)`,
+- Hero images are generated via fal.ai (1200x600)
+- NEVER create a thin email with just 2-3 content sections — every email must have a full narrative arc with at least 5 distinct content blocks
+- Each text section should have a different purpose (opening, value prop, proof, details, closing)
+- Use varied text styles (simple, featured, callout, quote) to create visual rhythm`,
     workflow: `1. Analyze brief → extract audience, tone, CTA, theme
-2. Call execute_brief → AI generates content plan
+2. Call execute_brief → AI generates rich content plan with 5+ sections
 3. fal.ai generates hero image (if FAL_KEY configured)
-4. Assemble template from module library
+4. Assemble template with full storytelling arc (10+ modules)
 5. Return complete template with preview link`,
     useBrandbook: true,
   },

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle, Database, ChevronDown, Users, Mail, HardDrive, FileSpreadsheet, ShoppingCart } from "lucide-react";
+import { Cog, RefreshCw, CheckCircle, XCircle, AlertCircle, Clock, Eye, Play, Pause, StopCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { pauseSystemJob, resumeSystemJob, cancelSystemJob } from "@/lib/api";
@@ -111,37 +110,6 @@ export default function SystemJobsTab() {
       toast({
         title: "Failed to Trigger Job",
         description: "An error occurred while triggering the job",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleCreateUserIndexes = async () => {
-    try {
-      toast({
-        title: "Creating User Indexes",
-        description: "Creating indexes for user collections...",
-      });
-      
-      const response = await apiRequest("/api/jobs/system/indexes/create", "POST", {});
-      const data = await response.json();
-      
-      if (data.success) {
-        toast({
-          title: "User Indexes Created",
-          description: data.message || "Indexes have been created successfully",
-        });
-      } else {
-        toast({
-          title: "Failed to Create Indexes",
-          description: data.error || "An error occurred",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      toast({
-        title: "Failed to Create Indexes",
-        description: "An error occurred while creating indexes",
         variant: "destructive",
       });
     }
@@ -279,20 +247,19 @@ export default function SystemJobsTab() {
     switch (jobType) {
       case "segment_recalculation":
         return "Segment Recalculation";
-      case "generate_users":
-        return "Generate Users (Full)";
-      case "generate_loyalty_users":
-        return "Generate Loyalty Users";
-      case "generate_newsletter_users":
-        return "Generate Newsletter Users";
-      case "generate_sitefinity_newsletter":
-        return "Sitefinity Newsletter Contacts";
-      case "rebuild_profile_cache":
-        return "Rebuild Profile Cache";
-      case "newsletter_order_enrichment":
-        return "Newsletter Order Enrichment";
+      case "excel_import":
+        return "Excel Import";
+      case "optout_csv_import":
+        return "Opt-out CSV Import";
       default:
-        return jobType;
+        // Handle agent job types like "agent_creative-director_execute_brief"
+        if (jobType.startsWith("agent_")) {
+          const parts = jobType.replace("agent_", "").split("_");
+          const agentName = parts[0].replace(/-/g, " ");
+          const skillName = parts.slice(1).join(" ");
+          return `${agentName}: ${skillName}`;
+        }
+        return jobType.replace(/_/g, " ");
     }
   };
 
@@ -321,72 +288,9 @@ export default function SystemJobsTab() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">System Jobs</h2>
           <div className="flex gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="default" size="sm" data-testid="button-trigger-generate-dropdown">
-                  <Database className="h-4 w-4 mr-2" />
-                  Generate Users
-                  <ChevronDown className="h-4 w-4 ml-2" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>User Generation</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={() => handleTriggerJob("generate_users", "Generate Users (Full)")}
-                  data-testid="menu-generate-full"
-                >
-                  <Database className="h-4 w-4 mr-2" />
-                  Full Generation (Both)
-                </DropdownMenuItem>
-                <DropdownMenuItem 
-                  onClick={() => handleTriggerJob("generate_loyalty_users", "Generate Loyalty Users")}
-                  data-testid="menu-generate-loyalty"
-                >
-                  <Users className="h-4 w-4 mr-2" />
-                  Loyalty Users Only
-                </DropdownMenuItem>
-                <DropdownMenuItem 
-                  onClick={() => handleTriggerJob("generate_newsletter_users", "Generate Newsletter Users")}
-                  data-testid="menu-generate-newsletter"
-                >
-                  <Mail className="h-4 w-4 mr-2" />
-                  Newsletter Users Only
-                </DropdownMenuItem>
-                <DropdownMenuItem 
-                  onClick={() => handleTriggerJob("generate_sitefinity_newsletter", "Sitefinity Newsletter Contacts")}
-                  data-testid="menu-generate-sitefinity-newsletter"
-                >
-                  <FileSpreadsheet className="h-4 w-4 mr-2" />
-                  Sitefinity Newsletter Contacts
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Cache Management</DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => handleTriggerJob("rebuild_profile_cache", "Rebuild Profile Cache")}
-                  data-testid="menu-rebuild-cache"
-                >
-                  <HardDrive className="h-4 w-4 mr-2" />
-                  Rebuild Profile Cache
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Data Enrichment</DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => handleTriggerJob("newsletter_order_enrichment", "Newsletter Order Enrichment")}
-                  data-testid="menu-newsletter-order-enrichment"
-                >
-                  <ShoppingCart className="h-4 w-4 mr-2" />
-                  Newsletter Order Enrichment
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
             <Button onClick={() => handleTriggerJob("segment_recalculation", "Segment Recalculation")} variant="outline" size="sm" data-testid="button-trigger-segments">
               <RefreshCw className="h-4 w-4 mr-2" />
               Recalculate Segments
-            </Button>
-            <Button onClick={handleCreateUserIndexes} variant="outline" size="sm" data-testid="button-create-indexes">
-              <Database className="h-4 w-4 mr-2" />
-              Create Indexes
             </Button>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-40" data-testid="select-status-filter">
