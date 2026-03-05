@@ -429,14 +429,12 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...(templateModule as any).config };
 
-      // For base language (EN), use programmatic render from config values.
-      // For translations, use baked HTML from languages field.
-      let templateToUse = module.htmlTemplate;
+      // Base language (EN): always programmatic render from config.
+      // Translations: use baked HTML from languages field or module.htmlTemplate.
+      let templateToUse = "";
       if (selectedLang !== "en") {
         const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-        if (langContent) {
-          templateToUse = langContent;
-        }
+        templateToUse = langContent || module.htmlTemplate || "";
       }
 
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
@@ -483,14 +481,14 @@ class EmailBuilderService {
 
       const mergedConfig = { ...module.config, ...templateModule.config };
 
-      // For the base language (EN), always use programmatic render from config values.
-      // For other languages, use language-specific baked HTML if available.
-      let templateToUse = module.htmlTemplate;
+      // For base language (EN): always use programmatic render from config values
+      // (ignore baked htmlTemplate and language templates).
+      // For translations: use language-specific baked HTML if available,
+      // then fall back to module.htmlTemplate, then programmatic render.
+      let templateToUse = "";
       if (selectedLang !== "en") {
         const langContent = module.languages && (module.languages as any)[selectedLang]?.htmlTemplate;
-        if (langContent) {
-          templateToUse = langContent;
-        }
+        templateToUse = langContent || module.htmlTemplate || "";
       }
 
       const renderedHtml = this.renderModuleHtml(module.type, mergedConfig, templateToUse);
