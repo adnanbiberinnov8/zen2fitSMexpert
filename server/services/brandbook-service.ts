@@ -123,11 +123,14 @@ export const brandbookService = {
     const colors = brandbook.colors as BrandbookColors;
     const fonts = brandbook.fonts as BrandbookFonts;
     const voice = brandbook.brandVoice as BrandVoice;
+    const spacing = brandbook.spacing as Record<string, string> | null;
+    const borderRadius = brandbook.borderRadius as Record<string, string> | null;
 
     let context = `## Brand Identity: ${brandbook.name}\n\n`;
 
     if (colors) {
       context += `### Colors\n`;
+      context += `IMPORTANT: Always use these brand colors in emails, templates, and content. Never use hardcoded colors.\n`;
       context += Object.entries(colors).map(([k, v]) => `- ${k}: ${v}`).join("\n");
       context += "\n\n";
     }
@@ -138,8 +141,21 @@ export const brandbookService = {
       context += "\n\n";
     }
 
+    if (spacing) {
+      context += `### Spacing\n`;
+      context += Object.entries(spacing).map(([k, v]) => `- ${k}: ${v}`).join("\n");
+      context += "\n\n";
+    }
+
+    if (borderRadius) {
+      context += `### Border Radius\n`;
+      context += Object.entries(borderRadius).map(([k, v]) => `- ${k}: ${v}`).join("\n");
+      context += "\n\n";
+    }
+
     if (voice) {
       context += `### Brand Voice\n`;
+      context += `IMPORTANT: All generated content must match this voice and tone.\n`;
       context += `- Tone: ${voice.tone}\n`;
       if (voice.personality?.length) context += `- Personality: ${voice.personality.join(", ")}\n`;
       if (voice.doList?.length) context += `- Do: ${voice.doList.join("; ")}\n`;

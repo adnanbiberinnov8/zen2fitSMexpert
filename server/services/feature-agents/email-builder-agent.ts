@@ -81,14 +81,10 @@ For ANY template creation request, call **create_complete_template** - it create
 9. **countdown** - Animated countdown timer for promotions
 10. **footer** - Company info, links, unsubscribe (reusable, from Module Library)
 
-## 🎨 Color Palette (Brand)
+## 🎨 Colors & Typography
 
-- Primary Navy: #1E3A5F
-- Secondary: #2A4A70
-- Accent: #3D5A80
-- White: #FFFFFF
-- Light Gray: #F5F5F5
-- Text Dark: #333333
+IMPORTANT: Always use colors, fonts, and spacing from the active brandbook. Never hardcode colors.
+The brandbook is injected into your context automatically when useBrandbook is enabled.
 
 ## 🔤 Personalization Variables
 

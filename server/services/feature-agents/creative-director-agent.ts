@@ -88,12 +88,27 @@ Every email you build uses this proven structure:
           const startTime = Date.now();
           const steps: string[] = [];
 
-          // Step 1: Get brandbook context
+          // Step 1: Get brandbook context and colors
           steps.push('Analyzing brandbook...');
           const brandbook = await brandbookService.getActiveBrandbook();
           let brandContext = '';
+          const brandColors = {
+            primary: '#1E3A5F',
+            secondary: '#2A4A70',
+            accent: '#3D5A80',
+            background: '#FFFFFF',
+            text: '#333333',
+          };
           if (brandbook) {
             brandContext = brandbookService.getBrandbookPromptContext(brandbook);
+            const colors = brandbook.colors as any;
+            if (colors) {
+              if (colors.primary) brandColors.primary = colors.primary;
+              if (colors.secondary) brandColors.secondary = colors.secondary;
+              if (colors.accent) brandColors.accent = colors.accent;
+              if (colors.background) brandColors.background = colors.background;
+              if (colors.text) brandColors.text = colors.text;
+            }
           }
 
           // Step 2: AI-analyze brief and generate all content in one call
@@ -156,7 +171,7 @@ Every email you build uses this proven structure:
               showButton: true,
               buttonText: contentPlan.ctaText,
               buttonUrl: contentPlan.ctaUrl,
-              backgroundColor: '#1E3A5F',
+              backgroundColor: brandColors.primary,
               textColor: '#FFFFFF',
             };
 
@@ -181,8 +196,8 @@ Every email you build uses this proven structure:
               config: {
                 content: contentPlan.bodyHtml,
                 style: 'simple',
-                backgroundColor: '#ffffff',
-                textColor: '#333333',
+                backgroundColor: brandColors.background,
+                textColor: brandColors.text,
                 paddingTop: 30,
                 paddingBottom: 30,
                 paddingLeft: 20,
@@ -200,8 +215,8 @@ Every email you build uses this proven structure:
               config: {
                 content: contentPlan.secondaryBodyHtml,
                 style: 'featured',
-                backgroundColor: '#f5f5f5',
-                textColor: '#333333',
+                backgroundColor: '#F5F5F5',
+                textColor: brandColors.text,
                 paddingTop: 25,
                 paddingBottom: 25,
                 paddingLeft: 20,
@@ -219,7 +234,7 @@ Every email you build uses this proven structure:
               config: {
                 text: contentPlan.ctaText,
                 url: contentPlan.ctaUrl,
-                buttonColor: '#1E3A5F',
+                buttonColor: brandColors.primary,
                 textColor: '#FFFFFF',
                 borderRadius: 6,
                 fullWidth: false,
@@ -235,7 +250,7 @@ Every email you build uses this proven structure:
             templateModules.push({
               moduleId: spacerModule._id,
               instanceId: nanoid(),
-              config: { height: '20px', backgroundColor: '#ffffff' },
+              config: { height: '20px', backgroundColor: brandColors.background },
               order: order++,
             });
           }
@@ -258,9 +273,9 @@ Every email you build uses this proven structure:
             preheader: contentPlan.preheader,
             modules: templateModules,
             globalConfig: {
-              backgroundColor: '#ffffff',
+              backgroundColor: brandColors.background,
               contentWidth: '600px',
-              fontFamily: 'Arial, sans-serif',
+              fontFamily: (brandbook?.fonts as any)?.body || 'Arial, sans-serif',
             },
             utmConfig: {
               enabled: true,

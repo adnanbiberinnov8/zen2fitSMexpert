@@ -18,6 +18,7 @@ const DEFAULT_AGENTS: Array<{
   skills: string;
   guardrails: string;
   workflow: string;
+  useBrandbook?: boolean;
 }> = [
   {
     agentId: "segment-expert",
@@ -114,6 +115,7 @@ For "how many in X": use get_segment_analytics with folder filter`,
     workflow: `For campaign creation: always use create_complete_campaign (creates segment + campaign)
 For analytics: use get_campaign_stats with campaign ID
 For sending: verify campaign is ready, then call start_campaign`,
+    useBrandbook: true,
   },
   {
     agentId: "email-builder-expert",
@@ -138,9 +140,8 @@ For sending: verify campaign is ready, then call start_campaign`,
 9. countdown - Animated countdown timer
 10. footer - Company info, links, unsubscribe
 
-## Color Palette
-- Primary Navy: #1E3A5F | Secondary: #2A4A70 | Accent: #3D5A80
-- White: #FFFFFF | Light Gray: #F5F5F5 | Text: #333333
+## Colors & Typography
+Always use brandbook colors, fonts, and spacing. Never hardcode colors — they come from the active brandbook.
 
 ## Personalization: {{firstName}}, {{lastName}}, {{email}}, {{country}}
 
@@ -161,6 +162,7 @@ For sending: verify campaign is ready, then call start_campaign`,
     workflow: `For creation: call create_complete_template with all modules
 For editing: get_template first, then modify
 Template types: promotional, newsletter, announcement, welcome, custom`,
+    useBrandbook: true,
   },
   {
     agentId: "workflow-expert",
@@ -337,6 +339,7 @@ From any brief, extract:
 3. fal.ai generates hero image (if FAL_KEY configured)
 4. Assemble template from module library
 5. Return complete template with preview link`,
+    useBrandbook: true,
   },
   {
     agentId: "data-analyst",
@@ -463,6 +466,7 @@ export const agentConfigService = {
         skills: defaultAgent.skills,
         guardrails: defaultAgent.guardrails,
         workflow: defaultAgent.workflow,
+        useBrandbook: defaultAgent.useBrandbook ?? false,
         aiModel: null,
         temperature: 0.7,
         maxTokens: 2048,
@@ -521,6 +525,7 @@ export const agentConfigService = {
           skills: agent.skills,
           guardrails: agent.guardrails,
           workflow: agent.workflow,
+          useBrandbook: agent.useBrandbook ?? false,
         });
         inserted++;
       } else if (!existing.skills && agent.skills) {
@@ -533,6 +538,7 @@ export const agentConfigService = {
             skills: agent.skills,
             guardrails: agent.guardrails,
             workflow: agent.workflow,
+            useBrandbook: agent.useBrandbook ?? existing.useBrandbook ?? false,
             updatedAt: new Date(),
           })
           .where(eq(agentConfigsTable.agentId, agent.agentId));
