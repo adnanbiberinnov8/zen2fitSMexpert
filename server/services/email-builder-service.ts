@@ -922,6 +922,17 @@ ${bodyHtml}
       .where(eq(emailModulesTable.isDefault, true));
     const existingTypes = new Set(existingModules.map(m => m.type));
 
+    // Rename old TOM TAILOR modules to generic Brand names
+    for (const mod of existingModules) {
+      if (mod.name && /tom\s*tailor/i.test(mod.name)) {
+        const newName = mod.name.replace(/tom\s*tailor/gi, "Brand").trim();
+        await db.update(emailModulesTable)
+          .set({ name: newName })
+          .where(eq(emailModulesTable.id, mod.id));
+        console.log(`[EmailBuilder] Renamed module "${mod.name}" → "${newName}"`);
+      }
+    }
+
     const defaultModules: InsertEmailModule[] = [
       {
         name: "Brand Header",
