@@ -59,9 +59,13 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
   }
 
   console.log(`[fal.ai] Job submitted: ${requestId} for model ${model}`);
+  console.log(`[fal.ai] Submit response keys: ${Object.keys(submitData).join(', ')}`);
 
-  const statusUrl = `${FAL_API_BASE}/${model}/requests/${requestId}/status`;
-  const resultUrl = `${FAL_API_BASE}/${model}/requests/${requestId}`;
+  // Use URLs from fal.ai response (they know the correct routing), with fallback
+  const statusUrl = submitData.status_url || `${FAL_API_BASE}/${model}/requests/${requestId}/status`;
+  const resultUrl = submitData.response_url || `${FAL_API_BASE}/${model}/requests/${requestId}`;
+  console.log(`[fal.ai] Status URL: ${statusUrl}`);
+  console.log(`[fal.ai] Result URL: ${resultUrl}`);
 
   // Poll: 60 attempts × 3s = 3 minutes, then 20 × 6s = 2 more minutes = 5 min total
   const FAST_POLLS = 60;
