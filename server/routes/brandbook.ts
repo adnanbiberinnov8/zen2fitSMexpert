@@ -11,14 +11,16 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
-// GET active brandbook
+// GET active brandbook (auto-creates default if none exists)
 router.get("/", async (_req, res) => {
   try {
-    const brandbook = await brandbookService.getActiveBrandbook();
+    let brandbook = await brandbookService.getActiveBrandbook();
     if (!brandbook) {
-      return res.json({ success: true, data: null });
+      // Auto-seed so the page always has data
+      await brandbookService.seedDefaultBrandbook();
+      brandbook = await brandbookService.getActiveBrandbook();
     }
-    res.json({ success: true, data: brandbook });
+    res.json({ success: true, data: brandbook ?? null });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
