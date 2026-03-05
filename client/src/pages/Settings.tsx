@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Cpu, BarChart3, TestTube, Building2 } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Cpu, BarChart3, TestTube, Building2, Upload, X } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -970,6 +970,69 @@ const DEFAULT_BRAND: BrandSettings = {
   loyaltyText: "",
 };
 
+function BrandImageUpload({ label, value, onUploaded, onRemove, previewHeight = "60px" }: {
+  label: string;
+  value: string;
+  onUploaded: (url: string) => void;
+  onRemove: () => void;
+  previewHeight?: string;
+}) {
+  const { toast } = useToast();
+  const [uploading, setUploading] = useState(false);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "Invalid file", description: "Please select an image file", variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("image", file);
+      const res = await fetch("/api/image-library/upload", { method: "POST", body: formData });
+      if (!res.ok) throw new Error("Upload failed");
+      const data = await res.json();
+      onUploaded(data.cdnUrl);
+    } catch {
+      toast({ title: "Upload failed", variant: "destructive" });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  return (
+    <div>
+      <Label>{label}</Label>
+      {value ? (
+        <div className="mt-1 flex items-center gap-3 p-3 border rounded-lg bg-muted/50">
+          <img src={value} alt={label} style={{ maxHeight: previewHeight }} className="object-contain" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-muted-foreground truncate">{value}</p>
+          </div>
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500 hover:text-red-700" onClick={onRemove}>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : (
+        <label className="mt-1 flex items-center justify-center gap-2 h-20 border-2 border-dashed rounded-lg cursor-pointer hover:border-[#1E3A5F] hover:bg-muted/50 transition-colors">
+          {uploading ? (
+            <span className="text-sm text-muted-foreground">Uploading...</span>
+          ) : (
+            <>
+              <Upload className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">Click to upload</span>
+            </>
+          )}
+          <input type="file" className="hidden" accept="image/*" onChange={handleUpload} disabled={uploading} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 function BrandSettingsSection() {
   const { toast } = useToast();
   const [brand, setBrand] = useState<BrandSettings>(DEFAULT_BRAND);
@@ -1043,28 +1106,27 @@ function BrandSettingsSection() {
             <div>
               <h3 className="text-sm font-semibold mb-3">Logos</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="logoUrl">Header Logo URL</Label>
-                  <Input id="logoUrl" value={brand.logoUrl} onChange={(e) => update("logoUrl", e.target.value)} placeholder="https://..." />
-                </div>
+                <BrandImageUpload
+                  label="Header Logo"
+                  value={brand.logoUrl}
+                  onUploaded={(url) => update("logoUrl", url)}
+                  onRemove={() => update("logoUrl", "")}
+                />
                 <div>
                   <Label htmlFor="logoWidth">Header Logo Width</Label>
                   <Input id="logoWidth" value={brand.logoWidth} onChange={(e) => update("logoWidth", e.target.value)} placeholder="150px" />
                 </div>
-                <div>
-                  <Label htmlFor="footerLogoUrl">Footer Logo URL</Label>
-                  <Input id="footerLogoUrl" value={brand.footerLogoUrl} onChange={(e) => update("footerLogoUrl", e.target.value)} placeholder="https://..." />
-                </div>
+                <BrandImageUpload
+                  label="Footer Logo"
+                  value={brand.footerLogoUrl}
+                  onUploaded={(url) => update("footerLogoUrl", url)}
+                  onRemove={() => update("footerLogoUrl", "")}
+                />
                 <div>
                   <Label htmlFor="footerLogoWidth">Footer Logo Width (px)</Label>
                   <Input id="footerLogoWidth" type="number" value={brand.footerLogoWidth} onChange={(e) => update("footerLogoWidth", parseInt(e.target.value) || 111)} />
                 </div>
               </div>
-              {brand.logoUrl && (
-                <div className="mt-3 p-4 bg-muted rounded-lg flex items-center justify-center">
-                  <img src={brand.logoUrl} alt="Header logo preview" style={{ maxWidth: brand.logoWidth, maxHeight: "60px" }} />
-                </div>
-              )}
             </div>
 
             <Separator />
