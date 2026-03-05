@@ -8,6 +8,23 @@ import { eq, sql } from 'drizzle-orm';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^\+?[\d\s\-()]{7,20}$/;
 
+/** Extract plain text from ExcelJS cell values (handles hyperlinks, richText, formulas) */
+function cellToString(value: any): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof Date) return value.toISOString();
+  // ExcelJS hyperlink: { text: '...', hyperlink: '...' }
+  if (typeof value === 'object' && 'text' in value) return String(value.text).trim();
+  // ExcelJS richText: { richText: [{ text: '...' }, ...] }
+  if (typeof value === 'object' && 'richText' in value && Array.isArray(value.richText)) {
+    return value.richText.map((r: any) => r.text || '').join('').trim();
+  }
+  // ExcelJS formula result
+  if (typeof value === 'object' && 'result' in value) return cellToString(value.result);
+  return String(value).trim();
+}
+
 class ExcelImportService {
   /**
    * Parse an Excel file buffer and return headers, sample rows, and total row count.
@@ -114,7 +131,7 @@ class ExcelImportService {
       const headers: string[] = [];
       const firstRow = worksheet.getRow(1);
       firstRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-        headers[colNumber - 1] = String(cell.value ?? '');
+        headers[colNumber - 1] = cellToString(cell.value);
       });
 
       // Collect all data rows
@@ -166,39 +183,43 @@ class ExcelImportService {
               const colIndex = headers.indexOf(excelCol);
               if (colIndex === -1) continue;
 
-              let value = row[colIndex];
-              if (value === undefined || value === null) continue;
+              let rawValue = row[colIndex];
+              if (rawValue === undefined || rawValue === null) continue;
 
               // Handle special fields
               switch (userField) {
                 case 'consentEmail':
                 case 'consentSms':
                 case 'consent':
-                  mapped[userField] = toBool(value);
+                  mapped[userField] = toBool(rawValue);
                   break;
-                case 'tags':
-                  mapped[userField] = typeof value === 'string'
-                    ? value.split(',').map((t: string) => t.trim()).filter(Boolean)
-                    : Array.isArray(value) ? value : [String(value)];
+                case 'tags': {
+                  const tagStr = cellToString(rawValue);
+                  mapped[userField] = tagStr
+                    ? tagStr.split(',').map((t: string) => t.trim()).filter(Boolean)
+                    : [];
                   break;
+                }
                 case 'dateOfBirth':
-                  if (value instanceof Date) {
-                    mapped[userField] = value;
+                  if (rawValue instanceof Date) {
+                    mapped[userField] = rawValue;
                   } else {
-                    const parsed = new Date(String(value));
+                    const parsed = new Date(cellToString(rawValue));
                     if (!isNaN(parsed.getTime())) {
                       mapped[userField] = parsed;
                     }
                   }
                   break;
                 default:
-                  mapped[userField] = String(value).trim();
+                  mapped[userField] = cellToString(rawValue);
               }
             }
 
             // Validate email
             const email = mapped.email;
             if (!email || !EMAIL_REGEX.test(email)) {
+              const rowIdx = i + batch.indexOf(row) + 2; // +2 for 1-indexed + header row
+              await this.addLog(jobId, 'warning', `Row ${rowIdx} skipped: invalid or missing email "${email || '(empty)'}"`);
               skipped++;
               continue;
             }
@@ -386,7 +407,7 @@ class ExcelImportService {
 function toBool(value: any): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
-  const str = String(value).toLowerCase().trim();
+  const str = cellToString(value).toLowerCase();
   return ['true', '1', 'yes', 'y', 'da'].includes(str);
 }
 
