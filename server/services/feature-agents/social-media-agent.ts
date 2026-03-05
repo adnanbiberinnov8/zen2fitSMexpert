@@ -459,12 +459,12 @@ Slide 1 = hook, middle = value, last = CTA.`
 
     {
       name: 'generate_video',
-      description: 'Generate a cinematic video using Kling V3. Text-to-video or animate a still image. 3-15 seconds, 1080p.',
+      description: 'Generate a cinematic video using Kling V3. Text-to-video or animate a still image. Max 5 seconds. 1080p.',
       parameters: z.object({
         topic: z.string().describe('Video topic/prompt'),
         sourceImageUrl: z.string().optional().describe('Optional still image URL to animate (image-to-video)'),
         platform: z.enum(['instagram', 'tiktok', 'facebook', 'linkedin']).optional().default('instagram'),
-        duration: z.enum(['3', '5', '8', '10', '12', '15']).optional().default('5').describe('Video duration in seconds'),
+        duration: z.enum(['3', '5']).optional().default('5').describe('Video duration in seconds (max 5)'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {

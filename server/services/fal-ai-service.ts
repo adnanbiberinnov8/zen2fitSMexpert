@@ -462,7 +462,7 @@ export const falAiService = {
     try {
       const input: Record<string, any> = {
         prompt: safePrompt,
-        duration: params.duration || "5",
+        duration: String(Math.min(Number(params.duration) || 5, 5)),
         aspect_ratio: params.aspectRatio || "9:16",
         negative_prompt: "blur, distort, low quality, text, letters, words, watermarks, logos, typography",
       };
