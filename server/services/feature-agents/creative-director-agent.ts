@@ -14,6 +14,9 @@ import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
 import { emailBuilderService } from '../email-builder-service';
 import { brandbookService } from '../brandbook-service';
 import { falAiService } from '../fal-ai-service';
+import { db } from '../../db';
+import { systemSettingsTable } from '@shared/pg-schema';
+import { eq } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -122,6 +125,18 @@ Follow this proven narrative arc:
             const imageStyleSuffix = visualDirection
               ? `Style direction: ${visualDirection}`
               : 'Professional marketing image, clean modern design, high quality photography style.';
+
+            // If brief mentions brand/logo, pass brand logo as reference image
+            const briefLower = params.brief.toLowerCase();
+            let logoRef: string | undefined;
+            if (/\b(brand\s*logo|logo|zen2fit\s*logo|our\s*logo|company\s*logo)\b/.test(briefLower)) {
+              try {
+                const [row] = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, 'brand')).limit(1);
+                const brand = row?.value as Record<string, any> | undefined;
+                logoRef = brand?.logoUrl || undefined;
+              } catch {}
+            }
+
             const imagePromises = [
               { key: 'hero', prompt: contentPlan.heroImagePrompt, w: 1200, h: 600 },
               { key: 'mid', prompt: contentPlan.midImagePrompt, w: 1200, h: 800 },
@@ -130,6 +145,7 @@ Follow this proven narrative arc:
               try {
                 const result = await falAiService.generateImage({
                   prompt: `${prompt}. ${imageStyleSuffix}`,
+                  referenceImageUrl: logoRef,
                   width: w,
                   height: h,
                 });

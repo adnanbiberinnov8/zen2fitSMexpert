@@ -15,7 +15,7 @@ import { falAiService } from '../fal-ai-service';
 import { brandbookService } from '../brandbook-service';
 import { agentConfigService } from '../agent-config-service';
 import { db } from '../../db';
-import { socialMediaPostsTable } from '@shared/pg-schema';
+import { socialMediaPostsTable, systemSettingsTable } from '@shared/pg-schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
@@ -42,6 +42,27 @@ async function getBrandContext(): Promise<string> {
     if (brandbook) return brandbookService.getBrandbookPromptContext(brandbook);
   } catch {}
   return '';
+}
+
+/** Get the brand logo URL from system settings (brand.logoUrl / header.logo) */
+async function getBrandLogoUrl(): Promise<string | undefined> {
+  try {
+    const [row] = await db
+      .select()
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, 'brand'))
+      .limit(1);
+    const brand = row?.value as Record<string, any> | undefined;
+    return brand?.logoUrl || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Check if prompt references the brand logo */
+function mentionsBrandLogo(text: string): boolean {
+  const lower = text.toLowerCase();
+  return /\b(brand\s*logo|logo|zen2fit\s*logo|our\s*logo|company\s*logo)\b/.test(lower);
 }
 
 /** Generate caption + hashtags via AI */
@@ -166,11 +187,12 @@ Inherited from Creative Director config at runtime. All images follow the same v
           else if (params.format === 'landscape') preset = 'facebook-post';
           const dims = falAiService.getSocialMediaDimensions()[preset];
 
-          // Generate image
+          // Generate image — pass brand logo as reference if mentioned
           const styleNote = visualDirection
             ? `Style: ${visualDirection}`
             : 'Professional marketing photography, clean modern design.';
           const imagePrompt = `Social media ${params.platform} post about ${params.topic}. ${styleNote}`;
+          const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
           let imageId: string | undefined;
           let imageUrl: string | undefined;
@@ -178,6 +200,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: preset,
+              referenceImageUrl: logoRef,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;
@@ -235,6 +258,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
 
           const styleNote = visualDirection || 'Professional marketing photography.';
           const imagePrompt = `Vertical story content for ${params.platform} about ${params.topic}. ${styleNote}`;
+          const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
           let imageId: string | undefined;
           let videoId: string | undefined;
@@ -242,7 +266,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
 
           if (process.env.FAL_KEY) {
             if (params.generateVideo) {
-              const result = await falAiService.generateVideo({ prompt: imagePrompt });
+              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: logoRef });
               videoId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
             } else {
@@ -250,6 +274,7 @@ Inherited from Creative Director config at runtime. All images follow the same v
               const result = await falAiService.generateSocialImage({
                 prompt: imagePrompt,
                 dimensionPreset: preset,
+                referenceImageUrl: logoRef,
               });
               imageId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
@@ -297,12 +322,14 @@ Inherited from Creative Director config at runtime. All images follow the same v
           const styleNote = visualDirection || 'Bold, eye-catching thumbnail.';
           const imagePrompt = `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. ${styleNote}`;
 
+          const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let imageUrl: string | undefined;
           let imageId: string | undefined;
           if (process.env.FAL_KEY) {
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: `${params.platform === 'tiktok' ? 'tiktok-video' : 'instagram-story'}`,
+              referenceImageUrl: logoRef,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;
@@ -378,10 +405,11 @@ Slide 1 = hook, middle = value, last = CTA.`
             brandContext,
           });
 
-          // Generate images in parallel
+          // Generate images in parallel — pass brand logo as reference if mentioned
           const styleNote = visualDirection || 'Clean modern design.';
           const preset = params.platform === 'instagram' ? 'instagram-post' : 'linkedin-post';
           const imageIds: string[] = [];
+          const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
           if (process.env.FAL_KEY) {
             const imagePromises = slidePlan.map(async (slide: any) => {
@@ -389,6 +417,7 @@ Slide 1 = hook, middle = value, last = CTA.`
                 const result = await falAiService.generateSocialImage({
                   prompt: `${slide.imagePrompt}. ${styleNote}`,
                   dimensionPreset: preset,
+                  referenceImageUrl: logoRef,
                 });
                 return result.id;
               } catch {
@@ -447,9 +476,15 @@ Slide 1 = hook, middle = value, last = CTA.`
             return { success: false, message: 'FAL_KEY not configured. Cannot generate video.' };
           }
 
+          // If user mentions brand logo and no source image provided, use logo as source
+          let sourceImage = params.sourceImageUrl;
+          if (!sourceImage && mentionsBrandLogo(params.topic)) {
+            sourceImage = await getBrandLogoUrl();
+          }
+
           const result = await falAiService.generateVideo({
             prompt,
-            sourceImageUrl: params.sourceImageUrl,
+            sourceImageUrl: sourceImage,
           });
 
           const postId = nanoid();
