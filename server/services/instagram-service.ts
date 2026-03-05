@@ -4,7 +4,6 @@ import { eq, and, lte } from 'drizzle-orm';
 
 const INSTAGRAM_APP_ID = process.env.INSTAGRAM_APP_ID;
 const INSTAGRAM_APP_SECRET = process.env.INSTAGRAM_APP_SECRET;
-const FACEBOOK_APP_ID = process.env.FACEBOOK_APP_ID;
 const GRAPH_API_VERSION = 'v21.0';
 
 interface TokenResponse {
@@ -41,11 +40,8 @@ class InstagramService {
   }
 
   async exchangeCodeForToken(code: string, redirectUri: string): Promise<{ accessToken: string; userId: string }> {
-    // Token exchange requires Facebook App ID, not Instagram App ID
-    const tokenClientId = FACEBOOK_APP_ID || INSTAGRAM_APP_ID;
-    console.log('[Instagram OAuth] Token exchange client_id:', tokenClientId);
     const params = new URLSearchParams({
-      client_id: tokenClientId!,
+      client_id: INSTAGRAM_APP_ID!,
       client_secret: INSTAGRAM_APP_SECRET!,
       grant_type: 'authorization_code',
       redirect_uri: redirectUri,
