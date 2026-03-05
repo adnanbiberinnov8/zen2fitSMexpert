@@ -5,6 +5,7 @@ import {
   optOutsTable,
   cartsTable,
   ordersTable,
+  systemSettingsTable,
 } from "@shared/pg-schema";
 import {
   eq,
@@ -131,180 +132,64 @@ export class SegmentationService {
   /**
    * Return the list of fields available for the UI rule builder.
    */
-  getAvailableFields(): Array<{
+  async getAvailableFields(): Promise<Array<{
     field: string;
     label: string;
     type: string;
     category: string;
-  }> {
-    return [
-      // Direct columns - Profile
+  }>> {
+    let pixelEnabled = false;
+    try {
+      const [row] = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, "pixel_enabled")).limit(1);
+      pixelEnabled = row?.value !== false;
+    } catch {}
+
+    const fields: Array<{ field: string; label: string; type: string; category: string }> = [
       { field: "email", label: "Email", type: "text", category: "Profile" },
-      {
-        field: "firstName",
-        label: "First Name",
-        type: "text",
-        category: "Profile",
-      },
-      {
-        field: "lastName",
-        label: "Last Name",
-        type: "text",
-        category: "Profile",
-      },
-      {
-        field: "phone",
-        label: "Phone Number",
-        type: "text",
-        category: "Profile",
-      },
-      {
-        field: "userType",
-        label: "User Type",
-        type: "text",
-        category: "Profile",
-      },
-      { field: "status", label: "Status", type: "text", category: "Profile" },
-      {
-        field: "source",
-        label: "Source",
-        type: "text",
-        category: "Profile",
-      },
-
-      // Location
-      {
-        field: "country",
-        label: "Country",
-        type: "text",
-        category: "Location",
-      },
+      { field: "firstName", label: "First Name", type: "text", category: "Profile" },
+      { field: "lastName", label: "Last Name", type: "text", category: "Profile" },
+      { field: "phone", label: "Phone Number", type: "text", category: "Profile" },
+      { field: "userType", label: "User Type", type: "select", category: "Profile" },
+      { field: "status", label: "Status", type: "select", category: "Profile" },
+      { field: "source", label: "Source", type: "text", category: "Profile" },
+      { field: "country", label: "Country", type: "text", category: "Location" },
       { field: "city", label: "City", type: "text", category: "Location" },
-      {
-        field: "language",
-        label: "Language",
-        type: "text",
-        category: "Location",
-      },
-
-      // JSONB fields - Professional
-      {
-        field: "profile.company",
-        label: "Company",
-        type: "text",
-        category: "Professional",
-      },
-      {
-        field: "profile.jobTitle",
-        label: "Job Title",
-        type: "text",
-        category: "Professional",
-      },
-      {
-        field: "profile.language",
-        label: "Profile Language",
-        type: "text",
-        category: "Preferences",
-      },
-
-      // JSONB fields - Address
-      {
-        field: "address.country",
-        label: "Address Country",
-        type: "text",
-        category: "Location",
-      },
-      {
-        field: "address.city",
-        label: "Address City",
-        type: "text",
-        category: "Location",
-      },
-
-      // Boolean fields - Consent
-      {
-        field: "consentEmail",
-        label: "Email Consent",
-        type: "boolean",
-        category: "Consent",
-      },
-      {
-        field: "consentSms",
-        label: "SMS Consent",
-        type: "boolean",
-        category: "Consent",
-      },
-      {
-        field: "consent",
-        label: "General Consent",
-        type: "boolean",
-        category: "Consent",
-      },
-      {
-        field: "requestDelete",
-        label: "Deletion Requested",
-        type: "boolean",
-        category: "Consent",
-      },
-
-      // Data Quality
-      {
-        field: "hasPhone",
-        label: "Has Phone Number",
-        type: "boolean",
-        category: "Data Quality",
-      },
-      {
-        field: "hasName",
-        label: "Has Name",
-        type: "boolean",
-        category: "Data Quality",
-      },
-      {
-        field: "hasCart",
-        label: "Has Cart",
-        type: "boolean",
-        category: "Activity",
-      },
-      {
-        field: "hasOrder",
-        label: "Has Order",
-        type: "boolean",
-        category: "Activity",
-      },
-      {
-        field: "isOptedOut",
-        label: "Is Opted Out",
-        type: "boolean",
-        category: "Consent",
-      },
-
-      // Date fields
-      {
-        field: "createdAt",
-        label: "Created Date",
-        type: "date",
-        category: "Timeline",
-      },
-      {
-        field: "updatedAt",
-        label: "Updated Date",
-        type: "date",
-        category: "Timeline",
-      },
-      {
-        field: "subscriptionDate",
-        label: "Subscription Date",
-        type: "date",
-        category: "Timeline",
-      },
-      {
-        field: "dateOfBirth",
-        label: "Date of Birth",
-        type: "date",
-        category: "Profile",
-      },
+      { field: "language", label: "Language", type: "text", category: "Location" },
+      { field: "consentEmail", label: "Email Consent", type: "boolean", category: "Consent" },
+      { field: "consentSms", label: "SMS Consent", type: "boolean", category: "Consent" },
+      { field: "consent", label: "General Consent", type: "boolean", category: "Consent" },
+      { field: "requestDelete", label: "Deletion Requested", type: "boolean", category: "Consent" },
+      { field: "isOptedOut", label: "Is Opted Out", type: "boolean", category: "Consent" },
+      { field: "hasPhone", label: "Has Phone Number", type: "boolean", category: "Data Quality" },
+      { field: "hasName", label: "Has Name", type: "boolean", category: "Data Quality" },
+      { field: "createdAt", label: "Created Date", type: "date", category: "Timeline" },
+      { field: "updatedAt", label: "Updated Date", type: "date", category: "Timeline" },
+      { field: "subscriptionDate", label: "Subscription Date", type: "date", category: "Timeline" },
+      { field: "dateOfBirth", label: "Date of Birth", type: "date", category: "Profile" },
     ];
+
+    if (pixelEnabled) {
+      fields.push(
+        { field: "hasCart", label: "Has Cart", type: "boolean", category: "Activity" },
+        { field: "hasOrder", label: "Has Order", type: "boolean", category: "Activity" },
+      );
+    }
+
+    try {
+      const [defs] = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, "custom_field_definitions")).limit(1);
+      if (defs?.value && Array.isArray(defs.value)) {
+        for (const def of defs.value as Array<{ name: string; label: string; type: string }>) {
+          fields.push({
+            field: `custom.${def.name}`,
+            label: def.label || def.name,
+            type: def.type || "text",
+            category: "Custom Fields",
+          });
+        }
+      }
+    } catch {}
+
+    return fields;
   }
 
   // ----------------------------------------------------------------
@@ -491,6 +376,14 @@ export class SegmentationService {
           return this.buildIsOptedOutCondition(operator, value);
 
         default:
+          if (field.startsWith("custom.")) {
+            const customKey = field.slice(7);
+            return this.applyOperator(
+              sql`${usersTable.customFields}->>'${sql.raw(customKey)}'`,
+              operator,
+              value,
+            );
+          }
           console.warn(`Unknown segmentation field: ${field}`);
           return null;
       }

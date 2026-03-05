@@ -399,6 +399,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         source: data.source || 'manual',
         consentEmail: data.consentEmail ?? false,
         consentSms: data.consentSms ?? false,
+        ...(data.customFields ? { customFields: data.customFields } : {}),
       });
       res.json({ success: true, data: user });
     } catch (error) {

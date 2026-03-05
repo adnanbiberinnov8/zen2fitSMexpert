@@ -5,11 +5,10 @@ export function registerSegmentFieldsRoutes(app: Express) {
   // Get available fields for rule engine
   app.get("/api/segments/fields", async (req, res) => {
     try {
-      const fields = segmentationService.getAvailableFields();
-      res.json({ 
-        success: true, 
+      const fields = await segmentationService.getAvailableFields();
+      res.json({
+        success: true,
         data: fields,
-        message: "Available segmentation fields with enriched profile data"
       });
     } catch (error) {
       console.error("Error getting segment fields:", error);

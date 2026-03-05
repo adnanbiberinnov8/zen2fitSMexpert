@@ -110,9 +110,11 @@ export const brandbookService = {
   },
 
   async updateBrandbook(id: string, updates: Record<string, any>) {
+    // Strip fields that shouldn't be set directly from client
+    const { id: _id, createdAt, updatedAt, ...safeUpdates } = updates;
     const [row] = await db
       .update(brandbookTable)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...safeUpdates, updatedAt: new Date() })
       .where(eq(brandbookTable.id, id))
       .returning();
     this.clearCache();

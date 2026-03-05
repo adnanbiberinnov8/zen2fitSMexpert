@@ -29,7 +29,6 @@ import { useQuery } from "@tanstack/react-query";
 
 const navigation = [
   { name: "Customer Data", href: "/", icon: Database },
-  { name: "Import Users", href: "/import", icon: Upload },
   { name: "Analytics", href: "/customers", icon: BarChart3 },
   { name: "Rule Engine", href: "/rules", icon: Settings2 },
   { name: "Segments", href: "/segments", icon: Layers },

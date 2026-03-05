@@ -1,6 +1,7 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
-import { Search, Plus, Pencil, Trash2, Save, X, Users, Loader2, ChevronDown } from "lucide-react";
+import { Search, Plus, Pencil, Trash2, Save, Users, Loader2, Upload, Settings2 } from "lucide-react";
+import { useLocation } from "wouter";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ interface User {
   consentEmail?: boolean;
   consentSms?: boolean;
   createdAt?: string;
+  customFields?: Record<string, any>;
 }
 
 const LIMIT = 50;
@@ -48,12 +50,40 @@ const emptyUser = {
 export default function Dashboard() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showCustomFieldsDialog, setShowCustomFieldsDialog] = useState(false);
   const [formData, setFormData] = useState(emptyUser);
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
+  const [newFieldName, setNewFieldName] = useState("");
+  const [newFieldLabel, setNewFieldLabel] = useState("");
+  const [newFieldType, setNewFieldType] = useState("text");
   const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  // Custom field definitions
+  const { data: customFieldDefs } = useQuery<{ key: string; value: any }>({
+    queryKey: ["/api/settings/custom_field_definitions"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings/custom_field_definitions");
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+  const customFields: Array<{ name: string; label: string; type: string }> = customFieldDefs?.value || [];
+
+  const saveCustomFieldDefs = useMutation({
+    mutationFn: async (defs: Array<{ name: string; label: string; type: string }>) => {
+      return apiRequest("/api/settings/custom_field_definitions", "PUT", { value: defs });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/custom_field_definitions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/segments/fields"] });
+      toast({ title: "Custom fields updated" });
+    },
+  });
 
   // Debounce search
   useEffect(() => {
@@ -120,6 +150,7 @@ export default function Dashboard() {
       setEditingUser(null);
       setShowAddDialog(false);
       setFormData(emptyUser);
+      setCustomFieldValues({});
       toast({ title: editingUser ? "User updated" : "User created" });
     },
     onError: (err: any) => {
@@ -150,11 +181,16 @@ export default function Dashboard() {
       consentEmail: user.consentEmail || false,
       consentSms: user.consentSms || false,
     });
+    const cf = user.customFields || {};
+    const vals: Record<string, string> = {};
+    customFields.forEach(f => { vals[f.name] = cf[f.name] || ""; });
+    setCustomFieldValues(vals);
   };
 
   const openAdd = () => {
     setEditingUser(null);
     setFormData(emptyUser);
+    setCustomFieldValues({});
     setShowAddDialog(true);
   };
 
@@ -163,7 +199,29 @@ export default function Dashboard() {
       toast({ title: "Email is required", variant: "destructive" });
       return;
     }
-    saveMutation.mutate(editingUser ? { id: editingUser.id, ...formData } : formData);
+    const hasCustom = Object.values(customFieldValues).some(v => v !== "");
+    const payload = {
+      ...formData,
+      ...(hasCustom ? { customFields: customFieldValues } : {}),
+    };
+    saveMutation.mutate(editingUser ? { id: editingUser.id, ...payload } : payload);
+  };
+
+  const addCustomField = () => {
+    if (!newFieldName.trim()) return;
+    const name = newFieldName.trim().replace(/\s+/g, "_").toLowerCase();
+    if (customFields.some(f => f.name === name)) {
+      toast({ title: "Field already exists", variant: "destructive" });
+      return;
+    }
+    saveCustomFieldDefs.mutate([...customFields, { name, label: newFieldLabel.trim() || newFieldName.trim(), type: newFieldType }]);
+    setNewFieldName("");
+    setNewFieldLabel("");
+    setNewFieldType("text");
+  };
+
+  const removeCustomField = (name: string) => {
+    saveCustomFieldDefs.mutate(customFields.filter(f => f.name !== name));
   };
 
   const typeBadge = (type: string) => {
@@ -191,10 +249,18 @@ export default function Dashboard() {
     <div className="flex-1 overflow-y-auto">
       <div className="p-6">
         <div className="mb-6 flex items-center justify-between">
-          <Header title="Users" subtitle={`${total.toLocaleString()} total users`} />
-          <Button onClick={openAdd} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
-            <Plus className="h-4 w-4 mr-2" /> Add User
-          </Button>
+          <Header title="Customer Data" subtitle={`${total.toLocaleString()} total users`} />
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setShowCustomFieldsDialog(true)}>
+              <Settings2 className="h-4 w-4 mr-2" /> Custom Fields
+            </Button>
+            <Button variant="outline" onClick={() => navigate("/import")}>
+              <Upload className="h-4 w-4 mr-2" /> Import Users
+            </Button>
+            <Button onClick={openAdd} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
+              <Plus className="h-4 w-4 mr-2" /> Add User
+            </Button>
+          </div>
         </div>
 
         {/* Search */}
@@ -373,12 +439,86 @@ export default function Dashboard() {
                 <Label>SMS consent</Label>
               </div>
             </div>
+            {customFields.length > 0 && (
+              <div className="space-y-3 border-t pt-3">
+                <Label className="text-xs font-semibold text-muted-foreground uppercase">Custom Fields</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  {customFields.map(cf => (
+                    <div key={cf.name}>
+                      <Label className="text-xs">{cf.label}</Label>
+                      <Input
+                        type={cf.type === "number" ? "number" : "text"}
+                        value={customFieldValues[cf.name] || ""}
+                        onChange={(e) => setCustomFieldValues({ ...customFieldValues, [cf.name]: e.target.value })}
+                        placeholder={cf.label}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={closeDialog}>Cancel</Button>
               <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-[#1E3A5F] hover:bg-[#2A4A70]">
                 <Save className="h-4 w-4 mr-2" />
                 {saveMutation.isPending ? "Saving..." : editingUser ? "Update" : "Create"}
               </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Custom Fields Management Dialog */}
+      <Dialog open={showCustomFieldsDialog} onOpenChange={setShowCustomFieldsDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Manage Custom Fields</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Custom fields are automatically available in the Rule Engine for segmentation.
+          </p>
+          <div className="space-y-3 mt-2">
+            {customFields.map(cf => (
+              <div key={cf.name} className="flex items-center justify-between p-2 bg-muted/50 rounded">
+                <div>
+                  <span className="font-medium text-sm">{cf.label}</span>
+                  <span className="text-xs text-muted-foreground ml-2">({cf.type})</span>
+                </div>
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500" onClick={() => removeCustomField(cf.name)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+            {customFields.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">No custom fields defined</p>
+            )}
+            <div className="border-t pt-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-xs">Field Name</Label>
+                  <Input value={newFieldName} onChange={(e) => setNewFieldName(e.target.value)} placeholder="e.g. loyalty_id" />
+                </div>
+                <div>
+                  <Label className="text-xs">Display Label</Label>
+                  <Input value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} placeholder="e.g. Loyalty ID" />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Select value={newFieldType} onValueChange={setNewFieldType}>
+                  <SelectTrigger className="w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="text">Text</SelectItem>
+                    <SelectItem value="number">Number</SelectItem>
+                    <SelectItem value="boolean">Boolean</SelectItem>
+                    <SelectItem value="date">Date</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button onClick={addCustomField} disabled={!newFieldName.trim()} className="flex-1">
+                  <Plus className="h-4 w-4 mr-2" /> Add Field
+                </Button>
+              </div>
             </div>
           </div>
         </DialogContent>

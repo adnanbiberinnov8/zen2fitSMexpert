@@ -33,27 +33,26 @@ interface BrandbookData {
 function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex items-center gap-3">
-      <div
-        className="w-10 h-10 rounded-lg border border-gray-200 flex-shrink-0 cursor-pointer"
-        style={{ backgroundColor: value }}
-        onClick={() => document.getElementById(`color-${label}`)?.click()}
-      />
+      <label className="relative w-10 h-10 flex-shrink-0 cursor-pointer">
+        <div
+          className="w-10 h-10 rounded-lg border border-gray-200 shadow-sm"
+          style={{ backgroundColor: value }}
+        />
+        <input
+          type="color"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </label>
       <div className="flex-1">
         <Label className="text-sm text-gray-600 capitalize">{label}</Label>
-        <div className="flex items-center gap-2">
-          <Input
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="h-8 text-sm font-mono"
-          />
-          <input
-            id={`color-${label}`}
-            type="color"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-8 h-8 p-0 border-0 cursor-pointer opacity-0 absolute"
-          />
-        </div>
+        <Input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-8 text-sm font-mono"
+          placeholder="#000000"
+        />
       </div>
     </div>
   );
