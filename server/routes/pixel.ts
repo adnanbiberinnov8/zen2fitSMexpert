@@ -228,7 +228,7 @@ router.post('/orders', requirePixelEnabled, validateApiKey, async (req: Request,
     try {
       const user = await userRepository.getUserByEmail(emailLower);
       if (user) {
-        loyaltyUserId = user._id || user.id;
+        loyaltyUserId = user.id;
         loyaltyUserEmail = user.email || user.emailLower;
         status = 'matched';
         isNewsletterUser = user.userType === 'newsletter';
@@ -655,7 +655,7 @@ router.post('/returns', requirePixelEnabled, validateApiKey, async (req: Request
     try {
       const user = await userRepository.getUserByEmail(emailLower);
       if (user) {
-        loyaltyUserId = user._id || user.id;
+        loyaltyUserId = user.id;
         loyaltyUserEmail = user.email || user.emailLower;
         matchStatus = 'matched';
         isNewsletterUser = user.userType === 'newsletter';

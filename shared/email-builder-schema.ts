@@ -312,7 +312,7 @@ export const countdownConfigSchema = moduleConfigSchema.extend({
 });
 
 export interface EmailModule {
-  _id: string;
+  id: string;
   name: string;
   type: ModuleType;
   description: string;
@@ -367,7 +367,7 @@ export interface LanguageVersion {
 }
 
 export interface EmailTemplate {
-  _id: string;
+  id: string;
   name: string;
   description: string;
   subject: string;

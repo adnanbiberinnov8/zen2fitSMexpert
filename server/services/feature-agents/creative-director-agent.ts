@@ -154,7 +154,7 @@ Every email you build uses this proven structure:
           // Header
           if (headerModule) {
             templateModules.push({
-              moduleId: headerModule._id,
+              moduleId: headerModule.id,
               instanceId: nanoid(),
               config: {},
               order: order++,
@@ -181,7 +181,7 @@ Every email you build uses this proven structure:
             }
 
             templateModules.push({
-              moduleId: heroModule._id,
+              moduleId: heroModule.id,
               instanceId: nanoid(),
               config: heroConfig,
               order: order++,
@@ -191,7 +191,7 @@ Every email you build uses this proven structure:
           // Main content text
           if (textModule) {
             templateModules.push({
-              moduleId: textModule._id,
+              moduleId: textModule.id,
               instanceId: nanoid(),
               config: {
                 content: contentPlan.bodyHtml,
@@ -210,7 +210,7 @@ Every email you build uses this proven structure:
           // Secondary text block if provided
           if (textModule && contentPlan.secondaryBodyHtml) {
             templateModules.push({
-              moduleId: textModule._id,
+              moduleId: textModule.id,
               instanceId: nanoid(),
               config: {
                 content: contentPlan.secondaryBodyHtml,
@@ -229,7 +229,7 @@ Every email you build uses this proven structure:
           // CTA button
           if (buttonModule) {
             templateModules.push({
-              moduleId: buttonModule._id,
+              moduleId: buttonModule.id,
               instanceId: nanoid(),
               config: {
                 text: contentPlan.ctaText,
@@ -248,7 +248,7 @@ Every email you build uses this proven structure:
           // Spacer
           if (spacerModule) {
             templateModules.push({
-              moduleId: spacerModule._id,
+              moduleId: spacerModule.id,
               instanceId: nanoid(),
               config: { height: '20px', backgroundColor: brandColors.background },
               order: order++,
@@ -258,7 +258,7 @@ Every email you build uses this proven structure:
           // Footer
           if (footerModule) {
             templateModules.push({
-              moduleId: footerModule._id,
+              moduleId: footerModule.id,
               instanceId: nanoid(),
               config: {},
               order: order++,
@@ -310,14 +310,14 @@ Every email you build uses this proven structure:
               `**Process:** ${steps.join(' → ')}\n\n` +
               `Open the template in Email Builder to review and edit.`,
             data: {
-              templateId: template._id,
+              templateId: template.id,
               name: contentPlan.campaignName,
               moduleCount: templateModules.length,
               heroImageUrl,
               contentPlan,
             },
             actions: [
-              { label: 'Open in Email Builder', type: 'view', url: `/email-builder/${template._id}` },
+              { label: 'Open in Email Builder', type: 'view', url: `/email-builder/${template.id}` },
             ],
           };
         } catch (error: any) {

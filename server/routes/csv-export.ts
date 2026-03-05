@@ -14,7 +14,7 @@ router.post('/segments/:segmentId', async (req, res) => {
     res.json({
       success: true,
       data: {
-        jobId: job._id,
+        jobId: job.id,
         status: job.status,
         message: 'CSV export job started. Check the Jobs dashboard for progress.'
       }
@@ -37,7 +37,7 @@ router.post('/users', async (req, res) => {
     res.json({
       success: true,
       data: {
-        jobId: job._id,
+        jobId: job.id,
         status: job.status,
         message: 'CSV export job started. Check the Jobs dashboard for progress.'
       }

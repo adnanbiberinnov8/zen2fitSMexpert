@@ -329,7 +329,7 @@ export class PhoneValidationService {
       );
 
       return {
-        userId: enrichedData._id || enrichedData.id,
+        userId: enrichedData.id,
         firstName,
         lastName,
         phone: phoneValidation.formattedPhone || '',

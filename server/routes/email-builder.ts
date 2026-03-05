@@ -61,7 +61,7 @@ async function syncTemplateToSendGrid(template: any, req: Request) {
         sendgridTemplateId: sgTemplateId,
         sendgridVersionId: sgVersionId,
       })
-      .where(eq(emailTemplatesTable.id, template._id || template.id));
+      .where(eq(emailTemplatesTable.id, template.id));
 
     console.log(`[SendGrid Sync] Template "${template.name}" synced → ${sgTemplateId}`);
   } catch (error) {

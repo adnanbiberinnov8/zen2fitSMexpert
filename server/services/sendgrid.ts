@@ -81,7 +81,7 @@ export async function createContactList(data: ContactListData): Promise<{ succes
         first_name: user.firstName || '',
         last_name: user.lastName || '',
         custom_fields: {
-          user_id: user._id,
+          user_id: user.id,
           username: user.username,
         },
       }));

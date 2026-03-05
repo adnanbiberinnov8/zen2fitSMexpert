@@ -87,7 +87,7 @@ function ensureAbsoluteUrl(url: string | undefined): string {
 // Helper to convert a Drizzle row from emailModulesTable to EmailModule shape
 function toEmailModule(row: typeof emailModulesTable.$inferSelect): EmailModule {
   return {
-    _id: row.id,
+    id: row.id,
     name: row.name,
     type: row.type as ModuleType,
     description: (row.description ?? "") as string,
@@ -104,7 +104,7 @@ function toEmailModule(row: typeof emailModulesTable.$inferSelect): EmailModule 
 // Helper to convert a Drizzle row from emailTemplatesTable to EmailTemplate shape
 function toEmailTemplate(row: typeof emailTemplatesTable.$inferSelect): EmailTemplate {
   return {
-    _id: row.id,
+    id: row.id,
     name: row.name,
     description: (row.description ?? "") as string,
     subject: (row.subject ?? "") as string,
@@ -392,7 +392,7 @@ class EmailBuilderService {
     const modules = moduleIds.length > 0
       ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
       : [];
-    const moduleMap = new Map(modules.map(m => [m._id, m]));
+    const moduleMap = new Map(modules.map(m => [m.id, m]));
 
     return this.extractLinksFromModules(template.modules, moduleMap);
   }
@@ -418,7 +418,7 @@ class EmailBuilderService {
     const modules = moduleIds.length > 0
       ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
       : [];
-    const moduleMap = new Map(modules.map(m => [m._id, m]));
+    const moduleMap = new Map(modules.map(m => [m.id, m]));
 
     let bodyHtml = "";
     const sortedModules = [...templateModules].sort((a: any, b: any) => a.order - b.order);
@@ -472,7 +472,7 @@ class EmailBuilderService {
     const modules = moduleIds.length > 0
       ? (await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))).map(toEmailModule)
       : [];
-    const moduleMap = new Map(modules.map(m => [String(m._id), m]));
+    const moduleMap = new Map(modules.map(m => [String(m.id), m]));
     const selectedLang = templateData.language || "en";
 
     let bodyHtml = "";

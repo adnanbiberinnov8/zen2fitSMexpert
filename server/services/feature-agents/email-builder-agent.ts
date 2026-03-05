@@ -155,7 +155,7 @@ Templates are auto-translated to all languages when created!
           }
 
           const summary = templates.map((t: any) => ({
-            id: t._id,
+            id: t.id,
             name: t.name,
             subject: t.subject,
             status: t.status,
@@ -196,7 +196,7 @@ Templates are auto-translated to all languages when created!
           filtered.forEach((m: any) => {
             if (!byType[m.type]) byType[m.type] = [];
             byType[m.type].push({
-              id: m._id,
+              id: m.id,
               name: m.name,
               isDefault: m.isDefault,
               isReusable: m.isReusable
@@ -305,7 +305,7 @@ Templates are auto-translated to all languages when created!
           // 1. Header (always include)
           if (headerModule) {
             templateModules.push({
-              moduleId: headerModule._id,
+              moduleId: headerModule.id,
               instanceId: nanoid(),
               config: {},
               order: order++
@@ -338,7 +338,7 @@ Templates are auto-translated to all languages when created!
             }
 
             templateModules.push({
-              moduleId: heroModule._id,
+              moduleId: heroModule.id,
               instanceId: nanoid(),
               config: heroConfig,
               order: order++
@@ -348,7 +348,7 @@ Templates are auto-translated to all languages when created!
           // 3. Main content text
           if (textModule && params.mainContent) {
             templateModules.push({
-              moduleId: textModule._id,
+              moduleId: textModule.id,
               instanceId: nanoid(),
               config: {
                 content: params.mainContent,
@@ -367,7 +367,7 @@ Templates are auto-translated to all languages when created!
           // 4. Product grid
           if (productsModule && params.productIds && params.productIds.length > 0) {
             templateModules.push({
-              moduleId: productsModule._id,
+              moduleId: productsModule.id,
               instanceId: nanoid(),
               config: {
                 productIds: params.productIds,
@@ -386,7 +386,7 @@ Templates are auto-translated to all languages when created!
           // 5. Spacer
           if (spacerModule) {
             templateModules.push({
-              moduleId: spacerModule._id,
+              moduleId: spacerModule.id,
               instanceId: nanoid(),
               config: { height: '30px', backgroundColor: params.backgroundColor || '#ffffff' },
               order: order++
@@ -396,7 +396,7 @@ Templates are auto-translated to all languages when created!
           // 6. Secondary CTA button
           if (buttonModule && params.ctaButtonText) {
             templateModules.push({
-              moduleId: buttonModule._id,
+              moduleId: buttonModule.id,
               instanceId: nanoid(),
               config: {
                 text: params.ctaButtonText,
@@ -415,7 +415,7 @@ Templates are auto-translated to all languages when created!
           // 7. Standalone countdown if not in hero
           if (countdownModule && params.includeCountdown && params.countdownEndDate && !params.heroTitle) {
             templateModules.push({
-              moduleId: countdownModule._id,
+              moduleId: countdownModule.id,
               instanceId: nanoid(),
               config: {
                 targetTime: params.countdownEndDate,
@@ -435,7 +435,7 @@ Templates are auto-translated to all languages when created!
           // 8. Footer (always include)
           if (footerModule) {
             templateModules.push({
-              moduleId: footerModule._id,
+              moduleId: footerModule.id,
               instanceId: nanoid(),
               config: {},
               order: order++
@@ -496,13 +496,13 @@ Templates are auto-translated to all languages when created!
               templateModules.map((m, i) => `  ${i + 1}. ${m.moduleId}`).join('\n') +
               `\n\nWould you like me to render a preview or make any changes?`,
             data: {
-              templateId: template._id,
+              templateId: template.id,
               name: params.name,
               moduleCount: templateModules.length,
               status: 'draft'
             },
             actions: [
-              { label: 'Preview Template', type: 'view', url: `/email-builder/${template._id}` }
+              { label: 'Preview Template', type: 'view', url: `/email-builder/${template.id}` }
             ]
           };
         } catch (error: any) {
@@ -649,17 +649,17 @@ Templates are auto-translated to all languages when created!
             return { success: false, message: 'Template not found' };
           }
 
-          await emailBuilderService.updateTemplate(newTemplate._id, { name: params.newName });
+          await emailBuilderService.updateTemplate(newTemplate.id, { name: params.newName });
 
           return {
             success: true,
             message: `✅ **Template Duplicated**\n\n` +
               `📧 Original: "${params.templateId}"\n` +
-              `📋 Copy: "${params.newName}" (${newTemplate._id})\n\n` +
+              `📋 Copy: "${params.newName}" (${newTemplate.id})\n\n` +
               `The new template is in draft status and ready for editing.`,
             data: {
               originalId: params.templateId,
-              newId: newTemplate._id,
+              newId: newTemplate.id,
               newName: params.newName
             }
           };

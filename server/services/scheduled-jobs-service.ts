@@ -559,9 +559,9 @@ class ScheduledJobsService {
       for (const message of pendingMessages) {
         try {
           // First, atomically claim the message to prevent race conditions
-          const claimed = await workflowService.claimMessage(message._id || message.id);
+          const claimed = await workflowService.claimMessage(message.id);
           if (!claimed) {
-            console.log(`[Scheduler] Message ${message._id || message.id} already claimed, skipping`);
+            console.log(`[Scheduler] Message ${message.id} already claimed, skipping`);
             continue;
           }
 
@@ -604,16 +604,16 @@ class ScheduledJobsService {
           });
 
           if (result.success && result.messageId) {
-            await workflowService.markMessageSent(message._id || message.id, result.messageId);
+            await workflowService.markMessageSent(message.id, result.messageId);
             console.log(`[Scheduler] Sent workflow message to ${message.userEmail} (messageId: ${result.messageId})`);
             sentCount++;
           } else {
-            await workflowService.markMessageFailed(message._id || message.id, result.error || 'Unknown error');
+            await workflowService.markMessageFailed(message.id, result.error || 'Unknown error');
             console.error(`[Scheduler] FAILED to send workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${result.error}`);
             failedCount++;
           }
         } catch (error: any) {
-          await workflowService.markMessageFailed(message._id || message.id, error.message);
+          await workflowService.markMessageFailed(message.id, error.message);
           console.error(`[Scheduler] ERROR sending workflow message: to=${message.userEmail}, stepIndex=${message.stepIndex}, workflowId=${message.workflowId}, error=${error.message}`, error.stack);
           failedCount++;
         }

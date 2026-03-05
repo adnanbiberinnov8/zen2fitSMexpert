@@ -477,7 +477,7 @@ class WorkflowService {
 
     if (input.steps) {
       updateData.steps = input.steps.map((step: any, index: number) => ({
-        _id: step._id || nanoid(),
+        id: step.id || step._id || nanoid(),
         order: index,
         name: step.name,
         delayAmount: step.delayAmount,
@@ -625,7 +625,7 @@ class WorkflowService {
       id: nanoid(),
       workflowId,
       workflowRunId: run.id,
-      stepId: firstStep._id,
+      stepId: firstStep.id || firstStep._id,
       stepIndex: 0,
       userId,
       userEmail,
@@ -813,7 +813,7 @@ class WorkflowService {
           id: nanoid(),
           workflowId: message.workflowId,
           workflowRunId: message.workflowRunId,
-          stepId: nextStep._id,
+          stepId: nextStep.id || nextStep._id,
           stepIndex: nextStepIndex,
           userId: message.userId,
           userEmail: message.userEmail,
