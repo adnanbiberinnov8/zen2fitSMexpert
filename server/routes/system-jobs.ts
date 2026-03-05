@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
 import { systemJobsTable } from '@shared/pg-schema';
-import { eq, desc, and, sql, inArray, count } from 'drizzle-orm';
+import { eq, desc, and, inArray, count } from 'drizzle-orm';
 import { scheduledJobsService } from '../services/scheduled-jobs-service';
 
 const router = Router();
@@ -17,7 +17,6 @@ router.get('/', async (req, res) => {
       jobType,
       limit = 50,
       offset = 0,
-      includeFrequent = 'false'
     } = req.query;
 
     const conditions: any[] = [];
@@ -30,12 +29,7 @@ router.get('/', async (req, res) => {
       conditions.push(eq(systemJobsTable.jobType, jobType as string));
     }
 
-    // Filter out frequent jobs (5min/1hour interval) unless explicitly requested
-    if (includeFrequent !== 'true') {
-      conditions.push(
-        sql`(${systemJobsTable.metadata} IS NULL OR NOT (${systemJobsTable.metadata}->>'interval' IN ('5min', '1hour')))`
-      );
-    }
+    // Note: no metadata column in system_jobs table, no filtering needed
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
