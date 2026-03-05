@@ -60,9 +60,9 @@ function Router() {
       <Sidebar />
       <div className="flex-1 overflow-auto pt-14 md:pt-0">
         <Switch>
-          <Route path="/" component={UserProfiles} />
-          <Route path="/users" component={UserProfiles} />
-          <Route path="/dashboard" component={Dashboard} />
+          <Route path="/" component={Dashboard} />
+          <Route path="/users" component={Dashboard} />
+          <Route path="/user-profiles" component={UserProfiles} />
           <Route path="/rules" component={RuleEngine} />
           <Route path="/segments" component={Segments} />
           <Route path="/campaigns" component={Campaigns} />
