@@ -4972,6 +4972,11 @@ export default function EmailTemplateEditor() {
             order: idx + 1,
           }));
 
+      console.log('[PREVIEW] modules ref length:', currentModules.length, 'effective:', effectiveModules.length);
+      for (const m of modulesToRender) {
+        console.log('[PREVIEW] module:', m.moduleId, 'titleText:', m.config?.titleText, 'keys:', Object.keys(m.config).length);
+      }
+
       const templateData = {
         name,
         modules: modulesToRender,

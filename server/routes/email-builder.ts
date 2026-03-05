@@ -315,6 +315,7 @@ router.post("/templates/preview", async (req: Request, res: Response) => {
     const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
     const host = req.headers['x-forwarded-host'] || req.headers.host || '';
     const baseUrl = `${protocol}://${host}`;
+    console.log('[PREVIEW] Received modules:', JSON.stringify(req.body.modules?.map((m: any) => ({ moduleId: m.moduleId, titleText: m.config?.titleText, heroImage: m.config?.heroImage, configKeys: Object.keys(m.config || {}).length })), null, 2));
     const html = await emailBuilderService.renderTemplateData(req.body, undefined, baseUrl);
     res.type('html').send(html);
   } catch (error: any) {
