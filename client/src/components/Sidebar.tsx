@@ -1,9 +1,9 @@
 import { Link, useLocation } from "wouter";
-import { 
-  Users, 
-  Settings2, 
-  Layers, 
-  Mail, 
+import {
+  Users,
+  Settings2,
+  Layers,
+  Mail,
   Settings,
   Database,
   LogOut,
@@ -15,7 +15,12 @@ import {
   BarChart3,
   Palette,
   Image,
-  Upload
+  Upload,
+  BookOpen,
+  Shirt,
+  ImagePlus,
+  UserCircle,
+  Bot
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,6 +40,11 @@ const navigation = [
   { name: "Campaigns", href: "/campaigns", icon: Mail },
   { name: "Email Builder", href: "/email-builder", icon: Palette },
   { name: "Workflows", href: "/workflows", icon: GitBranch },
+  { name: "Brandbook", href: "/brandbook", icon: BookOpen },
+  { name: "Virtual Try-On", href: "/ai/virtual-tryon", icon: Shirt },
+  { name: "Scene Generation", href: "/ai/scene-generation", icon: ImagePlus },
+  { name: "Human Models", href: "/ai/models", icon: UserCircle },
+  { name: "Agent Configs", href: "/agent-configs", icon: Bot },
   { name: "Opt Outs", href: "/optouts", icon: UserX },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart },
   { name: "Pixel Carts", href: "/carts", icon: ShoppingCart },

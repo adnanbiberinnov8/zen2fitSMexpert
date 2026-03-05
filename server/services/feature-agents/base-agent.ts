@@ -47,11 +47,25 @@ export interface IAgentSkill {
   templateConfig: Record<string, any>;
 }
 
-// In-memory store for agent configs (no DB table exists for these)
+import { agentConfigService } from '../agent-config-service';
+
+// In-memory store for agent configs (fallback when no DB table entry exists)
 const agentConfigs = new Map<string, IAgentConfiguration>();
 const agentSkills = new Map<string, IAgentSkill[]>();
 
 async function getAgentConfig(agentId: string): Promise<IAgentConfiguration | null> {
+  // Try DB config first
+  const dbConfig = await agentConfigService.getAgentConfig(agentId);
+  if (dbConfig) {
+    return {
+      agentId: dbConfig.agentId,
+      enabled: dbConfig.enabled ?? true,
+      aiModel: dbConfig.aiModel ?? undefined,
+      temperature: dbConfig.temperature ?? undefined,
+      maxTokens: dbConfig.maxTokens ?? undefined,
+      systemPromptOverride: dbConfig.instructions ?? undefined,
+    };
+  }
   return agentConfigs.get(agentId) || null;
 }
 
@@ -216,9 +230,15 @@ export abstract class BaseFeatureAgent {
   }
 
   /**
-   * Get the effective system prompt (base + override if any)
+   * Get the effective system prompt (base + override if any + brandbook)
    */
   protected async getEffectiveSystemPrompt(): Promise<string> {
+    // Try getting the full effective prompt from DB config service (includes brandbook injection)
+    const dbEffective = await agentConfigService.getEffectiveSystemPrompt(this.agentId);
+    if (dbEffective && dbEffective.trim()) {
+      return dbEffective;
+    }
+
     const config = await this.getConfig();
     if (config?.systemPromptOverride && config.systemPromptOverride.trim()) {
       return config.systemPromptOverride;

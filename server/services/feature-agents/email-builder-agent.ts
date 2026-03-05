@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
 import { emailBuilderService } from '../email-builder-service';
 import { translateToMultipleLanguages } from '../translation-service';
+import { brandbookService } from '../brandbook-service';
 import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -759,6 +760,103 @@ Templates are auto-translated to all languages when created!
           return { success: false, message: error.message };
         }
       }
+    },
+
+    // WRITE: AI-generate module content using brandbook
+    {
+      name: 'ai_generate_module_content',
+      description: 'Generate email module content (headline, body, CTA) using brand voice and colors from the brandbook',
+      parameters: z.object({
+        moduleType: z.enum(['hero', 'text', 'button']).describe('Type of module to generate content for'),
+        campaignContext: z.string().describe('Context about the campaign (e.g., "Spring collection launch", "20% off weekend sale")'),
+        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual']).optional().default('professional'),
+      }),
+      type: 'write',
+      execute: async (params): Promise<AgentActionResult> => {
+        try {
+          // Get brandbook for brand voice context
+          const brandbook = await brandbookService.getActiveBrandbook();
+          let brandContext = '';
+          if (brandbook) {
+            brandContext = brandbookService.getBrandbookPromptContext(brandbook);
+          }
+
+          const systemPrompt = `You are a marketing copywriter creating email content.
+${brandContext}
+Generate content that matches the brand identity above.
+Return JSON with the generated fields.`;
+
+          const contentRequests: Record<string, string> = {
+            hero: `Generate hero module content for: ${params.campaignContext}. Tone: ${params.tone}.
+Return JSON: { "titleText": "...", "subtitleText": "...", "buttonText": "..." }`,
+            text: `Generate email body text for: ${params.campaignContext}. Tone: ${params.tone}.
+Return JSON: { "content": "<p>...</p><p>...</p>" } (HTML with <p> tags)`,
+            button: `Generate CTA button text for: ${params.campaignContext}. Tone: ${params.tone}.
+Return JSON: { "text": "..." } (2-4 words)`,
+          };
+
+          const message = await anthropic.messages.create({
+            model: 'claude-haiku-4-5',
+            max_tokens: 1024,
+            system: systemPrompt,
+            messages: [{ role: 'user', content: contentRequests[params.moduleType] }],
+          });
+
+          const text = message.content[0];
+          const generated = text.type === 'text' ? text.text : '';
+
+          // Try to parse JSON from response
+          let parsedContent: any = {};
+          try {
+            const jsonMatch = generated.match(/\{[\s\S]*\}/);
+            if (jsonMatch) parsedContent = JSON.parse(jsonMatch[0]);
+          } catch {
+            parsedContent = { raw: generated };
+          }
+
+          return {
+            success: true,
+            message: `Generated ${params.moduleType} content:\n\n\`\`\`json\n${JSON.stringify(parsedContent, null, 2)}\n\`\`\`\n\nApply this content to your module in the Email Builder.`,
+            data: { moduleType: params.moduleType, content: parsedContent },
+          };
+        } catch (error: any) {
+          return { success: false, message: error.message };
+        }
+      },
+    },
+
+    // WRITE: AI-generate hero image via fal.ai
+    {
+      name: 'ai_generate_hero_image',
+      description: 'Generate a hero banner image for email using AI (fal.ai scene generation)',
+      parameters: z.object({
+        prompt: z.string().describe('Description of the hero image to generate'),
+        scenePreset: z.enum(['cafe', 'street', 'park', 'beach', 'studio', 'urban', 'nature', 'minimal', 'rooftop', 'home']).optional(),
+      }),
+      type: 'write',
+      execute: async (params): Promise<AgentActionResult> => {
+        try {
+          const { falAiService } = await import('../fal-ai-service');
+
+          const result = await falAiService.generateImage({
+            prompt: `Email hero banner: ${params.prompt}. Professional marketing image, 16:9 ratio, clean and modern.`,
+            width: 1200,
+            height: 600,
+          });
+
+          if (result.resultImageUrl) {
+            return {
+              success: true,
+              message: `Hero image generated! Use this URL in your hero module:\n\n${result.resultImageUrl}`,
+              data: { imageUrl: result.resultImageUrl, imageId: result.id },
+            };
+          }
+
+          return { success: false, message: 'Image generation returned no result' };
+        } catch (error: any) {
+          return { success: false, message: `Image generation failed: ${error.message}. Make sure FAL_KEY is configured.` };
+        }
+      },
     },
 
     // READ: Search products

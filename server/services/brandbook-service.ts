@@ -1,0 +1,171 @@
+import { db } from "../db";
+import { brandbookTable } from "@shared/pg-schema";
+import { eq } from "drizzle-orm";
+import { nanoid } from "nanoid";
+
+interface BrandbookColors {
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  text: string;
+  success: string;
+  warning: string;
+  error: string;
+}
+
+interface BrandbookFonts {
+  heading: string;
+  body: string;
+  accent: string;
+}
+
+interface BrandVoice {
+  tone: string;
+  personality: string[];
+  doList: string[];
+  dontList: string[];
+  samplePhrases: string[];
+}
+
+const DEFAULT_BRANDBOOK = {
+  name: "Premium Navy",
+  isActive: true,
+  colors: {
+    primary: "#1E3A5F",
+    secondary: "#2A4A70",
+    accent: "#3D5A80",
+    background: "#FFFFFF",
+    text: "#333333",
+    success: "#10B981",
+    warning: "#F59E0B",
+    error: "#EF4444",
+  } as BrandbookColors,
+  fonts: {
+    heading: "Inter, system-ui, sans-serif",
+    body: "Inter, system-ui, sans-serif",
+    accent: "Georgia, serif",
+  } as BrandbookFonts,
+  spacing: { xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "32px", xxl: "48px" },
+  borderRadius: { sm: "4px", md: "8px", lg: "12px", xl: "16px", full: "9999px" },
+  shadows: {
+    sm: "0 1px 2px rgba(0,0,0,0.05)",
+    md: "0 4px 6px rgba(0,0,0,0.07)",
+    lg: "0 10px 15px rgba(0,0,0,0.1)",
+  },
+  logos: { primary: "", secondary: "", icon: "" },
+  brandVoice: {
+    tone: "professional",
+    personality: ["trustworthy", "modern", "approachable"],
+    doList: ["Use clear, concise language", "Highlight quality and craftsmanship", "Be inclusive and warm"],
+    dontList: ["Don't use slang or jargon", "Don't be pushy or aggressive", "Don't make false promises"],
+    samplePhrases: ["Discover your style", "Crafted for comfort", "Fashion that fits your life"],
+  } as BrandVoice,
+  guidelines: "# Brand Guidelines\n\nUse the Premium Navy palette consistently across all communications.\nMaintain a professional yet approachable tone.",
+};
+
+let cachedBrandbook: typeof brandbookTable.$inferSelect | null = null;
+let cacheTime = 0;
+const CACHE_TTL = 60000;
+
+export const brandbookService = {
+  async getActiveBrandbook() {
+    const now = Date.now();
+    if (cachedBrandbook && now - cacheTime < CACHE_TTL) {
+      return cachedBrandbook;
+    }
+
+    const [row] = await db
+      .select()
+      .from(brandbookTable)
+      .where(eq(brandbookTable.isActive, true))
+      .limit(1);
+
+    cachedBrandbook = row || null;
+    cacheTime = now;
+    return cachedBrandbook;
+  },
+
+  async getBrandbookById(id: string) {
+    const [row] = await db
+      .select()
+      .from(brandbookTable)
+      .where(eq(brandbookTable.id, id))
+      .limit(1);
+    return row || null;
+  },
+
+  async getAllBrandbooks() {
+    return db.select().from(brandbookTable);
+  },
+
+  async createBrandbook(data: Partial<typeof DEFAULT_BRANDBOOK>) {
+    const id = nanoid();
+    const [row] = await db
+      .insert(brandbookTable)
+      .values({ id, ...DEFAULT_BRANDBOOK, ...data })
+      .returning();
+    this.clearCache();
+    return row;
+  },
+
+  async updateBrandbook(id: string, updates: Record<string, any>) {
+    const [row] = await db
+      .update(brandbookTable)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(brandbookTable.id, id))
+      .returning();
+    this.clearCache();
+    return row || null;
+  },
+
+  getBrandbookPromptContext(brandbook: typeof brandbookTable.$inferSelect): string {
+    const colors = brandbook.colors as BrandbookColors;
+    const fonts = brandbook.fonts as BrandbookFonts;
+    const voice = brandbook.brandVoice as BrandVoice;
+
+    let context = `## Brand Identity: ${brandbook.name}\n\n`;
+
+    if (colors) {
+      context += `### Colors\n`;
+      context += Object.entries(colors).map(([k, v]) => `- ${k}: ${v}`).join("\n");
+      context += "\n\n";
+    }
+
+    if (fonts) {
+      context += `### Typography\n`;
+      context += Object.entries(fonts).map(([k, v]) => `- ${k}: ${v}`).join("\n");
+      context += "\n\n";
+    }
+
+    if (voice) {
+      context += `### Brand Voice\n`;
+      context += `- Tone: ${voice.tone}\n`;
+      if (voice.personality?.length) context += `- Personality: ${voice.personality.join(", ")}\n`;
+      if (voice.doList?.length) context += `- Do: ${voice.doList.join("; ")}\n`;
+      if (voice.dontList?.length) context += `- Don't: ${voice.dontList.join("; ")}\n`;
+      if (voice.samplePhrases?.length) context += `- Sample phrases: "${voice.samplePhrases.join('", "')}"\n`;
+      context += "\n";
+    }
+
+    if (brandbook.guidelines) {
+      context += `### Guidelines\n${brandbook.guidelines}\n`;
+    }
+
+    return context;
+  },
+
+  async seedDefaultBrandbook() {
+    const existing = await db.select().from(brandbookTable).limit(1);
+    if (existing.length === 0) {
+      console.log("[Brandbook] Seeding default brandbook...");
+      await this.createBrandbook(DEFAULT_BRANDBOOK);
+      console.log("[Brandbook] Default brandbook created");
+    }
+  },
+
+  clearCache() {
+    cachedBrandbook = null;
+    cacheTime = 0;
+  },
+};

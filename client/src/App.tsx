@@ -32,6 +32,11 @@ import EmailStyles from "@/pages/EmailStyles";
 import ModuleLibrary from "@/pages/ModuleLibrary";
 import ImageLibrary from "@/pages/ImageLibrary";
 import ImportUsers from "@/pages/ImportUsers";
+import Brandbook from "@/pages/Brandbook";
+import AgentConfigs from "@/pages/AgentConfigs";
+import HumanModels from "@/pages/HumanModels";
+import VirtualTryOn from "@/pages/VirtualTryOn";
+import SceneGeneration from "@/pages/SceneGeneration";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
 function Router() {
@@ -82,6 +87,11 @@ function Router() {
           <Route path="/email-builder/global-modules" component={ModuleLibrary} />
           <Route path="/email-builder/:id" component={EmailTemplateEditor} />
           <Route path="/email-styles" component={EmailStyles} />
+          <Route path="/brandbook" component={Brandbook} />
+          <Route path="/agent-configs" component={AgentConfigs} />
+          <Route path="/ai/models" component={HumanModels} />
+          <Route path="/ai/virtual-tryon" component={VirtualTryOn} />
+          <Route path="/ai/scene-generation" component={SceneGeneration} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
