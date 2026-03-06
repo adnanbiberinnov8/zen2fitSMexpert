@@ -1271,6 +1271,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     )
   );
 
+  // Dashboard analytics settings
+  app.get('/api/dashboard/settings/analytics', isAuthenticated, async (req, res) => {
+    try {
+      const [row] = await db
+        .select()
+        .from(systemSettingsTable)
+        .where(eq(systemSettingsTable.key, 'dashboard_analytics_segments'))
+        .limit(1);
+      const selectedSegments = (row?.value as string[]) ?? [];
+      res.json({ success: true, data: { selectedSegments } });
+    } catch (error) {
+      console.error('Error fetching analytics settings:', error);
+      res.status(500).json({ success: false, error: 'Failed to fetch analytics settings' });
+    }
+  });
+
+  app.post('/api/dashboard/settings/analytics/segments', isAuthenticated, async (req, res) => {
+    try {
+      const { segmentIds } = req.body;
+      await db
+        .insert(systemSettingsTable)
+        .values({ key: 'dashboard_analytics_segments', value: segmentIds, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: systemSettingsTable.key,
+          set: { value: segmentIds, updatedAt: new Date() },
+        });
+      res.json({ success: true, data: { selectedSegments: segmentIds } });
+    } catch (error) {
+      console.error('Error saving analytics segments:', error);
+      res.status(500).json({ success: false, error: 'Failed to save analytics segments' });
+    }
+  });
+
   // System settings API
   app.get('/api/settings/:key', isAuthenticated, async (req, res) => {
     try {
