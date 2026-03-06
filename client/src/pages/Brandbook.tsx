@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import Header from "@/components/Header";
@@ -103,17 +103,16 @@ export default function Brandbook({ embedded }: { embedded?: boolean } = {}) {
     );
   }
 
+  useEffect(() => {
+    if (!isLoading && !data?.data && !createMutation.isPending) {
+      createMutation.mutate();
+    }
+  }, [isLoading, data]);
+
   if (!brandbook) {
     return (
       <div className="p-6">
-        {!embedded && <Header title="Brandbook" subtitle="Brand identity and design tokens" />}
-        <Card className="mt-6">
-          <CardContent className="p-12 text-center">
-            <Palette className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600 mb-4">No brandbook configured yet</p>
-            <Button onClick={() => createMutation.mutate()}>Create Default Brandbook</Button>
-          </CardContent>
-        </Card>
+        {!embedded && <Header title="Brandbook" subtitle="Loading..." />}
       </div>
     );
   }
