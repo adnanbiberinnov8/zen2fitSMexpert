@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "../db";
-import { instagramConnectionsTable, scheduledPostsTable, socialMediaPostsTable, generatedImagesTable } from "@shared/pg-schema";
+import { instagramConnectionsTable, scheduledPostsTable, socialMediaPostsTable, generatedImagesTable, campaignsTable, segmentsTable, emailTemplatesTable } from "@shared/pg-schema";
 import { eq, and, gte, lte, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { instagramService } from "../services/instagram-service.js";
@@ -300,9 +300,66 @@ router.get("/calendar", async (req, res) => {
       };
     }));
 
-    // Group by day
-    const byDay: Record<number, typeof enriched> = {};
+    // Also fetch scheduled email campaigns for this month
+    const campaigns = await db.select().from(campaignsTable)
+      .where(and(
+        gte(campaignsTable.sendAt, startTs),
+        lte(campaignsTable.sendAt, endTs)
+      ))
+      .orderBy(campaignsTable.sendAt);
+
+    const emailItems = await Promise.all(campaigns.map(async (c) => {
+      // Get template name
+      let templateName: string | null = null;
+      if (c.sendgridTemplateId) {
+        const [tmpl] = await db.select({ name: emailTemplatesTable.name })
+          .from(emailTemplatesTable)
+          .where(eq(emailTemplatesTable.sendgridTemplateId, c.sendgridTemplateId))
+          .limit(1);
+        templateName = tmpl?.name || null;
+      }
+
+      // Get segment name
+      let segmentName: string | null = null;
+      if (c.segmentId) {
+        const [seg] = await db.select({ name: segmentsTable.name })
+          .from(segmentsTable)
+          .where(eq(segmentsTable.id, c.segmentId))
+          .limit(1);
+        segmentName = seg?.name || null;
+      }
+
+      const manualEmails = (c.templateConfig as any)?.manualEmails as string[] | undefined;
+
+      return {
+        id: c.id,
+        type: 'email' as const,
+        scheduledAt: c.sendAt!,
+        status: c.status,
+        name: c.name,
+        templateName,
+        segmentName,
+        segmentId: c.segmentId,
+        manualEmailCount: manualEmails?.length || 0,
+        fromEmail: c.fromEmail,
+        fromName: c.fromName,
+        stats: c.stats,
+        totalEmails: c.totalEmails,
+        sentCount: c.sentCount,
+      };
+    }));
+
+    // Group by day — combine Instagram posts and email campaigns
+    const byDay: Record<number, any[]> = {};
+
     for (const item of enriched) {
+      const date = new Date(item.scheduledAt * 1000);
+      const day = date.getDate();
+      if (!byDay[day]) byDay[day] = [];
+      byDay[day].push({ ...item, type: 'instagram' });
+    }
+
+    for (const item of emailItems) {
       const date = new Date(item.scheduledAt * 1000);
       const day = date.getDate();
       if (!byDay[day]) byDay[day] = [];

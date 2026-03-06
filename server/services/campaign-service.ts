@@ -104,7 +104,7 @@ export class CampaignService {
       name: data.name,
       slug,
       folder: data.folder || '',
-      segmentId: data.segment_id,
+      segmentId: data.segment_id || null,
       sendgridTemplateId: data.sendgrid_template_id,
       fromEmail: data.from_email || process.env.SENDER_EMAIL || 'campaigns@yourcompany.com',
       fromName: data.from_name || process.env.SENDER_NAME || 'Your Company',
@@ -113,8 +113,11 @@ export class CampaignService {
       asmGroupId: data.asm_group_id || null,
       ipPool: data.ip_pool || null,
       sendAt: data.send_at || null,
-      status: 'draft',
-      templateConfig: data.template_config || null,
+      status: data.send_at ? 'scheduled' : 'draft',
+      templateConfig: {
+        ...(data.template_config || {}),
+        ...(data.manual_emails?.length ? { manualEmails: data.manual_emails } : {}),
+      },
     }).returning();
     return campaign;
   }

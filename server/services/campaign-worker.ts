@@ -44,6 +44,57 @@ async function processBatch(campaignId: string) {
 
   try {
     const offset = campaign.lastProcessedOffset || 0;
+
+    // Manual emails (no segment) — send directly to listed recipients
+    const manualEmails = (campaign.templateConfig as any)?.manualEmails as string[] | undefined;
+    if (!campaign.segmentId && manualEmails && manualEmails.length > 0) {
+      if (offset >= manualEmails.length) {
+        await db.update(campaignsTable).set({ status: 'completed', completedAt: new Date(), updatedAt: new Date() }).where(eq(campaignsTable.id, campaignId));
+        activeJobs.delete(campaignId);
+        return;
+      }
+
+      const batch = manualEmails.slice(offset, offset + BATCH_SIZE);
+      const personalizations = batch.map(email => ({
+        to: [{ email }],
+        dynamic_template_data: { email },
+        custom_args: { campaign_id: campaignId },
+      }));
+
+      let sentCount = 0;
+      let failedCount = 0;
+      try {
+        await sendGridService.sendBatch({
+          templateId: campaign.sendgridTemplateId!,
+          fromEmail: campaign.fromEmail!,
+          fromName: campaign.fromName!,
+          category: campaign.category || campaign.slug,
+          personalizations,
+        });
+        sentCount = batch.length;
+      } catch (error: any) {
+        console.error(`[CampaignWorker] Manual batch send failed:`, error.message);
+        failedCount = batch.length;
+      }
+
+      await db.update(campaignsTable).set({
+        totalEmails: manualEmails.length,
+        sentCount: (campaign.sentCount || 0) + sentCount,
+        failedCount: (campaign.failedCount || 0) + failedCount,
+        lastProcessedOffset: offset + batch.length,
+        ...(offset + batch.length >= manualEmails.length ? { status: 'completed', completedAt: new Date() } : {}),
+        updatedAt: new Date(),
+      }).where(eq(campaignsTable.id, campaignId));
+
+      if (offset + batch.length < manualEmails.length) {
+        const timeout = setTimeout(() => processBatch(campaignId), BATCH_DELAY_MS);
+        activeJobs.set(campaignId, timeout);
+      } else {
+        activeJobs.delete(campaignId);
+      }
+      return;
+    }
+
     const { users, total, sliceSize } = await getSegmentUsersWithOffset(campaign.segmentId!, offset, BATCH_SIZE);
 
     if ((campaign.totalEmails || 0) === 0 && total > 0) {

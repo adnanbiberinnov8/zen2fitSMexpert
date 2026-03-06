@@ -105,8 +105,9 @@ export const TemplateConfigSchema = z.object({
 export const CampaignCreateSchema = z.object({
   name: z.string().min(1),
   folder: z.string().optional(),
-  segment_id: z.string(),
+  segment_id: z.string().optional(),
   sendgrid_template_id: z.string(),
+  manual_emails: z.array(z.string().email()).optional(),
   from_email: z.string().email().optional(),
   from_name: z.string().optional(),
   subject_override: z.string().optional(),
