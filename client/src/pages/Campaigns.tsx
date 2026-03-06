@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { 
+import {
   Plus,
   Mail,
   Users,
@@ -27,10 +27,13 @@ import {
   FolderOpen,
   ChevronRight,
   ChevronDown,
-  Search
+  Search,
+  Palette
 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import EmailBuilder from "./EmailBuilder";
 
 interface Campaign {
   id: string;
@@ -279,7 +282,16 @@ export default function Campaigns() {
           <h1 className="text-2xl sm:text-3xl font-bold">Email Campaigns</h1>
           <p className="text-sm sm:text-base text-gray-600">Create and manage targeted email campaigns</p>
         </div>
-        <div className="flex items-center gap-3">
+      </div>
+
+      <Tabs defaultValue="campaigns" className="mb-6">
+        <TabsList>
+          <TabsTrigger value="campaigns"><Mail className="w-4 h-4 mr-1.5" />Campaigns</TabsTrigger>
+          <TabsTrigger value="email-builder"><Palette className="w-4 h-4 mr-1.5" />Email Builder</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="campaigns">
+      <div className="flex items-center gap-3 mb-4">
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
@@ -297,7 +309,6 @@ export default function Campaigns() {
             </Button>
           </Link>
         </div>
-      </div>
 
       <div className="mb-6 space-y-4 overflow-x-auto">
         {/* Status Filters */}
@@ -749,6 +760,12 @@ export default function Campaigns() {
           </Button>
         </div>
       )}
+        </TabsContent>
+
+        <TabsContent value="email-builder">
+          <EmailBuilder embedded />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -77,7 +77,7 @@ interface ImportJob {
   error?: string;
 }
 
-export default function OptOuts() {
+export default function OptOuts({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const batchFileInputRef = useRef<HTMLInputElement>(null);
@@ -314,12 +314,14 @@ export default function OptOuts() {
   };
 
   return (
-    <div className="container mx-auto px-4 sm:px-6 py-4 sm:py-6">
+    <div className={embedded ? "py-4" : "container mx-auto px-4 sm:px-6 py-4 sm:py-6"}>
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Opt-Outs</h1>
-          <p className="text-sm sm:text-base text-gray-500">Manage email opt-outs and unsubscribes</p>
-        </div>
+        {!embedded && (
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Opt-Outs</h1>
+            <p className="text-sm sm:text-base text-gray-500">Manage email opt-outs and unsubscribes</p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <input
             type="file"

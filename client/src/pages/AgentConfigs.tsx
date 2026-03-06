@@ -242,7 +242,7 @@ function ModelsGallery({ agentId, assignedIds, onUpdate }: {
   );
 }
 
-export default function AgentConfigs() {
+export default function AgentConfigs({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [editData, setEditData] = useState<Partial<AgentConfig>>({});
@@ -320,7 +320,7 @@ export default function AgentConfigs() {
 
   return (
     <div className="p-6">
-      <Header title="Agent Configurations" subtitle="Edit AI agent prompts, models, and behavior" />
+      {!embedded && <Header title="Agent Configurations" subtitle="Edit AI agent prompts, models, and behavior" />}
 
       <div className="mt-6 grid grid-cols-12 gap-6">
         {/* Agent List */}

@@ -635,7 +635,7 @@ function CreateTemplateDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   );
 }
 
-export default function EmailBuilder() {
+export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const [createModuleOpen, setCreateModuleOpen] = useState(false);
   const [createTemplateOpen, setCreateTemplateOpen] = useState(false);
@@ -722,13 +722,15 @@ export default function EmailBuilder() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-primary">Email Builder</h1>
-          <p className="text-gray-500">Create and manage email templates with reusable modules</p>
+    <div className={embedded ? "" : "p-6 max-w-7xl mx-auto"}>
+      {!embedded && (
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Email Builder</h1>
+            <p className="text-gray-500">Create and manage email templates with reusable modules</p>
+          </div>
         </div>
-      </div>
+      )}
 
       <Tabs defaultValue="templates" className="space-y-6">
         <TabsList>

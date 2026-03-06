@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, RefreshCw, Search, X, Folder, FolderOpen, ChevronDown, ChevronRight } from "lucide-react";
+import { Layers, Plus, Edit, Trash2, Download, Users, Calendar, Play, RefreshCw, Search, X, Folder, FolderOpen, ChevronDown, ChevronRight, Settings2 } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { deleteSegment, recalculateSegments, recalculateSegment, exportSegment, startCsvExportJob } from "@/lib/api";
 import type { Segment } from "@shared/schema";
+import RuleEngine from "./RuleEngine";
 
 export default function Segments() {
   const [deletingSegment, setDeletingSegment] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState("segments");
+  const [editSegmentData, setEditSegmentData] = useState<string | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: segmentsResponse, isLoading } = useQuery({
@@ -25,7 +29,6 @@ export default function Segments() {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set(["_root"]));
 
   const handleEditSegment = (segment: Segment) => {
-    // Navigate to rule engine with segment data for editing
     const segmentData = encodeURIComponent(JSON.stringify({
       id: segment.id,
       name: segment.name,
@@ -35,7 +38,8 @@ export default function Segments() {
       rules: segment.rules,
       isActive: segment.isActive
     }));
-    window.location.href = `/rules?edit=${segmentData}`;
+    setEditSegmentData(segmentData);
+    setActiveTab("rules");
   };
 
   const toggleFolder = (folderName: string) => {
@@ -214,6 +218,14 @@ export default function Segments() {
           <h1 className="text-3xl font-bold mb-2 text-[#000000]">Segments</h1>
           <p className="text-[#707070cc]">View and manage customer segments with advanced targeting</p>
         </div>
+
+        <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); if (v === "rules" && activeTab !== "rules") setEditSegmentData(null); }} className="mb-6">
+          <TabsList>
+            <TabsTrigger value="segments"><Layers className="w-4 h-4 mr-1.5" />Segments</TabsTrigger>
+            <TabsTrigger value="rules"><Settings2 className="w-4 h-4 mr-1.5" />Rule Engine</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="segments">
 
         {/* Search and Filters */}
         <div className="modern-card border border-gray-200 p-4 mb-6">
@@ -508,6 +520,13 @@ export default function Segments() {
             })}
           </div>
         )}
+
+          </TabsContent>
+
+          <TabsContent value="rules">
+            <RuleEngine embedded editParam={editSegmentData} />
+          </TabsContent>
+        </Tabs>
 
       </div>
     </div>

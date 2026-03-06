@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
-import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video, UserCircle, Pencil, Loader2, Instagram, RefreshCw, Unlink } from "lucide-react";
+import { Settings as SettingsIcon, Database, Key, Shield, Bell, Palette, ShoppingCart, Copy, Check, Users, Plus, Trash2, Edit, Eye, EyeOff, Bot, FlaskConical, Building2, Upload, X, Link as LinkIcon, DollarSign, TrendingUp, Image, Video, UserCircle, Pencil, Loader2, Instagram, RefreshCw, Unlink, BookOpen, UserX } from "lucide-react";
+import Brandbook from "./Brandbook";
+import AgentConfigs from "./AgentConfigs";
+import OptOuts from "./OptOuts";
 import Header from "@/components/Header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1619,12 +1622,21 @@ export default function Settings() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <Header 
-        title="Settings" 
-        description="Configure your CDP application and integrations" 
+      <Header
+        title="Settings"
+        description="Configure your CDP application and integrations"
       />
 
       <main className="p-6 max-w-4xl">
+        <Tabs defaultValue="general" className="mb-6">
+          <TabsList>
+            <TabsTrigger value="general"><SettingsIcon className="w-4 h-4 mr-1.5" />General</TabsTrigger>
+            <TabsTrigger value="brandbook"><BookOpen className="w-4 h-4 mr-1.5" />Brandbook</TabsTrigger>
+            <TabsTrigger value="agents"><Bot className="w-4 h-4 mr-1.5" />Agent Configs</TabsTrigger>
+            <TabsTrigger value="optouts"><UserX className="w-4 h-4 mr-1.5" />Opt Outs</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="general">
         {/* Brand Settings */}
         <BrandSettingsSection />
 
@@ -1896,6 +1908,20 @@ export default function Settings() {
             Save Settings
           </Button>
         </div>
+          </TabsContent>
+
+          <TabsContent value="brandbook">
+            <Brandbook embedded />
+          </TabsContent>
+
+          <TabsContent value="agents">
+            <AgentConfigs embedded />
+          </TabsContent>
+
+          <TabsContent value="optouts">
+            <OptOuts embedded />
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );

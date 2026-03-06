@@ -7,7 +7,6 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/Dashboard";
 import UserProfiles from "@/pages/UserProfiles";
-import RuleEngine from "@/pages/RuleEngine";
 import Segments from "@/pages/Segments";
 import SendGrid from "@/pages/SendGrid";
 import Exports from "@/pages/Exports";
@@ -20,20 +19,16 @@ import CampaignCreate from "@/pages/CampaignCreate";
 import CampaignDetails from "@/pages/CampaignDetails";
 import CampaignEdit from "@/pages/CampaignEdit";
 import Login from "@/pages/Login";
-import OptOuts from "@/pages/OptOuts";
 import Orders from "@/pages/Orders";
 import Carts from "@/pages/Carts";
 import Workflows from "@/pages/Workflows";
 import WorkflowEdit from "@/pages/WorkflowEdit";
 import CustomersDashboard from "@/pages/CustomersDashboard";
-import EmailBuilder from "@/pages/EmailBuilder";
 import EmailTemplateEditor from "@/pages/EmailTemplateEditor";
 import EmailStyles from "@/pages/EmailStyles";
 import ModuleLibrary from "@/pages/ModuleLibrary";
 import ImageLibrary from "@/pages/ImageLibrary";
 import ImportUsers from "@/pages/ImportUsers";
-import Brandbook from "@/pages/Brandbook";
-import AgentConfigs from "@/pages/AgentConfigs";
 import HumanModels from "@/pages/HumanModels";
 import VirtualTryOn from "@/pages/VirtualTryOn";
 import SceneGeneration from "@/pages/SceneGeneration";
@@ -67,7 +62,6 @@ function Router() {
           <Route path="/" component={Dashboard} />
           <Route path="/users" component={Dashboard} />
           <Route path="/user-profiles" component={UserProfiles} />
-          <Route path="/rules" component={RuleEngine} />
           <Route path="/segments" component={Segments} />
           <Route path="/campaigns" component={Campaigns} />
           <Route path="/campaigns/new" component={CampaignCreate} />
@@ -81,18 +75,14 @@ function Router() {
           <Route path="/export-jobs" component={ExportJobs} />
           <Route path="/jobs" component={Jobs} />
           <Route path="/sheets" component={SheetsEnrichment} />
-          <Route path="/optouts" component={OptOuts} />
           <Route path="/orders" component={Orders} />
           <Route path="/carts" component={Carts} />
           <Route path="/import" component={ImportUsers} />
           <Route path="/customers" component={CustomersDashboard} />
-          <Route path="/email-builder" component={EmailBuilder} />
           <Route path="/email-builder/images" component={ImageLibrary} />
           <Route path="/email-builder/global-modules" component={ModuleLibrary} />
           <Route path="/email-builder/:id" component={EmailTemplateEditor} />
           <Route path="/email-styles" component={EmailStyles} />
-          <Route path="/brandbook" component={Brandbook} />
-          <Route path="/agent-configs" component={AgentConfigs} />
           <Route path="/ai/models" component={HumanModels} />
           <Route path="/ai/virtual-tryon" component={VirtualTryOn} />
           <Route path="/ai/scene-generation" component={SceneGeneration} />

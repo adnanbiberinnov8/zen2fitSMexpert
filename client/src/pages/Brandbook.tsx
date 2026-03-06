@@ -58,7 +58,7 @@ function ColorInput({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-export default function Brandbook() {
+export default function Brandbook({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const [editData, setEditData] = useState<BrandbookData | null>(null);
 
@@ -98,7 +98,7 @@ export default function Brandbook() {
   if (isLoading) {
     return (
       <div className="p-6">
-        <Header title="Brandbook" subtitle="Loading..." />
+        {!embedded && <Header title="Brandbook" subtitle="Loading..." />}
       </div>
     );
   }
@@ -106,7 +106,7 @@ export default function Brandbook() {
   if (!brandbook) {
     return (
       <div className="p-6">
-        <Header title="Brandbook" subtitle="Brand identity and design tokens" />
+        {!embedded && <Header title="Brandbook" subtitle="Brand identity and design tokens" />}
         <Card className="mt-6">
           <CardContent className="p-12 text-center">
             <Palette className="w-12 h-12 text-gray-400 mx-auto mb-4" />
@@ -138,7 +138,7 @@ export default function Brandbook() {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <Header title="Brandbook" subtitle={`${brandbook.name} - Brand identity and design tokens`} />
+        {!embedded && <Header title="Brandbook" subtitle={`${brandbook.name} - Brand identity and design tokens`} />}
         {editData && (
           <Button onClick={handleSave} disabled={saveMutation.isPending}>
             <Save className="w-4 h-4 mr-2" />

@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { previewSegment, createSegment, updateSegment } from "@/lib/api";
 import type { SegmentRule, User, Segment } from "@shared/schema";
 
-export default function RuleEngine() {
+export default function RuleEngine({ embedded, editParam }: { embedded?: boolean; editParam?: string | null } = {}) {
   const [rules, setRules] = useState<SegmentRule[]>([]);
   const [segmentName, setSegmentName] = useState("");
   const [segmentDescription, setSegmentDescription] = useState("");
@@ -44,11 +44,11 @@ export default function RuleEngine() {
     return [...new Set(folders)].sort();
   }, [segmentsResponse]);
 
-  // Parse URL parameters for edit mode
+  // Parse edit data from URL params or prop
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    const editData = urlParams.get('edit');
-    
+    const editData = editParam ?? urlParams.get('edit');
+
     if (editData) {
       try {
         const segmentData = JSON.parse(decodeURIComponent(editData));
@@ -82,7 +82,7 @@ export default function RuleEngine() {
       setRefreshInterval('daily');
       setRules([]);
     }
-  }, [location, toast]);
+  }, [location, toast, editParam]);
 
   const previewMutation = useMutation({
     mutationFn: () => previewSegment(rules),
@@ -202,20 +202,21 @@ export default function RuleEngine() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto dashboard-bg">
-      <div className="p-6">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#000000]">
-            {isEditMode ? 'Edit Segment' : 'Rule Engine'}
-          </h1>
-          <p className="text-[#707070cc]">
-            {isEditMode
-              ? `Editing segment: ${segmentName || 'Untitled Segment'}`
-              : 'Create and manage segment rules with advanced conditions'
-            }
-          </p>
-        </div>
+    <div className={embedded ? "" : "flex-1 overflow-y-auto dashboard-bg"}>
+      <div className={embedded ? "" : "p-6"}>
+        {!embedded && (
+          <div className="mb-8">
+            <h1 className="text-3xl font-bold mb-2 text-[#000000]">
+              {isEditMode ? 'Edit Segment' : 'Rule Engine'}
+            </h1>
+            <p className="text-[#707070cc]">
+              {isEditMode
+                ? `Editing segment: ${segmentName || 'Untitled Segment'}`
+                : 'Create and manage segment rules with advanced conditions'
+              }
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Rule Builder */}
