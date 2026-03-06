@@ -2,6 +2,7 @@ import { db } from '../db';
 import { scheduledPostsTable, instagramConnectionsTable, socialMediaPostsTable, generatedImagesTable } from '@shared/pg-schema';
 import { eq, and, lte } from 'drizzle-orm';
 import { instagramService } from './instagram-service.js';
+import { resolvePublicUrl } from './external-s3-storage.js';
 
 class InstagramScheduler {
   private intervalId: NodeJS.Timeout | null = null;
@@ -97,7 +98,7 @@ class InstagramScheduler {
         if (!img?.resultImageUrl) continue;
 
         const childId = await instagramService.createMediaContainer(igUserId, token, {
-          imageUrl: img.resultImageUrl,
+          imageUrl: resolvePublicUrl(img.resultImageUrl),
           isCarouselItem: true,
         });
         childIds.push(childId);
@@ -121,7 +122,7 @@ class InstagramScheduler {
 
       containerId = await instagramService.createMediaContainer(igUserId, token, {
         mediaType: 'REELS',
-        videoUrl: video.resultImageUrl,
+        videoUrl: resolvePublicUrl(video.resultImageUrl),
         caption,
       });
 
@@ -136,8 +137,11 @@ class InstagramScheduler {
         .where(eq(generatedImagesTable.id, imageIds[0])).limit(1);
       if (!img?.resultImageUrl) throw new Error('Image URL not found');
 
+      const publicUrl = resolvePublicUrl(img.resultImageUrl);
+      console.log(`[Instagram Scheduler] Image URL: ${img.resultImageUrl} -> ${publicUrl}`);
+
       containerId = await instagramService.createMediaContainer(igUserId, token, {
-        imageUrl: img.resultImageUrl,
+        imageUrl: publicUrl,
         caption,
       });
     }
