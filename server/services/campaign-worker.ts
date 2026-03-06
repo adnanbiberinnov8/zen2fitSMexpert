@@ -2,6 +2,7 @@ import { db } from '../db';
 import { campaignsTable, segmentsTable, optOutsTable, usersTable } from '@shared/pg-schema';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import { sendGridService } from './sendgrid-service.js';
+import { sendTemplateEmail } from './sendgrid.js';
 import { campaignService } from './campaign-service.js';
 
 const BATCH_SIZE = parseInt(process.env.CAMPAIGN_BATCH_SIZE || '500');
@@ -63,18 +64,19 @@ async function processBatch(campaignId: string) {
 
       let sentCount = 0;
       let failedCount = 0;
-      try {
-        await sendGridService.sendBatch({
+      for (const email of batch) {
+        const result = await sendTemplateEmail({
+          to: email,
           templateId: campaign.sendgridTemplateId!,
-          fromEmail: campaign.fromEmail!,
-          fromName: campaign.fromName!,
-          category: campaign.category || campaign.slug,
-          personalizations,
+          from: { email: campaign.fromEmail!, name: campaign.fromName || undefined },
+          dynamicTemplateData: { email },
         });
-        sentCount = batch.length;
-      } catch (error: any) {
-        console.error(`[CampaignWorker] Manual batch send failed:`, error.message);
-        failedCount = batch.length;
+        if (result.success) {
+          sentCount++;
+        } else {
+          console.error(`[CampaignWorker] Manual email to ${email} failed:`, result.error);
+          failedCount++;
+        }
       }
 
       await db.update(campaignsTable).set({
