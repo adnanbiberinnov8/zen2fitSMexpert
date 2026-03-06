@@ -157,6 +157,7 @@ export default function ContentCalendar() {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<CalendarItem | null>(null);
+  const [dayDetailDay, setDayDetailDay] = useState<number | null>(null);
   const [addTab, setAddTab] = useState<'instagram' | 'email'>('instagram');
 
   // Instagram add flow state
@@ -196,7 +197,7 @@ export default function ContentCalendar() {
 
   const { data: templatesData } = useQuery<{ templates: EmailTemplate[] }>({
     queryKey: ["/api/email-builder/templates"],
-    enabled: isAddDialogOpen && addTab === 'email',
+    enabled: isAddDialogOpen,
     queryFn: async () => {
       const res = await fetch("/api/email-builder/templates");
       const data = await res.json();
@@ -206,7 +207,7 @@ export default function ContentCalendar() {
 
   const { data: segmentsData } = useQuery<{ segments: Segment[] }>({
     queryKey: ["/api/segments"],
-    enabled: isAddDialogOpen && addTab === 'email' && emailRecipientMode === 'segment',
+    enabled: isAddDialogOpen && addTab === 'email',
     queryFn: async () => {
       const res = await fetch("/api/segments");
       const data = await res.json();
@@ -441,7 +442,12 @@ export default function ContentCalendar() {
                         </div>
                       ))}
                       {itemsForDay.length > 3 && (
-                        <span className="text-[10px] text-gray-400 pl-1">+{itemsForDay.length - 3} more</span>
+                        <button
+                          className="text-[10px] text-blue-500 hover:text-blue-700 hover:underline pl-1 cursor-pointer"
+                          onClick={(e) => { e.stopPropagation(); setDayDetailDay(day); }}
+                        >
+                          +{itemsForDay.length - 3} more
+                        </button>
                       )}
                     </div>
                   </>
@@ -894,6 +900,36 @@ export default function ContentCalendar() {
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Day Detail Dialog — shows all items for a day */}
+      <Dialog open={dayDetailDay !== null} onOpenChange={() => setDayDetailDay(null)}>
+        <DialogContent className="max-w-md max-h-[70vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarDays className="h-5 w-5" />
+              {dayDetailDay && `${MONTH_NAMES[month - 1]} ${dayDetailDay}, ${year}`}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            {dayDetailDay && (dayPosts[dayDetailDay] || []).map((item: CalendarItem) => (
+              <div
+                key={item.id}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white ${getItemColor(item)} cursor-pointer hover:opacity-90 transition-opacity`}
+                onClick={() => { setDayDetailDay(null); setSelectedItem(item); }}
+              >
+                {getItemIcon(item)}
+                <span className="flex-1 truncate">{getItemLabel(item)}</span>
+                <Badge variant="outline" className="text-white border-white/40 text-[10px]">
+                  {item.status}
+                </Badge>
+              </div>
+            ))}
+            {dayDetailDay && (dayPosts[dayDetailDay] || []).length === 0 && (
+              <p className="text-center text-gray-400 py-4 text-sm">No items scheduled</p>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>
