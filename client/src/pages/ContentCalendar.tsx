@@ -199,7 +199,8 @@ export default function ContentCalendar() {
     enabled: isAddDialogOpen && addTab === 'email',
     queryFn: async () => {
       const res = await fetch("/api/email-builder/templates");
-      return res.json();
+      const data = await res.json();
+      return { templates: Array.isArray(data) ? data : data.templates || [] };
     },
   });
 
@@ -624,8 +625,10 @@ export default function ContentCalendar() {
                   <Select value={emailTemplateId} onValueChange={setEmailTemplateId}>
                     <SelectTrigger className="h-9"><SelectValue placeholder="Select template" /></SelectTrigger>
                     <SelectContent>
-                      {templates.filter(t => t.sendgridTemplateId).map(t => (
-                        <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                      {templates.map(t => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name}{!t.sendgridTemplateId ? ' (not synced)' : ''}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
