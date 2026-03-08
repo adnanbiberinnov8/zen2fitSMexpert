@@ -36,6 +36,7 @@ import SocialMedia from "@/pages/SocialMedia";
 import ContentCalendar from "@/pages/ContentCalendar";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
 import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { useBrandTheme } from "@/hooks/use-brand-theme";
 function Router() {
   useBrandTheme();
@@ -93,6 +94,7 @@ function Router() {
         </Switch>
       </div>
       <GlobalAIAssistant />
+      <OnboardingWizard />
     </div>
   );
 }

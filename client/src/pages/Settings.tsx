@@ -1901,6 +1901,37 @@ export default function Settings() {
           </CardContent>
         </Card>
 
+        {/* Onboarding */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5" />
+              Product Tour
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground mb-3">
+              Replay the interactive product tour to explore all CDP features.
+            </p>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                await fetch("/api/settings/onboarding_completed", {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  credentials: "include",
+                  body: JSON.stringify({ value: false }),
+                });
+                queryClient.invalidateQueries({ queryKey: ["/api/settings/onboarding_completed"] });
+                toast({ title: "Product tour restarted", description: "Refresh the page to see the tour." });
+              }}
+            >
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Restart Product Tour
+            </Button>
+          </CardContent>
+        </Card>
+
         {/* Save Button */}
         <div className="flex justify-end">
           <Button onClick={handleSave} className="px-8">
