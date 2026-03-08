@@ -36,7 +36,7 @@ async function getVisualDirection(): Promise<string> {
 }
 
 /** Get brandbook context for content generation */
-async function getBrandContext(): Promise<string> {
+export async function getBrandContext(): Promise<string> {
   try {
     const brandbook = await brandbookService.getActiveBrandbook();
     if (brandbook) return brandbookService.getBrandbookPromptContext(brandbook);
@@ -66,7 +66,7 @@ function mentionsBrandLogo(text: string): boolean {
 }
 
 /** Generate caption + hashtags via AI */
-async function generateCaptionAndHashtags(params: {
+export async function generateCaptionAndHashtags(params: {
   platform: string;
   contentType: string;
   topic: string;

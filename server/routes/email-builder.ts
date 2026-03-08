@@ -2,14 +2,15 @@ import { Router, Request, Response } from "express";
 import { emailBuilderService } from "../services/email-builder-service.js";
 import { insertEmailModuleSchema, insertEmailTemplateSchema, SupportedLanguage, supportedLanguages } from "../../shared/email-builder-schema.js";
 import { db } from "../db.js";
-import { libraryImagesTable } from "../../shared/pg-schema.js";
-import { eq, desc } from "drizzle-orm";
+import { libraryImagesTable, generatedImagesTable, socialMediaPostsTable, emailModulesTable } from "../../shared/pg-schema.js";
+import { eq, desc, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { pimService } from "../services/pim-service.js";
 import { translateHtmlTemplate, translateToMultipleLanguages } from "../services/translation-service.js";
 import { getNecigBaseUrl, isNecigConfigured } from "../services/countdown-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
 import { emailTemplatesTable } from "../../shared/pg-schema.js";
+import { generateCaptionAndHashtags, getBrandContext } from "../services/feature-agents/social-media-agent.js";
 
 const router = Router();
 
@@ -240,6 +241,130 @@ router.post("/templates/:id/duplicate", async (req: Request, res: Response) => {
     res.status(201).json(template);
   } catch (error: any) {
     console.error("Error duplicating template:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Create an Instagram social media post from an email template
+router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
+  try {
+    const template = await emailBuilderService.getTemplateById(req.params.id);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
+
+    // Resolve modules (same pattern as renderTemplate in email-builder-service.ts)
+    const templateModules = template.modules || [];
+    const moduleIds = Array.from(new Set(templateModules.map((m: any) => m.moduleId)));
+    const modules = moduleIds.length > 0
+      ? await db.select().from(emailModulesTable).where(inArray(emailModulesTable.id, moduleIds))
+      : [];
+    const moduleMap = new Map(modules.map(m => [m.id, m]));
+
+    const sortedModules = [...templateModules].sort((a: any, b: any) => a.order - b.order);
+
+    // Extract primary image by priority
+    let primaryImageUrl: string | null = null;
+    for (const tm of sortedModules) {
+      const mod = moduleMap.get((tm as any).moduleId);
+      if (!mod) continue;
+      const config: any = { ...(mod.config as any || {}), ...((tm as any).config || {}) };
+
+      if (mod.type === "hero" && config.backgroundMode === "image" && config.heroImage) {
+        primaryImageUrl = config.heroImage;
+        break;
+      }
+      if (mod.type === "image" && config.imageUrl) {
+        primaryImageUrl = config.imageUrl;
+        break;
+      }
+      if (mod.type === "two-column" && (config.leftImageUrl || config.rightImageUrl)) {
+        primaryImageUrl = config.leftImageUrl || config.rightImageUrl;
+        break;
+      }
+      if (mod.type === "products" && Array.isArray(config.pimProducts) && config.pimProducts[0]?.primaryImageUrl) {
+        primaryImageUrl = config.pimProducts[0].primaryImageUrl;
+        break;
+      }
+    }
+
+    // Extract text content from all modules
+    const textParts: string[] = [];
+    if (template.name) textParts.push(template.name);
+    if (template.subject) textParts.push(template.subject);
+    if (template.description) textParts.push(template.description);
+
+    for (const tm of sortedModules) {
+      const mod = moduleMap.get((tm as any).moduleId);
+      if (!mod) continue;
+      const config: any = { ...(mod.config as any || {}), ...((tm as any).config || {}) };
+
+      if (mod.type === "hero") {
+        if (config.titleText) textParts.push(config.titleText);
+        if (config.subtitleText) textParts.push(config.subtitleText);
+      } else if (mod.type === "text" && config.content) {
+        textParts.push(config.content.replace(/<[^>]+>/g, " ").trim());
+      } else if (mod.type === "two-column") {
+        if (config.leftContent) textParts.push(config.leftContent.replace(/<[^>]+>/g, " ").trim());
+        if (config.rightContent) textParts.push(config.rightContent.replace(/<[^>]+>/g, " ").trim());
+      } else if (mod.type === "products" && Array.isArray(config.pimProducts)) {
+        for (const p of config.pimProducts) {
+          if (p.name) textParts.push(p.name);
+        }
+      } else if (mod.type === "button" && (config.text || config.buttonText)) {
+        textParts.push(config.text || config.buttonText);
+      }
+    }
+
+    const combinedText = textParts.filter(Boolean).join(". ");
+
+    // Create image record in generatedImagesTable if we found an image
+    let imageId: string | null = null;
+    if (primaryImageUrl && primaryImageUrl.startsWith("http")) {
+      const [imageRecord] = await db.insert(generatedImagesTable).values({
+        type: "email-template-extract",
+        status: "completed",
+        sourceImageUrl: primaryImageUrl,
+        resultImageUrl: primaryImageUrl,
+        prompt: `Extracted from email template: ${template.name}`,
+        parameters: { templateId: template.id },
+      }).returning();
+      imageId = imageRecord.id;
+    }
+
+    // Generate AI caption or fall back to template subject
+    let caption = template.subject || template.name;
+    let hashtags: string[] = [];
+    try {
+      const brandContext = await getBrandContext();
+      const result = await generateCaptionAndHashtags({
+        platform: "instagram",
+        contentType: "post",
+        topic: combinedText,
+        tone: "professional",
+        brandContext,
+      });
+      caption = result.caption;
+      hashtags = result.hashtags;
+    } catch (err) {
+      console.error("[Social] AI caption generation failed, using template subject:", err);
+    }
+
+    // Create social media post
+    const [post] = await db.insert(socialMediaPostsTable).values({
+      platform: "instagram",
+      contentType: "post",
+      caption,
+      hashtags,
+      imageIds: imageId ? [imageId] : [],
+      dimensions: { width: 1080, height: 1080 },
+      status: "ready",
+      metadata: { sourceType: "email-template", sourceTemplateId: template.id, sourceTemplateName: template.name },
+    }).returning();
+
+    res.status(201).json({ success: true, post, imageUrl: primaryImageUrl });
+  } catch (error: any) {
+    console.error("Error creating social post from template:", error);
     res.status(500).json({ error: error.message });
   }
 });

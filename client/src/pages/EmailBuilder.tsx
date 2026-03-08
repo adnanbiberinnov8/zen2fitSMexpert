@@ -24,7 +24,8 @@ import {
   Monitor,
   Smartphone,
   RefreshCw,
-  Code
+  Code,
+  Share2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,12 +118,14 @@ function ModuleCard({ module, onEdit, onDelete }: {
   );
 }
 
-function TemplateCard({ template, onEdit, onDelete, onDuplicate, onPreview }: { 
-  template: EmailTemplate; 
+function TemplateCard({ template, onEdit, onDelete, onDuplicate, onPreview, onCreateSocial, socialPending }: {
+  template: EmailTemplate;
   onEdit: (template: EmailTemplate) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onPreview: (id: string) => void;
+  onCreateSocial: (id: string) => void;
+  socialPending?: boolean;
 }) {
   return (
     <Card className="hover:shadow-md transition-shadow">
@@ -157,6 +160,9 @@ function TemplateCard({ template, onEdit, onDelete, onDuplicate, onPreview }: {
           </Link>
           <Button variant="outline" size="sm" onClick={() => onDuplicate(template.id)}>
             <Copy className="h-3 w-3 mr-1" /> Clone
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => onCreateSocial(template.id)} disabled={socialPending}>
+            {socialPending ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Share2 className="h-3 w-3 mr-1" />} Social
           </Button>
           <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600" onClick={() => onDelete(template.id)}>
             <Trash2 className="h-3 w-3 mr-1" /> Delete
@@ -686,6 +692,19 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
     }
   });
 
+  const createSocialMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await apiRequest(`/api/email-builder/templates/${id}/to-social`, "POST");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Instagram post created", description: "View it on the Social Media page" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to create social post", description: error.message, variant: "destructive" });
+    },
+  });
+
   // Filter out header/footer modules - they are managed in Global Modules
   const editableModules = modules.filter(m => m.type !== "header" && m.type !== "footer");
   
@@ -771,6 +790,8 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
                   onDelete={(id) => deleteTemplateMutation.mutate(id)}
                   onDuplicate={(id) => duplicateTemplateMutation.mutate(id)}
                   onPreview={handlePreview}
+                  onCreateSocial={(id) => createSocialMutation.mutate(id)}
+                  socialPending={createSocialMutation.isPending && createSocialMutation.variables === template.id}
                 />
               ))}
             </div>
