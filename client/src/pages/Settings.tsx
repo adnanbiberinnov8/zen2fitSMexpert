@@ -1627,7 +1627,7 @@ export default function Settings() {
         description="Configure your CDP application and integrations"
       />
 
-      <main className="p-6 max-w-4xl">
+      <main className="p-6 w-full">
         <Tabs defaultValue="general" className="mb-6">
           <TabsList>
             <TabsTrigger value="general"><SettingsIcon className="w-4 h-4 mr-1.5" />General</TabsTrigger>
