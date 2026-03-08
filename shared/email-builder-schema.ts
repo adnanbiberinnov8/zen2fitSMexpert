@@ -538,7 +538,7 @@ export type InsertImageFolder = z.infer<typeof insertImageFolderSchema>;
 
 export const allowedImageTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 export const allowedImageExtensions = ["png", "jpg", "jpeg", "webp", "gif"] as const;
-export const maxImageSizeBytes = 5 * 1024 * 1024; // 5MB
+export const maxImageSizeBytes = 20 * 1024 * 1024; // 20MB
 
 export const libraryImageSchema = z.object({
   id: z.string(),
