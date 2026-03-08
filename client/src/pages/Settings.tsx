@@ -455,7 +455,7 @@ function PixelIntegrationSection() {
 <script src="${baseUrl}/pixel.js" data-api-key="YOUR_API_KEY"></script>
 <script>
   // Call this on your order confirmation page
-  TTCDP.trackOrder({
+  CDP.trackOrder({
     email: "customer@example.com",
     orderId: "ORD-12345",
     totalPrice: 149.99,

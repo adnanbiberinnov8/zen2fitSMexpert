@@ -2,10 +2,10 @@
   'use strict';
   
   var PIXEL_VERSION = '1.3.0';
-  console.log('[TTCDP] Pixel version:', PIXEL_VERSION);
+  console.log('[CDP] Pixel version:', PIXEL_VERSION);
   
   // Prevent multiple initializations
-  if (window.TTCDP && window.TTCDP._initialized) {
+  if (window.CDP && window.CDP._initialized) {
     return;
   }
   
@@ -43,12 +43,12 @@
   // Logging helper
   function log() {
     if (config.debug) {
-      console.log.apply(console, ['[TTCDP]'].concat(Array.prototype.slice.call(arguments)));
+      console.log.apply(console, ['[CDP]'].concat(Array.prototype.slice.call(arguments)));
     }
   }
   
   function logError() {
-    console.error.apply(console, ['[TTCDP Error]'].concat(Array.prototype.slice.call(arguments)));
+    console.error.apply(console, ['[CDP Error]'].concat(Array.prototype.slice.call(arguments)));
   }
   
   // Send order data to API
@@ -411,8 +411,8 @@
   
   // Process queued calls
   function processQueue() {
-    if (window.TTCDP && window.TTCDP._queue) {
-      var queue = window.TTCDP._queue;
+    if (window.CDP && window.CDP._queue) {
+      var queue = window.CDP._queue;
       for (var i = 0; i < queue.length; i++) {
         var call = queue[i];
         if (call.method === 'trackOrder' && call.args) {
@@ -426,11 +426,11 @@
     }
   }
   
-  // Initialize TTCDP object
-  window.TTCDP = {
+  // Initialize CDP object
+  window.CDP = {
     _initialized: true,
     _config: config,
-    _queue: window.TTCDP && window.TTCDP._queue ? window.TTCDP._queue : [],
+    _queue: window.CDP && window.CDP._queue ? window.CDP._queue : [],
     
     trackOrder: function(orderData, callback) {
       sendOrder(orderData, callback);
@@ -463,6 +463,6 @@
   // Process any queued calls
   processQueue();
   
-  log('Pixel initialized', window.TTCDP.status());
+  log('Pixel initialized', window.CDP.status());
   
 })();
