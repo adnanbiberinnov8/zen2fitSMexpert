@@ -21,28 +21,26 @@ router.post("/api/install", async (_req, res) => {
     `);
 
     const tablesExist = checkResult.rows[0]?.exists === true;
+    let tablesCreated = false;
+    let pushOutput = "";
 
-    if (tablesExist) {
-      return res.json({
-        status: "ok",
-        message: "Database already installed. No action needed.",
-        installed: false,
+    if (!tablesExist) {
+      // Run drizzle-kit push to create all tables
+      console.log("🚀 Running database installation (drizzle-kit push)...");
+      const { stdout, stderr } = await execAsync("npx drizzle-kit push", {
+        env: { ...process.env },
+        cwd: process.cwd(),
       });
+
+      if (stdout) console.log("📦 drizzle-kit push output:", stdout);
+      if (stderr) console.log("📦 drizzle-kit push stderr:", stderr);
+
+      console.log("✅ Database tables created.");
+      tablesCreated = true;
+      pushOutput = stdout;
     }
 
-    // Run drizzle-kit push to create all tables
-    console.log("🚀 Running database installation (drizzle-kit push)...");
-    const { stdout, stderr } = await execAsync("npx drizzle-kit push", {
-      env: { ...process.env },
-      cwd: process.cwd(),
-    });
-
-    if (stdout) console.log("📦 drizzle-kit push output:", stdout);
-    if (stderr) console.log("📦 drizzle-kit push stderr:", stderr);
-
-    console.log("✅ Database tables created.");
-
-    // Seed default admin user
+    // Seed default admin user (always runs)
     let adminSeeded = false;
     try {
       const ADMIN_EMAIL = "bruno@innovate.si";
@@ -72,10 +70,12 @@ router.post("/api/install", async (_req, res) => {
 
     return res.json({
       status: "ok",
-      message: "Database tables created successfully.",
-      installed: true,
+      message: tablesCreated
+        ? "Database tables created and admin seeded."
+        : "Database already installed. Admin seed checked.",
+      tablesCreated,
       adminSeeded,
-      output: stdout,
+      ...(pushOutput ? { output: pushOutput } : {}),
     });
   } catch (error: any) {
     console.error("❌ Installation failed:", error);
