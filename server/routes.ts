@@ -62,6 +62,7 @@ import aiImagesRouter from "./routes/ai-images";
 import socialMediaRouter from "./routes/social-media";
 import instagramRouter from "./routes/instagram";
 import storageRouter from "./routes/storage";
+import installRouter from "./routes/install";
 import { userEmailInteractionService } from "./services/user-email-interaction-service";
 import { emailBuilderService } from "./services/email-builder-service";
 import { segmentHistoryService, Granularity } from "./services/segment-history-service";
@@ -1253,6 +1254,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Storage proxy (serves S3 files through CDP URL)
   app.use('/api/storage', storageRouter);
+
+  // Install route (creates tables if none exist)
+  app.use(installRouter);
 
   // Seed defaults on startup
   emailBuilderService.seedDefaultModules().catch(err =>
