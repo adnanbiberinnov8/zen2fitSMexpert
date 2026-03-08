@@ -1,7 +1,10 @@
 import { Router } from "express";
-import { pool } from "../db";
+import { pool, db } from "../db";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { adminUsers } from "../../shared/models/auth";
+import { eq } from "drizzle-orm";
+import bcrypt from "bcrypt";
 
 const execAsync = promisify(exec);
 const router = Router();
@@ -37,12 +40,41 @@ router.post("/api/install", async (_req, res) => {
     if (stdout) console.log("📦 drizzle-kit push output:", stdout);
     if (stderr) console.log("📦 drizzle-kit push stderr:", stderr);
 
-    console.log("✅ Database installation complete.");
+    console.log("✅ Database tables created.");
+
+    // Seed default admin user
+    let adminSeeded = false;
+    try {
+      const ADMIN_EMAIL = "bruno@innovate.si";
+      const [existing] = await (db as any)
+        .select()
+        .from(adminUsers)
+        .where(eq(adminUsers.email, ADMIN_EMAIL));
+
+      if (!existing) {
+        const passwordHash = await bcrypt.hash("bruno123", 10);
+        await (db as any).insert(adminUsers).values({
+          email: ADMIN_EMAIL,
+          displayName: "Bruno",
+          passwordHash,
+          role: "admin",
+        });
+        console.log("👤 Admin user created.");
+        adminSeeded = true;
+      } else {
+        console.log("👤 Admin user already exists, skipping.");
+      }
+    } catch (seedErr: any) {
+      console.error("⚠️ Admin seed failed:", seedErr.message);
+    }
+
+    console.log("✅ Installation complete.");
 
     return res.json({
       status: "ok",
       message: "Database tables created successfully.",
       installed: true,
+      adminSeeded,
       output: stdout,
     });
   } catch (error: any) {
