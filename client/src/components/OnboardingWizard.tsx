@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10,258 +10,225 @@ import {
   GitBranch,
   Share2,
   Image,
-  Shield,
+  Settings,
   Upload,
   Sparkles,
   Palette,
-  Monitor,
   ChevronRight,
   ChevronLeft,
   X,
   Check,
   Rocket,
+  Briefcase,
+  CalendarDays,
 } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useAuth } from "@/contexts/AuthContext";
 
-interface OnboardingStep {
+interface TourStep {
   id: string;
+  route: string;
   title: string;
-  subtitle: string;
   description: string;
   icon: any;
   color: string;
-  features: string[];
-  href?: string;
-  illustration: string;
+  highlights: string[];
+  tip?: string;
 }
 
-const steps: OnboardingStep[] = [
+const tourSteps: TourStep[] = [
   {
     id: "welcome",
+    route: "/",
     title: "Welcome to your CDP",
-    subtitle: "Your Customer Data Platform",
     description:
-      "A powerful platform for managing customer profiles, running targeted campaigns, and automating your marketing — all from one place.",
+      "This is your Customer Data hub — the home page shows all your contacts with search, filters, and bulk actions. From here you manage your entire customer base.",
     icon: Rocket,
     color: "from-blue-600 to-indigo-600",
-    features: [
-      "Unified customer profiles with deduplication",
-      "Rule-based smart segmentation",
-      "Email campaigns with real-time analytics",
-      "Workflow automation & CRM integrations",
+    highlights: [
+      "Search and filter customers instantly",
+      "See customer type distribution at a glance",
+      "Click any customer to view their full profile",
+      "Use bulk actions for mass updates",
     ],
-    illustration: "🚀",
+    tip: "Start by importing your customers from Excel or adding them manually.",
   },
   {
     id: "customer-data",
+    route: "/",
     title: "Customer Data",
-    subtitle: "Your single source of truth",
     description:
-      "Import customers from Excel or add them manually. Every contact is deduplicated automatically by email address. Organize them by type: loyalty, newsletter, or cold.",
+      "Every contact is automatically deduplicated by email. Customers are categorized as loyalty, newsletter, or cold — giving you instant segmentation power.",
     icon: Database,
     color: "from-emerald-500 to-teal-600",
-    features: [
-      "Import thousands of contacts from Excel in minutes",
-      "Automatic deduplication — no more duplicates",
-      "Three customer types for instant categorization",
-      "Full profile history — see every change over time",
+    highlights: [
+      "Auto-deduplication by email address",
+      "Three customer types: loyalty, newsletter, cold",
+      "Full profile with history of changes",
+      "Custom fields for your specific data needs",
     ],
-    href: "/",
-    illustration: "👥",
   },
   {
-    id: "excel-import",
+    id: "import",
+    route: "/import",
     title: "Excel Import",
-    subtitle: "Bulk data in, zero effort",
     description:
-      "Upload an .xlsx file and the system auto-detects columns. Map them to the right fields, hit import, and watch thousands of records flow in — with smart deduplication.",
+      "This is where you bulk-import customers. Upload an .xlsx file, map columns to fields, and the system processes everything in the background — even thousands of records.",
     icon: Upload,
     color: "from-orange-500 to-amber-600",
-    features: [
-      "Smart column auto-mapping",
-      "Batch processing for large files",
-      "Upsert logic — updates existing, creates new",
-      "Background processing — keep working while it imports",
+    highlights: [
+      "Drag & drop your Excel file here",
+      "Smart column auto-mapping suggests field matches",
+      "Existing contacts get updated, new ones created",
+      "Import runs in the background — keep working",
     ],
-    href: "/import",
-    illustration: "📊",
-  },
-  {
-    id: "segments",
-    title: "Smart Segments",
-    subtitle: "Target the right people",
-    description:
-      "Build dynamic segments with AND/OR rules — combine customer type, country, consent status, and more. Segments auto-refresh daily so they're always up to date.",
-    icon: Layers,
-    color: "from-violet-500 to-purple-600",
-    features: [
-      "Visual rule builder with AND/OR logic",
-      "Auto-refresh segments daily",
-      "Folder organization for clean structure",
-      "Historical tracking — see how segments grow over time",
-    ],
-    href: "/segments",
-    illustration: "🎯",
-  },
-  {
-    id: "campaigns",
-    title: "Email Campaigns",
-    subtitle: "From draft to inbox",
-    description:
-      "Create campaigns, assign a segment and template, and send. Track deliveries, opens, clicks, bounces, and spam reports in real time via SendGrid webhooks.",
-    icon: Mail,
-    color: "from-blue-500 to-cyan-600",
-    features: [
-      "Full campaign lifecycle management",
-      "Send to segments — no manual recipient lists",
-      "Real-time stats: opens, clicks, bounces",
-      "Schedule sends for the perfect timing",
-    ],
-    href: "/campaigns",
-    illustration: "📧",
-  },
-  {
-    id: "email-builder",
-    title: "Drag & Drop Email Builder",
-    subtitle: "Beautiful emails, no code",
-    description:
-      "Build professional email templates with 8 module types — hero images, text blocks, product grids, buttons, and more. Drag to reorder, save styles for reuse.",
-    icon: Palette,
-    color: "from-pink-500 to-rose-600",
-    features: [
-      "8 module types: hero, text, columns, products, buttons…",
-      "Drag & drop reordering",
-      "Multi-language support with independent versions",
-      "UTM tracking auto-applied to all links",
-    ],
-    illustration: "🎨",
-  },
-  {
-    id: "workflows",
-    title: "Workflow Automation",
-    subtitle: "Set it and forget it",
-    description:
-      "Define automated email sequences triggered when customers enter a segment. Add delays between steps. A 60-minute grace period prevents premature sends.",
-    icon: GitBranch,
-    color: "from-green-500 to-emerald-600",
-    features: [
-      "Trigger-based email sequences",
-      "Configurable delays between steps",
-      "Smart 60-minute grace period",
-      "Each customer only receives a message once",
-    ],
-    href: "/workflows",
-    illustration: "⚡",
+    tip: "Prepare your Excel with columns like email, first_name, last_name, country.",
   },
   {
     id: "analytics",
+    route: "/customers",
     title: "Analytics Dashboard",
-    subtitle: "Know your numbers",
     description:
-      "See customer growth, segment sizes, campaign performance, and email engagement — all in one dashboard with charts and trends.",
+      "Your analytics overview — see customer growth trends, type distribution, segment sizes, and campaign performance all in one place with interactive charts.",
     icon: BarChart3,
     color: "from-indigo-500 to-blue-600",
-    features: [
-      "Customer growth and distribution charts",
-      "Segment size trends over time",
-      "Campaign performance overview",
-      "Email engagement metrics",
+    highlights: [
+      "Customer growth charts over time",
+      "Distribution by type, country, and source",
+      "Segment size trends",
+      "Campaign engagement metrics",
     ],
-    href: "/customers",
-    illustration: "📈",
   },
   {
-    id: "images-ai",
-    title: "Image Library & AI Generation",
-    subtitle: "Powered by AI creativity",
+    id: "segments",
+    route: "/segments",
+    title: "Smart Segments",
     description:
-      "Upload images to a CDN-backed library organized in folders. Use AI to generate lifestyle photos or virtual try-on images with your products.",
+      "Build dynamic audience segments with visual rules. Combine conditions with AND/OR logic — like 'loyalty customers in Germany with email consent'. Segments auto-refresh daily.",
+    icon: Layers,
+    color: "from-violet-500 to-purple-600",
+    highlights: [
+      "Visual rule builder — no code needed",
+      "AND/OR logic for complex targeting",
+      "Segments refresh automatically every day",
+      "Organize segments into folders",
+    ],
+    tip: "Segments power everything — campaigns, workflows, and exports all target segments.",
+  },
+  {
+    id: "campaigns",
+    route: "/campaigns",
+    title: "Email Campaigns",
+    description:
+      "Create, send, and track email campaigns. Pick a segment, choose a template, and send — then watch real-time stats flow in: opens, clicks, bounces, and more.",
+    icon: Mail,
+    color: "from-blue-500 to-cyan-600",
+    highlights: [
+      "Full campaign lifecycle: draft → send → analyze",
+      "Target any segment as recipients",
+      "Real-time delivery and engagement stats",
+      "Schedule sends for optimal timing",
+    ],
+    tip: "Create a segment first, then build a campaign targeting that segment.",
+  },
+  {
+    id: "workflows",
+    route: "/workflows",
+    title: "Workflow Automation",
+    description:
+      "Set up automated email sequences. When a customer enters a segment, the workflow triggers — sending emails with configurable delays between each step.",
+    icon: GitBranch,
+    color: "from-green-500 to-emerald-600",
+    highlights: [
+      "Trigger-based: fires when customers enter a segment",
+      "Multi-step sequences with custom delays",
+      "60-minute grace period prevents false triggers",
+      "Each customer receives each message only once",
+    ],
+    tip: "Great for welcome sequences, re-engagement, or post-purchase follow-ups.",
+  },
+  {
+    id: "images",
+    route: "/email-builder/images",
+    title: "Image Library",
+    description:
+      "Your central image hub — upload, organize in folders, and use across all templates and campaigns. Images are served via CDN for fast loading. AI tools let you generate new visuals.",
     icon: Image,
     color: "from-amber-500 to-yellow-600",
-    features: [
-      "CDN-backed image library with folders",
+    highlights: [
+      "Upload and organize images in folders",
+      "CDN-backed for fast email delivery",
       "AI virtual try-on with human models",
       "AI lifestyle scene generation",
-      "Track image usage across templates",
     ],
-    href: "/email-builder/images",
-    illustration: "🖼️",
   },
   {
     id: "social-media",
+    route: "/social-media",
     title: "Social Media",
-    subtitle: "Multi-platform publishing",
     description:
-      "Create and schedule posts for Instagram, TikTok, Facebook, and LinkedIn. Connect your Instagram account for direct publishing.",
+      "Create and manage posts for Instagram, TikTok, Facebook, and LinkedIn. Connect your Instagram account to publish directly from the platform.",
     icon: Share2,
     color: "from-rose-500 to-pink-600",
-    features: [
+    highlights: [
       "Multi-platform: Instagram, TikTok, Facebook, LinkedIn",
-      "Multiple formats: posts, stories, reels, carousels",
+      "Posts, stories, reels, carousels, videos",
       "Direct Instagram publishing via API",
-      "Content calendar for planning",
+      "Schedule posts for the right time",
     ],
-    href: "/social-media",
-    illustration: "📱",
   },
   {
-    id: "integrations",
-    title: "Integrations & CRM Export",
-    subtitle: "Connect your tools",
+    id: "calendar",
+    route: "/calendar",
+    title: "Content Calendar",
     description:
-      "Export segments to ActiveCampaign with batch processing. Manage opt-outs centrally for GDPR compliance. Connect SendGrid for reliable email delivery.",
-    icon: Shield,
-    color: "from-teal-500 to-cyan-600",
-    features: [
-      "ActiveCampaign export with daily auto-sync",
-      "GDPR-compliant opt-out management",
-      "SendGrid integration for email delivery",
-      "CSV export for any segment",
+      "See all your scheduled campaigns, social posts, and workflows in one calendar view. Plan your marketing activities visually across days, weeks, and months.",
+    icon: CalendarDays,
+    color: "from-sky-500 to-blue-600",
+    highlights: [
+      "Visual overview of all marketing activities",
+      "Campaigns, social posts, and workflows in one view",
+      "Drag to reschedule",
+      "Avoid audience fatigue with smart planning",
     ],
-    illustration: "🔗",
   },
   {
-    id: "ai-agents",
-    title: "AI Agent System",
-    subtitle: "Your AI-powered assistants",
+    id: "jobs",
+    route: "/jobs",
+    title: "System Jobs",
     description:
-      "10 specialized AI agents help you across the platform — from writing campaign copy to building segments. Each agent respects your brand guidelines.",
-    icon: Sparkles,
-    color: "from-purple-500 to-violet-600",
-    features: [
-      "Specialized agents for each domain",
-      "Customizable prompts and AI models",
-      "Brand-aware content generation",
-      "Usage tracking and cost monitoring",
+      "Monitor all background tasks — imports, exports, segment recalculations, and more. See progress, logs, and errors for every operation.",
+    icon: Briefcase,
+    color: "from-slate-500 to-gray-600",
+    highlights: [
+      "Real-time progress for all background tasks",
+      "Detailed logs for troubleshooting",
+      "Daily auto-refresh of segments",
+      "CSV and CRM export job tracking",
     ],
-    illustration: "🤖",
   },
   {
-    id: "ready",
-    title: "You're all set!",
-    subtitle: "Start exploring your CDP",
+    id: "settings",
+    route: "/settings",
+    title: "Settings & Configuration",
     description:
-      "You now know everything your CDP can do. Start by importing your customers or exploring the dashboard. You can always revisit this guide from Settings.",
-    icon: Check,
-    color: "from-green-500 to-emerald-600",
-    features: [
-      "Import your first customers from Excel",
-      "Create your first segment",
-      "Design an email template",
-      "Launch your first campaign",
+      "Configure your platform — manage admin users, set up integrations (SendGrid, ActiveCampaign), customize your brandbook, and configure AI agents.",
+    icon: Settings,
+    color: "from-gray-500 to-slate-600",
+    highlights: [
+      "Admin user management with 2FA",
+      "Brandbook: colors, fonts, brand voice",
+      "AI agent configuration and prompts",
+      "Integration API keys and connections",
     ],
-    illustration: "🎉",
+    tip: "Set up your brandbook first — AI agents use it to match your brand tone.",
   },
 ];
 
 export function OnboardingWizard() {
   const [currentStep, setCurrentStep] = useState(0);
-  const [open, setOpen] = useState(false);
-  const [, navigate] = useLocation();
-  const { user } = useAuth();
+  const [active, setActive] = useState(false);
+  const [location, navigate] = useLocation();
   const queryClient = useQueryClient();
 
   const { data: onboardingSetting, isLoading } = useQuery<{
@@ -296,186 +263,190 @@ export function OnboardingWizard() {
 
   useEffect(() => {
     if (!isLoading && onboardingSetting?.value !== true) {
-      setOpen(true);
+      setActive(true);
+      // Navigate to first step's route
+      navigate(tourSteps[0].route);
     }
   }, [isLoading, onboardingSetting]);
 
-  const step = steps[currentStep];
-  const progress = ((currentStep + 1) / steps.length) * 100;
-  const isLastStep = currentStep === steps.length - 1;
-  const isFirstStep = currentStep === 0;
-  const Icon = step.icon;
+  const goToStep = useCallback(
+    (index: number) => {
+      setCurrentStep(index);
+      const step = tourSteps[index];
+      if (step.route !== location) {
+        navigate(step.route);
+      }
+    },
+    [location, navigate]
+  );
 
   const handleNext = () => {
-    if (isLastStep) {
+    if (currentStep === tourSteps.length - 1) {
       handleFinish();
     } else {
-      setCurrentStep((s) => s + 1);
+      goToStep(currentStep + 1);
     }
   };
 
   const handlePrev = () => {
-    if (!isFirstStep) {
-      setCurrentStep((s) => s - 1);
+    if (currentStep > 0) {
+      goToStep(currentStep - 1);
     }
   };
 
   const handleFinish = () => {
     completeMutation.mutate();
-    setOpen(false);
+    setActive(false);
+    navigate("/");
   };
 
   const handleSkip = () => {
     completeMutation.mutate();
-    setOpen(false);
+    setActive(false);
   };
 
-  const handleGoToFeature = () => {
-    if (step.href) {
-      completeMutation.mutate();
-      setOpen(false);
-      navigate(step.href);
-    }
-  };
+  if (!active || isLoading) return null;
 
-  if (isLoading || onboardingSetting?.value === true) {
-    return null;
-  }
+  const step = tourSteps[currentStep];
+  const progress = ((currentStep + 1) / tourSteps.length) * 100;
+  const isLastStep = currentStep === tourSteps.length - 1;
+  const isFirstStep = currentStep === 0;
+  const Icon = step.icon;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden border-0 [&>button]:hidden">
-        {/* Progress bar */}
-        <div className="px-6 pt-5 pb-0">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-muted-foreground font-medium">
-              {currentStep + 1} of {steps.length}
-            </span>
-            <button
-              onClick={handleSkip}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Skip tour
-            </button>
-          </div>
-          <Progress value={progress} className="h-1" />
-        </div>
+    <>
+      {/* Subtle overlay to focus attention */}
+      <div className="fixed inset-0 bg-black/10 z-40 pointer-events-none" />
 
-        {/* Content */}
+      {/* Tour panel — fixed at bottom */}
+      <div className="fixed bottom-0 left-0 right-0 z-50 md:left-64">
         <AnimatePresence mode="wait">
           <motion.div
             key={step.id}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.25 }}
-            className="px-6 pt-6 pb-4"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 30 }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            className="mx-4 mb-4 md:mx-8 md:mb-6"
           >
-            {/* Icon + illustration */}
-            <div className="flex items-center gap-4 mb-5">
-              <div
-                className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${step.color} flex items-center justify-center shadow-lg`}
-              >
-                <Icon className="w-7 h-7 text-white" />
-              </div>
-              <div className="flex-1">
-                <h2 className="text-xl font-bold text-foreground">
-                  {step.title}
-                </h2>
-                <p className="text-sm text-muted-foreground">{step.subtitle}</p>
-              </div>
-              <span className="text-4xl">{step.illustration}</span>
-            </div>
-
-            {/* Description */}
-            <p className="text-sm text-muted-foreground leading-relaxed mb-5">
-              {step.description}
-            </p>
-
-            {/* Feature list */}
-            <div className="space-y-2.5">
-              {step.features.map((feature, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 + i * 0.06 }}
-                  className="flex items-start gap-3"
-                >
-                  <div
-                    className={`w-5 h-5 rounded-full bg-gradient-to-br ${step.color} flex items-center justify-center flex-shrink-0 mt-0.5`}
-                  >
-                    <Check className="w-3 h-3 text-white" />
+            <div className="bg-background border border-border rounded-2xl shadow-2xl overflow-hidden max-w-3xl mx-auto">
+              {/* Progress */}
+              <div className="px-5 pt-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`w-8 h-8 rounded-xl bg-gradient-to-br ${step.color} flex items-center justify-center`}
+                    >
+                      <Icon className="w-4 h-4 text-white" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Step {currentStep + 1} of {tourSteps.length}
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-sm text-foreground">{feature}</span>
-                </motion.div>
-              ))}
+                  <button
+                    onClick={handleSkip}
+                    className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg hover:bg-muted"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <Progress value={progress} className="h-1 mb-3" />
+              </div>
+
+              {/* Content */}
+              <div className="px-5 pb-3">
+                <h3 className="text-lg font-bold text-foreground mb-1">
+                  {step.title}
+                </h3>
+                <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+                  {step.description}
+                </p>
+
+                {/* Feature grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-3">
+                  {step.highlights.map((item, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.05 + i * 0.05 }}
+                      className="flex items-start gap-2"
+                    >
+                      <Check
+                        className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-emerald-500`}
+                      />
+                      <span className="text-xs text-foreground/80">
+                        {item}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
+
+                {/* Tip */}
+                {step.tip && (
+                  <div className="bg-primary/5 border border-primary/10 rounded-lg px-3 py-2 mb-3">
+                    <p className="text-xs text-primary font-medium">
+                      <Sparkles className="w-3 h-3 inline mr-1" />
+                      {step.tip}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Navigation */}
+              <div className="px-5 py-3 border-t bg-muted/20 flex items-center justify-between">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handlePrev}
+                  disabled={isFirstStep}
+                  className="gap-1 text-xs"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  Back
+                </Button>
+
+                {/* Step indicator dots */}
+                <div className="hidden sm:flex items-center gap-1">
+                  {tourSteps.map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => goToStep(i)}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        i === currentStep
+                          ? "bg-primary w-5"
+                          : i < currentStep
+                            ? "bg-primary/40 w-1.5"
+                            : "bg-muted-foreground/20 w-1.5"
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <Button
+                  size="sm"
+                  onClick={handleNext}
+                  className={`gap-1 text-xs bg-gradient-to-r ${step.color} hover:opacity-90 text-white border-0`}
+                >
+                  {isLastStep ? (
+                    <>
+                      Finish Tour
+                      <Check className="w-3.5 h-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Next
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           </motion.div>
         </AnimatePresence>
-
-        {/* Footer */}
-        <div className="px-6 py-4 border-t bg-muted/30 flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handlePrev}
-            disabled={isFirstStep}
-            className="gap-1"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back
-          </Button>
-
-          <div className="flex items-center gap-2">
-            {step.href && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleGoToFeature}
-                className="gap-1"
-              >
-                <Monitor className="w-4 h-4" />
-                Try it now
-              </Button>
-            )}
-            <Button
-              size="sm"
-              onClick={handleNext}
-              className={`gap-1 bg-gradient-to-r ${step.color} hover:opacity-90 text-white border-0`}
-            >
-              {isLastStep ? (
-                <>
-                  Get Started
-                  <Rocket className="w-4 h-4" />
-                </>
-              ) : (
-                <>
-                  Next
-                  <ChevronRight className="w-4 h-4" />
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Step dots */}
-        <div className="flex justify-center gap-1 pb-4">
-          {steps.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setCurrentStep(i)}
-              className={`w-1.5 h-1.5 rounded-full transition-all ${
-                i === currentStep
-                  ? "bg-primary w-4"
-                  : i < currentStep
-                    ? "bg-primary/40"
-                    : "bg-muted-foreground/20"
-              }`}
-            />
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </>
   );
 }

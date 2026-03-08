@@ -1923,7 +1923,8 @@ export default function Settings() {
                   body: JSON.stringify({ value: false }),
                 });
                 queryClient.invalidateQueries({ queryKey: ["/api/settings/onboarding_completed"] });
-                toast({ title: "Product tour restarted", description: "Refresh the page to see the tour." });
+                toast({ title: "Product tour restarted", description: "The guided tour will start now." });
+                window.location.href = "/";
               }}
             >
               <RefreshCw className="h-4 w-4 mr-2" />
