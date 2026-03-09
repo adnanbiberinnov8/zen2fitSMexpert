@@ -25,7 +25,7 @@ const anthropic = new Anthropic({
 });
 
 /** Extract Visual Direction from Creative Director's config */
-async function getVisualDirection(): Promise<string> {
+export async function getVisualDirection(): Promise<string> {
   try {
     const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
     const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);

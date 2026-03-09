@@ -652,6 +652,8 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
   const [showHtmlCode, setShowHtmlCode] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [expandedTypes, setExpandedTypes] = useState<Record<string, boolean>>({});
+  const [socialDialogOpen, setSocialDialogOpen] = useState(false);
+  const [socialTemplateId, setSocialTemplateId] = useState<string | null>(null);
 
   const { data: modules = [], isLoading: modulesLoading } = useQuery<EmailModule[]>({
     queryKey: ["/api/email-builder/modules"]
@@ -693,12 +695,15 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
   });
 
   const createSocialMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const response = await apiRequest(`/api/email-builder/templates/${id}/to-social`, "POST");
+    mutationFn: async ({ id, contentType }: { id: string; contentType: "post" | "story" }) => {
+      const response = await apiRequest(`/api/email-builder/templates/${id}/to-social`, "POST", { contentType });
       return response.json();
     },
-    onSuccess: () => {
-      toast({ title: "Instagram post created", description: "View it on the Social Media page" });
+    onSuccess: (_, variables) => {
+      const label = variables.contentType === "story" ? "Instagram story" : "Instagram post";
+      toast({ title: `${label} created`, description: "View it on the Social Media page" });
+      setSocialDialogOpen(false);
+      setSocialTemplateId(null);
     },
     onError: (error: any) => {
       toast({ title: "Failed to create social post", description: error.message, variant: "destructive" });
@@ -790,8 +795,8 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
                   onDelete={(id) => deleteTemplateMutation.mutate(id)}
                   onDuplicate={(id) => duplicateTemplateMutation.mutate(id)}
                   onPreview={handlePreview}
-                  onCreateSocial={(id) => createSocialMutation.mutate(id)}
-                  socialPending={createSocialMutation.isPending && createSocialMutation.variables === template.id}
+                  onCreateSocial={(id) => { setSocialTemplateId(id); setSocialDialogOpen(true); }}
+                  socialPending={createSocialMutation.isPending && createSocialMutation.variables?.id === template.id}
                 />
               ))}
             </div>
@@ -954,6 +959,58 @@ export default function EmailBuilder({ embedded }: { embedded?: boolean } = {}) 
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Social content type selection dialog */}
+      <Dialog open={socialDialogOpen} onOpenChange={(open) => {
+        if (!createSocialMutation.isPending) {
+          setSocialDialogOpen(open);
+          if (!open) setSocialTemplateId(null);
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create Instagram Content</DialogTitle>
+            <DialogDescription>Choose the format for your Instagram content</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-4">
+            <button
+              className="flex flex-col items-center gap-3 p-6 rounded-lg border-2 border-muted hover:border-primary hover:bg-accent transition-colors disabled:opacity-50 disabled:pointer-events-none"
+              onClick={() => socialTemplateId && createSocialMutation.mutate({ id: socialTemplateId, contentType: "post" })}
+              disabled={createSocialMutation.isPending}
+            >
+              {createSocialMutation.isPending && createSocialMutation.variables?.contentType === "post" ? (
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+              ) : (
+                <Square className="h-10 w-10 text-primary" />
+              )}
+              <div className="text-center">
+                <div className="font-semibold">Post</div>
+                <div className="text-xs text-muted-foreground">1080 x 1080 (1:1)</div>
+              </div>
+            </button>
+            <button
+              className="flex flex-col items-center gap-3 p-6 rounded-lg border-2 border-muted hover:border-primary hover:bg-accent transition-colors disabled:opacity-50 disabled:pointer-events-none"
+              onClick={() => socialTemplateId && createSocialMutation.mutate({ id: socialTemplateId, contentType: "story" })}
+              disabled={createSocialMutation.isPending}
+            >
+              {createSocialMutation.isPending && createSocialMutation.variables?.contentType === "story" ? (
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+              ) : (
+                <Smartphone className="h-10 w-10 text-primary" />
+              )}
+              <div className="text-center">
+                <div className="font-semibold">Story</div>
+                <div className="text-xs text-muted-foreground">1080 x 1920 (9:16)</div>
+              </div>
+            </button>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setSocialDialogOpen(false); setSocialTemplateId(null); }} disabled={createSocialMutation.isPending}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

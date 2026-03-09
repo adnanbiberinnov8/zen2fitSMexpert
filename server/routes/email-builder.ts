@@ -10,7 +10,8 @@ import { translateHtmlTemplate, translateToMultipleLanguages } from "../services
 import { getNecigBaseUrl, isNecigConfigured } from "../services/countdown-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
 import { emailTemplatesTable } from "../../shared/pg-schema.js";
-import { generateCaptionAndHashtags, getBrandContext } from "../services/feature-agents/social-media-agent.js";
+import { generateCaptionAndHashtags, getBrandContext, getVisualDirection } from "../services/feature-agents/social-media-agent.js";
+import { falAiService } from "../services/fal-ai-service.js";
 
 const router = Router();
 
@@ -253,6 +254,10 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
       return res.status(404).json({ error: "Template not found" });
     }
 
+    const contentType: "post" | "story" = req.body?.contentType === "story" ? "story" : "post";
+    const dimensionPreset = contentType === "story" ? "instagram-story" : "instagram-post";
+    const dimensions = contentType === "story" ? { width: 1080, height: 1920 } : { width: 1080, height: 1080 };
+
     // Resolve modules (same pattern as renderTemplate in email-builder-service.ts)
     const templateModules = template.modules || [];
     const moduleIds = Array.from(new Set(templateModules.map((m: any) => m.moduleId)));
@@ -340,6 +345,30 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
       imageId = imageRecord.id;
     }
 
+    // AI image generation fallback when no image in template
+    if (!primaryImageUrl && process.env.FAL_KEY) {
+      try {
+        const visualDirection = await getVisualDirection();
+        const styleNote = visualDirection || 'Professional marketing photography, clean modern design.';
+        const imagePrompt = `Social media instagram ${contentType} about ${combinedText.slice(0, 300)}. ${styleNote}`;
+
+        let faceRef: string | undefined;
+        const model = await falAiService.pickModelForAgent('social-media-expert');
+        if (model) faceRef = model.imageUrl;
+
+        const result = await falAiService.generateSocialImage({
+          prompt: imagePrompt,
+          dimensionPreset,
+          faceReferenceUrl: faceRef,
+        });
+
+        imageId = result.id;
+        primaryImageUrl = result.resultImageUrl;
+      } catch (err) {
+        console.error("[Social] AI image generation failed, proceeding without image:", err);
+      }
+    }
+
     // Generate AI caption or fall back to template subject
     let caption = template.subject || template.name;
     let hashtags: string[] = [];
@@ -347,7 +376,7 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
       const brandContext = await getBrandContext();
       const result = await generateCaptionAndHashtags({
         platform: "instagram",
-        contentType: "post",
+        contentType,
         topic: combinedText,
         tone: "professional",
         brandContext,
@@ -361,11 +390,11 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
     // Create social media post
     const [post] = await db.insert(socialMediaPostsTable).values({
       platform: "instagram",
-      contentType: "post",
+      contentType,
       caption,
       hashtags,
       imageIds: imageId ? [imageId] : [],
-      dimensions: { width: 1080, height: 1080 },
+      dimensions,
       status: "ready",
       metadata: { sourceType: "email-template", sourceTemplateId: template.id, sourceTemplateName: template.name },
     }).returning();
