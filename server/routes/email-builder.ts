@@ -318,9 +318,17 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
 
     const combinedText = textParts.filter(Boolean).join(". ");
 
+    // Resolve relative image URLs to absolute
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const baseUrl = `${protocol}://${host}`;
+    if (primaryImageUrl && primaryImageUrl.startsWith("/")) {
+      primaryImageUrl = `${baseUrl}${primaryImageUrl}`;
+    }
+
     // Create image record in generatedImagesTable if we found an image
     let imageId: string | null = null;
-    if (primaryImageUrl && primaryImageUrl.startsWith("http")) {
+    if (primaryImageUrl && (primaryImageUrl.startsWith("http") || primaryImageUrl.startsWith("/"))) {
       const [imageRecord] = await db.insert(generatedImagesTable).values({
         type: "email-template-extract",
         status: "completed",
