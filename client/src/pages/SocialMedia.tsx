@@ -18,6 +18,8 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
+  Mail,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -255,6 +257,20 @@ export default function SocialMedia() {
       queryClient.invalidateQueries({ queryKey: ["/api/social-media/posts"] });
       setSelectedPost(null);
       toast({ title: "Post deleted" });
+    },
+  });
+
+  const createEmailMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest(`/api/social-media/posts/${id}/to-email`, "POST");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Email template created", description: "View it in the Email Builder" });
+      setSelectedPost(null);
+    },
+    onError: (error: any) => {
+      toast({ title: "Failed to create email template", description: error.message, variant: "destructive" });
     },
   });
 
@@ -516,6 +532,14 @@ export default function SocialMedia() {
                     <Download className="h-4 w-4 mr-1" /> Download
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => createEmailMutation.mutate(selectedPost.id)}
+                  disabled={createEmailMutation.isPending}
+                >
+                  {createEmailMutation.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Mail className="h-4 w-4 mr-1" />} Email
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
