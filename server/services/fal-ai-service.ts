@@ -135,11 +135,17 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
       console.log(`[fal.ai] Poll ${i + 1}: status=${status.status}`);
 
       if (status.status === "COMPLETED") {
-        // Try primary result URL first
+        // Some models (e.g. pulid/flux) return the result directly in the status response
+        if (status.images || status.image || status.output) {
+          console.log(`[fal.ai] Job ${requestId} completed (result in status), got ${status.images?.length || 1} images`);
+          return status;
+        }
+
+        // Try primary result URL
         let resultRes = await fetch(resultUrl, {
           headers: { Authorization: `Key ${key}` },
         });
-        // If 404, try with the full model path (some models like pulid/flux need it)
+        // If failed, try with the full model path
         if (!resultRes.ok) {
           const fallbackUrl = `${FAL_API_BASE}/${model}/requests/${requestId}`;
           if (fallbackUrl !== resultUrl) {
@@ -154,7 +160,7 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
           console.log(`[fal.ai] Job ${requestId} completed, got ${result.images?.length || 0} images`);
           return result;
         }
-        console.log(`[fal.ai] Result fetch failed: ${resultRes.status}`);
+        console.log(`[fal.ai] Result fetch failed: ${resultRes.status}, status response keys: ${Object.keys(status).join(', ')}`);
       }
 
       if (status.status === "FAILED") {
