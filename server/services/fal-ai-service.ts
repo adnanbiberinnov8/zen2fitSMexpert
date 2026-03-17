@@ -135,32 +135,32 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
       console.log(`[fal.ai] Poll ${i + 1}: status=${status.status}`);
 
       if (status.status === "COMPLETED") {
-        // Some models (e.g. pulid/flux) return the result directly in the status response
+        // Some models return the result directly in the status response
         if (status.images || status.image || status.output) {
           console.log(`[fal.ai] Job ${requestId} completed (result in status), got ${status.images?.length || 1} images`);
           return status;
         }
 
-        // Try primary result URL
-        let resultRes = await fetch(resultUrl, {
-          headers: { Authorization: `Key ${key}` },
-        });
-        // If failed, try with the full model path
-        if (!resultRes.ok) {
-          const fallbackUrl = `${FAL_API_BASE}/${model}/requests/${requestId}`;
-          if (fallbackUrl !== resultUrl) {
-            console.log(`[fal.ai] Primary result URL failed (${resultRes.status}), trying fallback: ${fallbackUrl}`);
-            resultRes = await fetch(fallbackUrl, {
-              headers: { Authorization: `Key ${key}` },
-            });
+        // Build list of URLs to try: status response_url first (most accurate), then our stored URLs
+        const urlsToTry = [
+          status.response_url,
+          resultUrl,
+          `${FAL_API_BASE}/${model}/requests/${requestId}`,
+        ].filter((u, i, arr) => u && arr.indexOf(u) === i); // deduplicate
+
+        for (const url of urlsToTry) {
+          console.log(`[fal.ai] Trying result URL: ${url}`);
+          const resultRes = await fetch(url, {
+            headers: { Authorization: `Key ${key}` },
+          });
+          if (resultRes.ok) {
+            const result = await resultRes.json();
+            console.log(`[fal.ai] Job ${requestId} completed, got ${result.images?.length || 0} images`);
+            return result;
           }
+          console.log(`[fal.ai] Result fetch failed: ${resultRes.status}`);
         }
-        if (resultRes.ok) {
-          const result = await resultRes.json();
-          console.log(`[fal.ai] Job ${requestId} completed, got ${result.images?.length || 0} images`);
-          return result;
-        }
-        console.log(`[fal.ai] Result fetch failed: ${resultRes.status}, status response keys: ${Object.keys(status).join(', ')}`);
+        console.log(`[fal.ai] All result URLs failed for ${requestId}`);
       }
 
       if (status.status === "FAILED") {
