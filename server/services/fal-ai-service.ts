@@ -452,9 +452,11 @@ export const falAiService = {
       const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
       let input: Record<string, any>;
 
+      let imageUrl: string;
+
       if (useFaceModel) {
-        // PuLID/Flux: face identity preservation — generates images with the reference person's face
-        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
+        // PuLID/Flux: face identity preservation via synchronous API (queue polling broken for this model)
+        console.log(`[fal.ai] Social image with face reference (sync): model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
         input = {
           prompt: safePrompt,
           reference_images: [{ image_url: params.faceReferenceUrl }],
@@ -462,6 +464,27 @@ export const falAiService = {
           id_weight: 0.9,
           image_size: { width: dims.width, height: dims.height },
         };
+
+        // Use synchronous fal.run endpoint — blocks until result is ready
+        const key = getFalKey();
+        const syncRes = await fetch(`https://fal.run/${falModel}`, {
+          method: "POST",
+          headers: {
+            Authorization: `Key ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(input),
+        });
+
+        if (!syncRes.ok) {
+          const err = await syncRes.text();
+          throw new Error(`fal.ai PuLID sync failed (${syncRes.status}): ${err}`);
+        }
+
+        const syncResult = await syncRes.json();
+        console.log(`[fal.ai] PuLID sync completed, response keys: ${Object.keys(syncResult).join(', ')}`);
+        imageUrl = syncResult.images?.[0]?.url || syncResult.image?.url;
+        if (!imageUrl) throw new Error("No image returned from fal.ai PuLID");
       } else {
         input = {
           prompt: safePrompt,
@@ -471,11 +494,11 @@ export const falAiService = {
         if (params.referenceImageUrl) {
           input.image_url = params.referenceImageUrl;
         }
-      }
 
-      const result = await falRequest(falModel, input);
-      const imageUrl = result.images?.[0]?.url || result.image?.url;
-      if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
+        const result = await falRequest(falModel, input);
+        imageUrl = result.images?.[0]?.url || result.image?.url;
+        if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
+      }
 
       const stored = await downloadAndStore(imageUrl, "social");
       const processingTimeMs = Date.now() - startTime;
