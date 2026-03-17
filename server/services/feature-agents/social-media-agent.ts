@@ -209,12 +209,18 @@ You MUST create social media content that tells the SAME story with the SAME vis
           let modelRef: string | undefined;
           if (!logoRef) {
             const model = await falAiService.pickModelForAgent('social-media-expert');
-            if (model) modelRef = model.imageUrl;
+            if (model) {
+              modelRef = model.imageUrl;
+              console.log(`[SocialMediaAgent] Using human model: ${model.name} (${model.id}), URL: ${model.imageUrl}`);
+            } else {
+              console.log('[SocialMediaAgent] No human model found for social-media-expert');
+            }
           }
 
           let imageId: string | undefined;
           let imageUrl: string | undefined;
           if (process.env.FAL_KEY) {
+            console.log(`[SocialMediaAgent] Generating image with faceRef=${!!modelRef}, preset=${preset}`);
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: preset,

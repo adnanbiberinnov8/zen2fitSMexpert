@@ -438,6 +438,7 @@ export const falAiService = {
       if (useEdit) {
         // Nano Banana 2 Edit: uses the human model image as base and edits it,
         // preserving the person's face/identity while changing the scene
+        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.aspectRatio}`);
         input = {
           prompt: safePrompt,
           image_urls: [params.faceReferenceUrl],
