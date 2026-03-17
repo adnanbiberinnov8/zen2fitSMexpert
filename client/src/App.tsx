@@ -34,8 +34,8 @@ import VirtualTryOn from "@/pages/VirtualTryOn";
 import SceneGeneration from "@/pages/SceneGeneration";
 import SocialMedia from "@/pages/SocialMedia";
 import ContentCalendar from "@/pages/ContentCalendar";
+import AIChat from "@/pages/AIChat";
 import Sidebar, { MobileHeader } from "@/components/Sidebar";
-import { GlobalAIAssistant } from "@/components/global-ai/GlobalAIAssistant";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { useBrandTheme } from "@/hooks/use-brand-theme";
 function Router() {
@@ -89,11 +89,11 @@ function Router() {
           <Route path="/ai/scene-generation" component={SceneGeneration} />
           <Route path="/social-media" component={SocialMedia} />
           <Route path="/calendar" component={ContentCalendar} />
+          <Route path="/ai-chat" component={AIChat} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
       </div>
-      <GlobalAIAssistant />
       <OnboardingWizard />
     </div>
   );

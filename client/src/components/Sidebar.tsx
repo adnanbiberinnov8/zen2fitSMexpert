@@ -13,7 +13,8 @@ import {
   BarChart3,
   Image,
   Share2,
-  CalendarDays
+  CalendarDays,
+  Bot
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -31,6 +32,7 @@ const navigation = [
   { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Social Media", href: "/social-media", icon: Share2 },
   { name: "Calendar", href: "/calendar", icon: CalendarDays },
+  { name: "AI Chat", href: "/ai-chat", icon: Bot },
   { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },
   { name: "Pixel Carts", href: "/carts", icon: ShoppingCart, pixelOnly: true },
   { name: "Jobs", href: "/jobs", icon: Briefcase },
