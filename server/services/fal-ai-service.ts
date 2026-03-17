@@ -417,8 +417,8 @@ export const falAiService = {
     const startTime = Date.now();
     const id = nanoid();
     const dims = SOCIAL_MEDIA_DIMENSIONS[params.dimensionPreset] || SOCIAL_MEDIA_DIMENSIONS["instagram-post"];
-    const useEdit = !!params.faceReferenceUrl;
-    const falModel = useEdit ? "fal-ai/nano-banana-2/edit" : "fal-ai/nano-banana-2";
+    const useFaceModel = !!params.faceReferenceUrl;
+    const falModel = useFaceModel ? "fal-ai/pulid/flux" : "fal-ai/nano-banana-2";
 
     await db.insert(generatedImagesTable).values({
       id,
@@ -435,15 +435,15 @@ export const falAiService = {
       const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
       let input: Record<string, any>;
 
-      if (useEdit) {
-        // Nano Banana 2 Edit: uses the human model image as base and edits it,
-        // preserving the person's face/identity while changing the scene
-        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.aspectRatio}`);
+      if (useFaceModel) {
+        // PuLID/Flux: face identity preservation — generates images with the reference person's face
+        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
         input = {
           prompt: safePrompt,
-          image_urls: [params.faceReferenceUrl],
-          aspect_ratio: dims.aspectRatio,
+          reference_images: [{ image_url: params.faceReferenceUrl }],
           num_images: 1,
+          id_weight: 0.9,
+          image_size: { width: dims.width, height: dims.height },
         };
       } else {
         input = {
