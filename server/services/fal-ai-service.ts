@@ -598,10 +598,10 @@ export const falAiService = {
    * If modelName is provided, try to find that specific model.
    * Returns the model's imageUrl for use as reference image.
    */
-  async pickModelForAgent(agentId: string, modelName?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
+  async pickModelForAgent(agentId: string, modelName?: string, gender?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
     const modelIds = await agentConfigService.getHumanModelIds(agentId);
     if (modelIds.length === 0) return null;
-    return humanModelService.pickModel(modelIds, modelName);
+    return humanModelService.pickModel(modelIds, modelName, gender);
   },
 
   async getGeneratedImage(id: string) {

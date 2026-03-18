@@ -137,22 +137,23 @@ Follow this proven narrative arc:
               } catch {}
             }
 
-            // Pick a random human model assigned to this agent as reference
-            let modelRef: string | undefined;
-            if (!logoRef) {
-              const model = await falAiService.pickModelForAgent('creative-director');
-              if (model) {
-                modelRef = model.imageUrl;
-                steps.push(`Using model: ${model.name}`);
-              }
-            }
-
             const imagePromises = [
-              { key: 'hero', prompt: contentPlan.heroImagePrompt, w: 1200, h: 600 },
-              { key: 'mid', prompt: contentPlan.midImagePrompt, w: 1200, h: 800 },
-              { key: 'closing', prompt: contentPlan.closingImagePrompt, w: 1200, h: 800 },
-            ].map(async ({ key, prompt, w, h }) => {
+              { key: 'hero', prompt: contentPlan.heroImagePrompt, gender: contentPlan.heroImageGender, w: 1200, h: 600 },
+              { key: 'mid', prompt: contentPlan.midImagePrompt, gender: contentPlan.midImageGender, w: 1200, h: 800 },
+              { key: 'closing', prompt: contentPlan.closingImagePrompt, gender: contentPlan.closingImageGender, w: 1200, h: 800 },
+            ].map(async ({ key, prompt, gender, w, h }) => {
               try {
+                // Pick a human model matching the gender for this image
+                let modelRef: string | undefined;
+                if (!logoRef) {
+                  const genderFilter = (gender === 'male' || gender === 'female') ? gender : undefined;
+                  const model = await falAiService.pickModelForAgent('creative-director', undefined, genderFilter);
+                  if (model) {
+                    modelRef = model.imageUrl;
+                    steps.push(`${key}: using model ${model.name} (${gender || 'any'})`);
+                  }
+                }
+
                 const result = await falAiService.generateImage({
                   prompt: `${prompt}. ${imageStyleSuffix}`,
                   referenceImageUrl: logoRef,
@@ -468,8 +469,11 @@ Follow this proven narrative arc:
     ctaText: string;
     ctaUrl: string;
     heroImagePrompt: string;
+    heroImageGender: string;
     midImagePrompt: string;
+    midImageGender: string;
     closingImagePrompt: string;
+    closingImageGender: string;
   }> {
     const visualDirectionBlock = visualDirection
       ? `\n## Visual Direction for Image Prompts\nYou MUST follow these visual guidelines when writing image prompts:\n${visualDirection}\n`
@@ -491,9 +495,13 @@ IMPORTANT:
 - Hero title should be punchy, 3-8 words.
 - Generate 3 distinct image prompts for different sections of the email.
 - Image prompts must be detailed scene descriptions following the Visual Direction above. Describe lighting, composition, mood, colors, setting, and subjects. Each prompt should be 2-3 sentences.
+- For each image, specify the gender of the person who should appear: "male", "female", or "none" (if no person needed).
 - heroImagePrompt: Wide cinematic hero banner — establish the story
+- heroImageGender: gender of person in hero image ("male", "female", or "none")
 - midImagePrompt: Lifestyle/product shot — show the value in action
+- midImageGender: gender of person in mid image ("male", "female", or "none")
 - closingImagePrompt: Aspirational/emotional shot — leave a lasting impression
+- closingImageGender: gender of person in closing image ("male", "female", or "none")
 - openingHtml: Set the scene, create empathy or excitement
 - valuePropHtml: Key benefits with bullet points or bold highlights
 - socialProofHtml: Stats, testimonials, or trust signals
@@ -520,8 +528,11 @@ Return JSON with these exact keys:
   "ctaText": "...",
   "ctaUrl": "...",
   "heroImagePrompt": "description of hero banner image",
+  "heroImageGender": "male|female|none",
   "midImagePrompt": "description of mid-email lifestyle/product image",
-  "closingImagePrompt": "description of closing section image"
+  "midImageGender": "male|female|none",
+  "closingImagePrompt": "description of closing section image",
+  "closingImageGender": "male|female|none"
 }`;
 
     const message = await anthropic.messages.create({

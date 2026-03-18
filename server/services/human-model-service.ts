@@ -85,18 +85,30 @@ export const humanModelService = {
    * Pick a random active model from a list of IDs.
    * If modelName is provided, try to find that specific model first.
    */
-  async pickModel(modelIds: string[], modelName?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
+  async pickModel(modelIds: string[], modelName?: string, gender?: string): Promise<{ id: string; name: string; imageUrl: string } | null> {
     if (!modelIds || modelIds.length === 0) return null;
+
+    const conditions = [
+      inArray(humanModelsTable.id, modelIds),
+      eq(humanModelsTable.isActive, true),
+    ];
+
+    if (gender) {
+      conditions.push(eq(humanModelsTable.gender, gender));
+    }
 
     const models = await db
       .select({ id: humanModelsTable.id, name: humanModelsTable.name, imageUrl: humanModelsTable.imageUrl })
       .from(humanModelsTable)
-      .where(and(
-        inArray(humanModelsTable.id, modelIds),
-        eq(humanModelsTable.isActive, true)
-      ));
+      .where(and(...conditions));
 
-    if (models.length === 0) return null;
+    if (models.length === 0) {
+      // If gender filter returned nothing, fall back to any model
+      if (gender) {
+        return this.pickModel(modelIds, modelName);
+      }
+      return null;
+    }
 
     // If user asked for a specific model by name, try to match
     if (modelName) {
