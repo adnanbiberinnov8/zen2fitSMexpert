@@ -434,8 +434,8 @@ export const falAiService = {
     const startTime = Date.now();
     const id = nanoid();
     const dims = SOCIAL_MEDIA_DIMENSIONS[params.dimensionPreset] || SOCIAL_MEDIA_DIMENSIONS["instagram-post"];
-    const useFaceModel = !!params.faceReferenceUrl;
-    const falModel = useFaceModel ? "fal-ai/pulid" : "fal-ai/nano-banana-2";
+    const useEdit = !!params.faceReferenceUrl;
+    const falModel = useEdit ? "fal-ai/nano-banana-2/edit" : "fal-ai/nano-banana-2";
 
     await db.insert(generatedImagesTable).values({
       id,
@@ -452,39 +452,15 @@ export const falAiService = {
       const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
       let input: Record<string, any>;
 
-      let imageUrl: string;
-
-      if (useFaceModel) {
-        // PuLID: face identity preservation via synchronous API (queue polling broken for this model)
-        console.log(`[fal.ai] Social image with face reference (sync): model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
+      if (useEdit) {
+        // Nano Banana 2 Edit: uses the human model image as base and edits it
+        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.aspectRatio}`);
         input = {
           prompt: safePrompt,
-          reference_images: [{ image_url: params.faceReferenceUrl }],
+          image_urls: [params.faceReferenceUrl],
+          aspect_ratio: dims.aspectRatio,
           num_images: 1,
-          id_weight: 0.9,
-          image_size: { width: dims.width, height: dims.height },
         };
-
-        // Use synchronous fal.run endpoint — blocks until result is ready
-        const key = getFalKey();
-        const syncRes = await fetch(`https://fal.run/${falModel}`, {
-          method: "POST",
-          headers: {
-            Authorization: `Key ${key}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(input),
-        });
-
-        if (!syncRes.ok) {
-          const err = await syncRes.text();
-          throw new Error(`fal.ai PuLID sync failed (${syncRes.status}): ${err}`);
-        }
-
-        const syncResult = await syncRes.json();
-        console.log(`[fal.ai] PuLID sync completed, response keys: ${Object.keys(syncResult).join(', ')}`);
-        imageUrl = syncResult.images?.[0]?.url || syncResult.image?.url;
-        if (!imageUrl) throw new Error("No image returned from fal.ai PuLID");
       } else {
         input = {
           prompt: safePrompt,
@@ -494,11 +470,11 @@ export const falAiService = {
         if (params.referenceImageUrl) {
           input.image_url = params.referenceImageUrl;
         }
-
-        const result = await falRequest(falModel, input);
-        imageUrl = result.images?.[0]?.url || result.image?.url;
-        if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
       }
+
+      const result = await falRequest(falModel, input);
+      const imageUrl = result.images?.[0]?.url || result.image?.url;
+      if (!imageUrl) throw new Error("No image returned from fal.ai Nano Banana 2");
 
       const stored = await downloadAndStore(imageUrl, "social");
       const processingTimeMs = Date.now() - startTime;
