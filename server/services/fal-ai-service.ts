@@ -355,7 +355,7 @@ export const falAiService = {
         model = "fal-ai/pulid";
         input = {
           prompt: safePrompt,
-          face_image_url: params.faceReferenceUrl,
+          reference_images: [{ image_url: params.faceReferenceUrl }],
           num_images: 1,
           id_weight: 0.9,
         };
@@ -459,7 +459,7 @@ export const falAiService = {
         console.log(`[fal.ai] Social image with face reference (sync): model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
         input = {
           prompt: safePrompt,
-          face_image_url: params.faceReferenceUrl,
+          reference_images: [{ image_url: params.faceReferenceUrl }],
           num_images: 1,
           id_weight: 0.9,
           image_size: { width: dims.width, height: dims.height },
