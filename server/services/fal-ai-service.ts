@@ -332,7 +332,7 @@ export const falAiService = {
     const startTime = Date.now();
     const id = nanoid();
     const useFaceModel = !!params.faceReferenceUrl;
-    const falModel = useFaceModel ? "fal-ai/pulid/flux" : "fal-ai/flux-pro/v1.1";
+    const falModel = useFaceModel ? "fal-ai/pulid" : "fal-ai/flux-pro/v1.1";
 
     await db.insert(generatedImagesTable).values({
       id,
@@ -352,10 +352,10 @@ export const falAiService = {
 
       if (useFaceModel) {
         // PuLID: face identity preservation — generates images with the reference person's face
-        model = "fal-ai/pulid/flux";
+        model = "fal-ai/pulid";
         input = {
           prompt: safePrompt,
-          reference_images: [{ image_url: params.faceReferenceUrl }],
+          face_image_url: params.faceReferenceUrl,
           num_images: 1,
           id_weight: 0.9,
         };
@@ -435,7 +435,7 @@ export const falAiService = {
     const id = nanoid();
     const dims = SOCIAL_MEDIA_DIMENSIONS[params.dimensionPreset] || SOCIAL_MEDIA_DIMENSIONS["instagram-post"];
     const useFaceModel = !!params.faceReferenceUrl;
-    const falModel = useFaceModel ? "fal-ai/pulid/flux" : "fal-ai/nano-banana-2";
+    const falModel = useFaceModel ? "fal-ai/pulid" : "fal-ai/nano-banana-2";
 
     await db.insert(generatedImagesTable).values({
       id,
@@ -455,11 +455,11 @@ export const falAiService = {
       let imageUrl: string;
 
       if (useFaceModel) {
-        // PuLID/Flux: face identity preservation via synchronous API (queue polling broken for this model)
+        // PuLID: face identity preservation via synchronous API (queue polling broken for this model)
         console.log(`[fal.ai] Social image with face reference (sync): model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.width}x${dims.height}`);
         input = {
           prompt: safePrompt,
-          reference_images: [{ image_url: params.faceReferenceUrl }],
+          face_image_url: params.faceReferenceUrl,
           num_images: 1,
           id_weight: 0.9,
           image_size: { width: dims.width, height: dims.height },
