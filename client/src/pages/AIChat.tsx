@@ -1,8 +1,9 @@
 /**
- * AI Chat — Social Media Content Generation
+ * AI Chat — Content Generation
  *
- * Dedicated page for generating platform-optimized social media content.
- * Supports multi-platform selection and content type quick actions.
+ * Dedicated page for generating social media content and email templates.
+ * Social Media mode: multi-platform selection and content type quick actions.
+ * Email mode: routes to creative-director agent for email template generation.
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -25,6 +26,8 @@ import {
   Instagram,
   Facebook,
   Linkedin,
+  Mail,
+  Share2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -111,7 +114,10 @@ function saveConversation(messages: Message[]) {
   }
 }
 
+type ChatMode = 'social' | 'email';
+
 export default function AIChat() {
+  const [mode, setMode] = useState<ChatMode>('social');
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(['instagram']);
   const [contentType, setContentType] = useState('post');
   const [messages, setMessages] = useState<Message[]>(() => loadConversation());
@@ -157,6 +163,9 @@ export default function AIChat() {
     });
   };
 
+  // Agent endpoint based on mode
+  const agentEndpoint = mode === 'email' ? 'creative-director' : 'social-media';
+
   // Chat mutation
   const chatMutation = useMutation({
     mutationFn: async ({
@@ -171,14 +180,14 @@ export default function AIChat() {
         content: m.content,
       }));
 
-      const response = await fetch('/api/feature-agents/social-media/chat', {
+      const response = await fetch(`/api/feature-agents/${agentEndpoint}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
           message,
           conversationHistory,
-          context: context || { source: 'social-media-page' },
+          context: context || { source: mode === 'email' ? 'email-page' : 'social-media-page' },
         }),
       });
 
@@ -196,7 +205,7 @@ export default function AIChat() {
     mutationFn: async () => {
       if (!pendingAction) throw new Error('No pending action');
 
-      const response = await fetch('/api/feature-agents/social-media/confirm', {
+      const response = await fetch(`/api/feature-agents/${agentEndpoint}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -250,7 +259,8 @@ export default function AIChat() {
 
   const handleSend = useCallback(async () => {
     const trimmedInput = input.trim();
-    if (!trimmedInput || isGenerating || selectedPlatforms.length === 0) return;
+    if (!trimmedInput || isGenerating) return;
+    if (mode === 'social' && selectedPlatforms.length === 0) return;
 
     // Add user message
     setMessages((prev) => [
@@ -268,23 +278,21 @@ export default function AIChat() {
     setTimeout(scrollToBottom, 50);
 
     try {
-      // Generate for each selected platform sequentially
-      for (const platform of selectedPlatforms) {
-        const enhancedMessage = `Create a ${contentType} for ${platform} about: ${trimmedInput}`;
-
+      if (mode === 'email') {
+        // Email mode — single request to creative-director
         const data = await chatMutation.mutateAsync({
-          message: enhancedMessage,
-          context: { source: 'social-media-page', platform, contentType },
+          message: trimmedInput,
+          context: { source: 'email-page' },
         });
 
         const response = data.data;
 
         const assistantMessage: Message = {
-          id: `msg-${Date.now()}-${platform}`,
+          id: `msg-${Date.now()}-email`,
           role: 'assistant',
           content: response.message,
           timestamp: new Date(),
-          platform,
+          platform: 'email',
           result: response.result,
           jobId: response.jobId,
           pendingAction: response.pendingAction,
@@ -302,7 +310,45 @@ export default function AIChat() {
         }
 
         if (response.result?.success) {
-          queryClient.invalidateQueries({ queryKey: ['/api/social-media'] });
+          queryClient.invalidateQueries({ queryKey: ['/api/email-templates'] });
+        }
+      } else {
+        // Social media mode — generate for each selected platform sequentially
+        for (const platform of selectedPlatforms) {
+          const enhancedMessage = `Create a ${contentType} for ${platform} about: ${trimmedInput}`;
+
+          const data = await chatMutation.mutateAsync({
+            message: enhancedMessage,
+            context: { source: 'social-media-page', platform, contentType },
+          });
+
+          const response = data.data;
+
+          const assistantMessage: Message = {
+            id: `msg-${Date.now()}-${platform}`,
+            role: 'assistant',
+            content: response.message,
+            timestamp: new Date(),
+            platform,
+            result: response.result,
+            jobId: response.jobId,
+            pendingAction: response.pendingAction,
+          };
+
+          setMessages((prev) => [...prev, assistantMessage]);
+          setTimeout(scrollToBottom, 100);
+
+          if (response.pendingAction) {
+            setPendingAction(response.pendingAction);
+          }
+
+          if (response.jobId) {
+            queryClient.invalidateQueries({ queryKey: ['/api/system-jobs'] });
+          }
+
+          if (response.result?.success) {
+            queryClient.invalidateQueries({ queryKey: ['/api/social-media'] });
+          }
         }
       }
     } catch (error: any) {
@@ -319,7 +365,7 @@ export default function AIChat() {
     } finally {
       setIsGenerating(false);
     }
-  }, [input, isGenerating, selectedPlatforms, contentType, chatMutation, scrollToBottom]);
+  }, [input, isGenerating, mode, selectedPlatforms, contentType, chatMutation, scrollToBottom]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -350,6 +396,7 @@ export default function AIChat() {
 
   // Platform label for badge
   const getPlatformLabel = (id: string) => {
+    if (id === 'email') return 'Email Template';
     return PLATFORMS.find((p) => p.id === id)?.label || id;
   };
 
@@ -364,11 +411,11 @@ export default function AIChat() {
             </div>
             <div>
               <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                Social Media AI
+                AI Content Studio
                 <Sparkles className="h-4 w-4 text-yellow-500" />
               </h1>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                Generate platform-optimized content with AI
+                Generate social media content and email templates with AI
               </p>
             </div>
           </div>
@@ -385,61 +432,98 @@ export default function AIChat() {
           )}
         </div>
 
-        {/* Platform Selection */}
+        {/* Mode Toggle */}
         <div className="mb-3">
           <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">
-            Platforms
+            Channel
           </p>
-          <div className="flex flex-wrap gap-2">
-            {PLATFORMS.map((platform) => {
-              const Icon = platform.icon;
-              const isSelected = selectedPlatforms.includes(platform.id);
-              return (
-                <button
-                  key={platform.id}
-                  onClick={() => togglePlatform(platform.id)}
-                  className={cn(
-                    'flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all',
-                    isSelected
-                      ? 'bg-primary text-white border-primary shadow-sm'
-                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-primary/50 hover:text-primary'
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  {platform.label}
-                </button>
-              );
-            })}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setMode('social')}
+              className={cn(
+                'flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all',
+                mode === 'social'
+                  ? 'bg-primary text-white border-primary shadow-sm'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-primary/50 hover:text-primary'
+              )}
+            >
+              <Share2 className="h-4 w-4" />
+              Social Media
+            </button>
+            <button
+              onClick={() => setMode('email')}
+              className={cn(
+                'flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all',
+                mode === 'email'
+                  ? 'bg-primary text-white border-primary shadow-sm'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-primary/50 hover:text-primary'
+              )}
+            >
+              <Mail className="h-4 w-4" />
+              Email Template
+            </button>
           </div>
         </div>
 
-        {/* Content Type Selection */}
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">
-            Content Type
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {CONTENT_TYPES.map((type) => {
-              const Icon = type.icon;
-              const isSelected = contentType === type.id;
-              return (
-                <button
-                  key={type.id}
-                  onClick={() => setContentType(type.id)}
-                  className={cn(
-                    'flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-all',
-                    isSelected
-                      ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
-                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-purple-400 hover:text-purple-600'
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {type.label}
-                </button>
-              );
-            })}
+        {/* Platform Selection — Social only */}
+        {mode === 'social' && (
+          <div className="mb-3">
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">
+              Platforms
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {PLATFORMS.map((platform) => {
+                const Icon = platform.icon;
+                const isSelected = selectedPlatforms.includes(platform.id);
+                return (
+                  <button
+                    key={platform.id}
+                    onClick={() => togglePlatform(platform.id)}
+                    className={cn(
+                      'flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all',
+                      isSelected
+                        ? 'bg-primary text-white border-primary shadow-sm'
+                        : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-primary/50 hover:text-primary'
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {platform.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* Content Type Selection — Social only */}
+        {mode === 'social' && (
+          <div>
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">
+              Content Type
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {CONTENT_TYPES.map((type) => {
+                const Icon = type.icon;
+                const isSelected = contentType === type.id;
+                return (
+                  <button
+                    key={type.id}
+                    onClick={() => setContentType(type.id)}
+                    className={cn(
+                      'flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-all',
+                      isSelected
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                        : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-purple-400 hover:text-purple-600'
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {type.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Messages Area */}
@@ -450,19 +534,28 @@ export default function AIChat() {
               <Sparkles className="h-10 w-10 text-primary" />
             </div>
             <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">
-              Create Social Media Content
+              {mode === 'email' ? 'Create Email Template' : 'Create Social Media Content'}
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-8 max-w-md">
-              Select your platforms and content type above, then describe what you want to create.
-              AI will generate optimized content for each platform.
+              {mode === 'email'
+                ? 'Describe the email you want to create and AI will generate a full template with images, content, and styling.'
+                : 'Select your platforms and content type above, then describe what you want to create. AI will generate optimized content for each platform.'}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
-              {[
-                'Summer sale promotion with vibrant colors',
-                'New product launch announcement',
-                'Behind the scenes at our workshop',
-                'Customer testimonial spotlight',
-              ].map((suggestion, i) => (
+              {(mode === 'email'
+                ? [
+                    'Welcome email for new subscribers',
+                    'Summer sale promotion campaign',
+                    'New product launch announcement',
+                    'Monthly newsletter with updates',
+                  ]
+                : [
+                    'Summer sale promotion with vibrant colors',
+                    'New product launch announcement',
+                    'Behind the scenes at our workshop',
+                    'Customer testimonial spotlight',
+                  ]
+              ).map((suggestion, i) => (
                 <button
                   key={i}
                   onClick={() => setInput(suggestion)}
@@ -540,9 +633,17 @@ export default function AIChat() {
                         size="sm"
                         variant="outline"
                         className="text-xs h-7"
-                        onClick={() => navigate('/social-media')}
+                        onClick={() => {
+                          if (message.platform === 'email') {
+                            const templateId = message.result?.data?.templateId;
+                            navigate(templateId ? `/email-builder/${templateId}` : '/campaigns');
+                          } else {
+                            navigate('/social-media');
+                          }
+                        }}
                       >
-                        View in Gallery <ExternalLink className="ml-1 h-3 w-3" />
+                        {message.platform === 'email' ? 'Open Email Builder' : 'View in Gallery'}{' '}
+                        <ExternalLink className="ml-1 h-3 w-3" />
                       </Button>
                     </div>
                   )}
@@ -630,14 +731,18 @@ export default function AIChat() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Describe your ${contentType} for ${selectedPlatforms.map((p) => getPlatformLabel(p)).join(' + ')}...`}
+              placeholder={
+                mode === 'email'
+                  ? 'Describe the email template you want to create...'
+                  : `Describe your ${contentType} for ${selectedPlatforms.map((p) => getPlatformLabel(p)).join(' + ')}...`
+              }
               disabled={isGenerating || !!pendingAction}
               className="flex-1 resize-none rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent disabled:opacity-50 min-h-[48px] max-h-[120px]"
               rows={1}
             />
             <Button
               onClick={handleSend}
-              disabled={!input.trim() || isGenerating || !!pendingAction || selectedPlatforms.length === 0}
+              disabled={!input.trim() || isGenerating || !!pendingAction || (mode === 'social' && selectedPlatforms.length === 0)}
               className="h-12 w-12 rounded-xl bg-primary hover:bg-primary/90"
             >
               <Send className="h-4 w-4" />
@@ -647,7 +752,7 @@ export default function AIChat() {
             <p className="text-[10px] text-gray-400">
               Press Enter to send, Shift+Enter for new line
             </p>
-            {selectedPlatforms.length > 1 && (
+            {mode === 'social' && selectedPlatforms.length > 1 && (
               <p className="text-[10px] text-primary font-medium">
                 Will generate {selectedPlatforms.length} posts (one per platform)
               </p>
