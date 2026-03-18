@@ -75,7 +75,7 @@ Follow this proven narrative arc:
       description: 'Execute a creative brief: analyze it, generate content + images, and assemble a complete email template. This is the PRIMARY tool - use it for any email creation request.',
       parameters: z.object({
         brief: z.string().describe('The creative brief from the user. E.g. "email for body builder sessions leading to zen2fit.com/bodybuilders"'),
-        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual']).optional().default('professional'),
+        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring', 'empowering', 'bold', 'warm', 'elegant']).optional().default('professional'),
         generateImages: z.boolean().optional().default(true).describe('Whether to generate hero images using AI'),
       }),
       type: 'write',

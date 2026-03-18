@@ -734,7 +734,7 @@ Templates are auto-translated to all languages when created!
       parameters: z.object({
         contentType: z.enum(['subject', 'preheader', 'hero_title', 'hero_subtitle', 'body_text', 'cta_button']).describe('Type of content to generate'),
         context: z.string().describe('Context about the campaign (e.g., "20% off summer sale", "new collection launch")'),
-        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual']).optional().default('professional').describe('Tone of the content'),
+        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring', 'empowering', 'bold', 'warm', 'elegant']).optional().default('professional').describe('Tone of the content'),
         includeEmoji: z.boolean().optional().default(false).describe('Include emojis')
       }),
       type: 'write',
@@ -786,7 +786,7 @@ Templates are auto-translated to all languages when created!
       parameters: z.object({
         moduleType: z.enum(['hero', 'text', 'button']).describe('Type of module to generate content for'),
         campaignContext: z.string().describe('Context about the campaign (e.g., "Spring collection launch", "20% off weekend sale")'),
-        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual']).optional().default('professional'),
+        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring', 'empowering', 'bold', 'warm', 'elegant']).optional().default('professional'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
