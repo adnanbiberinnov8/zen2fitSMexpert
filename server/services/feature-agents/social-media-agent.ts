@@ -25,12 +25,31 @@ const anthropic = new Anthropic({
   apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY,
 });
 
-/** Extract Visual Direction from Creative Director's config */
+/**
+ * Strip markdown formatting that fal.ai treats as positive prompt tokens
+ * (asterisks, headers, list markers, fenced code). Phase 1 quick win — Phase 2
+ * replaces this regex extraction with a typed visualIdentity field on the brandbook.
+ */
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')      // ## headers
+    .replace(/\*\*(.+?)\*\*/g, '$1')   // **bold**
+    .replace(/\*(.+?)\*/g, '$1')        // *italic*
+    .replace(/__(.+?)__/g, '$1')        // __bold__
+    .replace(/_(.+?)_/g, '$1')          // _italic_
+    .replace(/^\s*[-*+]\s+/gm, '')     // - list markers
+    .replace(/`([^`]+)`/g, '$1')        // `code`
+    .replace(/```[\s\S]*?```/g, '')    // ``` fenced ```
+    .replace(/\n{3,}/g, '\n\n')        // collapse triple newlines
+    .trim();
+}
+
+/** Extract Visual Direction from Creative Director's config (markdown stripped for fal.ai) */
 export async function getVisualDirection(): Promise<string> {
   try {
     const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
     const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
-    return match ? match[1].trim() : '';
+    return match ? stripMarkdown(match[1]) : '';
   } catch {
     return '';
   }
@@ -121,6 +140,30 @@ Return JSON: { "caption": "...", "hashtags": ["#tag1", "#tag2", ...] }`
   return JSON.parse(jsonMatch[0]);
 }
 
+/**
+ * Translate tone into concrete visual cues the image model can render.
+ * Phase 1 quick win — replaces the previous behavior where tone was silently dropped
+ * from the image prompt. Phase 3 (image-prompt-builder) will subsume this with a
+ * structured LLM rewriter.
+ */
+const TONE_VISUAL_CUES: Record<string, string> = {
+  professional: 'clean composition, neutral balanced lighting, polished and refined aesthetic',
+  friendly: 'warm natural daylight, approachable expressions, welcoming open atmosphere',
+  urgent: 'bold high contrast, dynamic motion, energetic composition with strong focal point',
+  luxurious: 'soft golden lighting, premium materials, elegant minimalist composition, high-end editorial aesthetic',
+  casual: 'natural daylight, relaxed posture, candid documentary feel',
+  playful: 'vibrant saturated colors, dynamic angles, energetic mood, light-hearted composition',
+  inspiring: 'cinematic golden-hour lighting, aspirational wide composition, uplifting atmosphere',
+  empowering: 'strong confident posture, dramatic side-lighting, bold low-angle composition',
+  bold: 'high contrast, dramatic directional lighting, striking off-center composition',
+  warm: 'soft warm tones, intimate close framing, cozy natural lighting',
+  elegant: 'refined composition, soft sophisticated lighting, graceful posture, restrained palette',
+};
+
+function getToneVisualCue(tone: string | undefined): string {
+  return TONE_VISUAL_CUES[tone ?? 'professional'] ?? TONE_VISUAL_CUES.professional;
+}
+
 /** Map platform + content type to dimension preset */
 function getDimensionPreset(platform: string, contentType: string): string {
   if (contentType === 'story' || contentType === 'reel') return `${platform}-story`;
@@ -171,6 +214,12 @@ You MUST create social media content that tells the SAME story with the SAME vis
 - Keep the same tone, mood, colors, and subjects — the social post should feel like it belongs to the same campaign
 - If heroImageUrl is provided, you may use it as sourceImageUrl for video generation
 
+## Subject Gender (set on every image-generating skill)
+Every generate_post / generate_story / generate_carousel / generate_reel_cover / generate_video call accepts a 'subjectGender' parameter:
+- "male" or "female" → infer from the topic (e.g. "men's training program" → male; "women's wellness" → female; named person → match the name)
+- "neutral" → no person should appear in the image (product shot, scene, abstract). Skips human-model selection entirely.
+- omit only if you have no signal — the system will pick a random model
+
 ## You are NOT a chatbot. Take the request and deliver content immediately.`;
 
   protected skills: AgentSkill[] = [
@@ -183,6 +232,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
         tone: contentToneSchema.optional().default('professional'),
         format: z.enum(['square', 'portrait', 'landscape']).optional().describe('Image format override'),
         imagePrompt: z.string().optional().describe('Explicit image prompt to use (e.g. from campaignContext.contentPlan.heroImagePrompt for cross-channel consistency)'),
+        subjectGender: z.enum(['male', 'female', 'neutral']).optional().describe('Gender of the person in the image — set "neutral" or omit if no person needed'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -205,18 +255,20 @@ You MUST create social media content that tells the SAME story with the SAME vis
           const dims = falAiService.getSocialMediaDimensions()[preset];
 
           // Generate image — use explicit prompt if provided (cross-channel consistency), otherwise generate
+          const toneCue = getToneVisualCue(params.tone);
           const styleNote = visualDirection
             ? `Style: ${visualDirection}`
             : 'Professional marketing photography, clean modern design.';
           const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Adapted for ${params.platform} social media post. ${styleNote}`
-            : `Social media ${params.platform} post about ${params.topic}. ${styleNote}`;
+            ? `${params.imagePrompt}. Adapted for ${params.platform} social media post. Visual mood: ${toneCue}. ${styleNote}`
+            : `Social media ${params.platform} post about ${params.topic}. Visual mood: ${toneCue}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
 
-          // Pick a random human model assigned to this agent as face reference
+          // Pick a human model assigned to this agent as face reference, gender-matched if specified
           let modelRef: string | undefined;
-          if (!logoRef) {
-            const model = await falAiService.pickModelForAgent('social-media-expert');
+          if (!logoRef && params.subjectGender !== 'neutral') {
+            const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
+            const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) modelRef = model.imageUrl;
           }
 
@@ -270,6 +322,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
         generateVideo: z.boolean().optional().default(false).describe('Generate video instead of image'),
         tone: contentToneSchema.optional().default('casual'),
         imagePrompt: z.string().optional().describe('Explicit image prompt for cross-channel consistency'),
+        subjectGender: z.enum(['male', 'female', 'neutral']).optional().describe('Gender of the person in the image — set "neutral" or omit if no person needed'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -284,14 +337,16 @@ You MUST create social media content that tells the SAME story with the SAME vis
             brandContext,
           });
 
+          const toneCue = getToneVisualCue(params.tone);
           const styleNote = visualDirection || 'Professional marketing photography.';
           const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Vertical 9:16 format for ${params.platform}. ${styleNote}`
-            : `Vertical story content for ${params.platform} about ${params.topic}. ${styleNote}`;
+            ? `${params.imagePrompt}. Vertical 9:16 format for ${params.platform}. Visual mood: ${toneCue}. ${styleNote}`
+            : `Vertical story content for ${params.platform} about ${params.topic}. Visual mood: ${toneCue}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let modelRef: string | undefined;
-          if (!logoRef) {
-            const model = await falAiService.pickModelForAgent('social-media-expert');
+          if (!logoRef && params.subjectGender !== 'neutral') {
+            const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
+            const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) modelRef = model.imageUrl;
           }
 
@@ -351,20 +406,23 @@ You MUST create social media content that tells the SAME story with the SAME vis
         platform: z.enum(['instagram', 'tiktok']).describe('Target platform'),
         topic: z.string().describe('What the reel is about'),
         imagePrompt: z.string().optional().describe('Explicit image prompt for cross-channel consistency'),
+        subjectGender: z.enum(['male', 'female', 'neutral']).optional().describe('Gender of the person in the cover — set "neutral" or omit if no person needed'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
           const visualDirection = await getVisualDirection();
+          const toneCue = getToneVisualCue('inspiring'); // reels: attention-grabbing default
           const styleNote = visualDirection || 'Bold, eye-catching thumbnail.';
           const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Vertical 9:16 reel cover for ${params.platform}. ${styleNote}`
-            : `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. ${styleNote}`;
+            ? `${params.imagePrompt}. Vertical 9:16 reel cover for ${params.platform}. Visual mood: ${toneCue}. ${styleNote}`
+            : `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. Visual mood: ${toneCue}. ${styleNote}`;
 
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let modelRef: string | undefined;
-          if (!logoRef) {
-            const model = await falAiService.pickModelForAgent('social-media-expert');
+          if (!logoRef && params.subjectGender !== 'neutral') {
+            const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
+            const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) modelRef = model.imageUrl;
           }
           let imageUrl: string | undefined;
@@ -451,6 +509,7 @@ Slide 1 = hook, middle = value, last = CTA.`
           });
 
           // Generate images in parallel — pass brand logo as reference if mentioned
+          const toneCue = getToneVisualCue(params.tone);
           const styleNote = visualDirection || 'Clean modern design.';
           const preset = params.platform === 'instagram' ? 'instagram-post' : 'linkedin-post';
           const imageIds: string[] = [];
@@ -460,7 +519,7 @@ Slide 1 = hook, middle = value, last = CTA.`
             const imagePromises = slidePlan.map(async (slide: any) => {
               try {
                 const result = await falAiService.generateSocialImage({
-                  prompt: `${slide.imagePrompt}. ${styleNote}`,
+                  prompt: `${slide.imagePrompt}. Visual mood: ${toneCue}. ${styleNote}`,
                   dimensionPreset: preset,
                   referenceImageUrl: logoRef,
                 });
@@ -510,6 +569,7 @@ Slide 1 = hook, middle = value, last = CTA.`
         sourceImageUrl: z.string().optional().describe('Optional still image URL to animate (image-to-video)'),
         platform: z.enum(['instagram', 'tiktok', 'facebook', 'linkedin']).optional().default('instagram'),
         duration: z.enum(['3', '5']).optional().default('5').describe('Video duration in seconds (max 5)'),
+        subjectGender: z.enum(['male', 'female', 'neutral']).optional().describe('Gender of person to animate when no sourceImageUrl is provided'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
@@ -527,9 +587,10 @@ Slide 1 = hook, middle = value, last = CTA.`
           if (!sourceImage && mentionsBrandLogo(params.topic)) {
             sourceImage = await getBrandLogoUrl();
           }
-          // Otherwise, use a random assigned human model
-          if (!sourceImage) {
-            const model = await falAiService.pickModelForAgent('social-media-expert');
+          // Otherwise, use a gender-matched assigned human model (skipped if subjectGender='neutral')
+          if (!sourceImage && params.subjectGender !== 'neutral') {
+            const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
+            const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) sourceImage = model.imageUrl;
           }
 

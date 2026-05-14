@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import Header from "@/components/Header";
@@ -84,17 +84,6 @@ export default function Brandbook({ embedded }: { embedded?: boolean } = {}) {
     },
   });
 
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("/api/brandbook", "POST", { name: "New Brandbook" });
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/brandbook"] });
-      toast({ title: "Brandbook created" });
-    },
-  });
-
   if (isLoading) {
     return (
       <div className="p-6">
@@ -102,12 +91,6 @@ export default function Brandbook({ embedded }: { embedded?: boolean } = {}) {
       </div>
     );
   }
-
-  useEffect(() => {
-    if (!isLoading && !data?.data && !createMutation.isPending) {
-      createMutation.mutate();
-    }
-  }, [isLoading, data]);
 
   if (!brandbook) {
     return (

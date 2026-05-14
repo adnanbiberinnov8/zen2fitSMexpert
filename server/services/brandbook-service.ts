@@ -1,6 +1,6 @@
 import { db } from "../db";
 import { brandbookTable } from "@shared/pg-schema";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 interface BrandbookColors {
@@ -75,17 +75,20 @@ export const brandbookService = {
       return cachedBrandbook;
     }
 
-    // Try active first, fall back to any brandbook (handles boolean type mismatches)
+    // Most-recently-updated active brandbook wins. If multiple are active (legacy
+    // duplicates), prefer the most-edited; if none active, fall back to most recent.
     let [row] = await db
       .select()
       .from(brandbookTable)
       .where(eq(brandbookTable.isActive, true))
+      .orderBy(desc(brandbookTable.updatedAt))
       .limit(1);
 
     if (!row) {
       [row] = await db
         .select()
         .from(brandbookTable)
+        .orderBy(desc(brandbookTable.updatedAt))
         .limit(1);
     }
 

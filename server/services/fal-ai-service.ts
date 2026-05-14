@@ -48,10 +48,16 @@ async function getVisualRestrictions(): Promise<string> {
     const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
     const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
     if (match) {
-      // Extract lines that contain restrictions (NO, NEVER, DO NOT, AVOID, without, exclude)
+      // Extract lines that contain restrictions (NO, NEVER, DO NOT, AVOID, without, exclude).
+      // Strip markdown formatting so the model doesn't see literal '**' or '##' tokens.
       const lines = match[1].split('\n')
         .filter(l => /\b(no\b|never|do not|don't|avoid|without|exclude|must not)/i.test(l))
-        .map(l => l.replace(/^[-*•]\s*/, '').trim())
+        .map(l => l
+          .replace(/^[-*•]\s*/, '')
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/\*(.+?)\*/g, '$1')
+          .replace(/^#{1,6}\s+/, '')
+          .trim())
         .filter(Boolean);
       _visualDirectionCache = { restrictions: lines.length > 0 ? ' ' + lines.join('. ') + '.' : '', fetchedAt: now };
     } else {
