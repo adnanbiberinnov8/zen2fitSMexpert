@@ -13,7 +13,6 @@ import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
 import { falAiService } from '../fal-ai-service';
 import { brandbookService } from '../brandbook-service';
-import { agentConfigService } from '../agent-config-service';
 import { db } from '../../db';
 import { socialMediaPostsTable, systemSettingsTable } from '@shared/pg-schema';
 import { contentToneSchema } from '@shared/schema';
@@ -26,30 +25,31 @@ const anthropic = new Anthropic({
 });
 
 /**
- * Strip markdown formatting that fal.ai treats as positive prompt tokens
- * (asterisks, headers, list markers, fenced code). Phase 1 quick win — Phase 2
- * replaces this regex extraction with a typed visualIdentity field on the brandbook.
+ * Maps platform + content type to the brandbook composition format key.
  */
-function stripMarkdown(text: string): string {
-  return text
-    .replace(/^#{1,6}\s+/gm, '')      // ## headers
-    .replace(/\*\*(.+?)\*\*/g, '$1')   // **bold**
-    .replace(/\*(.+?)\*/g, '$1')        // *italic*
-    .replace(/__(.+?)__/g, '$1')        // __bold__
-    .replace(/_(.+?)_/g, '$1')          // _italic_
-    .replace(/^\s*[-*+]\s+/gm, '')     // - list markers
-    .replace(/`([^`]+)`/g, '$1')        // `code`
-    .replace(/```[\s\S]*?```/g, '')    // ``` fenced ```
-    .replace(/\n{3,}/g, '\n\n')        // collapse triple newlines
-    .trim();
+function getCompositionFormat(
+  platform: string,
+  contentType: string,
+): 'square' | 'portrait' | 'story' | 'landscape' {
+  if (contentType === 'story' || contentType === 'reel') return 'story';
+  if (platform === 'tiktok') return 'story';
+  if (platform === 'instagram' && contentType === 'post') return 'square';
+  if (platform === 'instagram') return 'portrait';
+  if (platform === 'linkedin' || platform === 'facebook') return 'landscape';
+  return 'square';
 }
 
-/** Extract Visual Direction from Creative Director's config (markdown stripped for fal.ai) */
-export async function getVisualDirection(): Promise<string> {
+/**
+ * Get the visual-direction prompt fragment for image generation.
+ * Phase 2: now sourced from brandbook.visualIdentity (typed) rather than regex
+ * extraction from creative-director's markdown instructions.
+ */
+export async function getVisualDirection(
+  format: 'square' | 'portrait' | 'story' | 'landscape' = 'square',
+): Promise<string> {
   try {
-    const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
-    const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
-    return match ? stripMarkdown(match[1]) : '';
+    const vi = await brandbookService.getVisualIdentity();
+    return brandbookService.buildImagePromptFragment(vi, format);
   } catch {
     return '';
   }
@@ -204,7 +204,7 @@ export class SocialMediaAgent extends BaseFeatureAgent {
 - Hook-Story-CTA: Attention grab > Narrative > Call to action
 
 ## Visual Direction
-Inherited from Creative Director config at runtime. All images follow the same visual identity as email campaigns.
+Sourced from the active brandbook's visualIdentity (typed: photographyStyle, lighting, colorMood, subjectGuidance, composition per format, palette, do/don't lists). The system assembles a clean prompt fragment per platform/format automatically — you don't need to think about it.
 
 ## Cross-Channel Consistency (CRITICAL)
 When a campaignContext is provided in the Current Context, it means an email was JUST created for the SAME brief.
@@ -237,7 +237,10 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection()]);
+          const compFormat = params.format === 'portrait' ? 'portrait'
+            : params.format === 'landscape' ? 'landscape'
+            : getCompositionFormat(params.platform, 'post');
+          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection(compFormat)]);
 
           // Generate caption + hashtags
           const { caption, hashtags } = await generateCaptionAndHashtags({
@@ -327,7 +330,8 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection()]);
+          // Story is always 9:16
+          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection('story')]);
 
           const { caption, hashtags } = await generateCaptionAndHashtags({
             platform: params.platform,
@@ -411,7 +415,8 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const visualDirection = await getVisualDirection();
+          // Reel cover is 9:16
+          const visualDirection = await getVisualDirection('story');
           const toneCue = getToneVisualCue('inspiring'); // reels: attention-grabbing default
           const styleNote = visualDirection || 'Bold, eye-catching thumbnail.';
           const imagePrompt = params.imagePrompt
@@ -473,7 +478,9 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection()]);
+          // Carousels: square for IG, landscape for LinkedIn
+          const carouselFormat = params.platform === 'linkedin' ? 'landscape' : 'square';
+          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection(carouselFormat)]);
           const slideCount = Math.min(params.slides, 10);
 
           // AI plans the narrative arc
@@ -574,7 +581,9 @@ Slide 1 = hook, middle = value, last = CTA.`
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          const visualDirection = await getVisualDirection();
+          // Video: vertical for IG/TikTok stories/reels; landscape for FB/LinkedIn
+          const videoFormat = (params.platform === 'linkedin' || params.platform === 'facebook') ? 'landscape' : 'story';
+          const visualDirection = await getVisualDirection(videoFormat);
           const styleNote = visualDirection || 'Professional marketing video.';
           const prompt = `${params.topic}. ${styleNote}`;
 

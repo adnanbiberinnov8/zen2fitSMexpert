@@ -9,7 +9,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Palette, Type, Maximize, MessageSquare, FileText, Save } from "lucide-react";
+import { Palette, Type, Maximize, MessageSquare, FileText, Save, Camera, Plus, X } from "lucide-react";
+
+interface VisualIdentity {
+  photographyStyle: string;
+  colorMood: string;
+  lighting: string;
+  subjectGuidance: string;
+  composition: { square: string; portrait: string; story: string; landscape: string };
+  palette: Array<{ name: string; hex: string; role?: string }>;
+  doList: string[];
+  dontList: string[];
+}
 
 interface BrandbookData {
   id: string;
@@ -28,6 +39,43 @@ interface BrandbookData {
     samplePhrases: string[];
   };
   guidelines: string;
+  visualIdentity?: VisualIdentity;
+}
+
+function ListEditor({ items, onChange, placeholder }: { items: string[]; onChange: (next: string[]) => void; placeholder: string }) {
+  const [draft, setDraft] = useState("");
+  const addItem = () => {
+    const v = draft.trim();
+    if (!v) return;
+    onChange([...items, v]);
+    setDraft("");
+  };
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-1">
+        {items.map((item, i) => (
+          <li key={i} className="flex items-center gap-2 group">
+            <span className="flex-1 text-sm bg-muted/50 rounded px-3 py-1.5">{item}</span>
+            <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100" onClick={() => onChange(items.filter((_, idx) => idx !== i))}>
+              <X className="w-4 h-4" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } }}
+          placeholder={placeholder}
+          className="text-sm"
+        />
+        <Button variant="outline" size="sm" onClick={addItem}>
+          <Plus className="w-4 h-4" />
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -129,14 +177,124 @@ export default function Brandbook({ embedded }: { embedded?: boolean } = {}) {
         )}
       </div>
 
-      <Tabs defaultValue="colors">
+      <Tabs defaultValue="visual-identity">
         <TabsList className="mb-4">
+          <TabsTrigger value="visual-identity"><Camera className="w-4 h-4 mr-1.5" />Visual Identity</TabsTrigger>
           <TabsTrigger value="colors"><Palette className="w-4 h-4 mr-1.5" />Colors</TabsTrigger>
           <TabsTrigger value="typography"><Type className="w-4 h-4 mr-1.5" />Typography</TabsTrigger>
           <TabsTrigger value="spacing"><Maximize className="w-4 h-4 mr-1.5" />Spacing</TabsTrigger>
           <TabsTrigger value="voice"><MessageSquare className="w-4 h-4 mr-1.5" />Brand Voice</TabsTrigger>
           <TabsTrigger value="guidelines"><FileText className="w-4 h-4 mr-1.5" />Guidelines</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="visual-identity">
+          <Card>
+            <CardHeader>
+              <CardTitle>Visual Identity</CardTitle>
+              <p className="text-sm text-muted-foreground">Drives every AI-generated image. Be specific — vague inputs produce generic outputs.</p>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div>
+                <Label>Photography Style</Label>
+                <Textarea
+                  value={brandbook.visualIdentity?.photographyStyle ?? ""}
+                  onChange={(e) => updateField("visualIdentity.photographyStyle", e.target.value)}
+                  placeholder="e.g. Modern editorial lifestyle photography. Clean compositions with intentional negative space. Natural lighting."
+                  rows={3}
+                />
+              </div>
+
+              <div>
+                <Label>Lighting</Label>
+                <Textarea
+                  value={brandbook.visualIdentity?.lighting ?? ""}
+                  onChange={(e) => updateField("visualIdentity.lighting", e.target.value)}
+                  placeholder="e.g. Soft natural daylight, golden hour preferred, no harsh shadows."
+                  rows={2}
+                />
+              </div>
+
+              <div>
+                <Label>Color Mood</Label>
+                <Textarea
+                  value={brandbook.visualIdentity?.colorMood ?? ""}
+                  onChange={(e) => updateField("visualIdentity.colorMood", e.target.value)}
+                  placeholder="e.g. Warm neutrals, soft earth tones, muted pastels. Avoid neon."
+                  rows={2}
+                />
+              </div>
+
+              <div>
+                <Label>Subject Guidance</Label>
+                <Textarea
+                  value={brandbook.visualIdentity?.subjectGuidance ?? ""}
+                  onChange={(e) => updateField("visualIdentity.subjectGuidance", e.target.value)}
+                  placeholder="Who or what should appear in images. e.g. Real people in athletic settings, diverse body types and ethnicities."
+                  rows={2}
+                />
+              </div>
+
+              <div>
+                <Label className="text-base font-semibold">Composition by Format</Label>
+                <p className="text-xs text-muted-foreground mb-3">Format-specific framing rules. Per-platform composition is one of the biggest visible quality wins.</p>
+                <div className="space-y-3">
+                  {(["square", "portrait", "story", "landscape"] as const).map((fmt) => (
+                    <div key={fmt}>
+                      <Label className="text-sm capitalize">{fmt}</Label>
+                      <Input
+                        value={brandbook.visualIdentity?.composition?.[fmt] ?? ""}
+                        onChange={(e) => updateField(`visualIdentity.composition.${fmt}`, e.target.value)}
+                        placeholder={
+                          fmt === "square" ? "e.g. Subject centered, clean negative space, leave room for caption overlay"
+                          : fmt === "portrait" ? "e.g. Vertical lifestyle framing, subject off-center, environmental context"
+                          : fmt === "story" ? "e.g. 9:16 vertical, bold focal point in upper third, leave bottom for swipe-up"
+                          : "e.g. Wide cinematic 16:9, environmental context, eye-level perspective"
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-base font-semibold">Do</Label>
+                <p className="text-xs text-muted-foreground mb-2">Positive directives for the image model.</p>
+                <ListEditor
+                  items={brandbook.visualIdentity?.doList ?? []}
+                  onChange={(next) => updateField("visualIdentity.doList", next)}
+                  placeholder="e.g. Show genuine emotion"
+                />
+              </div>
+
+              <div>
+                <Label className="text-base font-semibold">Don't</Label>
+                <p className="text-xs text-muted-foreground mb-2">Restrictions and what to avoid.</p>
+                <ListEditor
+                  items={brandbook.visualIdentity?.dontList ?? []}
+                  onChange={(next) => updateField("visualIdentity.dontList", next)}
+                  placeholder="e.g. No stock photo clichés"
+                />
+              </div>
+
+              <div>
+                <Label className="text-base font-semibold">Image Palette</Label>
+                <p className="text-xs text-muted-foreground mb-2">Hex codes the image model should reference. Auto-synced from the Colors tab on save; edit here to differ for image gen specifically.</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {(brandbook.visualIdentity?.palette ?? []).map((entry, i) => (
+                    <div key={i} className="flex items-center gap-2 p-2 bg-muted/30 rounded">
+                      <div className="w-8 h-8 rounded border" style={{ backgroundColor: entry.hex }} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{entry.name}</div>
+                        <div className="text-xs text-muted-foreground font-mono">{entry.hex}</div>
+                      </div>
+                      <span className="text-xs text-muted-foreground truncate max-w-[140px]">{entry.role}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="colors">
           <Card>

@@ -27,6 +27,52 @@ export const contentToneSchema = z.enum(contentTones);
 export type ContentTone = z.infer<typeof contentToneSchema>;
 
 // ============================================================
+// VISUAL IDENTITY (structured brand visual direction for image generation)
+// ============================================================
+// Phase 2 of the image-quality refactor. Replaces the markdown Visual Direction
+// previously parsed by regex from agent_configs.creative-director.instructions.
+
+export const paletteEntrySchema = z.object({
+  name: z.string(),                   // "primary", "accent", "background"
+  hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB'),
+  role: z.string().optional(),        // free-form: "primary action", "background tint"
+});
+export type PaletteEntry = z.infer<typeof paletteEntrySchema>;
+
+export const compositionRulesSchema = z.object({
+  square: z.string().default(''),     // 1:1 — IG / FB feed
+  portrait: z.string().default(''),   // 4:5 — IG portrait
+  story: z.string().default(''),      // 9:16 — IG/FB stories, TikTok, reels
+  landscape: z.string().default(''),  // 16:9 — LinkedIn, FB landscape
+});
+export type CompositionRules = z.infer<typeof compositionRulesSchema>;
+
+export const visualIdentitySchema = z.object({
+  photographyStyle: z.string().default(''),   // "Modern editorial / lifestyle"
+  colorMood: z.string().default(''),          // "warm neutrals, muted earth tones"
+  lighting: z.string().default(''),           // "soft natural daylight, golden hour preferred"
+  subjectGuidance: z.string().default(''),    // who/what to show
+  composition: compositionRulesSchema.default({ square: '', portrait: '', story: '', landscape: '' }),
+  palette: z.array(paletteEntrySchema).default([]),
+  doList: z.array(z.string()).default([]),
+  dontList: z.array(z.string()).default([]),
+});
+export type VisualIdentity = z.infer<typeof visualIdentitySchema>;
+
+export const styleReferenceImageSchema = z.object({
+  url: z.string().url(),
+  caption: z.string().optional(),
+});
+export type StyleReferenceImage = z.infer<typeof styleReferenceImageSchema>;
+
+export const productAssetSchema = z.object({
+  sku: z.string().optional(),
+  name: z.string(),
+  imageUrl: z.string().url(),
+});
+export type ProductAsset = z.infer<typeof productAssetSchema>;
+
+// ============================================================
 // ZOD SCHEMAS (validation layer, shared client/server)
 // ============================================================
 

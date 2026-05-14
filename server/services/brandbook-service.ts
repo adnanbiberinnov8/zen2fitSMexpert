@@ -2,6 +2,12 @@ import { db } from "../db";
 import { brandbookTable } from "@shared/pg-schema";
 import { eq, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import {
+  visualIdentitySchema,
+  type VisualIdentity,
+  type StyleReferenceImage,
+  type ProductAsset,
+} from "@shared/schema";
 
 interface BrandbookColors {
   primary: string;
@@ -182,6 +188,56 @@ export const brandbookService = {
     }
 
     return context;
+  },
+
+  /**
+   * Returns the typed VisualIdentity from the active brandbook, normalized via
+   * the Zod schema (defaults filled in for any missing fields). The single
+   * source of truth for image-generation visual direction (Phase 2+).
+   */
+  async getVisualIdentity(): Promise<VisualIdentity> {
+    const brandbook = await this.getActiveBrandbook();
+    const raw = brandbook?.visualIdentity ?? {};
+    // parse() fills defaults for missing fields, keeping callers safe
+    return visualIdentitySchema.parse(raw);
+  },
+
+  async getStyleReferenceImages(): Promise<StyleReferenceImage[]> {
+    const brandbook = await this.getActiveBrandbook();
+    const arr = (brandbook?.styleReferenceImages as StyleReferenceImage[] | undefined) ?? [];
+    return Array.isArray(arr) ? arr : [];
+  },
+
+  async getProductAssets(): Promise<ProductAsset[]> {
+    const brandbook = await this.getActiveBrandbook();
+    const arr = (brandbook?.productAssets as ProductAsset[] | undefined) ?? [];
+    return Array.isArray(arr) ? arr : [];
+  },
+
+  /**
+   * Build a clean image-prompt fragment from VisualIdentity for a given format.
+   * Replaces the markdown blob that getVisualDirection() used to return.
+   * Phase 3 will redo this with an LLM intent rewriter — until then this is
+   * deterministic structured concatenation, which is already a big improvement
+   * over the markdown-with-asterisks status quo.
+   */
+  buildImagePromptFragment(
+    vi: VisualIdentity,
+    format: keyof VisualIdentity['composition'] = 'square',
+  ): string {
+    const parts: string[] = [];
+    if (vi.photographyStyle) parts.push(vi.photographyStyle);
+    if (vi.lighting) parts.push(`Lighting: ${vi.lighting}`);
+    if (vi.colorMood) parts.push(`Color: ${vi.colorMood}`);
+    if (vi.subjectGuidance) parts.push(`Subjects: ${vi.subjectGuidance}`);
+    if (vi.composition?.[format]) parts.push(`Composition: ${vi.composition[format]}`);
+    if (vi.palette.length) {
+      const palette = vi.palette.map(p => `${p.name} ${p.hex}`).join(', ');
+      parts.push(`Brand palette: ${palette}`);
+    }
+    if (vi.doList.length) parts.push(`Do: ${vi.doList.join('; ')}`);
+    if (vi.dontList.length) parts.push(`Avoid: ${vi.dontList.join('; ')}`);
+    return parts.join('. ');
   },
 
   async seedDefaultBrandbook() {

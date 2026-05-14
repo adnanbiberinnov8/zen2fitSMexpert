@@ -108,10 +108,11 @@ Follow this proven narrative arc:
             }
           }
 
-          // Step 2: Load visual direction from agent config
+          // Step 2: Load visual direction from typed brandbook.visualIdentity (Phase 2)
           steps.push('Loading creative direction...');
-          const effectivePrompt = await this.getEffectiveSystemPrompt();
-          const visualDirection = this.extractVisualDirection(effectivePrompt);
+          const vi = await brandbookService.getVisualIdentity();
+          // Email hero is landscape (16:9); without a per-section format use landscape as a sensible default for the whole plan
+          const visualDirection = brandbookService.buildImagePromptFragment(vi, 'landscape');
 
           // Step 3: AI-analyze brief and generate all content in one call
           steps.push('AI generating content plan...');
@@ -441,16 +442,6 @@ Follow this proven narrative arc:
   /**
    * Generate a complete content plan from a brief using AI
    */
-  /**
-   * Extract the Visual Direction section from the agent's effective system prompt.
-   * This allows the visual style to be configured entirely from agent configs.
-   */
-  private extractVisualDirection(systemPrompt: string): string {
-    const match = systemPrompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
-    if (!match) return '';
-    return match[1].trim();
-  }
-
   private async generateContentPlan(
     brief: string,
     tone: string,

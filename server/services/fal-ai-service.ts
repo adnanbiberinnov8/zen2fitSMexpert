@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isExternalS3Configured, uploadToExternalS3 } from "./external-s3-storage";
 import { imageLibraryService } from "./image-library-service";
-import { agentConfigService } from "./agent-config-service";
+import { brandbookService } from "./brandbook-service";
 import { humanModelService } from "./human-model-service";
 
 const FAL_API_BASE = "https://queue.fal.run";
@@ -36,37 +36,19 @@ const SOCIAL_MEDIA_DIMENSIONS: Record<string, { width: number; height: number; a
 // Appended to ALL image/video prompts to prevent AI text hallucination
 const NO_TEXT_SUFFIX = " Do NOT include any text, letters, words, watermarks, logos, or typography in the generated image.";
 
-// Cache Visual Direction restrictions (refreshed every 60s)
-let _visualDirectionCache: { restrictions: string; fetchedAt: number } = { restrictions: '', fetchedAt: 0 };
-
+/**
+ * Read negative-style restrictions from the typed brandbook.visualIdentity.dontList.
+ * Phase 2 — replaces the markdown-regex approach. brandbookService caches the
+ * brandbook for 60s so this is cheap on hot paths.
+ */
 async function getVisualRestrictions(): Promise<string> {
-  const now = Date.now();
-  if (now - _visualDirectionCache.fetchedAt < 60_000 && _visualDirectionCache.restrictions) {
-    return _visualDirectionCache.restrictions;
-  }
   try {
-    const prompt = await agentConfigService.getEffectiveSystemPrompt('creative-director');
-    const match = prompt.match(/## Visual Direction\s*\n([\s\S]*?)(?=\n## |\n$|$)/);
-    if (match) {
-      // Extract lines that contain restrictions (NO, NEVER, DO NOT, AVOID, without, exclude).
-      // Strip markdown formatting so the model doesn't see literal '**' or '##' tokens.
-      const lines = match[1].split('\n')
-        .filter(l => /\b(no\b|never|do not|don't|avoid|without|exclude|must not)/i.test(l))
-        .map(l => l
-          .replace(/^[-*•]\s*/, '')
-          .replace(/\*\*(.+?)\*\*/g, '$1')
-          .replace(/\*(.+?)\*/g, '$1')
-          .replace(/^#{1,6}\s+/, '')
-          .trim())
-        .filter(Boolean);
-      _visualDirectionCache = { restrictions: lines.length > 0 ? ' ' + lines.join('. ') + '.' : '', fetchedAt: now };
-    } else {
-      _visualDirectionCache = { restrictions: '', fetchedAt: now };
-    }
+    const vi = await brandbookService.getVisualIdentity();
+    if (!vi.dontList.length) return '';
+    return ' Avoid: ' + vi.dontList.join('. ') + '.';
   } catch {
-    _visualDirectionCache = { restrictions: '', fetchedAt: now };
+    return '';
   }
-  return _visualDirectionCache.restrictions;
 }
 
 function getFalKey(): string {

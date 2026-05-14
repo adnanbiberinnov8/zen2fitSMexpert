@@ -819,6 +819,13 @@ export const brandbookTable = pgTable("brandbook", {
   logos: jsonb("logos").default({}),
   brandVoice: jsonb("brand_voice").default({}),
   guidelines: text("guidelines"),
+  // Phase 2: structured visual identity for image generation. Replaces the markdown
+  // Visual Direction in agent_configs.creative-director.instructions.
+  visualIdentity: jsonb("visual_identity").default({}),
+  // Approved hero shots used as style anchors for series consistency (Phase 5).
+  styleReferenceImages: jsonb("style_reference_images").default([]),
+  // Real product reference images preserved during AI generation (Phase 4 product hero path).
+  productAssets: jsonb("product_assets").default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
