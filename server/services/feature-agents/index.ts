@@ -11,7 +11,8 @@ export { workflowsAgent, WorkflowsAgent } from './workflows-agent';
 export { campaignsAgent, CampaignsAgent } from './campaigns-agent';
 export { emailBuilderAgent, EmailBuilderAgent } from './email-builder-agent';
 export { dataAnalystAgent, DataAnalystAgent } from './data-analyst-agent';
-export { orchestratorAgent, OrchestratorAgent, OrchestratedResponse } from './orchestrator-agent';
+export { orchestratorAgent, OrchestratorAgent } from './orchestrator-agent';
+export type { OrchestratedResponse } from './orchestrator-agent';
 export { creativeDirectorAgent, CreativeDirectorAgent } from './creative-director-agent';
 export { socialMediaAgent, SocialMediaAgent } from './social-media-agent';
 

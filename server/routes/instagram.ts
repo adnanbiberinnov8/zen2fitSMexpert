@@ -152,6 +152,13 @@ router.post("/schedule", async (req, res) => {
       return res.status(400).json({ error: "Missing required fields: socialMediaPostId, instagramConnectionId, scheduledAt, publishType" });
     }
 
+    const SUPPORTED_TYPES = ['post', 'carousel', 'reel'] as const;
+    if (!SUPPORTED_TYPES.includes(publishType)) {
+      return res.status(400).json({
+        error: `publishType '${publishType}' is not supported for scheduled publishing. Supported: ${SUPPORTED_TYPES.join(', ')}`,
+      });
+    }
+
     // Verify post exists
     const [post] = await db.select().from(socialMediaPostsTable)
       .where(eq(socialMediaPostsTable.id, socialMediaPostId)).limit(1);

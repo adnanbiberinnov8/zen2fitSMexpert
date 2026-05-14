@@ -1,16 +1,9 @@
 import { Link, useLocation } from "wouter";
 import {
   Users,
-  Layers,
-  Mail,
   Settings,
-  Database,
   LogOut,
-  Briefcase,
-  ShoppingCart,
   Menu,
-  GitBranch,
-  BarChart3,
   Image,
   Share2,
   CalendarDays,
@@ -25,17 +18,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 const navigation = [
-  { name: "Customer Data", href: "/", icon: Database },
-  { name: "Analytics", href: "/customers", icon: BarChart3 },
-  { name: "Segments", href: "/segments", icon: Layers },
-  { name: "Campaigns", href: "/campaigns", icon: Mail },
-  { name: "Workflows", href: "/workflows", icon: GitBranch },
   { name: "Social Media", href: "/social-media", icon: Share2 },
   { name: "Calendar", href: "/calendar", icon: CalendarDays },
   { name: "AI Chat", href: "/ai-chat", icon: Bot },
-  { name: "Pixel Orders", href: "/orders", icon: ShoppingCart, pixelOnly: true },
-  { name: "Pixel Carts", href: "/carts", icon: ShoppingCart, pixelOnly: true },
-  { name: "Jobs", href: "/jobs", icon: Briefcase },
   { name: "Images", href: "/email-builder/images", icon: Image },
   { name: "Settings", href: "/settings", icon: Settings },
 ] as const;
@@ -43,15 +28,6 @@ const navigation = [
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const [location] = useLocation();
   const { logout } = useAuth();
-
-  const { data: pixelSetting } = useQuery<{ key: string; value: any }>({
-    queryKey: ["/api/settings/pixel_enabled"],
-    queryFn: async () => {
-      const res = await fetch("/api/settings/pixel_enabled");
-      return res.json();
-    },
-    staleTime: 60_000,
-  });
 
   const { data: brandSetting } = useQuery<{ key: string; value: any }>({
     queryKey: ["/api/settings/brand"],
@@ -62,9 +38,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     staleTime: 60_000,
   });
 
-  const pixelEnabled = pixelSetting?.value !== false;
   const brand = brandSetting?.value;
-  const filteredNav = navigation.filter((item) => !("pixelOnly" in item && item.pixelOnly) || pixelEnabled);
 
   return (
     <div className="flex flex-col h-full">
@@ -80,7 +54,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
-          {filteredNav.map((item) => {
+          {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             

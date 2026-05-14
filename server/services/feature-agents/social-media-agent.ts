@@ -16,6 +16,7 @@ import { brandbookService } from '../brandbook-service';
 import { agentConfigService } from '../agent-config-service';
 import { db } from '../../db';
 import { socialMediaPostsTable, systemSettingsTable } from '@shared/pg-schema';
+import { contentToneSchema } from '@shared/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import Anthropic from '@anthropic-ai/sdk';
@@ -65,7 +66,14 @@ function mentionsBrandLogo(text: string): boolean {
   return /\b(use\s+(the\s+)?(brand\s*)?logo|with\s+(the\s+)?(brand\s*)?logo|brand\s*logo|our\s*logo|company\s*logo|include\s+(the\s+)?logo|featuring\s+(the\s+)?logo)\b/.test(lower);
 }
 
-/** Generate caption + hashtags via AI */
+/**
+ * Generate caption + hashtags via AI.
+ *
+ * Note: brandContext is injected here even though the parent agent's system prompt also includes
+ * the brandbook (via agent-config useBrandbook=true). They're separate Anthropic API calls — this
+ * sub-call has no access to the parent's system prompt, so it needs its own brand context to write
+ * on-brand copy. The brandbook fetch is cached (60s) so the duplicated read is cheap.
+ */
 export async function generateCaptionAndHashtags(params: {
   platform: string;
   contentType: string;
@@ -172,7 +180,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
       parameters: z.object({
         platform: z.enum(['instagram', 'tiktok', 'facebook', 'linkedin']).describe('Target platform'),
         topic: z.string().describe('What the post is about'),
-        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring']).optional().default('professional'),
+        tone: contentToneSchema.optional().default('professional'),
         format: z.enum(['square', 'portrait', 'landscape']).optional().describe('Image format override'),
         imagePrompt: z.string().optional().describe('Explicit image prompt to use (e.g. from campaignContext.contentPlan.heroImagePrompt for cross-channel consistency)'),
       }),
@@ -209,18 +217,12 @@ You MUST create social media content that tells the SAME story with the SAME vis
           let modelRef: string | undefined;
           if (!logoRef) {
             const model = await falAiService.pickModelForAgent('social-media-expert');
-            if (model) {
-              modelRef = model.imageUrl;
-              console.log(`[SocialMediaAgent] Using human model: ${model.name} (${model.id}), URL: ${model.imageUrl}`);
-            } else {
-              console.log('[SocialMediaAgent] No human model found for social-media-expert');
-            }
+            if (model) modelRef = model.imageUrl;
           }
 
           let imageId: string | undefined;
           let imageUrl: string | undefined;
           if (process.env.FAL_KEY) {
-            console.log(`[SocialMediaAgent] Generating image with faceRef=${!!modelRef}, preset=${preset}`);
             const result = await falAiService.generateSocialImage({
               prompt: imagePrompt,
               dimensionPreset: preset,
@@ -266,7 +268,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
         platform: z.enum(['instagram', 'tiktok', 'facebook']).describe('Target platform'),
         topic: z.string().describe('What the story is about'),
         generateVideo: z.boolean().optional().default(false).describe('Generate video instead of image'),
-        tone: z.enum(['professional', 'friendly', 'urgent', 'luxurious', 'casual', 'playful', 'inspiring']).optional().default('casual'),
+        tone: contentToneSchema.optional().default('casual'),
         imagePrompt: z.string().optional().describe('Explicit image prompt for cross-channel consistency'),
       }),
       type: 'write',
@@ -408,7 +410,7 @@ You MUST create social media content that tells the SAME story with the SAME vis
         platform: z.enum(['instagram', 'linkedin']).describe('Target platform'),
         topic: z.string().describe('Carousel topic'),
         slides: z.number().optional().default(5).describe('Number of slides (default 5)'),
-        tone: z.enum(['professional', 'friendly', 'casual', 'inspiring']).optional().default('professional'),
+        tone: contentToneSchema.optional().default('professional'),
       }),
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {

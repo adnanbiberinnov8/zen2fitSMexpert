@@ -1053,6 +1053,7 @@ class ScheduledJobsService {
       }
     }, { timezone: 'UTC' });
     this.jobs.set('instagram-token-refresh', task);
+    console.log('Scheduled daily Instagram token refresh for 04:00 UTC');
   }
 }
 

@@ -1,34 +1,16 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import NotFound from "@/pages/not-found";
-import Dashboard from "@/pages/Dashboard";
-import UserProfiles from "@/pages/UserProfiles";
-import Segments from "@/pages/Segments";
-import SendGrid from "@/pages/SendGrid";
-import Exports from "@/pages/Exports";
-import ExportJobs from "@/pages/ExportJobs";
-import Jobs from "@/pages/Jobs";
 import Settings from "@/pages/Settings";
-import SheetsEnrichment from "@/pages/SheetsEnrichment";
-import Campaigns from "@/pages/Campaigns";
-import CampaignCreate from "@/pages/CampaignCreate";
-import CampaignDetails from "@/pages/CampaignDetails";
-import CampaignEdit from "@/pages/CampaignEdit";
 import Login from "@/pages/Login";
-import Orders from "@/pages/Orders";
-import Carts from "@/pages/Carts";
-import Workflows from "@/pages/Workflows";
-import WorkflowEdit from "@/pages/WorkflowEdit";
-import CustomersDashboard from "@/pages/CustomersDashboard";
 import EmailTemplateEditor from "@/pages/EmailTemplateEditor";
 import EmailStyles from "@/pages/EmailStyles";
 import ModuleLibrary from "@/pages/ModuleLibrary";
 import ImageLibrary from "@/pages/ImageLibrary";
-import ImportUsers from "@/pages/ImportUsers";
 import HumanModels from "@/pages/HumanModels";
 import VirtualTryOn from "@/pages/VirtualTryOn";
 import SceneGeneration from "@/pages/SceneGeneration";
@@ -60,26 +42,7 @@ function Router() {
       <Sidebar />
       <div className="flex-1 overflow-auto pt-14 md:pt-0">
         <Switch>
-          <Route path="/" component={Dashboard} />
-          <Route path="/users" component={Dashboard} />
-          <Route path="/user-profiles" component={UserProfiles} />
-          <Route path="/segments" component={Segments} />
-          <Route path="/campaigns" component={Campaigns} />
-          <Route path="/campaigns/new" component={CampaignCreate} />
-          <Route path="/campaigns/:id/edit" component={CampaignEdit} />
-          <Route path="/campaigns/:id" component={CampaignDetails} />
-          <Route path="/workflows" component={Workflows} />
-          <Route path="/workflows/:id/edit" component={WorkflowEdit} />
-          <Route path="/workflows/:id" component={WorkflowEdit} />
-          <Route path="/sendgrid" component={SendGrid} />
-          <Route path="/exports" component={Exports} />
-          <Route path="/export-jobs" component={ExportJobs} />
-          <Route path="/jobs" component={Jobs} />
-          <Route path="/sheets" component={SheetsEnrichment} />
-          <Route path="/orders" component={Orders} />
-          <Route path="/carts" component={Carts} />
-          <Route path="/import" component={ImportUsers} />
-          <Route path="/customers" component={CustomersDashboard} />
+          <Route path="/"><Redirect to="/social-media" /></Route>
           <Route path="/email-builder/images" component={ImageLibrary} />
           <Route path="/email-builder/global-modules" component={ModuleLibrary} />
           <Route path="/email-builder/:id" component={EmailTemplateEditor} />

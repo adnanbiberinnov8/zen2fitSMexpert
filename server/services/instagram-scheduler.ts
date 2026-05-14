@@ -85,6 +85,12 @@ class InstagramScheduler {
 
     const publishType = scheduled.publishType;
 
+    // Defensive guard: scheduler only knows how to publish feed posts, carousels, and reels.
+    // Stories are not supported by Instagram Graph API for scheduled publishing.
+    if (publishType !== 'post' && publishType !== 'carousel' && publishType !== 'reel') {
+      throw new Error(`Unsupported publishType '${publishType}' — scheduler can only publish post, carousel, or reel`);
+    }
+
     let containerId: string;
 
     if (publishType === 'carousel') {
@@ -138,7 +144,6 @@ class InstagramScheduler {
       if (!img?.resultImageUrl) throw new Error('Image URL not found');
 
       const publicUrl = resolvePublicUrl(img.resultImageUrl);
-      console.log(`[Instagram Scheduler] Image URL: ${img.resultImageUrl} -> ${publicUrl}`);
 
       containerId = await instagramService.createMediaContainer(igUserId, token, {
         imageUrl: publicUrl,
