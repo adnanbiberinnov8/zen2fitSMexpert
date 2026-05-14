@@ -97,19 +97,13 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
   // Poll for result
   const requestId = submitData.request_id;
   if (!requestId) {
-    // No request_id and no images — check if it's a direct result with different shape
-    console.log("[fal.ai] Unexpected response (no request_id, no images):", JSON.stringify(submitData).slice(0, 500));
+    console.warn("[fal.ai] Unexpected response shape (no request_id, no images)");
     return submitData;
   }
-
-  console.log(`[fal.ai] Job submitted: ${requestId} for model ${model}`);
-  console.log(`[fal.ai] Submit response keys: ${Object.keys(submitData).join(', ')}`);
 
   // Use URLs from fal.ai response (they know the correct routing), with fallback
   const statusUrl = submitData.status_url || `${FAL_API_BASE}/${model}/requests/${requestId}/status`;
   const resultUrl = submitData.response_url || `${FAL_API_BASE}/${model}/requests/${requestId}`;
-  console.log(`[fal.ai] Status URL: ${statusUrl}`);
-  console.log(`[fal.ai] Result URL: ${resultUrl}`);
 
   // Poll: 60 attempts × 3s = 3 minutes, then 20 × 6s = 2 more minutes = 5 min total
   const FAST_POLLS = 60;
@@ -127,17 +121,15 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
       });
 
       if (!statusRes.ok) {
-        console.log(`[fal.ai] Status check ${i + 1} failed: ${statusRes.status}`);
+        if (i % 10 === 0) console.warn(`[fal.ai] Status check failed (${requestId}): ${statusRes.status}`);
         continue;
       }
 
       const status = await statusRes.json();
-      console.log(`[fal.ai] Poll ${i + 1}: status=${status.status}`);
 
       if (status.status === "COMPLETED") {
         // Some models return the result directly in the status response
         if (status.images || status.image || status.output) {
-          console.log(`[fal.ai] Job ${requestId} completed (result in status), got ${status.images?.length || 1} images`);
           return status;
         }
 
@@ -149,18 +141,14 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
         ].filter((u, i, arr) => u && arr.indexOf(u) === i); // deduplicate
 
         for (const url of urlsToTry) {
-          console.log(`[fal.ai] Trying result URL: ${url}`);
           const resultRes = await fetch(url, {
             headers: { Authorization: `Key ${key}` },
           });
           if (resultRes.ok) {
-            const result = await resultRes.json();
-            console.log(`[fal.ai] Job ${requestId} completed, got ${result.images?.length || 0} images`);
-            return result;
+            return await resultRes.json();
           }
-          console.log(`[fal.ai] Result fetch failed: ${resultRes.status}`);
         }
-        console.log(`[fal.ai] All result URLs failed for ${requestId}`);
+        console.warn(`[fal.ai] All result URLs failed for ${requestId}`);
       }
 
       if (status.status === "FAILED") {
@@ -168,7 +156,7 @@ async function falRequest(model: string, input: Record<string, any>): Promise<an
       }
     } catch (err: any) {
       if (err.message.startsWith("fal.ai job failed")) throw err;
-      console.log(`[fal.ai] Poll ${i + 1} error: ${err.message}`);
+      if (i % 10 === 0) console.warn(`[fal.ai] Poll error (${requestId}): ${err.message}`);
     }
   }
 
@@ -407,7 +395,7 @@ export const falAiService = {
           sourceType: "image-gen",
         });
       } catch (e) {
-        console.log("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
+        console.warn("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
       }
 
       return updated;
@@ -454,7 +442,6 @@ export const falAiService = {
 
       if (useEdit) {
         // Nano Banana 2 Edit: uses the human model image as base and edits it
-        console.log(`[fal.ai] Social image with face reference: model=${falModel}, faceUrl=${params.faceReferenceUrl}, dims=${dims.aspectRatio}`);
         input = {
           prompt: safePrompt,
           image_urls: [params.faceReferenceUrl],
@@ -502,7 +489,7 @@ export const falAiService = {
           sourceType: "social-media",
         });
       } catch (e) {
-        console.log("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
+        console.warn("[fal.ai] Image library sync failed (non-fatal):", (e as Error).message);
       }
 
       return updated;

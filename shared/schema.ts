@@ -7,6 +7,26 @@ export * from "./pg-schema";
 export * from "./models/auth";
 
 // ============================================================
+// CONTENT TONE ENUM (shared by all AI generation skills)
+// ============================================================
+// Single source of truth. Adding a value? Update it here and every agent skill picks it up.
+export const contentTones = [
+  'professional',
+  'friendly',
+  'urgent',
+  'luxurious',
+  'casual',
+  'playful',
+  'inspiring',
+  'empowering',
+  'bold',
+  'warm',
+  'elegant',
+] as const;
+export const contentToneSchema = z.enum(contentTones);
+export type ContentTone = z.infer<typeof contentToneSchema>;
+
+// ============================================================
 // ZOD SCHEMAS (validation layer, shared client/server)
 // ============================================================
 
