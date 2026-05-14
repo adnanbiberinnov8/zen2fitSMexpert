@@ -10,7 +10,8 @@ import { translateHtmlTemplate, translateToMultipleLanguages } from "../services
 import { getNecigBaseUrl, isNecigConfigured } from "../services/countdown-service.js";
 import { sendGridService } from "../services/sendgrid-service.js";
 import { emailTemplatesTable } from "../../shared/pg-schema.js";
-import { generateCaptionAndHashtags, getBrandContext, getVisualDirection } from "../services/feature-agents/social-media-agent.js";
+import { generateCaptionAndHashtags, getBrandContext } from "../services/feature-agents/social-media-agent.js";
+import { buildImagePrompt } from "../services/image-prompt-builder.js";
 import { falAiService } from "../services/fal-ai-service.js";
 
 const router = Router();
@@ -348,18 +349,24 @@ router.post("/templates/:id/to-social", async (req: Request, res: Response) => {
     // AI image generation fallback when no image in template
     if (!primaryImageUrl && process.env.FAL_KEY) {
       try {
-        const visualDirection = await getVisualDirection();
-        const styleNote = visualDirection || 'Professional marketing photography, clean modern design.';
-        const imagePrompt = `Social media instagram ${contentType} about ${combinedText.slice(0, 300)}. ${styleNote}`;
-
         let faceRef: string | undefined;
         const model = await falAiService.pickModelForAgent('social-media-expert');
         if (model) faceRef = model.imageUrl;
 
-        const result = await falAiService.generateSocialImage({
-          prompt: imagePrompt,
-          dimensionPreset,
+        const built = await buildImagePrompt({
+          intent: combinedText.slice(0, 300),
+          platform: 'instagram',
+          format: 'square',
+          contentType: contentType === 'story' ? 'story' : 'post',
           faceReferenceUrl: faceRef,
+        });
+
+        const result = await falAiService.generateSocialImage({
+          prompt: built.prompt,
+          dimensionPreset,
+          faceReferenceUrl: built.faceReferenceUrl,
+          negativePrompt: built.negatives,
+          plan: built.plan,
         });
 
         imageId = result.id;

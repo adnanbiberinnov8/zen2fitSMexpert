@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { BaseFeatureAgent, AgentSkill, AgentActionResult } from './base-agent';
 import { falAiService } from '../fal-ai-service';
 import { brandbookService } from '../brandbook-service';
+import { buildImagePrompt } from '../image-prompt-builder';
 import { db } from '../../db';
 import { socialMediaPostsTable, systemSettingsTable } from '@shared/pg-schema';
 import { contentToneSchema } from '@shared/schema';
@@ -37,22 +38,6 @@ function getCompositionFormat(
   if (platform === 'instagram') return 'portrait';
   if (platform === 'linkedin' || platform === 'facebook') return 'landscape';
   return 'square';
-}
-
-/**
- * Get the visual-direction prompt fragment for image generation.
- * Phase 2: now sourced from brandbook.visualIdentity (typed) rather than regex
- * extraction from creative-director's markdown instructions.
- */
-export async function getVisualDirection(
-  format: 'square' | 'portrait' | 'story' | 'landscape' = 'square',
-): Promise<string> {
-  try {
-    const vi = await brandbookService.getVisualIdentity();
-    return brandbookService.buildImagePromptFragment(vi, format);
-  } catch {
-    return '';
-  }
 }
 
 /** Get brandbook context for content generation */
@@ -140,30 +125,6 @@ Return JSON: { "caption": "...", "hashtags": ["#tag1", "#tag2", ...] }`
   return JSON.parse(jsonMatch[0]);
 }
 
-/**
- * Translate tone into concrete visual cues the image model can render.
- * Phase 1 quick win — replaces the previous behavior where tone was silently dropped
- * from the image prompt. Phase 3 (image-prompt-builder) will subsume this with a
- * structured LLM rewriter.
- */
-const TONE_VISUAL_CUES: Record<string, string> = {
-  professional: 'clean composition, neutral balanced lighting, polished and refined aesthetic',
-  friendly: 'warm natural daylight, approachable expressions, welcoming open atmosphere',
-  urgent: 'bold high contrast, dynamic motion, energetic composition with strong focal point',
-  luxurious: 'soft golden lighting, premium materials, elegant minimalist composition, high-end editorial aesthetic',
-  casual: 'natural daylight, relaxed posture, candid documentary feel',
-  playful: 'vibrant saturated colors, dynamic angles, energetic mood, light-hearted composition',
-  inspiring: 'cinematic golden-hour lighting, aspirational wide composition, uplifting atmosphere',
-  empowering: 'strong confident posture, dramatic side-lighting, bold low-angle composition',
-  bold: 'high contrast, dramatic directional lighting, striking off-center composition',
-  warm: 'soft warm tones, intimate close framing, cozy natural lighting',
-  elegant: 'refined composition, soft sophisticated lighting, graceful posture, restrained palette',
-};
-
-function getToneVisualCue(tone: string | undefined): string {
-  return TONE_VISUAL_CUES[tone ?? 'professional'] ?? TONE_VISUAL_CUES.professional;
-}
-
 /** Map platform + content type to dimension preset */
 function getDimensionPreset(platform: string, contentType: string): string {
   if (contentType === 'story' || contentType === 'reel') return `${platform}-story`;
@@ -240,7 +201,7 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
           const compFormat = params.format === 'portrait' ? 'portrait'
             : params.format === 'landscape' ? 'landscape'
             : getCompositionFormat(params.platform, 'post');
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection(compFormat)]);
+          const brandContext = await getBrandContext();
 
           // Generate caption + hashtags
           const { caption, hashtags } = await generateCaptionAndHashtags({
@@ -255,19 +216,9 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
           let preset = getDimensionPreset(params.platform, 'post');
           if (params.format === 'portrait') preset = 'instagram-portrait';
           else if (params.format === 'landscape') preset = 'facebook-post';
-          const dims = falAiService.getSocialMediaDimensions()[preset];
 
-          // Generate image — use explicit prompt if provided (cross-channel consistency), otherwise generate
-          const toneCue = getToneVisualCue(params.tone);
-          const styleNote = visualDirection
-            ? `Style: ${visualDirection}`
-            : 'Professional marketing photography, clean modern design.';
-          const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Adapted for ${params.platform} social media post. Visual mood: ${toneCue}. ${styleNote}`
-            : `Social media ${params.platform} post about ${params.topic}. Visual mood: ${toneCue}. ${styleNote}`;
+          // Resolve references
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
-
-          // Pick a human model assigned to this agent as face reference, gender-matched if specified
           let modelRef: string | undefined;
           if (!logoRef && params.subjectGender !== 'neutral') {
             const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
@@ -275,14 +226,28 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
             if (model) modelRef = model.imageUrl;
           }
 
+          // Phase 3: structured image-prompt builder with LLM intent rewriter
+          const built = await buildImagePrompt({
+            intent: params.topic,
+            explicitPrompt: params.imagePrompt,
+            platform: params.platform,
+            format: compFormat,
+            contentType: 'post',
+            tone: params.tone,
+            referenceImageUrl: logoRef,
+            faceReferenceUrl: modelRef,
+          });
+
           let imageId: string | undefined;
           let imageUrl: string | undefined;
           if (process.env.FAL_KEY) {
             const result = await falAiService.generateSocialImage({
-              prompt: imagePrompt,
+              prompt: built.prompt,
               dimensionPreset: preset,
-              referenceImageUrl: logoRef,
-              faceReferenceUrl: modelRef,
+              referenceImageUrl: built.referenceImageUrl,
+              faceReferenceUrl: built.faceReferenceUrl,
+              negativePrompt: built.negatives,
+              plan: built.plan,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;
@@ -330,8 +295,7 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          // Story is always 9:16
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection('story')]);
+          const brandContext = await getBrandContext();
 
           const { caption, hashtags } = await generateCaptionAndHashtags({
             platform: params.platform,
@@ -341,11 +305,6 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
             brandContext,
           });
 
-          const toneCue = getToneVisualCue(params.tone);
-          const styleNote = visualDirection || 'Professional marketing photography.';
-          const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Vertical 9:16 format for ${params.platform}. Visual mood: ${toneCue}. ${styleNote}`
-            : `Vertical story content for ${params.platform} about ${params.topic}. Visual mood: ${toneCue}. ${styleNote}`;
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let modelRef: string | undefined;
           if (!logoRef && params.subjectGender !== 'neutral') {
@@ -354,22 +313,36 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
             if (model) modelRef = model.imageUrl;
           }
 
+          // Phase 3: structured image-prompt builder
+          const built = await buildImagePrompt({
+            intent: params.topic,
+            explicitPrompt: params.imagePrompt,
+            platform: params.platform,
+            format: 'story',
+            contentType: 'story',
+            tone: params.tone,
+            referenceImageUrl: logoRef,
+            faceReferenceUrl: modelRef,
+          });
+
           let imageId: string | undefined;
           let videoId: string | undefined;
           let mediaUrl: string | undefined;
 
           if (process.env.FAL_KEY) {
             if (params.generateVideo) {
-              const result = await falAiService.generateVideo({ prompt: imagePrompt, sourceImageUrl: modelRef || logoRef, duration: '5', aspectRatio: '9:16' });
+              const result = await falAiService.generateVideo({ prompt: built.prompt, sourceImageUrl: modelRef || logoRef, duration: '5', aspectRatio: '9:16' });
               videoId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
             } else {
               const preset = `${params.platform}-story`;
               const result = await falAiService.generateSocialImage({
-                prompt: imagePrompt,
+                prompt: built.prompt,
                 dimensionPreset: preset,
-                referenceImageUrl: logoRef,
-                faceReferenceUrl: modelRef,
+                referenceImageUrl: built.referenceImageUrl,
+                faceReferenceUrl: built.faceReferenceUrl,
+                negativePrompt: built.negatives,
+                plan: built.plan,
               });
               imageId = result.id;
               mediaUrl = result.resultImageUrl || undefined;
@@ -415,14 +388,6 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          // Reel cover is 9:16
-          const visualDirection = await getVisualDirection('story');
-          const toneCue = getToneVisualCue('inspiring'); // reels: attention-grabbing default
-          const styleNote = visualDirection || 'Bold, eye-catching thumbnail.';
-          const imagePrompt = params.imagePrompt
-            ? `${params.imagePrompt}. Vertical 9:16 reel cover for ${params.platform}. Visual mood: ${toneCue}. ${styleNote}`
-            : `Eye-catching reel cover thumbnail for ${params.platform}, topic: ${params.topic}. Bold text-friendly composition with clean subject focus. Visual mood: ${toneCue}. ${styleNote}`;
-
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
           let modelRef: string | undefined;
           if (!logoRef && params.subjectGender !== 'neutral') {
@@ -430,14 +395,29 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
             const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) modelRef = model.imageUrl;
           }
+
+          // Phase 3: builder for reel covers — inspiring/attention-grabbing default
+          const built = await buildImagePrompt({
+            intent: params.topic,
+            explicitPrompt: params.imagePrompt,
+            platform: params.platform,
+            format: 'story',
+            contentType: 'reel-cover',
+            tone: 'inspiring',
+            referenceImageUrl: logoRef,
+            faceReferenceUrl: modelRef,
+          });
+
           let imageUrl: string | undefined;
           let imageId: string | undefined;
           if (process.env.FAL_KEY) {
             const result = await falAiService.generateSocialImage({
-              prompt: imagePrompt,
-              dimensionPreset: `${params.platform === 'tiktok' ? 'tiktok-video' : 'instagram-story'}`,
-              referenceImageUrl: logoRef,
-              faceReferenceUrl: modelRef,
+              prompt: built.prompt,
+              dimensionPreset: params.platform === 'tiktok' ? 'tiktok-video' : 'instagram-story',
+              referenceImageUrl: built.referenceImageUrl,
+              faceReferenceUrl: built.faceReferenceUrl,
+              negativePrompt: built.negatives,
+              plan: built.plan,
             });
             imageId = result.id;
             imageUrl = result.resultImageUrl || undefined;
@@ -480,7 +460,7 @@ Every generate_post / generate_story / generate_carousel / generate_reel_cover /
         try {
           // Carousels: square for IG, landscape for LinkedIn
           const carouselFormat = params.platform === 'linkedin' ? 'landscape' : 'square';
-          const [brandContext, visualDirection] = await Promise.all([getBrandContext(), getVisualDirection(carouselFormat)]);
+          const brandContext = await getBrandContext();
           const slideCount = Math.min(params.slides, 10);
 
           // AI plans the narrative arc
@@ -515,9 +495,8 @@ Slide 1 = hook, middle = value, last = CTA.`
             brandContext,
           });
 
-          // Generate images in parallel — pass brand logo as reference if mentioned
-          const toneCue = getToneVisualCue(params.tone);
-          const styleNote = visualDirection || 'Clean modern design.';
+          // Generate images in parallel — each slide gets its own builder pass
+          // (Phase 5 will switch to sequential with style-anchor for visual continuity)
           const preset = params.platform === 'instagram' ? 'instagram-post' : 'linkedin-post';
           const imageIds: string[] = [];
           const logoRef = mentionsBrandLogo(params.topic) ? await getBrandLogoUrl() : undefined;
@@ -525,10 +504,20 @@ Slide 1 = hook, middle = value, last = CTA.`
           if (process.env.FAL_KEY) {
             const imagePromises = slidePlan.map(async (slide: any) => {
               try {
-                const result = await falAiService.generateSocialImage({
-                  prompt: `${slide.imagePrompt}. Visual mood: ${toneCue}. ${styleNote}`,
-                  dimensionPreset: preset,
+                const built = await buildImagePrompt({
+                  intent: slide.imagePrompt,
+                  platform: params.platform,
+                  format: carouselFormat,
+                  contentType: 'carousel-slide',
+                  tone: params.tone,
                   referenceImageUrl: logoRef,
+                });
+                const result = await falAiService.generateSocialImage({
+                  prompt: built.prompt,
+                  dimensionPreset: preset,
+                  referenceImageUrl: built.referenceImageUrl,
+                  negativePrompt: built.negatives,
+                  plan: built.plan,
                 });
                 return result.id;
               } catch {
@@ -581,33 +570,35 @@ Slide 1 = hook, middle = value, last = CTA.`
       type: 'write',
       execute: async (params): Promise<AgentActionResult> => {
         try {
-          // Video: vertical for IG/TikTok stories/reels; landscape for FB/LinkedIn
-          const videoFormat = (params.platform === 'linkedin' || params.platform === 'facebook') ? 'landscape' : 'story';
-          const visualDirection = await getVisualDirection(videoFormat);
-          const styleNote = visualDirection || 'Professional marketing video.';
-          const prompt = `${params.topic}. ${styleNote}`;
-
           if (!process.env.FAL_KEY) {
             return { success: false, message: 'FAL_KEY not configured. Cannot generate video.' };
           }
 
-          // If user mentions brand logo and no source image provided, use logo as source
+          // Source image preference: explicit > brand logo (when mentioned) > gender-matched human model
           let sourceImage = params.sourceImageUrl;
           if (!sourceImage && mentionsBrandLogo(params.topic)) {
             sourceImage = await getBrandLogoUrl();
           }
-          // Otherwise, use a gender-matched assigned human model (skipped if subjectGender='neutral')
           if (!sourceImage && params.subjectGender !== 'neutral') {
             const genderFilter = params.subjectGender === 'male' || params.subjectGender === 'female' ? params.subjectGender : undefined;
             const model = await falAiService.pickModelForAgent('social-media-expert', undefined, genderFilter);
             if (model) sourceImage = model.imageUrl;
           }
 
+          // Phase 3: builder for video — vertical for IG/TikTok, landscape for FB/LinkedIn
+          const videoFormat = (params.platform === 'linkedin' || params.platform === 'facebook') ? 'landscape' : 'story';
+          const built = await buildImagePrompt({
+            intent: params.topic,
+            platform: params.platform ?? 'instagram',
+            format: videoFormat,
+            contentType: 'video',
+          });
+
           const result = await falAiService.generateVideo({
-            prompt,
+            prompt: built.prompt,
             sourceImageUrl: sourceImage,
             duration: params.duration,
-            aspectRatio: '9:16',
+            aspectRatio: videoFormat === 'landscape' ? '16:9' : '9:16',
           });
 
           const postId = nanoid();

@@ -406,6 +406,12 @@ export const falAiService = {
     dimensionPreset: string;
     referenceImageUrl?: string;
     faceReferenceUrl?: string;
+    /** Optional: caller-provided negatives (Phase 3 image-prompt-builder owns this).
+     *  When set, replaces the legacy auto-fetched brandbook restrictions for this call. */
+    negativePrompt?: string;
+    /** Optional structured cinematographic plan logged on generatedImagesTable.parameters
+     *  for inspection / Phase 6 QA scoring. */
+    plan?: Record<string, any> | null;
   }) {
     const startTime = Date.now();
     const id = nanoid();
@@ -419,13 +425,17 @@ export const falAiService = {
       status: "processing",
       sourceImageUrl: params.faceReferenceUrl || params.referenceImageUrl,
       prompt: params.prompt,
-      parameters: { ...params, dimensions: dims },
+      parameters: { ...params, dimensions: dims, plan: params.plan ?? undefined },
       falModel,
     });
 
     try {
-      const visualRestrictions = await getVisualRestrictions();
-      const safePrompt = params.prompt + NO_TEXT_SUFFIX + visualRestrictions;
+      // Caller-provided negatives win over auto-fetched ones; falls back to brandbook
+      // restrictions for legacy callers that don't supply their own.
+      const negatives = params.negativePrompt
+        ? ` Avoid: ${params.negativePrompt}.`
+        : await getVisualRestrictions();
+      const safePrompt = params.prompt + NO_TEXT_SUFFIX + negatives;
       let input: Record<string, any>;
 
       if (useEdit) {
